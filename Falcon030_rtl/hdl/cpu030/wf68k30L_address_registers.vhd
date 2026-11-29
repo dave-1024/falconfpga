@@ -156,7 +156,7 @@ entity WF68K30L_ADDRESS_REGISTERS is
         DBG_A5              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG (A5 for the exception probe)
         DBG_SP              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG STR: ISP
         DBG_AR              : out std_logic_vector(319 downto 0); -- [F77] DIAG_DUMP: A0..A6, USP, ISP, MSP
-        DBG_IDX             : out std_logic_vector(239 downto 0)  -- [F100] IDX_DEBUG latches (read via SDC cmd 10/11)
+        DBG_IDX             : out std_logic_vector(239 downto 0)  -- [S8i-DBG] A0, A1, INDEX_S, EA, PC at form_alert look-ahead
     );
 end entity WF68K30L_ADDRESS_REGISTERS;
     
@@ -167,9 +167,12 @@ signal IDX_L   : std_logic := '0';
 signal IDX_A   : std_logic := '0'; -- [AX1] tracked index is an An
 signal AIDX_PEND : bit; -- [AX1] index An has a write-back pending
 signal IDX_SEL_I : std_logic_vector(2 downto 0); -- [AX1] local copy; IDX_SEL is an out port (Gowin EX4967)
--- [F100] IDX_DEBUG: snapshot of an indexed EA at PC = DB_TARGET (xaaes env loop lea (1,a2,d0.l),a2).
--- Not reset (survives the MiNT COLD reboot after the fault). Pruned by synthesis when DBG_IDX is unused.
-constant DB_TARGET : std_logic_vector(31 downto 0) := x"01FB114A";
+-- [S8i-DBG] IDX_DEBUG: snapshot of the TOS 4.04 form_alert look-ahead
+-- move.b (0,a0,a1.l),d0 at PC $E226F2..$E22700 (PC_I points at the extension word,
+-- typically $E226FA). Fires on An or Dn index (the look-ahead is An). Not reset.
+-- Re-arms after an 8-clock window so the HUD shows the last completed look-ahead
+-- (the one just before a form_alert BERR), not only the first character of the string.
+-- A0/A1 are AR(0)/AR(1) at STORE_ADR_FORMAT; INDEX_S and ADR_EFF_I are taken 6 clocks later.
 signal INDEX_S  : std_logic_vector(31 downto 0) := (others => '0');
 signal DB_ST    : integer range 0 to 7 := 0;
 signal DB_CNT   : std_logic_vector(7 downto 0) := (others => '0');
@@ -646,24 +649,28 @@ begin
 
     ADR_EFF <= ADR_EFF_I;
 
-    IDX_DBG: process -- [F100]
+    IDX_DBG: process -- [S8i-DBG]
     begin
         wait until CLK = '1' and CLK' event;
-        if STORE_ADR_FORMAT = '1' and EXT_WORD(15) = '0' and PC_I = DB_TARGET then
+        -- PC range $E226F2..$E22700 inclusive (covers the extension word at $E226FA).
+        if STORE_ADR_FORMAT = '1' and DB_ST = 0 and
+           ((PC_I(31 downto 8) = x"00E226" and PC_I(7 downto 0) >= x"F2") or PC_I = x"00E22700") then
             DB_ST <= 1; DB_CNT <= DB_CNT + '1'; DB_PC <= PC_I;
-            DB_IN <= INDEX_IN; DB_LIVE0 <= INDEX_LIVE;
-            DB_FL <= "0000000" & to_stdulogic(INDEX_PEND);
+            DB_IN <= AR(0);     -- A0 at the look-ahead
+            DB_LIVE0 <= AR(1);  -- A1 at the look-ahead (register file; may still be stale)
+            DB_FL <= EXT_WORD(15) & to_stdulogic(AIDX_PEND) & to_stdulogic(INDEX_PEND) & "00000";
             DB_TRK <= x"00";
         elsif DB_ST /= 0 then
-            DB_ST <= (DB_ST + 1) mod 8;
-            DB_FL(DB_ST) <= to_stdulogic(INDEX_PEND);
-            DB_TRK(DB_ST) <= to_stdulogic(IDX_TRK);
+            DB_ST <= (DB_ST + 1) mod 8; -- returns to 0 after 7, re-arm for last-match
+            DB_FL(DB_ST) <= to_stdulogic(IDX_TRK);
+            DB_TRK(DB_ST) <= to_stdulogic(AIDX_PEND);
             if DB_ST = 2 then DB_IDX2 <= INDEX_S; end if;
             if DB_ST = 6 then DB_IDX6 <= INDEX_S; DB_LIVE6 <= INDEX_LIVE; DB_EA6 <= ADR_EFF_I; end if;
         end if;
     end process IDX_DBG;
-    -- cmd10 bytes 0..14: IN, LIVE0, FL, CNT, TRK, IDX2 ; cmd11 bytes 0..14: IDX6, LIVE6, EA6, PC(23:0)
-    DBG_IDX <= DB_IN & DB_LIVE0 & DB_FL & DB_CNT & DB_TRK & DB_IDX2 & DB_IDX6 & DB_LIVE6 & DB_EA6 & DB_PC(23 downto 0);
+    -- [S8i-DBG] 240 bits: A0, A1, INDEX_S@6, EA@6, PC, CNT, FL, TRK, INDEX_S@2, 24-bit pad.
+    -- Wired to the Falcon first-BERR HUD (row 4: BERR A, A0, A1, EA; row 3: INDEX_S, PC).
+    DBG_IDX <= DB_IN & DB_LIVE0 & DB_IDX6 & DB_EA6 & DB_PC & DB_CNT & DB_FL & DB_TRK & DB_IDX2 & x"000000";
     ADR_EFF_WB <= ADR_WB(31 downto 0);
     
     -- Data outputs:

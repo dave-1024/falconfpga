@@ -237,17 +237,24 @@ module falcon_core (
         end
     end
     assign dbg_ncyc = {3'b000, left_e0};
-    // Row 4 (was $700/$740/$7C0/$7F8): first BERR addr, {FC,RW,SIZ,B1},
-    // last fetch PC before it, last data write addr before it.
-    // Row 3 (was TBLXOR/_phystop/_frclock): first three vector reads after it.
-    assign dbg_cycs = {berr1_a, berr1_info, berr1_pc, lastw_a,
-                       vlog2, vlog0, vlog1,
+    // [S8i-DBG] form_alert look-ahead snapshot. Declared here so dbg_cycs can use it
+    // (a later declaration would be a 1-bit implicit net in Verilog).
+    wire [239:0] dbg_idx;
+    // [S8i-DBG] Row 4: first unexpected BERR addr, then A0, A1, issued EA
+    // from the last form_alert look-ahead ($E226F2..$E22700). Row 3 lime/yellow:
+    // INDEX_S (the index actually used) and the look-ahead PC. Do not use
+    // cycs[191:160] (falcon_soc overwrites it with dbg_lock).
+    // dbg_idx pack: [239:208] A0, [207:176] A1, [175:144] INDEX_S@6,
+    //               [143:112] EA@6, [111:80] PC.
+    assign dbg_cycs = {berr1_a, dbg_idx[239:208], dbg_idx[207:176], dbg_idx[143:112],
+                       dbg_idx[175:144], dbg_idx[111:80], vlog1,
                        dbg_vco, 16'h0000,
                        outpc, prevpc,
                        walk_a, walk_d, 8'h00};
 
     WF68K30L_TOP #(.CLK_N_EXT(1), .CACHES(0), .WA_ADR_HI(0), .WA_ADR_LIM(14680064), .FAST_HANDOFF(1)) cpu (
         .CLK(clk_cpu), .CLK_N(clk_cpu_n), .ADR_OUT(cpu_a), .DATA_IN(cpu_din), .DATA_OUT(cpu_dout), .DATA_EN(),
+        .DBG_IDX(dbg_idx),
         .BERRn(cpu_berr_n), .RESET_INn(!reset), .RESET_OUT(cpu_reset_out), .HALT_INn(!reset), .HALT_OUTn(cpu_halted_n),
         .FC_OUT(cpu_fc), .AVECn(cpu_avec_n), .IPLn(ipl_r), .IPENDn(), .DSACKn(cpu_dsack_n), .SIZE(cpu_siz),
         .ASn(cpu_as_n), .RWn(cpu_rw), .RMCn(cpu_rmc_n), .DSn(cpu_ds_n), .ECSn(), .OCSn(), .DBENn(), .BUS_EN(),

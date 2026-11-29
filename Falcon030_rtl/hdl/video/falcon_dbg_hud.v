@@ -14,14 +14,12 @@
 // at y=40..79) is visible. Navy background:
 //   Rows 0-2: as before (PC, last IO, BERR; VBAS/HHT/VFT/SPSHIFT/SHMODE/CRC;
 //             flags, fetch count, planes/linebytes/height, hdbl/vdbl, frame).
-//   Row 3 y=24..31
-//     cyan 4 hex VCO $FF82C0; lime 8 hex _phystop $42E; yellow 8 hex _frclock
-//     $466; white/lime 8 hex XOR of the $700..$7FF PMMU table (lime iff the
-//     top 24 bits match the TOS image, $0F0000; U-bit writebacks only touch
-//     the low nibble).
-//   Row 4 y=32..39
-//     teal/orange/purple/magenta 8 hex each: descriptors at $700, $740, $7C0,
-//     $7F8 (expected 00000742, 000007C2, 00000001, 00E00001; U sets bit 3).
+//   Row 3 y=24..31  (S8i-DBG: look-ahead INDEX_S + PC in the 8-hex slots)
+//     cyan 4 hex VCO $FF82C0; lime 8 hex look-ahead PC; yellow 8 hex dbg_lock
+//     (soc overlay); white 8 hex INDEX_S (index actually used at the look-ahead).
+//   Row 4 y=32..39  (S8i-DBG: first unexpected BERR + look-ahead A0/A1/EA)
+//     teal 8 hex 1st BERR addr; orange 8 hex A0; purple 8 hex A1 (register
+//     file at STORE_ADR_FORMAT); magenta 8 hex issued EA (ADR_EFF_I).
 //   Row 5 y=40..47
 //     red 8 hex first program fetch outside $00E0xxxx (0 if still in TOS);
 //     orange 8 hex previous $E0 fetch; grey 6 hex last $700..$7FF read
@@ -52,9 +50,9 @@ module falcon_dbg_hud (
     input  wire        hdbl,
     input  wire        vdbl,
     input  wire [7:0]  frame,
-    // Packed post-PMMU debug (see falcon_core.v):
-    //  [383:352] d700  [351:320] d740  [319:288] d7c0  [287:256] d7f8
-    //  [255:224] tblxor [223:192] phystop [191:160] frclock
+    // Packed debug (see falcon_core.v), S8i-DBG:
+    //  [383:352] 1st BERR A  [351:320] A0  [319:288] A1  [287:256] EA
+    //  [255:224] INDEX_S     [223:192] look-ahead PC  [191:160] dbg_lock (soc)
     //  [159:144] vco    [143:128] reserved
     //  [127:96]  outpc  [95:64] prevpc
     //  [63:40]   walk_a [39:8] walk_d  [7:0] unused
