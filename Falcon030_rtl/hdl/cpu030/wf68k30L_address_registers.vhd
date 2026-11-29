@@ -166,6 +166,7 @@ signal IDX_N   : std_logic_vector(2 downto 0) := "000";
 signal IDX_L   : std_logic := '0';
 signal IDX_A   : std_logic := '0'; -- [AX1] tracked index is an An
 signal AIDX_PEND : bit; -- [AX1] index An has a write-back pending
+signal IDX_SEL_I : std_logic_vector(2 downto 0); -- [AX1] local copy; IDX_SEL is an out port (Gowin EX4967)
 -- [F100] IDX_DEBUG: snapshot of an indexed EA at PC = DB_TARGET (xaaes env loop lea (1,a2,d0.l),a2).
 -- Not reset (survives the MiNT COLD reboot after the fault). Pruned by synthesis when DBG_IDX is unused.
 constant DB_TARGET : std_logic_vector(31 downto 0) := x"01FB114A";
@@ -206,11 +207,13 @@ signal SCALE            : std_logic_vector(1 downto 0); -- Scale information for
 signal SFC_REG          : std_logic_vector(2 downto 0); -- Special function code registers.
 signal USP_REG          : std_logic_vector(31 downto 0); -- User stack pointer (refers to A7 in the user mode.).
 begin
-    IDX_SEL <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
+    IDX_SEL_I <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
+    IDX_SEL <= IDX_SEL_I;
     -- [AX1] Same hazard as F97 for an An index: moveal (d,a6),a0 / movea.w d6,a1 / move.b (0,a0,a1.l),d0
     -- (TOS 4.04 form_alert parser $E226F2) used the old A1 -> "|" seen as "||" -> 4th button -> BERR $FF1100.
-    AIDX_PEND <= '1' when AR_USED_1(3) = '1' and AR_USED_1(2 downto 0) = IDX_SEL else
-                 '1' when AR_USED_2(3) = '1' and AR_USED_2(2 downto 0) = IDX_SEL else '0';
+    -- Use IDX_SEL_I, not the out port IDX_SEL (Gowin EX4967 dropped AIDX_PEND in S8h).
+    AIDX_PEND <= '1' when AR_USED_1(3) = '1' and AR_USED_1(2 downto 0) = IDX_SEL_I else
+                 '1' when AR_USED_2(3) = '1' and AR_USED_2(2 downto 0) = IDX_SEL_I else '0';
     DBG_A5 <= AR(5); -- FalconFPGA DIAG
     DBG_SP <= ISP_REG; -- FalconFPGA DIAG STR
     DBG_AR <= AR(0) & AR(1) & AR(2) & AR(3) & AR(4) & AR(5) & AR(6) & USP_REG & ISP_REG & MSP_REG; -- [F77]
