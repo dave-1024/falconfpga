@@ -80,7 +80,7 @@ module falcon_core (
     // Packed post-PMMU debug (see falcon_dbg_hud.v): descriptors, table XOR,
     // _phystop, _frclock, VCO, first fetch outside $E0, last table-walk.
     output wire [383:0] dbg_cycs,
-    output wire [3:0]   dbg_ncyc,      // [0] = has left $E0 program space
+    output wire [19:0]  dbg_ncyc,      // [19:12] look-ahead CNT, [11:4] first |/] char, [0] left $E0
     output reg  [255:0] dbg_io_ring,   // 8 x {addr[15:0], data[15:0]}, oldest in [31:0]
     output reg  [255:0] dbg_pc_ring    // 8 x pc[31:0], oldest in [31:0]; frozen after leave
 );
@@ -236,21 +236,56 @@ module falcon_core (
             end
         end
     end
-    assign dbg_ncyc = {3'b000, left_e0};
-    // [S8i-DBG] form_alert look-ahead snapshot. Declared here so dbg_cycs can use it
+    // [S8i-DBG2] form_alert look-ahead snapshot. Declared here so dbg_cycs can use it
     // (a later declaration would be a 1-bit implicit net in Verilog).
+    // dbg_idx pack: [239:208] F_A0, [207:176] F_A1, [175:144] F_XS,
+    //               [143:112] L_A0, [111:80] L_A1, [79:48] L_XS,
+    //               [47:40] CNT, [39:32] FL, [31:0] L_PC.
     wire [239:0] dbg_idx;
-    // [S8i-DBG] Row 4: first unexpected BERR addr, then A0, A1, issued EA
-    // from the last form_alert look-ahead ($E226F2..$E22700). Row 3 lime/yellow:
-    // INDEX_S (the index actually used) and the look-ahead PC. Do not use
-    // cycs[191:160] (falcon_soc overwrites it with dbg_lock).
-    // dbg_idx pack: [239:208] A0, [207:176] A1, [175:144] INDEX_S@6,
-    //               [143:112] EA@6, [111:80] PC.
-    assign dbg_cycs = {berr1_a, dbg_idx[239:208], dbg_idx[207:176], dbg_idx[143:112],
-                       dbg_idx[175:144], dbg_idx[111:80], vlog1,
-                       dbg_vco, 16'h0000,
-                       outpc, prevpc,
-                       walk_a, walk_d, 8'h00};
+    wire [7:0] idx_cnt = dbg_idx[47:40];
+    // Data-space read (FC 001 / 101). Program space is FC x10 and must not arm EA.
+    wire data_rd_as = as_d && !cpu_as_n && cpu_rw && (cpu_fc[1:0] == 2'b01);
+    // EA from the actual bus address when AS falls for the look-ahead read.
+    // Not reset: must still be on the HUD after the bombs. FPGA config zeros the regs.
+    reg [31:0] ea_first = 32'd0, ea_last = 32'd0, ea_pipe = 32'd0, ea_pend = 32'd0;
+    reg [31:0] pipe_a0 = 32'd0, pipe_a1 = 32'd0, pipe_xs = 32'd0;
+    reg [7:0]  pipe_char = 8'd0, idx_cnt_d = 8'd0;
+    reg        ea_arm = 1'b0, ea_wait = 1'b0, first_ea_v = 1'b0, pipe_v = 1'b0;
+    wire [7:0] rd_byte = ea_pend[0] ? cpu_din[7:0] : cpu_din[15:8]; // 16-bit port, word duplicated
+    always @(posedge clk_cpu) begin
+        idx_cnt_d <= idx_cnt;
+        if (idx_cnt != idx_cnt_d && idx_cnt != 8'd0)
+            ea_arm <= 1'b1;
+        if (ea_arm && data_rd_as) begin
+            ea_arm  <= 1'b0;
+            ea_last <= cpu_a;
+            ea_pend <= cpu_a;
+            ea_wait <= 1'b1;
+            if (!first_ea_v) begin
+                first_ea_v <= 1'b1;
+                ea_first   <= cpu_a;
+            end
+        end
+        if (ea_wait && rd_done) begin
+            ea_wait <= 1'b0;
+            if (!pipe_v && (rd_byte == 8'h7C || rd_byte == 8'h5D)) begin
+                pipe_v    <= 1'b1;
+                pipe_char <= rd_byte;
+                pipe_a0   <= dbg_idx[143:112];
+                pipe_a1   <= dbg_idx[111:80];
+                pipe_xs   <= dbg_idx[79:48];
+                ea_pipe   <= ea_pend;
+            end
+        end
+    end
+    assign dbg_ncyc = {idx_cnt, pipe_char, 3'b000, left_e0};
+    // Row 4 FIRST A0/A1/XS/EA, row 5 LAST, row 3 first '|' or ']' (0 if none).
+    // [191:160] is LAST XS — falcon_soc must pass cycs through (no dbg_lock overlay).
+    assign dbg_cycs = {dbg_idx[239:208], dbg_idx[207:176], dbg_idx[175:144], ea_first,
+                       dbg_idx[143:112], dbg_idx[111:80],
+                       dbg_idx[79:48], ea_last,
+                       pipe_a0, pipe_a1,
+                       pipe_xs, ea_pipe};
 
     WF68K30L_TOP #(.CLK_N_EXT(1), .CACHES(0), .WA_ADR_HI(0), .WA_ADR_LIM(14680064), .FAST_HANDOFF(1)) cpu (
         .CLK(clk_cpu), .CLK_N(clk_cpu_n), .ADR_OUT(cpu_a), .DATA_IN(cpu_din), .DATA_OUT(cpu_dout), .DATA_EN(),

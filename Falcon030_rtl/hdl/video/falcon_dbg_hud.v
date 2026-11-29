@@ -14,12 +14,13 @@
 // at y=40..79) is visible. Navy background:
 //   Rows 0-2: as before (PC, last IO, BERR; VBAS/HHT/VFT/SPSHIFT/SHMODE/CRC;
 //             flags, fetch count, planes/linebytes/height, hdbl/vdbl, frame).
-//   Row 3 y=24..31  (S8i-DBG: look-ahead INDEX_S + PC in the 8-hex slots)
-//     cyan 4 hex VCO $FF82C0; lime 8 hex look-ahead PC; yellow 8 hex dbg_lock
-//     (soc overlay); white 8 hex INDEX_S (index actually used at the look-ahead).
-//   Row 4 y=32..39  (S8i-DBG: first unexpected BERR + look-ahead A0/A1/EA)
-//     teal 8 hex 1st BERR addr; orange 8 hex A0; purple 8 hex A1 (register
-//     file at STORE_ADR_FORMAT); magenta 8 hex issued EA (ADR_EFF_I).
+//   Row 3 y=24..31  (S8i-DBG2: first look-ahead whose char was '|' or ']')
+//     4 x 8 hex: A0, A1, INDEX_S, bus EA. Then 2 hex CNT and 2 hex CHAR.
+//     All zero if no '|' or ']' was seen.
+//   Row 4 y=32..39  (S8i-DBG2: FIRST look-ahead)
+//     4 x 8 hex: A0, A1, INDEX_S, bus EA (AS falling of the data read).
+//   Row 5 y=40..47  (S8i-DBG2: LAST look-ahead)
+//     4 x 8 hex: A0, A1, INDEX_S, bus EA.
 //   Row 5 y=40..47
 //     red 8 hex first program fetch outside $00E0xxxx (0 if still in TOS);
 //     orange 8 hex previous $E0 fetch; grey 6 hex last $700..$7FF read
@@ -50,14 +51,13 @@ module falcon_dbg_hud (
     input  wire        hdbl,
     input  wire        vdbl,
     input  wire [7:0]  frame,
-    // Packed debug (see falcon_core.v), S8i-DBG:
-    //  [383:352] 1st BERR A  [351:320] A0  [319:288] A1  [287:256] EA
-    //  [255:224] INDEX_S     [223:192] look-ahead PC  [191:160] dbg_lock (soc)
-    //  [159:144] vco    [143:128] reserved
-    //  [127:96]  outpc  [95:64] prevpc
-    //  [63:40]   walk_a [39:8] walk_d  [7:0] unused
+    // Packed debug (see falcon_core.v), S8i-DBG2:
+    //  [383:256] FIRST A0, A1, INDEX_S, bus EA   (row 4)
+    //  [255:128] LAST  A0, A1, INDEX_S, bus EA   (row 5)
+    //  [127:0]   PIPE  A0, A1, INDEX_S, bus EA   (row 3; first '|' or ']')
+    //  ncyc[19:12] look-ahead count, [11:4] pipe char, [0] left $E0
     input  wire [383:0] cycs,
-    input  wire [3:0]   ncyc,          // ncyc[0] = has left $E0 (program space)
+    input  wire [19:0]  ncyc,          // [19:12] CNT, [11:4] CHAR, [0] left $E0
     input  wire [255:0] io_ring,       // 8 x {addr[15:0], data[15:0]}, [31:0] oldest
     input  wire [255:0] pc_ring,       // 8 x pc[31:0], [31:0] oldest
     output wire        hit,
@@ -69,19 +69,20 @@ module falcon_dbg_hud (
     localparam [23:0] TBLXOR_HI  = 24'h0F0000; // expected table XOR, ignoring U/M nibble
     wire crc_ok = (tos_crc == TOS_CRC_OK);
     wire left_e0 = ncyc[0];
-    wire [31:0] d700    = cycs[383:352];
-    wire [31:0] d740    = cycs[351:320];
-    wire [31:0] d7c0    = cycs[319:288];
-    wire [31:0] d7f8    = cycs[287:256];
-    wire [31:0] tblxor  = cycs[255:224];
-    wire [31:0] phystop = cycs[223:192];
-    wire [31:0] frclock = cycs[191:160];
-    wire [15:0] vco     = cycs[159:144];
-    wire [31:0] outpc   = cycs[127:96];
-    wire [31:0] prevpc  = cycs[95:64];
-    wire [23:0] walk_a  = cycs[63:40];
-    wire [31:0] walk_d  = cycs[39:8];
-    wire tbl_hi_ok = (tblxor[31:8] == TBLXOR_HI);
+    wire [7:0]  idx_cnt   = ncyc[19:12];
+    wire [7:0]  pipe_char = ncyc[11:4];
+    wire [31:0] f_a0    = cycs[383:352];
+    wire [31:0] f_a1    = cycs[351:320];
+    wire [31:0] f_xs    = cycs[319:288];
+    wire [31:0] f_ea    = cycs[287:256];
+    wire [31:0] l_a0    = cycs[255:224];
+    wire [31:0] l_a1    = cycs[223:192];
+    wire [31:0] l_xs    = cycs[191:160];
+    wire [31:0] l_ea    = cycs[159:128];
+    wire [31:0] p_a0    = cycs[127:96];
+    wire [31:0] p_a1    = cycs[95:64];
+    wire [31:0] p_xs    = cycs[63:32];
+    wire [31:0] p_ea    = cycs[31:0];
 
     // 5x7 hex (and '=' '@') in an 8x8 cell, rows 0..6, columns 1..5 of the cell.
     function [4:0] hexrow;
@@ -283,43 +284,53 @@ module falcon_dbg_hud (
             else if (col >= 7'd36 && col <= 7'd37)
                 ch = {1'b0, frame[4*(2-(col-7'd36))-1 -: 4]};
         end else if (row == 4'd3) begin
-            if (col == 7'd0) begin is_bar = 1'b1; bar_rgb = 24'h00C0C0; end
-            else if (col >= 7'd1 && col <= 7'd4)
-                ch = {1'b0, vco[4*(4-(col-7'd1))-1 -: 4]};
-            else if (col == 7'd6) begin is_bar = 1'b1; bar_rgb = 24'h80FF00; end
-            else if (col >= 7'd7 && col <= 7'd14)
-                ch = {1'b0, phystop[4*(8-(col-7'd7))-1 -: 4]};
-            else if (col == 7'd16) begin is_bar = 1'b1; bar_rgb = 24'hF0C000; end
-            else if (col >= 7'd17 && col <= 7'd24)
-                ch = {1'b0, frclock[4*(8-(col-7'd17))-1 -: 4]};
-            else if (col == 7'd26) begin is_bar = 1'b1; bar_rgb = tbl_hi_ok ? 24'h80FF00 : 24'hC00000; end
-            else if (col >= 7'd27 && col <= 7'd34)
-                ch = {1'b0, tblxor[4*(8-(col-7'd27))-1 -: 4]};
+            // PIPE (first '|' or ']'): A0, A1, INDEX_S, bus EA, then CNT and CHAR.
+            if (col == 7'd0) begin is_bar = 1'b1; bar_rgb = 24'hF0C000; end
+            else if (col >= 7'd1 && col <= 7'd8)
+                ch = {1'b0, p_a0[4*(8-(col-7'd1))-1 -: 4]};
+            else if (col == 7'd10) begin is_bar = 1'b1; bar_rgb = 24'hF0C000; end
+            else if (col >= 7'd11 && col <= 7'd18)
+                ch = {1'b0, p_a1[4*(8-(col-7'd11))-1 -: 4]};
+            else if (col == 7'd20) begin is_bar = 1'b1; bar_rgb = 24'hF0C000; end
+            else if (col >= 7'd21 && col <= 7'd28)
+                ch = {1'b0, p_xs[4*(8-(col-7'd21))-1 -: 4]};
+            else if (col == 7'd30) begin is_bar = 1'b1; bar_rgb = 24'hF0C000; end
+            else if (col >= 7'd31 && col <= 7'd38)
+                ch = {1'b0, p_ea[4*(8-(col-7'd31))-1 -: 4]};
+            else if (col == 7'd40) begin is_bar = 1'b1; bar_rgb = 24'h80FF00; end
+            else if (col >= 7'd41 && col <= 7'd42)
+                ch = {1'b0, idx_cnt[4*(2-(col-7'd41))-1 -: 4]};
+            else if (col == 7'd44) begin is_bar = 1'b1; bar_rgb = (pipe_char==8'h7C || pipe_char==8'h5D) ? 24'h80FF00 : 24'h808080; end
+            else if (col >= 7'd45 && col <= 7'd46)
+                ch = {1'b0, pipe_char[4*(2-(col-7'd45))-1 -: 4]};
         end else if (row == 4'd4) begin
+            // FIRST look-ahead
             if (col == 7'd0) begin is_bar = 1'b1; bar_rgb = 24'h00E0C0; end
             else if (col >= 7'd1 && col <= 7'd8)
-                ch = {1'b0, d700[4*(8-(col-7'd1))-1 -: 4]};
+                ch = {1'b0, f_a0[4*(8-(col-7'd1))-1 -: 4]};
             else if (col == 7'd10) begin is_bar = 1'b1; bar_rgb = 24'hF08000; end
             else if (col >= 7'd11 && col <= 7'd18)
-                ch = {1'b0, d740[4*(8-(col-7'd11))-1 -: 4]};
+                ch = {1'b0, f_a1[4*(8-(col-7'd11))-1 -: 4]};
             else if (col == 7'd20) begin is_bar = 1'b1; bar_rgb = 24'hC000F0; end
             else if (col >= 7'd21 && col <= 7'd28)
-                ch = {1'b0, d7c0[4*(8-(col-7'd21))-1 -: 4]};
+                ch = {1'b0, f_xs[4*(8-(col-7'd21))-1 -: 4]};
             else if (col == 7'd30) begin is_bar = 1'b1; bar_rgb = 24'hC00080; end
             else if (col >= 7'd31 && col <= 7'd38)
-                ch = {1'b0, d7f8[4*(8-(col-7'd31))-1 -: 4]};
+                ch = {1'b0, f_ea[4*(8-(col-7'd31))-1 -: 4]};
         end else if (row == 4'd5) begin
-            if (col == 7'd0) begin is_bar = 1'b1; bar_rgb = left_e0 ? 24'hC00000 : 24'h00C000; end
+            // LAST look-ahead
+            if (col == 7'd0) begin is_bar = 1'b1; bar_rgb = 24'hC00000; end
             else if (col >= 7'd1 && col <= 7'd8)
-                ch = {1'b0, outpc[4*(8-(col-7'd1))-1 -: 4]};
+                ch = {1'b0, l_a0[4*(8-(col-7'd1))-1 -: 4]};
             else if (col == 7'd10) begin is_bar = 1'b1; bar_rgb = 24'hF08000; end
             else if (col >= 7'd11 && col <= 7'd18)
-                ch = {1'b0, prevpc[4*(8-(col-7'd11))-1 -: 4]};
-            else if (col == 7'd20) begin is_bar = 1'b1; bar_rgb = 24'h808080; end
-            else if (col >= 7'd21 && col <= 7'd26)
-                ch = {1'b0, walk_a[4*(6-(col-7'd21))-1 -: 4]};
-            else if (col >= 7'd28 && col <= 7'd35)
-                ch = {1'b0, walk_d[4*(8-(col-7'd28))-1 -: 4]};
+                ch = {1'b0, l_a1[4*(8-(col-7'd11))-1 -: 4]};
+            else if (col == 7'd20) begin is_bar = 1'b1; bar_rgb = 24'hC000F0; end
+            else if (col >= 7'd21 && col <= 7'd28)
+                ch = {1'b0, l_xs[4*(8-(col-7'd21))-1 -: 4]};
+            else if (col == 7'd30) begin is_bar = 1'b1; bar_rgb = 24'hC00080; end
+            else if (col >= 7'd31 && col <= 7'd38)
+                ch = {1'b0, l_ea[4*(8-(col-7'd31))-1 -: 4]};
         end else if (row == 4'd6 || row == 4'd7) begin
             // Four IO slots per row, 10 cells each (bar + 4 addr + 4 data + gap).
             // row 6: slots 0-3, row 7: slots 4-7. Slot 0 is oldest.

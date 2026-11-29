@@ -279,7 +279,7 @@ module falcon_soc (
     wire [15:0] dbg_vco;
     wire        dbg_reset_out;
     wire [383:0] dbg_cycs;
-    wire [3:0]   dbg_ncyc;
+    wire [19:0]  dbg_ncyc;
     wire [255:0] dbg_io_ring, dbg_pc_ring;
 
     // ---- blitter $FF8A00 (falcon_blitter.v wraps the proven stBlitter.sv) ----
@@ -556,7 +556,7 @@ module falcon_soc (
     reg [3:0]  pl_s, pl_p;
     reg        ro_s, ro_p, hl_s, hl_p, rr_s, rr_p, vbll_s, vbll_p, hd_s, hd_p, vd_s, vd_p;
     reg [383:0] cycs_s, cycs_p;
-    reg [3:0]   ncyc_s, ncyc_p;
+    reg [19:0]  ncyc_s, ncyc_p;
     reg [255:0] ioring_s, ioring_p, pcring_s, pcring_p;
     always @(posedge clk_pixel) begin
         pc_s  <= dbg_pc;           pc_p  <= pc_s;
@@ -580,8 +580,9 @@ module falcon_soc (
         vbll_s<= vbl;              vbll_p<= vbll_s;
         hd_s  <= hdbl;             hd_p  <= hd_s;
         vd_s  <= vdbl;             vd_p  <= vd_s;
-        // S8d DEBUG: HUD row 3 yellow slot (old _frclock, vlog1 = 0 since 8a0cc24) = 0000 + {pll_wdog status, lock losses}
-        cycs_s<= {dbg_cycs[383:192], 16'h0000, dbg_lock, dbg_cycs[159:0]};   cycs_p<= cycs_s;
+        // [S8i-DBG2] pass all 12 cycs words through (row 3/4/5 = pipe/first/last snapshots).
+        // dbg_lock is no longer overlaid on [191:160] (that slot is LAST INDEX_S).
+        cycs_s<= dbg_cycs;   cycs_p<= cycs_s;
         ncyc_s<= dbg_ncyc;         ncyc_p<= ncyc_s;
         // (dialog debug build 2: rows 6-7 = frozen blitter start ring, slot k = entry k, oldest first)
         ioring_s<= w_ring;
@@ -603,7 +604,7 @@ module falcon_soc (
     reg [3:0]  pl_f;
     reg        ro_f, hl_f, rr_f, vbll_f, hd_f, vd_f, crst_f, terr_f;
     reg [383:0] cycs_f;
-    reg [3:0]   ncyc_f;
+    reg [19:0]  ncyc_f;
     reg [255:0] ioring_f, pcring_f;
     always @(posedge clk_pixel) begin
         if (cx == 10'd0 && cy == 10'd0) begin
