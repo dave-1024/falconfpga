@@ -407,9 +407,10 @@ module falcon_soc (
 
     wire        nat_go;     // VID-SPLIT 3: native line start (RGB frame-buffer decode)
     wire [9:0]  nat_line;
+    wire [23:0] fb_base_v;   // FB-LATCH: base latched at VBL by vtim
     falcon_scanout scanout (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
-        .fb_base(fb_base), .planes(planes), .st_shifter(st_shifter), .hdbl(hdbl), .vdbl(vdbl),
+        .fb_base(fb_base_v), .planes(planes), .st_shifter(st_shifter), .hdbl(hdbl), .vdbl(vdbl),
         .height(height), .linebytes(linebytes), .dbg_pal(scan_pal),
         .use_fb(mon_rgb), .nat_go(nat_go), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
@@ -429,7 +430,7 @@ module falcon_soc (
         .vft(dbg_vft), .vdb(nat_vdb), .vdbl(nat_vdbl), .height(height),
         .fb_base(fb_base), .linebytes(linebytes),
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
-        .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
+        .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
         .line_go(nat_go), .pline_o(nat_line), .vl_o(), .hc_o()
     );
 

@@ -39,6 +39,7 @@ module falcon_videl_timing (
     output reg         vbl,             // level, IPL4
     output reg         frame_start,     // 1-clk pulse at native line 0
     output reg  [23:0] vcount,          // live $FF8205/07/09
+    output reg  [23:0] fb_base_l,       // screen base latched at VBL (scanout uses this, not the live base)
     output reg         line_go,         // VID-SPLIT 3: 1-clk pulse at hc 0 of each native picture line (first of a doubled pair)
     output reg  [9:0]  pline_o,         // VID-SPLIT 3: native picture line index for line_go
     output reg  [9:0]  vl_o,            // native monitor line (debug/sim)
@@ -101,7 +102,11 @@ module falcon_videl_timing (
         vl_o <= vl; hc_o <= hc;
         line_go <= in_pic && first && (hc == 12'd0);
         if (in_pic && first && (hc == 12'd0)) pline_o <= pline;
-        if (vl == 10'd0 && hc == 12'd0) line_base <= fb_base;
+        // FB-LATCH (BLI-23, 29 Nov 2026): as on the ST/Falcon, $FF8201/03(/0D) only take effect when the video
+        // counter is reloaded at VBL; a base written during the frame shows from the next frame. The scanout gets the
+        // same latched value, so a double-buffered game (Frontier/FrontBench) no longer shows its new buffer with
+        // the old VBL palette for one frame. vcount ($FF8205/07/09) stays the live counter. RGB: vs0 = 0 (as before).
+        if (vl == vs0 && hc == 12'd0) begin line_base <= fb_base; fb_base_l <= fb_base; end
         if (hc == 12'd0 || (de && !de_n)) begin acc <= 12'd0; off <= 12'd0; end
         else if (de_n) begin
             // off advances linebytes per hde_end clocks (<= 1 byte/clk)
