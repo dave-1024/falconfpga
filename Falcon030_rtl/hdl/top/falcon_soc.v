@@ -119,8 +119,8 @@ module falcon_soc (
             core_reset <= 1'b0;
     end
 
-    // loader and CPU share the lowest arbiter port: loader only while cpu_reset
-    wire        cpu_req  = cpu_reset ? 1'b0 : mem_req;
+    // loader and CPU share the lowest arbiter port: loader only while cpu_reset.
+    // cpu_req is defined with the DBG3 mem_sel mux just below (cpu_reset ? 0 : mem_sel).
     wire        use_ld   = cpu_reset & ld_req;
 
     // blitter master shares the CPU arbiter port while falcon_bus has parked the CPU (blt_g32)
@@ -144,17 +144,23 @@ module falcon_soc (
     reg  [15:0] m_rdata_c = 16'h0000;
     always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
     // [S8i-DBG3] idle-cycle steal of 256 bytes at first form_alert look-ahead A0.
-    // dump_active has priority over the CPU and the blitter for one word at a time.
+    // Keep the DBG2 a_cpu_req structure: cpu_reset is AND-gated onto the already-muxed
+    // CPU/steal request, then the blitter mux is unchanged. Putting dump_active in
+    // front of cpu_reset (build 1) grew the clk32_core -> clk_sd80 path
+    // cpu_reset_s1 -> creq_r by enough to fail setup (-1.386 ns).
     // mem_ack is hidden from falcon_core while the steal is in flight (see .mem_ack below).
     reg         dump_active = 1'b0;
     reg         dump_req    = 1'b0;
     reg  [23:1] dump_a      = 23'd0;
 
-    wire        a_cpu_req = dump_active ? dump_req : (blt_g_c ? blt_mreq_c : cpu_req);
-    wire [23:1] a_cpu_a   = dump_active ? dump_a   : (blt_g_c ? blt_ma_c : mem_a);
-    wire        a_cpu_we  = dump_active ? 1'b0     : (blt_g_c ? blt_mwe_c : mem_we);
-    wire [1:0]  a_cpu_be  = dump_active ? 2'b11    : (blt_g_c ? 2'b11 : mem_be);
-    wire [15:0] a_cpu_d   = dump_active ? 16'h0000 : (blt_g_c ? blt_mwd_c : mem_wdata);
+    // dump sits only on the mem_req input, never in front of cpu_reset or the blitter.
+    wire        mem_sel   = dump_active ? dump_req : mem_req;
+    wire        cpu_req   = cpu_reset ? 1'b0 : mem_sel;
+    wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
+    wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : (dump_active ? dump_a : mem_a);
+    wire        a_cpu_we  = blt_g_c ? blt_mwe_c : (dump_active ? 1'b0 : mem_we);
+    wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : (dump_active ? 2'b11 : mem_be);
+    wire [15:0] a_cpu_d   = blt_g_c ? blt_mwd_c : mem_wdata;
 
     // Dialog debug 6 (BLI-9): write watch on the 8-byte plane group the scanout probe shows (native line 100,
     // col 320). Every write accepted on the arbiter CPU port (CPU or blitter) to that group is logged into an
