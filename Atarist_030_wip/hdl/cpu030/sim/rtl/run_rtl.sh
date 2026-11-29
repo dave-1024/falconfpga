@@ -7,6 +7,8 @@
 # vblank-sync loop (prog_loop.s) is not slower than with the original core.
 # [F97] prog_fidx.s: indexed EA whose index Dn was written by the previous instruction (full format,
 # brief, memory indirect), expect_fidx.txt.
+# [AX1] prog_axidx.s: same hazard with an An index (movea.w/movea.l then (0,a0,a1.l)), expect_axidx.txt.
+# [AX1] prog_alert.s: TOS 4.04 form_alert parser; run only if TOS404_IMG (or tos404.img) is present.
 # [SL1] prog_slmmu.s: MiNT xaaes env loop (jsr strlen; lea (1,a2,d0.l),a2), PMMU on, ATC/cache flush, empty string.
 # prog_irqwb.s (not in this loop, slow): same tail under periodic level-4 interrupts, run by hand.
 # Usage: run_rtl.sh [scratch dir, default /tmp/sim030rtl]. Needs GHDL >= 4 and m68k binutils.
@@ -28,7 +30,7 @@ for p in a b; do
     [ "$sr" = "2700" ] && { echo "FAIL prog $p dly $d: level 4 taken with SR mask 7"; fail=1; }
   done
 done
-for p in chk branch cas2 memind shift fidx slmmu dw2 mdx mrmw madda; do
+for p in chk branch cas2 memind shift fidx slmmu dw2 mdx mrmw madda axidx; do
   m68k-linux-gnu-as -m68030 --register-prefix-optional $H/prog_$p.s -o p.o
   m68k-linux-gnu-ld -Ttext=0xfc0000 -o p.elf p.o 2>/dev/null; m68k-linux-gnu-objcopy -O binary p.elf p.bin
   python3 -c "d=open('p.bin','rb').read(); d+=b'\\xff'*(len(d)%2); open('prog_$p.hex','w').write('\\n'.join('%04x'%(d[i]<<8|d[i+1]) for i in range(0,len(d),2))+'\\n')"
@@ -183,4 +185,33 @@ python3 -c "d=open('p.bin','rb').read(); d+=b'\\xff'*(len(d)%2); open('prog_mmut
 $G -r $O tb030 -gROMFILE=prog_mmut.hex -gWS=0 -gCIMODE=1 -gSTOPDONE=1 -gMAXCLK=100000 2>/dev/null > r.log || true
 mt=$(grep "WR   A=00003400 " r.log | awk '{print $1}' | awk 'NR>1{printf "blk%d %.2f ", NR-1, ($1-p)/8} {p=$1}' | sed 's/ $//')
 { [ "$mt" = "$(cat $H/expect_mmut.txt)" ] || [ "$mt" = "$(cat $H/expect_mmut_f157n.txt)" ] || [ "$mt" = "$(cat $H/expect_mmut_f157y.txt)" ]; } || { echo "FAIL prog_mmut: $mt"; fail=1; }
-[ $fail = 0 ] && echo "PASS: no interrupt taken above the SR mask, all runs finished, chk/branch results match, SP writeback/push ok, BERR no-writeback ok, loop timing ok, instruction cache ok, data cache ok, PMMU stage 1 ok, MMU configuration exception ok, PMMU translation ok, PFLUSH/PLOAD/PTEST ok, long/limit/indirect/S ok, short indirect ok, write rerun ok, MMU instruction clocks ok, PRM F-line forms ok"
+# [AX1] TOS 4.04 form_alert parser (prog_alert.s, expect_alert.txt). Needs a TOS 4.04
+# image to splice in the $E22672 parser (TOS404_IMG, or tos404.img next to this script).
+# Skipped if none is found, so the default suite still runs without a ROM dump.
+# Checks no write to $FF1100 (the bomb).
+tos=${TOS404_IMG:-}
+for cand in "$H/tos404.img" /workspace/falcon_2026-11-24/tos404.img; do
+  [ -z "$tos" ] && [ -f "$cand" ] && tos=$cand
+done
+if [ -n "$tos" ] && [ -f "$tos" ]; then
+  m68k-linux-gnu-as -m68030 --register-prefix-optional $H/prog_alert.s -o p.o
+  m68k-linux-gnu-ld -Ttext=0xfc0000 -o p.elf p.o 2>/dev/null; m68k-linux-gnu-objcopy -O binary p.elf p.bin
+  python3 -c "
+rom=open('$tos','rb').read()
+def hexw(d,n): open(n,'w').write('\\n'.join('%04x'%(d[i]<<8|d[i+1]) for i in range(0,len(d),2))+'\\n')
+d=bytearray(open('p.bin','rb').read()); d+=b'\\xff'*(0x3000-len(d))
+f=bytearray(rom[0x22672:0x22810]); 
+for o,n in ((0xe22672,0xfc1000),(0xe34f3e,0xfc2000)):
+    f[:]=f.replace(bytes.fromhex('4eb9')+o.to_bytes(4,'big'),bytes.fromhex('4eb9')+n.to_bytes(4,'big'))
+m=rom[0x34f3e:0x34f62]
+d[0x1000:0x1000+len(f)]=f; d[0x2000:0x2000+len(m)]=m; hexw(d,'prog_alert.hex')
+"
+  for ws in 0 1 3 7; do
+    $G -r $O tb030 -gROMFILE=prog_alert.hex -gWS=$ws -gMAXCLK=40000 2>/dev/null > r.log || true
+    grep -q "A=00FF1100" r.log && { echo "FAIL prog_alert WS=$ws: write to \$FF1100"; fail=1; }
+    [ "$(bwres)" = "$(cat $H/expect_alert.txt)" ] && grep -q DONE r.log || { echo "FAIL prog_alert WS=$ws: $(bwres)"; fail=1; }
+  done
+else
+  echo "SKIP prog_alert (set TOS404_IMG to a TOS 4.04 image to run it)"
+fi
+[ $fail = 0 ] && echo "PASS: no interrupt taken above the SR mask, all runs finished, chk/branch results match, SP writeback/push ok, BERR no-writeback ok, loop timing ok, instruction cache ok, data cache ok, PMMU stage 1 ok, MMU configuration exception ok, PMMU translation ok, PFLUSH/PLOAD/PTEST ok, long/limit/indirect/S ok, short indirect ok, write rerun ok, MMU instruction clocks ok, PRM F-line forms ok, AX1 An-index ok"
