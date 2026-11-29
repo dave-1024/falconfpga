@@ -143,11 +143,18 @@ module falcon_soc (
     reg         m_ack_c = 1'b0;
     reg  [15:0] m_rdata_c = 16'h0000;
     always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
-    wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
-    wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : mem_a;
-    wire        a_cpu_we  = blt_g_c ? blt_mwe_c : mem_we;
-    wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : mem_be;
-    wire [15:0] a_cpu_d   = blt_g_c ? blt_mwd_c : mem_wdata;
+    // [S8i-DBG3] idle-cycle steal of 256 bytes at first form_alert look-ahead A0.
+    // dump_active has priority over the CPU and the blitter for one word at a time.
+    // mem_ack is hidden from falcon_core while the steal is in flight (see .mem_ack below).
+    reg         dump_active = 1'b0;
+    reg         dump_req    = 1'b0;
+    reg  [23:1] dump_a      = 23'd0;
+
+    wire        a_cpu_req = dump_active ? dump_req : (blt_g_c ? blt_mreq_c : cpu_req);
+    wire [23:1] a_cpu_a   = dump_active ? dump_a   : (blt_g_c ? blt_ma_c : mem_a);
+    wire        a_cpu_we  = dump_active ? 1'b0     : (blt_g_c ? blt_mwe_c : mem_we);
+    wire [1:0]  a_cpu_be  = dump_active ? 2'b11    : (blt_g_c ? 2'b11 : mem_be);
+    wire [15:0] a_cpu_d   = dump_active ? 16'h0000 : (blt_g_c ? blt_mwd_c : mem_wdata);
 
     // Dialog debug 6 (BLI-9): write watch on the 8-byte plane group the scanout probe shows (native line 100,
     // col 320). Every write accepted on the arbiter CPU port (CPU or blitter) to that group is logged into an
@@ -175,7 +182,7 @@ module falcon_soc (
         .dma_req(dma_req), .dma_we(dma_we), .dma_a(dma_a), .dma_d(dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(use_ld), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
-        .cpu_rd2(!blt_g_c && !cpu_reset && mem_rd2),
+        .cpu_rd2(!blt_g_c && !cpu_reset && !dump_active && mem_rd2),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog)
     );
@@ -249,7 +256,7 @@ module falcon_soc (
     falcon_core core (
         .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
-        .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
+        .mem_wdata(mem_wdata), .mem_ack(mem_ack & ~dump_active), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
@@ -281,6 +288,112 @@ module falcon_soc (
     wire [383:0] dbg_cycs;
     wire [19:0]  dbg_ncyc;
     wire [255:0] dbg_io_ring, dbg_pc_ring;
+
+    // [S8i-DBG3] Capture 256 bytes at FIRST look-ahead A0 (dbg_cycs[383:352] = F_A0).
+    // Prefer idle-cycle steals on the CPU SDRAM port; also snoop any CPU read in the
+    // window. The helper firmware cannot be changed (no flash), so the dump is shown
+    // as a hex+ASCII overlay (y=264..399) rather than shipped over the helper UART.
+    localparam [1:0] D_IDLE = 2'd0, D_REQ = 2'd1, D_HOLD = 2'd2;
+    wire [31:0] dump_a0_w  = dbg_cycs[383:352];
+    wire        dump_go    = (dump_a0_w != 32'd0);
+    wire [23:0] dump_base  = {dump_a0_w[23:1], 1'b0};
+    (* syn_ramstyle = "distributed_ram" *) reg [15:0] dump_ram [0:127];
+    reg  [127:0] dump_valid = 128'd0;
+    reg  [7:0]  dump_n     = 8'd0;
+    reg         dump_done  = 1'b0;
+    reg  [1:0]  dump_st    = D_IDLE;
+    reg  [6:0]  dump_idx   = 7'd0;
+    reg  [10:0] dump_tmo   = 11'd0;
+    reg         m_ack_d    = 1'b0;
+    reg         snoop_pend = 1'b0;
+    reg  [23:1] snoop_a    = 23'd0;
+    wire        m_ack_rise = m_ack_c & ~m_ack_d;
+    integer     di;
+    initial begin
+        for (di = 0; di < 128; di = di + 1) dump_ram[di] = 16'h0000;
+    end
+    wire [6:0]  snoop_idx = snoop_a - dump_base[23:1];
+    wire        snoop_in  = (snoop_a >= dump_base[23:1]) &&
+                            (snoop_a <= (dump_base[23:1] + 23'd127));
+    always @(posedge clk_cpu) begin
+        m_ack_d <= m_ack_c;
+        if (core_reset) begin
+            dump_active <= 1'b0;
+            dump_req    <= 1'b0;
+            dump_st     <= D_IDLE;
+            dump_tmo    <= 11'd0;
+            snoop_pend  <= 1'b0;
+            // keep dump_ram / dump_done / dump_n if already captured (F_A0 is sticky)
+        end else begin
+            // Snoop CPU reads that land in the window (address held with mem_req).
+            if (!dump_active && dump_go && mem_req && !mem_we) begin
+                snoop_a    <= mem_a;
+                snoop_pend <= 1'b1;
+            end else if (snoop_pend && m_ack_rise && !dump_active) begin
+                if (snoop_in) begin
+                    dump_ram[snoop_idx] <= m_rdata_c;
+                    if (!dump_valid[snoop_idx]) begin
+                        dump_valid[snoop_idx] <= 1'b1;
+                        if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
+                    end
+                end
+                snoop_pend <= 1'b0;
+            end else if (!mem_req)
+                snoop_pend <= 1'b0;
+
+            if (dump_n == 8'd128)
+                dump_done <= 1'b1;
+
+            case (dump_st)
+                D_IDLE: begin
+                    dump_active <= 1'b0;
+                    dump_req    <= 1'b0;
+                    dump_tmo    <= 11'd0;
+                    if (dump_go && !dump_done && !cpu_req && !blt_g_c && !m_ack_c) begin
+                        // next unfilled word, or dump_idx if already valid keep scanning
+                        if (!dump_valid[dump_idx]) begin
+                            dump_a      <= dump_base[23:1] + {16'd0, dump_idx};
+                            dump_active <= 1'b1;
+                            dump_req    <= 1'b1;
+                            snoop_pend  <= 1'b0;
+                            dump_st     <= D_REQ;
+                        end else if (dump_idx == 7'd127) begin
+                            dump_done <= 1'b1;
+                        end else
+                            dump_idx <= dump_idx + 7'd1;
+                    end
+                end
+                D_REQ: begin
+                    dump_tmo <= dump_tmo + 11'd1;
+                    if (m_ack_rise) begin
+                        dump_ram[dump_idx] <= m_rdata_c;
+                        if (!dump_valid[dump_idx]) begin
+                            dump_valid[dump_idx] <= 1'b1;
+                            if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
+                        end
+                        dump_req <= 1'b0;
+                        dump_st  <= D_HOLD;
+                    end else if (dump_tmo == 11'd2047) begin
+                        // give the CPU the port back; retry this word later
+                        dump_req    <= 1'b0;
+                        dump_active <= 1'b0;
+                        dump_st     <= D_IDLE;
+                    end
+                end
+                D_HOLD: begin
+                    if (!m_ack_c) begin
+                        dump_active <= 1'b0;
+                        if (dump_idx == 7'd127)
+                            dump_done <= 1'b1;
+                        else
+                            dump_idx <= dump_idx + 7'd1;
+                        dump_st <= D_IDLE;
+                    end
+                end
+                default: dump_st <= D_IDLE;
+            endcase
+        end
+    end
 
     // ---- blitter $FF8A00 (falcon_blitter.v wraps the proven stBlitter.sv) ----
     wire        p_sel_blt, p_uds, p_lds, blt_done, blt_br, blt_bg, cpu_cyc_tog, blt_irq_n;
@@ -558,6 +671,9 @@ module falcon_soc (
     reg [383:0] cycs_s, cycs_p;
     reg [19:0]  ncyc_s, ncyc_p;
     reg [255:0] ioring_s, ioring_p, pcring_s, pcring_p;
+    reg [23:0]  dbase_s, dbase_p;
+    reg [7:0]   dn_s, dn_p;
+    reg         dgo_s, dgo_p, ddn_s, ddn_p;
     always @(posedge clk_pixel) begin
         pc_s  <= dbg_pc;           pc_p  <= pc_s;
         ba_s  <= dbg_berr_addr;    ba_p  <= ba_s;
@@ -593,6 +709,10 @@ module falcon_soc (
         // (BLI-9: row 9 slot 7 = scanout pixel probe at native line 100, col 320 instead of blitter d_first)
         pcring_s<= (dbg_berr_count != 16'd0) ? {scan_probe, {5'd0, w_seq, w_nblt}, {8'd0, scan_probe_a, 1'b0}, blt_dbg[31:0], dbg_pc_ring[127:0]} : dbg_pc_ring;
         pcring_p<= pcring_s;
+        dbase_s <= dump_base;  dbase_p <= dbase_s;
+        dn_s    <= dump_n;     dn_p    <= dn_s;
+        dgo_s   <= dump_go;    dgo_p   <= dgo_s;
+        ddn_s   <= dump_done;  ddn_p   <= ddn_s;
     end
     // Freeze a consistent snapshot at the first pixel of the frame.
     reg [31:0] pc_f, ba_f, crc_f;
@@ -606,6 +726,9 @@ module falcon_soc (
     reg [383:0] cycs_f;
     reg [19:0]  ncyc_f;
     reg [255:0] ioring_f, pcring_f;
+    reg [23:0]  dbase_f;
+    reg [7:0]   dn_f;
+    reg         dgo_f, ddn_f;
     always @(posedge clk_pixel) begin
         if (cx == 10'd0 && cy == 10'd0) begin
             pc_f   <= pc_p;
@@ -635,6 +758,10 @@ module falcon_soc (
             ncyc_f <= ncyc_p;
             ioring_f <= ioring_p;
             pcring_f <= pcring_p;
+            dbase_f  <= dbase_p;
+            dn_f     <= dn_p;
+            dgo_f    <= dgo_p;
+            ddn_f    <= ddn_p;
             frame_f<= frame_c;
             frame_c<= frame_c + 8'd1;
         end
@@ -656,12 +783,23 @@ module falcon_soc (
         .hit(hud_hit), .r(hud_r), .g(hud_g), .b(hud_b)
     );
 
+    wire        dump_hit;
+    wire [7:0]  dump_r, dump_g, dump_b;
+    wire [6:0]  dump_ra;
+    wire [15:0] dump_rq = dump_ram[dump_ra];
+    falcon_dbg_memdump u_dump (
+        .cx(cx), .cy(cy),
+        .base(dbase_f), .nwords(dn_f), .go(dgo_f), .done(ddn_f),
+        .rdata(dump_rq), .raddr(dump_ra),
+        .hit(dump_hit), .r(dump_r), .g(dump_g), .b(dump_b)
+    );
+
     wire [7:0] pic_r = !show_bar ? scan_r : in_tray ? tray_r : err_s[1] ? 8'hC0 : bar_rgb[23:16];
     wire [7:0] pic_g = !show_bar ? scan_g : in_tray ? tray_g : err_s[1] ? 8'h00 : bar_rgb[15:8];
     wire [7:0] pic_b = !show_bar ? scan_b : in_tray ? tray_b : err_s[1] ? 8'h00 : bar_rgb[7:0];
-    assign vr = hud_hit ? hud_r : pic_r;
-    assign vg = hud_hit ? hud_g : pic_g;
-    assign vb = hud_hit ? hud_b : pic_b;
+    assign vr = hud_hit ? hud_r : dump_hit ? dump_r : pic_r;
+    assign vg = hud_hit ? hud_g : dump_hit ? dump_g : pic_g;
+    assign vb = hud_hit ? hud_b : dump_hit ? dump_b : pic_b;
     // vid_rd2 is produced by the scanout and also generated by the arbiter from the
     // address; the arbiter's sd_rd2 is what sdram.v sees.
 

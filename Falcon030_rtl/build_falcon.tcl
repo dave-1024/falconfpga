@@ -37,6 +37,7 @@ add_file $F/hdl/video/falcon_sdp_ram.v
 add_file $F/hdl/video/falcon_scanout.v
 add_file $F/hdl/video/falcon_videl_timing.v
 add_file $F/hdl/video/falcon_dbg_hud.v
+add_file $F/hdl/video/falcon_dbg_memdump.v
 add_file $F/hdl/peri/falcon_io.v
 add_file $F/hdl/peri/falcon_nvram.v
 add_file $F/hdl/peri/falcon_ym_stub.v
