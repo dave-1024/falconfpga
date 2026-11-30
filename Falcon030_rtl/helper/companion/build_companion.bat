@@ -1,14 +1,14 @@
 @echo off
-REM Builds FPGA-Companion for the AE350 (ST_HELPER build, docs\ST_HELPER.md
-REM section 7, port steps 1-3). Output: output\helper_companion.bin.
-REM Flash it at 0x0600000 (leading 0, not 0x6000000) with programmer_cli
-REM op 56 --mcuFile --spiaddr 0x600000. Falcon TOS is on the SD card, not flash.
-REM Still never write 0x500000 by accident. See Falcon030_rtl\BUILD.md.
-REM Same toolchain, BSP, start-up files and linker script as
-REM ..\mailbox\build_mailbox.bat: loader.c holds the BUILD_BURN boot_loader
-REM (.bootloader at 0x80000000) that copies the DDR-linked image out of flash.
-REM Sources: ..\fpga-companion\src (FPGA-Companion, Till Harbaum and the
-REM MiSTle-Dev contributors, Apache-2.0) with the AE350 layer in src\ae350.
+REM build_companion.bat - builds the Falcon030 helper firmware "falcon1"
+REM (FPGA-Companion on the AE350 RISC-V helper inside the SOM).
+REM Output: output\helper_companion.bin
+REM Toolchain: AndeSight RDS v5.1.1 (nds32le-elf-newlib-v5) + Gowin RiscV_AE350_SOC_V1.3 BSP.
+REM Set FALCON_TC / FALCON_SDK / FALCON_CYGBIN here or in env.bat next to this file.
+REM Flash: programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion.bin --spiaddr 0x600000
+REM        (0x600000 with a leading 0, never 0x500000, no bulk erase, never flash the BL616).
+REM loader.c holds the BUILD_BURN boot_loader (.bootloader at 0x80000000) that copies the
+REM DDR-linked image out of flash. Sources: ..\fpga-companion\src (FPGA-Companion, Till Harbaum
+REM and the MiSTle-Dev contributors, Apache-2.0) with the AE350 layer in src\ae350.
 setlocal
 set "HERE=%~dp0"
 if exist "%HERE%env.bat" call "%HERE%env.bat"
@@ -58,5 +58,7 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 echo WARNING: no .bootloader section. Do not flash.
 "%OBJDUMP%" -h "%OUT%\helper_companion.adx" | findstr /i ".text .data .bss .bootloader .loader"
 "%SIZE%" "%OUT%\helper_companion.adx"
+certutil -hashfile "%OUT%\helper_companion.bin" SHA256
+for %%A in ("%OUT%\helper_companion.bin") do echo %%~zA bytes
 echo Flash output\helper_companion.bin at 0x0600000. Leading 0. Not 0x6000000.
 endlocal

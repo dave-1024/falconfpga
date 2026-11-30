@@ -10,7 +10,7 @@ is retired for now.
 
 
 ## Repo layout and key docs
-- `Falcon030_rtl/`: the live Falcon core (branch `falcon`). Build `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. Helper source is a copy in `Falcon030_rtl/helper/`; do not build or flash it until the helper cleanup is started.
+- `Falcon030_rtl/`: the live Falcon core (branch `falcon`). Build `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. Helper source (falcon1, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
 - `Atarist_030_wip/`: the ST/STE 68030 core, retired for now. Main build was `build_st_helper.tcl` (cart off, no SD debug);
   `debug_builds/` (e.g. `build_st_helper_hdn.tcl` = main + `SD_WRITE_DEBUG`), `build_legacy/` (retired scripts).
 - Docs: [`handoff/CONTEXT.md`](handoff/CONTEXT.md) (state, next steps) · `Atarist_030_wip/docs/TODO.md` (work order) ·

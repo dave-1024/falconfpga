@@ -56,10 +56,9 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   `hdl/helper` — local copies of the modules the Falcon build uses
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 and STE DMA sound (copied, not wired yet)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — copy of the AE350 helper firmware source, plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon1", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
-  See [BUILD.md](BUILD.md). Do not flash a new helper until the helper cleanup is started, unless
-  you mean to replace the one on the board.
+  See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias).
   The blitter suite is `sim/blit/run.sh`.
 - `docs/DESIGN.md` — v1 design note. Some blocks have moved on since it was written:

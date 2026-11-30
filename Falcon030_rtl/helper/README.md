@@ -32,20 +32,42 @@ JTAG/serial bridge and is never reflashed.
   `src/spi.c`, the `src/bl616`, `src/esp32` and `src/rp2040` board pictures) were not copied here; see them upstream at
   <https://github.com/MiSTle-Dev/FPGA-Companion>.
 - `companion/`: the build for the image that runs on the board, `helper_companion.bin`.
-  - `build_companion.sh`: Linux (Andes AST v5.1.1 + Gowin AE350 BSP; setup in [../docs/BUILD.md](../../Atarist_030_wip/docs/BUILD.md) section 8).
+  - `build_companion.sh`: Linux (Andes AST v5.1.1 + Gowin AE350 BSP; setup in [../BUILD.md](../BUILD.md)).
   - `build_companion.bat`: Windows (AndeSight RDS v5.1.1 toolchain, same flags, same output).
-- `mailbox/`, `ready/`, `st_test/`, `tools/`: the bring-up firmware (the 0xA5 ready stub, the $FFFB00 mailbox test,
-  `MBXTERM.PRG`). History only, superseded by the companion image.
+- `tools/sd_upload.ps1`: upload a file to the SD card over the console (`put`/`h`/`pend`).
+  The old bring-up firmware (0xA5 ready stub, $FFFB00 mailbox test, `MBXTERM.PRG`) was removed on 30 Nov 2026.
 
 ## Build and flash
+
+**1. Get the tools (once).** The Andes AST v5.1.1 toolchain (`nds32le-elf-newlib-v5`; on Linux unpack it with
+`tar xf`) and Gowin's RiscV_AE350_SOC_V1.3 BSP. Defaults: Linux `~/andes/5_1_1/nds32le-elf-newlib-v5/bin` and
+`~/ae350sdk`; Windows `C:\Dev\AndeSight_RDS_v511\...` and `C:\Dev\RiscV_AE350_SOC_V1.3`. Point elsewhere with
+`FALCON_TC` / `FALCON_SDK` (Windows: also `FALCON_CYGBIN`, or an `env.bat` next to the `.bat`). Details:
+[../BUILD.md](../BUILD.md).
+
+**2. Build.** From the repository root:
+
+- Linux: `bash Falcon030_rtl/helper/companion/build_companion.sh`
+- Windows: `Falcon030_rtl\helper\companion\build_companion.bat`
+
+Both make `Falcon030_rtl/helper/companion/output/helper_companion.bin` and print its SHA-256 and size. If you see
+**"WARNING: no .bootloader section. Do not flash."**, do not flash that file. Every build has a different
+checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon1, <date>)`
+on its console when it starts.
+
+**3. Flash** (from the Gowin Programmer folder; find `LOC` with `./programmer_cli --scan-cables` first):
+
 ```
-bash companion/build_companion.sh          # -> companion/output/helper_companion.bin (+ size, SHA-256)
-programmer_cli -d GW5AST-138C --location <loc> --run 56 --mcuFile helper_companion.bin --spiaddr 0x600000
+./programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion.bin --spiaddr 0x600000
+./programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon.fs
 ```
-- **0x600000** (leading zero; not 0x6000000). Op 56 only, no bulk erase. **Never 0x500000**: that is TOS.
-- Back up the `.bin` that is on the board first and roll back to it if the console doesn't come up.
-- The helper starts after the core loads (op 1 reload or power cycle). Boot sequence and the flash handoff:
-  [../docs/ST_HELPER.md](../../Atarist_030_wip/docs/ST_HELPER.md).
+
+- Helper: op **56** at **0x600000** (leading zero; not 0x6000000). **Never 0x500000.**
+- Core: op **53** at address 0. Its end address must stay below 0x500000. The F12 menu needs a core from
+  30 Nov 2026 or later.
+- **No bulk erase** (never ops 10, 14, 47, 52, 64). **Never flash the BL616** (the board's USB chip).
+- Keep a copy of the old `.bin` / `.fs` so you can go back if the console doesn't come up.
+- Power-cycle the board afterwards. The helper starts after the core loads.
 
 ## Console
 BL616 USB serial (Linux `/dev/ttyUSB1`), 115200 8N1. `help` lists the commands: boot/reset (`c`, `w`), images

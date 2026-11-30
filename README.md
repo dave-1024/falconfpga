@@ -15,11 +15,12 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (26 Nov 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
-HDMI video work. Usual tests such as GEMBENCH and FrontBench run. The processor's instruction cache
-is on, and so is its full data cache (TOS in ROM and the computer's main memory), with write-allocate
-as on a real Falcon. The memory chips now run at 80 MHz (build S8f, in flash 0). Next are the
-missing screen modes, which needed the faster memory. Sound, hard disk and the Falcon's DSP chip are not ready yet.
+**Where it stands (30 Nov 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
+HDMI video work, and the on-screen menu now appears when you press **F12**. Usual tests such as
+GEMBENCH and FrontBench run. The processor's caches are on, as on a real Falcon, and the memory chips
+run at 80 MHz. The board's flash now holds core build **O1b** and the new Falcon-only helper
+**falcon1**. Small TOS alert boxes are still broken (see below). Sound, hard disk and the Falcon's
+DSP chip are not ready yet.
 
 The live source is on the [`falcon`](https://github.com/dave-1024/falconfpga/tree/falcon) branch.
 A step-by-step guide to building and flashing it is in
@@ -37,16 +38,19 @@ This GitHub repository's default branch is `main`; clone or check out `falcon` f
 
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
-GEMBENCH 6.31 in ST medium on build S8 (the first 80 MHz memory build; the S8f build in flash 0 has
-the same memory controller): Display 147%, CPU 278%, average 202%. The previous build, C5, scored
-120%, 237% and 169%.
+GEMBENCH 6.31 in ST medium on build S8 (the first 80 MHz memory build): Display 147%, CPU 278%,
+average 202%. Build S8i, which the O1b build now in flash 0 is based on, scored 145%, 278% and 201%.
+The older build C5 scored 120%, 237% and 169%.
 
-## What works
+## What works now
 
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
-  the SD card. The menu needs the new helper "falcon1" and a core from 30 Nov 2026 or later.
+  the SD card. The menu needs a core from 30 Nov 2026 or later (build O1b onward).
+- A **new Falcon-only helper** ("falcon1", the small program that looks after the SD card, the
+  menu and the keyboard). The old ST/STE options are gone: one floppy drive (A:), the TOS image,
+  the monitor setting, and a reset.
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. The default is VGA. You can switch to
   RGB from the on-screen menu (Settings > Monitor). An occasional torn frame is accepted.
@@ -100,6 +104,12 @@ Open problems still carried over from the earlier work:
 
 There is still a debug overlay on the picture, and a few small video blemishes (listed in the
 Falcon README).
+
+## Work in progress
+
+- **The TOS alert-box bug.** The helper has been ruled out (a test build that shut the helper off
+  still showed the fault). The next step is a full simulation of the Falcon core running the TOS
+  alert code, to see where it goes wrong.
 
 ## Planned
 

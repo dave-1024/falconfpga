@@ -16,8 +16,8 @@ You only need to type the commands shown in the grey boxes.
 > [`Falcon030_rtl/README.md`](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
 > Build with `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only.
 > TOS 4.04 is loaded from the SD card (default `TOS404.IMG`), not from the 0x500000 flash slot.
-> Flash the core bitstream at address 0 (op 53). Do not rebuild or reflash the helper firmware
-> until the helper cleanup is started. Never touch the BL616, and do not use a bulk erase.
+> Flash the core bitstream at address 0 (op 53) and the helper ("falcon1") at 0x600000 (op 56).
+> Never touch the BL616, and do not use a bulk erase.
 > Overview and status: the top [README](../README.md).
 
 The rest of this guide describes the retired ST/STE 68030 core in `Atarist_030_wip/`
@@ -138,9 +138,9 @@ scripts this guide should tell builders to use.
    (or `export FALCON_SDK=/your/path`).
 3. From the `falconfpga` folder, run:
    ```
-   bash Atarist_030_wip/helper_fw/companion/build_companion.sh
+   bash Falcon030_rtl/helper/companion/build_companion.sh
    ```
-4. The result is `Atarist_030_wip/helper_fw/companion/output/helper_companion.bin`.
+4. The result is `Falcon030_rtl/helper/companion/output/helper_companion.bin` (helper "falcon1").
 5. If the script prints **"WARNING: no .bootloader section. Do not flash."**, stop: do not flash that file.
 6. A good build prints **no** warning, then the file's SHA-256 and its size (`NNNN bytes`), and ends with
    "Flash output/helper_companion.bin at 0x0600000". Note the SHA-256 so you can tell builds apart.
@@ -150,7 +150,7 @@ scripts this guide should tell builders to use.
 > FPGA-Companion firmware. **Never flash the BL616** (the board's USB chip) for this project.
 
 ### On Windows
-1. Run `Atarist_030_wip\helper_fw\companion\build_companion.bat`. It makes the same file.
+1. Run `Falcon030_rtl\helper\companion\build_companion.bat`. It makes the same file.
 
 **GAP for David:** the Windows toolchain/BSP paths the `.bat` expects are not described in the guide docs.
 

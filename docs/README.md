@@ -40,10 +40,10 @@
 - Falcon v1 design note (branch `falcon`): [Falcon030_rtl/docs/DESIGN.md](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/docs/DESIGN.md).
 
 ## Helper (AE350) and debugging
-- [ST_HELPER.md](../Atarist_030_wip/docs/ST_HELPER.md), [../Atarist_030_wip/helper_fw/README.md](../Atarist_030_wip/helper_fw/README.md),
+- [ST_HELPER.md](../Atarist_030_wip/docs/ST_HELPER.md), [../Falcon030_rtl/helper/README.md](../Falcon030_rtl/helper/README.md),
   [notes/SPI_SDC.md](../Atarist_030_wip/docs/notes/SPI_SDC.md).
-- The Falcon core keeps its own copy of the helper source in `Falcon030_rtl/helper/` (branch `falcon`). Do not
-  build or flash that firmware until the helper cleanup is started.
+- The helper source is `Falcon030_rtl/helper/` (helper "falcon1", 30 Nov 2026). The old ST helper copy in
+  `Atarist_030_wip/helper_fw/` was removed; it is still in the git history (before merge 99d292b).
 - [SD_WRITE_DEBUG.md](../Atarist_030_wip/docs/SD_WRITE_DEBUG.md), [DIAG_OVERLAY.md](../Atarist_030_wip/docs/DIAG_OVERLAY.md), [notes/DEBUG2.md](../Atarist_030_wip/docs/notes/DEBUG2.md).
 
 ## History and reference

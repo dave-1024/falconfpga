@@ -34,8 +34,8 @@ Project overview: the top [README](../README.md). Technical status:
 2. **Gowin Programmer** (`programmer_cli`), which comes with Gowin EDA.
 3. **git**, to download the code.
 4. Your own **TOS 4.04** image (512 KB). Atari TOS is not in this repository.
-5. To build the **helper** firmware (only if you want a new helper image; the one already on
-   the board works):
+5. To build the **helper** firmware ("falcon1", the Falcon-only helper; needed once if your board
+   still has an older helper, otherwise optional):
    - The **Andes AST v5.1.1** toolchain (`nds32le-elf-newlib-v5`), from GitHub
      `andestech/Andes-Development-Kit`, release `ast-v5_1_1-release-linux`.
      A normal RISC-V compiler will **not** do instead.
@@ -108,10 +108,10 @@ fails, do not flash the result.
 
 ## 4. Build the helper (optional)
 
-The helper is a small program that already lives on the board. It looks after the SD card,
-floppy images, USB keyboard and mouse, and the on-screen menu. You only need this step if
-you want to build a new helper image yourself. The firmware already on the board is left
-as it is until a planned helper cleanup starts.
+The helper is a small program that lives on the board. It looks after the SD card, floppy
+images, USB keyboard and mouse, and the F12 on-screen menu. The current helper is **falcon1**
+(30 Nov 2026, Falcon-only). If your board has an older helper, build and flash falcon1 once.
+The F12 menu itself needs a core from 30 Nov 2026 or later.
 
 **On Linux:**
 

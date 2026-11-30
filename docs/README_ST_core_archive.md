@@ -378,9 +378,9 @@ window on the TeraDesk desktop.*
   No ready-made bitstreams are published: this repository is source only.
 
 ## How to try it
-The live core is the Falcon (branch `falcon`): from the repo root, `gw_sh Falcon030_rtl/build_falcon.tcl` (Gowin V1.9.12.03 only). TOS 4.04 is loaded from the SD card. The helper firmware source is copied in `Falcon030_rtl/helper/`; do not rebuild or reflash it until the helper cleanup is started.
+The live core is the Falcon (branch `falcon`): from the repo root, `gw_sh Falcon030_rtl/build_falcon.tcl` (Gowin V1.9.12.03 only). TOS 4.04 is loaded from the SD card. The helper firmware source (falcon1, Falcon-only) is `Falcon030_rtl/helper/`.
 
-The ST core in `Atarist_030_wip/` is retired for now. If you still want that build: `cd Atarist_030_wip` then `gw_sh build_st_helper.tcl`; helper `Atarist_030_wip/helper_fw/companion/build_companion.sh`. Flash with Gowin's `programmer_cli` from a fresh power-cycle: TOS at 0x500000, helper (`helper_companion.bin`, the AE350 firmware, not BL616) at 0x600000, then the core (op 53); power-cycle after. Put floppy images on the SD card.
+The ST core in `Atarist_030_wip/` is retired for now. If you still want that build: `cd Atarist_030_wip` then `gw_sh build_st_helper.tcl`; helper: the old ST helper source `Atarist_030_wip/helper_fw/` was removed on 30 Nov 2026 (get it from git history before 99d292b; the current `Falcon030_rtl/helper/` is Falcon-only). Flash with Gowin's `programmer_cli` from a fresh power-cycle: TOS at 0x500000, helper (`helper_companion.bin`, the AE350 firmware, not BL616) at 0x600000, then the core (op 53); power-cycle after. Put floppy images on the SD card.
 
 Step by step, in plain words: [`docs/HOWTO_BUILD.md`](HOWTO_BUILD.md). Engineer's version (switches, flash
 map, rules): [`Atarist_030_wip/docs/BUILD.md`](../Atarist_030_wip/docs/BUILD.md). All docs: [`docs/README.md`](README.md).
@@ -554,6 +554,6 @@ This tree is **not yet a proven desktop on David’s Console**. Companion firmwa
 - The **Tang SDRAM module** is the plug-in board in **J9**, not the DDR3 soldered on the 138K SOM. Every HDL build
   here needs it (`Atarist_030_wip/`, `reference/rigsdram/`, `reference/misterynano_tc138k/`); only
   `reference/Hybrid030/` does not.
-- `Atarist_030_wip/` runs FPGA-Companion on the SOM's AE350 (source in `Atarist_030_wip/helper_fw/`); the BL616 stays
+- `Atarist_030_wip/` runs FPGA-Companion on the SOM's AE350 (source was in `Atarist_030_wip/helper_fw/`, removed 30 Nov 2026, see git history); the BL616 stays
   the USB JTAG/serial bridge. Stock `reference/misterynano_tc138k/` still expects a BL616 companion, which is not in this repo.
 - Flash map for `Atarist_030_wip/`: bitstream from 0 (ends ~0x4B6000), **TOS at 0x500000**, **helper at 0x600000**.

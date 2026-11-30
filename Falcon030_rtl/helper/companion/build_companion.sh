@@ -1,12 +1,11 @@
 #!/bin/bash
-# Linux mirror of build_companion.bat (AE350 FPGA-Companion helper image).
-# Toolchain: Andes AST v5.1.1 Linux nds32le-elf-newlib-v5 (gcc 10.3.0, commit
-# 80566eec933, same as the laptop's AndeSight RDS v5.1.1), from
-# github.com/andestech/Andes-Development-Kit release ast-v5_1_1-release-linux.
-# BSP: Gowin RiscV_AE350_SOC_V1.3 library/bsp (copied from the laptop).
-# Output: output/helper_companion.bin -> flash at 0x0600000 with programmer_cli
-# op 56 --mcuFile --spiaddr 0x600000. The Falcon core loads TOS from the SD card,
-# not from flash. Still never write 0x500000 by accident. See Falcon030_rtl/BUILD.md.
+# build_companion.sh - builds the Falcon030 helper firmware "falcon1" on Linux
+# (FPGA-Companion on the AE350 RISC-V helper inside the SOM). Mirror of build_companion.bat.
+# Toolchain: Andes AST v5.1.1 Linux nds32le-elf-newlib-v5 (gcc 10.3.0), from
+# github.com/andestech/Andes-Development-Kit release ast-v5_1_1-release-linux (unpack with tar xf).
+# BSP: Gowin RiscV_AE350_SOC_V1.3 library/bsp. Paths: FALCON_TC / FALCON_SDK (defaults below).
+# Output: output/helper_companion.bin -> programmer_cli --run 56 --mcuFile helper_companion.bin
+# --spiaddr 0x600000 (leading 0; never 0x500000, no bulk erase, never flash the BL616).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 FALCON_TC=${FALCON_TC:-$HOME/andes/5_1_1/nds32le-elf-newlib-v5/bin}
