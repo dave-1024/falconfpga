@@ -164,6 +164,9 @@ architecture BEHAVIOR of WF68K30L_ADDRESS_REGISTERS is
 signal IDX_TRK : bit := '0';                                   -- [F97] INDEX follows the live Dn
 signal IDX_N   : std_logic_vector(2 downto 0) := "000";
 signal IDX_L   : std_logic := '0';
+signal IDX_A   : std_logic := '0'; -- [AX1] tracked index is an An
+signal AIDX_PEND : bit; -- [AX1] index An has a write-back pending
+signal IDX_SEL_I : std_logic_vector(2 downto 0); -- [AX1] local copy; IDX_SEL is an out port (Gowin EX4967)
 -- [F100] IDX_DEBUG: snapshot of an indexed EA at PC = DB_TARGET (xaaes env loop lea (1,a2,d0.l),a2).
 -- Not reset (survives the MiNT COLD reboot after the fault). Pruned by synthesis when DBG_IDX is unused.
 constant DB_TARGET : std_logic_vector(31 downto 0) := x"01FB114A";
@@ -204,7 +207,13 @@ signal SCALE            : std_logic_vector(1 downto 0); -- Scale information for
 signal SFC_REG          : std_logic_vector(2 downto 0); -- Special function code registers.
 signal USP_REG          : std_logic_vector(31 downto 0); -- User stack pointer (refers to A7 in the user mode.).
 begin
-    IDX_SEL <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
+    IDX_SEL_I <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
+    IDX_SEL <= IDX_SEL_I;
+    -- [AX1] Same hazard as F97 for an An index: moveal (d,a6),a0 / movea.w d6,a1 / move.b (0,a0,a1.l),d0
+    -- (TOS 4.04 form_alert parser $E226F2) used the old A1 -> "|" seen as "||" -> 4th button -> BERR $FF1100.
+    -- Use IDX_SEL_I, not the out port IDX_SEL (Gowin EX4967 dropped AIDX_PEND in S8h).
+    AIDX_PEND <= '1' when AR_USED_1(3) = '1' and AR_USED_1(2 downto 0) = IDX_SEL_I else
+                 '1' when AR_USED_2(3) = '1' and AR_USED_2(2 downto 0) = IDX_SEL_I else '0';
     DBG_A5 <= AR(5); -- FalconFPGA DIAG
     DBG_SP <= ISP_REG; -- FalconFPGA DIAG STR
     DBG_AR <= AR(0) & AR(1) & AR(2) & AR(3) & AR(4) & AR(5) & AR(6) & USP_REG & ISP_REG & MSP_REG; -- [F77]
@@ -309,6 +318,7 @@ begin
     variable ADR_EFF_VAR        : std_logic_vector(31 downto 0);
     variable ADR_EFF_TMP        : std_logic_vector(31 downto 0);
     variable ADR_MUX            : std_logic_vector(31 downto 0);
+    variable AIDX_V             : std_logic_vector(31 downto 0); -- [AX1]
     variable BASE_DISPL         : std_logic_vector(31 downto 0);
     variable I_S_IS             : std_logic_vector(3 downto 0); 
     variable INDEX              : std_logic_vector(31 downto 0) := x"00000000";    
@@ -367,6 +377,18 @@ begin
                     end loop;
                     INDEX(15 downto 0) := AR(conv_integer(EXT_WORD(14 downto 12)))(15 downto 0);
                 end if;
+            elsif IDX_TRK = '1' and IDX_A = '1' then -- [AX1] forward the An write-back into INDEX.
+                if IDX_N = "111" and SBIT = '1' and MBIT = '1' then AIDX_V := MSP_REG;
+                elsif IDX_N = "111" and SBIT = '1' then AIDX_V := ISP_REG;
+                elsif IDX_N = "111" then AIDX_V := USP_REG;
+                else AIDX_V := AR(conv_integer(IDX_N)); end if;
+                if IDX_L = '1' then INDEX := AIDX_V;
+                else
+                    for i in 31 downto 16 loop
+                        INDEX(i) := AIDX_V(15);
+                    end loop;
+                    INDEX(15 downto 0) := AIDX_V(15 downto 0);
+                end if;
             elsif IDX_TRK = '1' and IDX_L = '1' then -- [F97] forward the Dn write-back into INDEX.
                 INDEX := INDEX_LIVE;
             elsif IDX_TRK = '1' then
@@ -383,8 +405,11 @@ begin
             elsif STORE_ADR_FORMAT = '1' then
                 IDX_N <= EXT_WORD(14 downto 12);
                 IDX_L <= EXT_WORD(11);
-                if EXT_WORD(15) = '0' and INDEX_PEND = '1' then IDX_TRK <= '1'; else IDX_TRK <= '0'; end if;
-            elsif INDEX_PEND = '0' then
+                IDX_A <= EXT_WORD(15);
+                if EXT_WORD(15) = '0' and INDEX_PEND = '1' then IDX_TRK <= '1';
+                elsif EXT_WORD(15) = '1' and AIDX_PEND = '1' then IDX_TRK <= '1'; -- [AX1]
+                else IDX_TRK <= '0'; end if;
+            elsif (IDX_A = '0' and INDEX_PEND = '0') or (IDX_A = '1' and AIDX_PEND = '0') then
                 IDX_TRK <= '0';
             end if;
             --

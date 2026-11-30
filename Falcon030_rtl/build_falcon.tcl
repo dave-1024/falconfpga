@@ -18,6 +18,8 @@ puts $fh "`define FALCON"
 puts $fh "`define ST_HELPER"
 puts $fh "`define ST_HELPER_USB"
 puts $fh "`define ST_HELPER_OSD"
+# HG-1 debug only: FALCON_HELPER_GATE=1 freezes helper HID inputs 2 s after each mouse-button edge
+if {[info exists ::env(FALCON_HELPER_GATE)] && $::env(FALCON_HELPER_GATE) eq "1"} { puts $fh "`define FALCON_HELPER_GATE" }
 # no TTRAM (v1), no ST chipset, no 68000, no GSTMCU
 close $fh
 
@@ -104,6 +106,7 @@ add_file $F/hdl/misc/dualshock2.v
 add_file $F/hdl/misc/hid.v
 add_file $F/hdl/misc/mcu_spi.v
 add_file $F/hdl/misc/osd_u8g2.v
+add_file $F/hdl/misc/falcon_osd_hdmi.v
 add_file $F/hdl/misc/sd_card.v
 add_file $F/hdl/misc/sd_rw.v
 add_file $F/hdl/misc/sdcmd_ctrl.v

@@ -1,12 +1,13 @@
 /*
   console.c - COM4 command line of the AE350 FPGA-Companion port.
 
-  There is no OSD yet (port step 5), so the companion's file selector and
-  system menu are reachable as text commands on UART2 (U15/V14 -> BL616
-  USB serial, COM4 on David's laptop). Every command ends with Enter.
-  The same UART is the ST's $FFFB00 mailbox, so lines that are not commands
-  are answered "helper: got N bytes: ..." like mailbox v4 (the self-test
-  cartridge relies on that).
+  Falcon030 build (BLI-15): the remote console on UART2 (U15/V14 -> BL616
+  USB serial). Every command ends with Enter. The F12 OSD menu is the same
+  companion menu (falcon.xml); these commands reach it and the images from
+  a PC (key/type/mouse/click/mount/reset are used to drive the board
+  remotely). The Falcon core has one floppy (A:, image 0) and loads TOS from
+  image 4; there is no B:, ACSI or $FFFB00 mailbox decode on the Falcon bus,
+  so lines that are not commands are just echoed ("helper: got N bytes").
 
   Uses the unmodified FPGA-Companion sdc.c / sysctrl.c / inifile.c /
   config.c (Till Harbaum and the MiSTle-Dev contributors, Apache-2.0).
@@ -26,7 +27,8 @@
 #include "../menu.h"
 #include "ae350_hw.h"
 
-static const char *drive_name[4] = { "A:", "B:", "ACSI 0", "ACSI 1" };
+/* Falcon core: image 0 = floppy A:, image 4 = TOS ROM (read by tos_loader.v) */
+static const char *drive_name[5] = { "A:", "-", "-", "-", "TOS" };
 
 
 /* SD_WRITE_DEBUG core ring (sd_card.v SDC cmd 9): last n card writes */
@@ -100,25 +102,25 @@ static void help(void) {
          "  usb          USB keyboard/mouse status (Console USB-A ports, fabric host)\r\n"
          "  s            core status over the companion link (SYS target)\r\n"
          "  i            core IRQ line and pending sources\r\n"
-         "  w / c        reset / cold-boot the ST (sysctrl R=1 / R=3, then 0)\r\n"
+         "  w / c        reset the Falcon (sysctrl R=1 / R=3, then 0; TOS stays loaded)\r\n"
          "  sd [init]    SD card and drive status [re-initialise the card]\r\n"
          "  ls [dir]     list an SD directory (default /sd)\r\n"
-         "  mount <d> <file>  insert an image: d = a, b (floppy .st), h0, h1 (ACSI .hd/.img)\r\n"
-         "  eject <d>    remove the image from drive d\r\n"
+         "  mount a <file>  insert a floppy image (.st) in A:\r\n"
+         "  eject a      remove the floppy image from A:\r\n"
          "  sdlog on|off log every core SD request: SDLOG #n R/W drv img-lba -> card-lba, timeouts\r\n"
          "  scrc <f>     CRC32 of every 512 byte sector of /sd/<f> (read-only)\r\n"
          "  get <f> [off] [len]  hex dump of /sd/<f> (read-only, default 512 bytes)\r\n"
          "  sdwlog [n]   last n card writes / direct-map base sets / inserts (SD_WRITE_DEBUG core)\r\n"
          "  sdrw         sd_rw.v state, CMD24 time, WERR/give-up/timeout/bad-token counts (SD_WRITE_DEBUG core)\r\n"
          "  sdstate      core SD state: direct-map bases A/B, request states (SD_WRITE_DEBUG core)\r\n"
-         "  save         write the mounted images to /sd/atarist.ini (mounted at boot)\r\n"
+         "  save         write the menu settings and A: to /sd/falcon.ini (mounted at boot)\r\n"
          "  cfg          dump the core's XML config\r\n"
          "  spd [n]      bit-bang delay per half SCK period (default 2)\r\n"
          "  xml [n]      link test: read the core's gzip'd XML config n times (default 1)\r\n"
-         "  key <k> ...  press keys on the ST via the core's HID target: a-z 0-9 ret esc\r\n"
+         "  key <k> ...  press keys on the Falcon via the core's HID target: a-z 0-9 ret esc\r\n"
          "               space tab bs del up down left right f1-f10 help undo, alt+x ctrl+x shift+x\r\n"
-         "  type <text>  type text on the ST (letters, digits, space, '.')\r\n"
-         "  mouse <dx> <dy>  move the ST mouse;  click [2]  left click (2 = double)\r\n"
+         "  type <text>  type text on the Falcon (letters, digits, space, '.')\r\n"
+         "  mouse <dx> <dy>  move the mouse;  click [2]  left click (2 = double)\r\n"
          "  put <f> / h <hex> / pend  upload a file to /sd (PC script, hex lines)\r\n"
          "  crc <f>      size and CRC32 of /sd/<f>\r\n"
          "  ?            this help; other lines are echoed in upper case\r\n");
@@ -133,9 +135,7 @@ static int sd_ready(void) {
 static int parse_drive(const char *s) {
   if(!s) return -1;
   if(!strcasecmp(s, "a") || !strcasecmp(s, "a:") || !strcmp(s, "0")) return 0;
-  if(!strcasecmp(s, "b") || !strcasecmp(s, "b:") || !strcmp(s, "1")) return 1;
-  if(!strcasecmp(s, "h0") || !strcasecmp(s, "hd0") || !strcmp(s, "2")) return 2;
-  if(!strcasecmp(s, "h1") || !strcasecmp(s, "hd1") || !strcmp(s, "3")) return 3;
+  /* BLI-15: no B: or ACSI on the Falcon core (sd_card only serves images 0 and 4) */
   return -1;
 }
 
@@ -162,7 +162,7 @@ static void irq_report(void) {
 }
 
 static void st_reset(int cold) {
-  printf(cold ? "ST cold boot via sysctrl R=3\r\n" : "ST reset via sysctrl R=1\r\n");
+  printf(cold ? "Falcon cold reset via sysctrl R=3\r\n" : "Falcon reset via sysctrl R=1\r\n");
   sys_set_val('R', cold ? 3 : 1);
   vTaskDelay(pdMS_TO_TICKS(100));
   sys_set_val('R', 0);
@@ -180,7 +180,7 @@ static void sd_status(void) {
          ((st & 0xF0) == 0x80) ? "ready" : "not ready: no card, card not routed to the FPGA, or init failed",
          type[(st >> 2) & 3]);
   printf("FAT: %s\r\n", sdc_get_cwd(0) ? "mounted as /sd" : "not mounted");
-  for(int d = 0; d < 4; d++) {
+  for(int d = 0; d < 5; d += 4) {               /* A: and TOS */
     char *n = sdc_get_image_name(d);
     printf("  drive %d %-7s %s%s%s\r\n", d, drive_name[d], n ? sdc_get_cwd(d) : "", n ? "/" : "", n ? n : "(empty)");
   }
@@ -198,8 +198,7 @@ static void sd_ls(const char *path) {
     if(f_readdir(&dir, &fno) != FR_OK || !fno.fname[0]) break;
     const char *dot = strrchr(fno.fname, '.');
     const char *tag = "";
-    if(dot && !strcasecmp(dot, ".st")) tag = "  [floppy: mount a/b]";
-    else if(dot && (!strcasecmp(dot, ".hd") || !strcasecmp(dot, ".img"))) tag = "  [hard disk: mount h0/h1]";
+    if(dot && !strcasecmp(dot, ".st")) tag = "  [floppy: mount a]";
     else if(dot && !strcasecmp(dot, ".msa")) tag = "  [MSA: convert to .ST first]";
     if(fno.fattrib & AM_DIR) printf("  %-40s  <DIR>\r\n", fno.fname);
     else printf("  %-40s %10lu%s\r\n", fno.fname, (unsigned long)fno.fsize, tag);
@@ -529,20 +528,20 @@ static void run_line(const char *line) {
   if(!strcmp(c, "ls")) { sd_ls(argc > 1 ? argv[1] : NULL); return; }
   if(!strcmp(c, "mount")) {
     int d = parse_drive(argc > 1 ? argv[1] : NULL);
-    if(d < 0 || argc < 3) { printf("usage: mount a|b|h0|h1 <file>\r\n"); return; }
+    if(d < 0 || argc < 3) { printf("usage: mount a <file>\r\n"); return; }
     sd_mount(d, argv[2]);
     return;
   }
   if(!strcmp(c, "eject")) {
     int d = parse_drive(argc > 1 ? argv[1] : NULL);
-    if(d < 0) { printf("usage: eject a|b|h0|h1\r\n"); return; }
+    if(d < 0) { printf("usage: eject a\r\n"); return; }
     sd_eject(d);
     return;
   }
   if(!strcmp(c, "save")) {
     if(!sd_ready()) return;
-    inifile_write("atarist.ini");
-    printf("settings written to %s/atarist.ini\r\n", CARD_MOUNTPOINT);
+    inifile_write("falcon.ini");                 /* BLI-15: never atarist.ini (ST core) */
+    printf("settings written to %s/falcon.ini\r\n", CARD_MOUNTPOINT);
     return;
   }
   if(!strcmp(c, "key") || !strcmp(c, "type") || !strcmp(c, "mouse") || !strcmp(c, "click")) {

@@ -854,6 +854,7 @@ wire        sd_clk_unused, sd_cke_unused;
 wire [9:0]  hdmi_cx, hdmi_cy;
 wire        hdmi_hs, hdmi_vs, hdmi_de, hdmi_vbl, hdmi_hbl;
 wire [7:0]  hdmi_r, hdmi_g, hdmi_b;
+wire [7:0]  soc_r, soc_g, soc_b;      // BLI-24: scanout picture before the helper OSD
 wire [63:0] sd_img_size;
 wire [7:0]  sd_img_mounted;
 wire        sd_busy, sd_done, sd_err, sd_rd_byte_strobe;
@@ -911,12 +912,46 @@ wire [7:0]  keyboard_matrix_in =
 wire [5:0]  hid_mouse;
 wire [7:0]  hid_joy [4];
 
+// HG-1 helper-isolation test (debug builds only: FALCON_HELPER_GATE=1 in the build env).
+// Every mouse-button edge passes through to the IKBD, then all helper HID inputs (keys, mouse
+// motion/buttons, joystick, user reset, monitor option) are frozen for 2 s, so whatever GEM does
+// after a click (e.g. the form_alert parse) runs with the helper link quiet. Release builds: wires.
+wire [7:0] gate_kbd_in; wire [5:0] gate_mouse; wire [4:0] gate_joy1;
+wire       gate_user_reset, gate_video;
+wire       system_video_h;   // sysctrl option V (VID-SPLIT), before the HG-1 gate
+`ifdef FALCON_HELPER_GATE
+reg [26:0] hg_cnt = 27'd0;
+reg [5:0]  hg_mouse = 6'd0;
+reg [4:0]  hg_joy1 = 5'd0;
+reg        hg_rst = 1'b0, hg_vid = 1'b0;
+reg [7:0]  hg_edges = 8'd0;
+wire       hg_frozen = (hg_cnt != 27'd0);
+always @(posedge clk32) begin
+    if (por32) begin hg_cnt <= 27'd0; hg_edges <= 8'd0; end
+    else if (hg_frozen) hg_cnt <= hg_cnt - 27'd1;
+    else begin
+        hg_mouse <= hid_mouse; hg_joy1 <= hid_joy[0][4:0]; hg_rst <= system_reset[0]; hg_vid <= system_video_h;
+        if (hid_mouse[5:4] != hg_mouse[5:4]) begin hg_cnt <= 27'd64_000_000; hg_edges <= hg_edges + 8'd1; end
+    end
+end
+assign gate_kbd_in = hg_frozen ? 8'hff : keyboard_matrix_in;
+assign gate_mouse  = hg_mouse;
+assign gate_joy1   = hg_joy1;
+assign gate_user_reset = hg_rst;
+assign gate_video  = hg_vid;
+`else
+assign gate_kbd_in = keyboard_matrix_in;
+assign gate_mouse  = hid_mouse;
+assign gate_joy1   = hid_joy[0][4:0];
+assign gate_user_reset = system_reset[0];
+assign gate_video  = system_video_h;
+`endif
+
 // LEDs: [0] ROM/TOS loader done (was rom_fetch), [1] CPU running
 assign rom_fetch   = ~cpu_reset & ram_ready & ~tos_err;
 assign leds_int_n  = {4'b1111, cpu_halted_n, ~(cpu_reset | tos_err)};
 
 // VID-SPLIT: helper option "V" (falcon.xml list Monitor): 0 = VGA 60 Hz, 1 = RGB 50/60 Hz -> $FF8006 b7:6
-wire system_video;
 falcon_soc u_soc (
     .clk_32          ( clk32        ),
     .clk_sd          ( clk_sd       ),
@@ -925,8 +960,8 @@ falcon_soc u_soc (
     .clk_pixel       ( clk_hdmi     ),
     .por             ( soc_reset    ),
     .loader_reset    ( por32        ),
-    .user_reset      ( system_reset[0] ),
-    .mon_rgb         ( system_video ),
+    .user_reset      ( gate_user_reset ),
+    .mon_rgb         ( gate_video ),
     .sd_clk          ( sd_clk_unused ),
     .sd_cke          ( sd_cke_unused ),
     .sd_cs           ( O_sdram_cs_n ),
@@ -961,12 +996,12 @@ falcon_soc u_soc (
     .fdc_sd_din      ( sd_wr_data   ),
     .fdc_sd_dout_strobe ( sd_rd_byte_strobe ),
     .keyboard_matrix_out ( keyboard_matrix_out ),
-    .keyboard_matrix_in  ( keyboard_matrix_in ),
-    .joy0            ( hid_mouse    ),
-    .joy1            ( hid_joy[0][4:0] ),
+    .keyboard_matrix_in  ( gate_kbd_in  ),
+    .joy0            ( gate_mouse   ),
+    .joy1            ( gate_joy1    ),
     .cx(hdmi_cx), .cy(hdmi_cy),
     .hsync(hdmi_hs), .vsync(hdmi_vs), .de(hdmi_de),
-    .vr(hdmi_r), .vg(hdmi_g), .vb(hdmi_b),
+    .vr(soc_r), .vg(soc_g), .vb(soc_b),   // BLI-24: through falcon_osd_hdmi
     .vbl(hdmi_vbl), .hbl(hdmi_hbl),
     .scan_underrun   ( scan_underrun ),
     .cpu_halted_n    ( cpu_halted_n ),
@@ -1002,6 +1037,16 @@ mcu_spi mcu (
     .mcu_osd_din(osd_data_out), .mcu_sdc_din(sdc_data_out)
 );
 
+// BLI-24: the helper's OSD (F12 menu) on HDMI. The Falcon top had the OSD SPI target unconnected (osd_data_out
+// = 8'h55, no st_helper_osd), so the helper drew its menu into nothing and swallowed the keys while it was "open".
+falcon_osd_hdmi u_osd (
+    .clk(clk32), .reset(por32),
+    .data_in_strobe(mcu_osd_strobe), .data_in_start(mcu_start), .data_in(mcu_data_out),
+    .clk_pixel(clk_hdmi), .cx(hdmi_cx), .cy(hdmi_cy),
+    .r_in(soc_r), .g_in(soc_g), .b_in(soc_b),
+    .r_out(hdmi_r), .g_out(hdmi_g), .b_out(hdmi_b)
+);
+
 sysctrl sysctrl (
     .clk(clk32), .reset(por32),
     .data_in_strobe(mcu_sys_strobe), .data_in_start(mcu_start),
@@ -1016,7 +1061,7 @@ sysctrl sysctrl (
     .port_status(loader_status), .port_out_available(8'd0), .port_out_strobe(),
     .port_out_data(8'd0), .port_in_available(8'd0), .port_in_strobe(), .port_in_data(),
     .rtc(),
-    .system_chipset(), .system_memory(), .system_video(system_video), .system_reset(system_reset),
+    .system_chipset(), .system_memory(), .system_video(system_video_h), .system_reset(system_reset),
     .system_scanlines(), .system_volume(), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
     .system_port_mouse(), .system_port_joy(), .system_tos_slot()

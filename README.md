@@ -45,7 +45,8 @@ the same memory controller): Display 147%, CPU 278%, average 202%. The previous 
 
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
-- A **USB keyboard and mouse**, the on-screen menu, and **floppy disk images** from the SD card.
+- A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
+  the SD card. The menu needs the new helper "falcon1" and a core from 30 Nov 2026 or later.
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. The default is VGA. You can switch to
   RGB from the on-screen menu (Settings > Monitor). An occasional torn frame is accepted.
@@ -92,6 +93,9 @@ Open problems still carried over from the earlier work:
   transfer is closed. That transfer path has been flaky.
 - A few **processor bugs** are still open (rare crash reports, a trace mode that can loop, and a
   serial-port stall after one kind of blitter operation). Details are in the Falcon README.
+- **TOS alert boxes are broken.** Small TOS message boxes with buttons (for example "Save Desktop?"
+  or "drive not responding") show their text garbled, and some end in a crash (2 bombs). Normal
+  dialog windows are fine. The cause is still being tracked down; it is not the helper.
 - There is **no maths co-processor (FPU)**. A real stock Falcon has none either.
 
 There is still a debug overlay on the picture, and a few small video blemishes (listed in the
@@ -111,9 +115,8 @@ This is a map of the work, not a timetable. Next:
    DDR3 memory (keeping the FPGA's block RAM free for the DSP).
 4. **The rest of the Falcon chipset:** the YM2149 sound chip, then DMA sound and the codec, then
    SCSI-2 and IDE, then the DSP.
-5. **A cleanup of the helper** (the small program that looks after the SD card, the menu, and the
-   keyboard). That work has not started yet. The helper already on the board is left as it is
-   until then.
+5. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
+   menu now shows on the screen, and the ST-only drive options are gone. More may follow.
 
 Later: trying EmuTOS, taking the debug overlay off the picture, and using NetBSD as another
 processor test.
