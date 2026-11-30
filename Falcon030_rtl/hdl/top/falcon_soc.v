@@ -305,6 +305,7 @@ module falcon_soc (
     wire [7:0]  dump_n     = la_n;
     wire        dump_done  = la_done;
     wire        dump_go    = (la_n != 8'd0) || la_done;
+    wire [23:0] dump_base  = 24'd0; // leftover CDC only; HUD no longer displays the snoop base
 
     // ---- blitter $FF8A00 (falcon_blitter.v wraps the proven stBlitter.sv) ----
     wire        p_sel_blt, p_uds, p_lds, blt_done, blt_br, blt_bg, cpu_cyc_tog, blt_irq_n;
