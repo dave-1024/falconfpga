@@ -1,5 +1,7 @@
 /*
-  main.c - FPGA-Companion on the AE350 (falconfpga ST_HELPER build).
+  main.c - FPGA-Companion on the AE350 (falconfpga, Falcon030 core).
+  BLI-15: Falcon-only. The XML menu is falcon.xml (from the core, or
+  /sd/falcon.xml), the settings file falcon.ini; ST names are gone.
 
   Follows the com_task() start-up order of ../rp2040/main.c and
   ../bl616 (FPGA-Companion by Till Harbaum and the MiSTle-Dev
@@ -35,7 +37,7 @@
 
 void rtos_poll(void);  /* rtos_shim/coop.c */
 
-#define FW_VERSION "osd3"
+#define FW_VERSION "falcon1"
 
 static void load_config(void) {
   FIL fil;

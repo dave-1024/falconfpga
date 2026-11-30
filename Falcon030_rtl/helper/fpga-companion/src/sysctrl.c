@@ -25,7 +25,7 @@
 
 const char *sys_get_config_name(void) {
   static const char *config_xml =
-    CARD_MOUNTPOINT "/config.xml";
+    CARD_MOUNTPOINT "/falcon.xml";   /* falconfpga BLI-15: never an ST/MiSTeryNano config.xml */
   return config_xml;
 }
 

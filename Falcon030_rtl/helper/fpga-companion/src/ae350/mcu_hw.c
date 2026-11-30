@@ -234,10 +234,10 @@ void mcu_hw_init(void) {
 
   /* done with the flash: everything from here on runs from DDR3. The
      fabric waits up to 2 s for 0xA5, so do this before anything slow. */
-  calibrate_with("\r\nAE350 FPGA-Companion (ST_HELPER port, steps 1-3), running from DDR3\r\n");
+  calibrate_with("\r\nAE350 FPGA-Companion (Falcon030 helper), running from DDR3\r\n");
   printf("flash CS# before 0xA5: %s\r\n", (rd(UART_MSR) & MSR_RI) ? "LOW (asserted)" : "high");
   gpio_set(HS_CODE);                              /* 0xA5, bit 0 = SS# high */
-  printf("0xA5 sent, flash handed to the ST\r\n");
+  printf("0xA5 sent, flash handed to the core\r\n");
 
   for(t = 0; t < 2000u && !(rd(UART_MSR) & MSR_DSR); t++) vTaskDelay(1);
   if(!(rd(UART_MSR) & MSR_DSR)) {
