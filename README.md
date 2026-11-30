@@ -81,10 +81,11 @@ Parts of the Falcon that are not finished:
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
 - **EmuTOS** (the free replacement for TOS) has not been tried on this Falcon build.
 
-**Screen modes.** The memory that holds the screen is not yet fast enough for the heavier Falcon
-video modes. A 640-pixel-wide line in 256 colours still takes longer to fetch than one HDMI line,
-so those wider 256-colour modes, and other high-colour, true-colour and larger-resolution modes,
-are not reliable yet. This is why [faster memory](#planned) is planned. Separately, in RGB modes
+**Screen modes.** The heavier Falcon video modes (640-pixel-wide 256-colour, high-colour, true-colour
+and larger resolutions) have not been worked on yet. Before the 80 MHz memory work, the memory
+holding the screen was too slow to fetch a wide 256-colour line within one HDMI line. It should now
+be fast enough, but those modes have not been built or tested, so treat them as not working yet.
+Separately, in RGB modes
 taller than 240 lines (interlaced 400 or 480 lines) the picture drifts slowly up or down
 the screen, because they do not use the native-time frame buffer.
 
@@ -115,7 +116,7 @@ Falcon README).
 
 This is a map of the work, not a timetable. Next:
 
-1. **Heavier screen modes** on the faster (80 MHz) memory, see
+1. **Heavier screen modes,** now that the memory runs at 80 MHz (not started yet), see
    [What doesn't work (yet)](#what-doesnt-work-yet). An S8 bomb seen once on the first boot after
    writing it to flash is being checked.
 2. **Make the processor as fast as a real 68030.** A long list of instruction timings is still a
