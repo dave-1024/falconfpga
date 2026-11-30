@@ -25,10 +25,11 @@
 //     red 8 hex first program fetch outside $00E0xxxx (0 if still in TOS);
 //     orange 8 hex previous $E0 fetch; grey 6 hex last $700..$7FF read
 //     address (table walk) + 8 hex data.
-//   Rows 6-7 y=48..63  last 8 IO writes, oldest first, four per row:
-//     bar + 4 hex addr + 4 hex data.
-//   Rows 8-9 y=64..79  last 8 program-fetch addresses, oldest first, four
-//     per row, 8 hex each. Frozen after the first fetch outside $E0xxxx.
+//   Rows 6-9 y=48..79  (S8i-DBG3b): 80 bytes at the first form_alert
+//     look-ahead A0, hex only, 20 bytes (40 nibbles) per row, tight packed.
+//     col 0-1 offset (00/14/28/3C), col 3-42 data. Row 6 col 0 is a
+//     status bar (green=done, yellow=capturing, grey=idle); col 44-45
+//     are the word count (00..28). Reuses this module's hex font.
 module falcon_dbg_hud (
     input  wire [9:0]  cx,
     input  wire [9:0]  cy,
@@ -60,6 +61,12 @@ module falcon_dbg_hud (
     input  wire [19:0]  ncyc,          // [19:12] CNT, [11:4] CHAR, [0] left $E0
     input  wire [255:0] io_ring,       // 8 x {addr[15:0], data[15:0]}, [31:0] oldest
     input  wire [255:0] pc_ring,       // 8 x pc[31:0], [31:0] oldest
+    // S8i-DBG3b: 40-word (80-byte) snoop buffer, registered BSRAM read.
+    input  wire [15:0] dump_rdata,
+    output wire [5:0]  dump_raddr,     // 0..39, issued one pixel early
+    input  wire [7:0]  dump_n,         // words written, 0..40
+    input  wire        dump_go,
+    input  wire        dump_done,
     output wire        hit,
     output wire [7:0]  r,
     output wire [7:0]  g,
@@ -200,6 +207,19 @@ module falcon_dbg_hud (
     wire [2:0] py  = cy_h[2:0];
     wire [3:0] row = cy_h[6:3];        // 0..9
 
+    // Dump raddr is issued one pixel early for the registered BSRAM read.
+    // 4 rows x 10 words: word = (row-6)*10 + (col-3)/4.
+    wire [9:0] cx_n  = cx + 10'd1;
+    wire [6:0] col_n = cx_n[9:3];
+    wire [3:0] dline = (row >= 4'd6) ? (row - 4'd6) : 4'd0;
+    wire [7:0] line_off = {4'd0, dline} * 8'd20;
+    wire [5:0] word_n = {2'b00, dline} * 6'd10 +
+                        ((col_n >= 7'd3) ? ((col_n - 7'd3) >> 2) : 6'd0);
+    assign dump_raddr = word_n;
+    wire [7:0] byte_ix = line_off + ((col >= 7'd3) ? ((col - 7'd3) >> 1) : 8'd0);
+    wire [7:0] dbyte = byte_ix[0] ? dump_rdata[7:0] : dump_rdata[15:8];
+    wire [3:0] dnib  = ((col - 7'd3) & 7'd1) ? dbyte[3:0] : dbyte[7:4];
+
     // Which glyph (0-15, 16='=', 17='@', 18=space) at this cell, plus a colour-bar cell.
     reg [4:0]  ch;
     reg        is_bar;
@@ -331,31 +351,17 @@ module falcon_dbg_hud (
             else if (col == 7'd30) begin is_bar = 1'b1; bar_rgb = 24'hC00080; end
             else if (col >= 7'd31 && col <= 7'd38)
                 ch = {1'b0, l_ea[4*(8-(col-7'd31))-1 -: 4]};
-        end else if (row == 4'd6 || row == 4'd7) begin
-            // Four IO slots per row, 10 cells each (bar + 4 addr + 4 data + gap).
-            // row 6: slots 0-3, row 7: slots 4-7. Slot 0 is oldest.
-            k = (row == 4'd6) ? (col / 10) : (4 + (col / 10));
-            if ((col / 10) < 4) begin
-                io_slot = io_ring[32*k +: 32];
-                if ((col % 10) == 0) begin
-                    is_bar = 1'b1;
-                    bar_rgb = (row == 4'd6) ? 24'hF0C000 : 24'hF08000;
-                end else if ((col % 10) >= 1 && (col % 10) <= 4)
-                    ch = {1'b0, io_slot[16+4*(4-((col%10)-1))-1 -: 4]};
-                else if ((col % 10) >= 5 && (col % 10) <= 8)
-                    ch = {1'b0, io_slot[4*(4-((col%10)-5))-1 -: 4]};
-            end
-        end else if (row == 4'd8 || row == 4'd9) begin
-            // Four PCs per row, 10 cells (bar + 8 hex + gap). Slot 0 oldest.
-            k = (row == 4'd8) ? (col / 10) : (4 + (col / 10));
-            if ((col / 10) < 4) begin
-                pc_slot = pc_ring[32*k +: 32];
-                if ((col % 10) == 0) begin
-                    is_bar = 1'b1;
-                    bar_rgb = left_e0 ? 24'hC00000 : 24'h00E0C0;
-                end else if ((col % 10) >= 1 && (col % 10) <= 8)
-                    ch = {1'b0, pc_slot[4*(8-((col%10)-1))-1 -: 4]};
-            end
+        end else if (row >= 4'd6 && row <= 4'd9) begin
+            // 80-byte A0 dump, 20 bytes/row, tight hex, this module's font.
+            if (col == 7'd0 && row == 4'd6) begin
+                is_bar = 1'b1;
+                bar_rgb = dump_done ? 24'h80FF00 : (dump_go ? 24'hF0C000 : 24'h808080);
+            end else if (col <= 7'd1)
+                ch = {1'b0, line_off[4*(2-col)-1 -: 4]};
+            else if (col >= 7'd3 && col <= 7'd42)
+                ch = {1'b0, dnib};
+            else if (row == 4'd6 && col >= 7'd44 && col <= 7'd45)
+                ch = {1'b0, dump_n[4*(2-(col-7'd44))-1 -: 4]};
         end
     end
 
