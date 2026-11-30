@@ -80,15 +80,9 @@ module falcon_core (
     // Packed post-PMMU debug (see falcon_dbg_hud.v): descriptors, table XOR,
     // _phystop, _frclock, VCO, first fetch outside $E0, last table-walk.
     output wire [383:0] dbg_cycs,
-    output wire [19:0]  dbg_ncyc,      // [19:12] look-ahead CNT, [11:4] first |/] char, [0] left $E0
+    output wire [3:0]   dbg_ncyc,      // [0] = has left $E0 program space
     output reg  [255:0] dbg_io_ring,   // 8 x {addr[15:0], data[15:0]}, oldest in [31:0]
-    output reg  [255:0] dbg_pc_ring,   // 8 x pc[31:0], oldest in [31:0]; frozen after leave
-    // [S8i-DBG3c] look-ahead byte log -> existing dump BSRAM in falcon_soc (no request-path mux)
-    output wire        la_we,
-    output wire [5:0]  la_waddr,
-    output wire [15:0] la_wdata,
-    output wire [7:0]  la_n,
-    output wire        la_done
+    output reg  [255:0] dbg_pc_ring    // 8 x pc[31:0], oldest in [31:0]; frozen after leave
 );
     wire [31:0] cpu_a, cpu_dout, cpu_din;
     wire        cpu_as_n, cpu_ds_n, cpu_rw, cpu_rmc_n, cpu_reset_out;
@@ -242,194 +236,18 @@ module falcon_core (
             end
         end
     end
-    // [S8i-DBG2] form_alert look-ahead snapshot. Declared here so dbg_cycs can use it
-    // (a later declaration would be a 1-bit implicit net in Verilog).
-    // dbg_idx pack: [239:208] F_A0, [207:176] F_A1, [175:144] F_XS,
-    //               [143:112] L_A0, [111:80] L_A1, [79:48] L_XS,
-    //               [47:40] CNT, [39:32] FL, [31:0] L_PC.
-    wire [239:0] dbg_idx;
-    wire [7:0] idx_cnt = dbg_idx[47:40];
-    // Data-space read (FC 001 / 101). Program space is FC x10 and must not arm EA.
-    wire data_rd_as = as_d && !cpu_as_n && cpu_rw && (cpu_fc[1:0] == 2'b01);
-    // EA from the actual bus address when AS falls for the look-ahead read.
-    // Not reset: must still be on the HUD after the bombs. FPGA config zeros the regs.
-    reg [31:0] ea_first = 32'd0, ea_last = 32'd0, ea_pipe = 32'd0, ea_pend = 32'd0;
-    reg [31:0] pipe_a0 = 32'd0, pipe_a1 = 32'd0, pipe_xs = 32'd0;
-    reg [7:0]  pipe_char = 8'd0, idx_cnt_d = 8'd0;
-    reg        ea_arm = 1'b0, ea_wait = 1'b0, first_ea_v = 1'b0, pipe_v = 1'b0;
-    wire [7:0] rd_byte = ea_pend[0] ? cpu_din[7:0] : cpu_din[15:8]; // 16-bit port, word duplicated
-    always @(posedge clk_cpu) begin
-        idx_cnt_d <= idx_cnt;
-        if (idx_cnt != idx_cnt_d && idx_cnt != 8'd0)
-            ea_arm <= 1'b1;
-        if (ea_arm && data_rd_as) begin
-            ea_arm  <= 1'b0;
-            ea_last <= cpu_a;
-            ea_pend <= cpu_a;
-            ea_wait <= 1'b1;
-            if (!first_ea_v) begin
-                first_ea_v <= 1'b1;
-                ea_first   <= cpu_a;
-            end
-        end
-        if (ea_wait && rd_done) begin
-            ea_wait <= 1'b0;
-            if (!pipe_v && (rd_byte == 8'h7C || rd_byte == 8'h5D)) begin
-                pipe_v    <= 1'b1;
-                pipe_char <= rd_byte;
-                pipe_a0   <= dbg_idx[143:112];
-                pipe_a1   <= dbg_idx[111:80];
-                pipe_xs   <= dbg_idx[79:48];
-                ea_pipe   <= ea_pend;
-            end
-        end
-    end
-    assign dbg_ncyc = {idx_cnt, pipe_char, 3'b000, left_e0};
-
-    // [S8i-DBG3d] Log ~20 consecutive form_alert look-aheads, gated on the
-    // executing instruction at PC $E226F8 (move.b (0,a0,a1.l),d0).
-    // No mux on the CPU request path: snoop program fetches, the byte data
-    // read of that instruction, and the following word write (movew d0,fp@(-6)
-    // after extw). The following compare/branch path is recorded if it is
-    // seen within a few dozen clocks.
-    // 40 x 16-bit BSRAM words = 20 records of 2 words:
-    //   {A1[7:0], bus_byte[7:0], d0[7:0], flags[7:0]}
-    // flags: {path[3:0], got_d0, ea_match, d0_eq_byte, EA[0]}
-    // path: 0=normal char (PC $E2273E without $E22712)
-    //       1=end field ($E22734, tmp != nxttmp)
-    //       2=escaped delimiter ($E2271E/$E22726, tmp == nxttmp)
-    //       3=escaped but len>=31 ($E2272E)
-    //       4=took ']' beq to $E22712 (path not yet refined)
-    //       5=fell through '|' to $E22712 (path not yet refined)
-    //      15=path not seen before timeout
-    // A0 / full first+last EA remain on HUD rows 4-5 (existing IDX/EA latches).
-    // Not cleared on reset (same as the other look-ahead latches).
-    localparam [3:0] LA_IDLE = 4'd0, LA_WAIT_D0 = 4'd1, LA_WAIT_PATH = 4'd2,
-                     LA_WH = 4'd3, LA_WL = 4'd4;
-    localparam [23:0] PC_LA   = 24'hE226F8; // move.b (0,a0,a1.l),d0
-    localparam [23:0] PC_STORE= 24'hE2273E; // move.b d3,(a0)  normal / after delim
-    localparam [23:0] PC_BRK  = 24'hE22734; // tmp != nxttmp
-    localparam [23:0] PC_ESC  = 24'hE2271E; // tmp == nxttmp (len check)
-    localparam [23:0] PC_ESC2 = 24'hE22726; // curr_id++ of escape
-    localparam [23:0] PC_CLRL = 24'hE2272E; // len>=31 on escape
-    localparam [23:0] PC_DELIM= 24'hE22712; // tmp was | or ]
-    localparam [23:0] PC_CMPP = 24'hE2270A; // cmpb #'|',d3  (']' not taken)
-    reg  [3:0]  la_st = LA_IDLE;
-    reg  [7:0]  la_n_r = 8'd0;
-    reg         la_done_r = 1'b0, la_we_r = 1'b0;
-    reg         la_f8 = 1'b0;
-    reg  [5:0]  la_wa_r = 6'd0;
-    reg  [15:0] la_wd_r = 16'd0;
-    reg  [7:0]  snap_a1 = 8'd0, snap_byte = 8'd0, snap_d0 = 8'd0;
-    reg  [31:0] snap_ea = 32'd0, snap_a0 = 32'd0;
-    reg  [5:0]  la_to = 6'd0;
-    reg  [3:0]  snap_path = 4'hF;
-    reg         snap_got_d0 = 1'b0;
-    wire [7:0]  cur_a1  = dbg_idx[87:80]; // L_A1[7:0] at STORE_ADR_FORMAT
-    wire [31:0] cur_a0  = dbg_idx[143:112]; // L_A0
-    wire        prog_as = as_d && !cpu_as_n && cpu_fc[1] && !cpu_fc[0];
-    wire [23:0] fetch_a = cpu_a[23:0];
-    wire        fetch_f8 = prog_as && (fetch_a == PC_LA);
-    wire        data_byte_rd = rd_done && cpu_rw && (cpu_fc[1:0] == 2'b01) && (cpu_siz == 2'b01);
-    wire        data_word_wr = wr_done && !cpu_rw && (cpu_fc[1:0] == 2'b01) && (cpu_siz == 2'b10);
-    wire [7:0]  wr_d0b = cpu_dout[23:16]; // word on D31:16, low byte is d0[7:0] after extw
-    assign la_we    = la_we_r;
-    assign la_waddr = la_wa_r;
-    assign la_wdata = la_wd_r;
-    assign la_n     = la_n_r;
-    assign la_done  = la_done_r;
-
-    always @(posedge clk_cpu) begin
-        la_we_r <= 1'b0;
-        if (fetch_f8)
-            la_f8 <= 1'b1;
-        // Arm only on $E226F8; the look-ahead is a byte data read (moveal
-        // fp@(12),a0 just before it is a long stack read and is ignored).
-        if (la_f8 && data_byte_rd && la_st == LA_IDLE && !la_done_r) begin
-            la_f8       <= 1'b0;
-            snap_a1     <= cur_a1;
-            snap_a0     <= cur_a0;
-            snap_byte   <= cpu_a[0] ? cpu_din[7:0] : cpu_din[15:8];
-            snap_ea     <= cpu_a;
-            snap_d0     <= 8'd0;
-            snap_got_d0 <= 1'b0;
-            snap_path   <= 4'hF;
-            la_to       <= 6'd0;
-            la_st       <= LA_WAIT_D0;
-        end else begin
-            case (la_st)
-                LA_WAIT_D0: begin
-                    la_to <= la_to + 6'd1;
-                    if (data_word_wr) begin
-                        snap_d0     <= wr_d0b;
-                        snap_got_d0 <= 1'b1;
-                        la_to       <= 6'd0;
-                        la_st       <= LA_WAIT_PATH;
-                    end else if (la_to == 6'd63) begin
-                        la_to <= 6'd0;
-                        la_st <= LA_WAIT_PATH; // d0 write missed
-                    end
-                end
-                LA_WAIT_PATH: begin
-                    la_to <= la_to + 6'd1;
-                    if (prog_as) begin
-                        if (fetch_a == PC_STORE && snap_path == 4'hF)
-                            snap_path <= 4'h0; // normal char
-                        else if (fetch_a == PC_CMPP && snap_path == 4'hF)
-                            snap_path <= 4'h5; // not ']', going to cmp '|'
-                        else if (fetch_a == PC_DELIM && (snap_path == 4'hF || snap_path == 4'h5))
-                            snap_path <= (snap_path == 4'h5) ? 4'h5 : 4'h4; // '|' vs ']'
-                        else if (fetch_a == PC_BRK)
-                            snap_path <= 4'h1;
-                        else if (fetch_a == PC_ESC || fetch_a == PC_ESC2)
-                            snap_path <= 4'h2;
-                        else if (fetch_a == PC_CLRL)
-                            snap_path <= 4'h3;
-                    end
-                    // Commit once we have a refined path, or on STORE, or timeout.
-                    if ((prog_as && (fetch_a == PC_STORE || fetch_a == PC_BRK ||
-                                     fetch_a == PC_ESC || fetch_a == PC_ESC2 ||
-                                     fetch_a == PC_CLRL)) || la_to == 6'd63) begin
-                        la_st <= LA_WH;
-                    end
-                end
-                LA_WH: begin
-                    la_we_r <= 1'b1;
-                    la_wa_r <= {la_n_r[4:0], 1'b0}; // 2*n
-                    la_wd_r <= {snap_a1, snap_byte};
-                    la_st   <= LA_WL;
-                end
-                LA_WL: begin
-                    la_we_r <= 1'b1;
-                    la_wa_r <= {la_n_r[4:0], 1'b1}; // 2*n+1
-                    la_wd_r <= {snap_d0,
-                                snap_path,
-                                snap_got_d0,
-                                (snap_ea == (snap_a0 + {24'd0, snap_a1})),
-                                (snap_got_d0 && (snap_d0 == snap_byte)),
-                                snap_ea[0]};
-                    if (la_n_r + 8'd2 >= 8'd40) begin
-                        la_n_r    <= 8'd40;
-                        la_done_r <= 1'b1;
-                    end else
-                        la_n_r <= la_n_r + 8'd2;
-                    la_st <= LA_IDLE;
-                end
-                default: la_st <= LA_IDLE;
-            endcase
-        end
-    end
-    // Row 4 FIRST A0/A1/XS/EA, row 5 LAST, row 3 first '|' or ']' (0 if none).
-    // [191:160] is LAST XS — falcon_soc must pass cycs through (no dbg_lock overlay).
-    assign dbg_cycs = {dbg_idx[239:208], dbg_idx[207:176], dbg_idx[175:144], ea_first,
-                       dbg_idx[143:112], dbg_idx[111:80],
-                       dbg_idx[79:48], ea_last,
-                       pipe_a0, pipe_a1,
-                       pipe_xs, ea_pipe};
+    assign dbg_ncyc = {3'b000, left_e0};
+    // Row 4 (was $700/$740/$7C0/$7F8): first BERR addr, {FC,RW,SIZ,B1},
+    // last fetch PC before it, last data write addr before it.
+    // Row 3 (was TBLXOR/_phystop/_frclock): first three vector reads after it.
+    assign dbg_cycs = {berr1_a, berr1_info, berr1_pc, lastw_a,
+                       vlog2, vlog0, vlog1,
+                       dbg_vco, 16'h0000,
+                       outpc, prevpc,
+                       walk_a, walk_d, 8'h00};
 
     WF68K30L_TOP #(.CLK_N_EXT(1), .CACHES(0), .WA_ADR_HI(0), .WA_ADR_LIM(14680064), .FAST_HANDOFF(1)) cpu (
         .CLK(clk_cpu), .CLK_N(clk_cpu_n), .ADR_OUT(cpu_a), .DATA_IN(cpu_din), .DATA_OUT(cpu_dout), .DATA_EN(),
-        .DBG_IDX(dbg_idx),
         .BERRn(cpu_berr_n), .RESET_INn(!reset), .RESET_OUT(cpu_reset_out), .HALT_INn(!reset), .HALT_OUTn(cpu_halted_n),
         .FC_OUT(cpu_fc), .AVECn(cpu_avec_n), .IPLn(ipl_r), .IPENDn(), .DSACKn(cpu_dsack_n), .SIZE(cpu_siz),
         .ASn(cpu_as_n), .RWn(cpu_rw), .RMCn(cpu_rmc_n), .DSn(cpu_ds_n), .ECSn(), .OCSn(), .DBENn(), .BUS_EN(),

@@ -156,7 +156,7 @@ entity WF68K30L_ADDRESS_REGISTERS is
         DBG_A5              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG (A5 for the exception probe)
         DBG_SP              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG STR: ISP
         DBG_AR              : out std_logic_vector(319 downto 0); -- [F77] DIAG_DUMP: A0..A6, USP, ISP, MSP
-        DBG_IDX             : out std_logic_vector(239 downto 0)  -- [S8i-DBG2] first+last A0, A1, INDEX_S at form_alert look-ahead
+        DBG_IDX             : out std_logic_vector(239 downto 0)  -- [F100] IDX_DEBUG latches (read via SDC cmd 10/11)
     );
 end entity WF68K30L_ADDRESS_REGISTERS;
     
@@ -167,20 +167,15 @@ signal IDX_L   : std_logic := '0';
 signal IDX_A   : std_logic := '0'; -- [AX1] tracked index is an An
 signal AIDX_PEND : bit; -- [AX1] index An has a write-back pending
 signal IDX_SEL_I : std_logic_vector(2 downto 0); -- [AX1] local copy; IDX_SEL is an out port (Gowin EX4967)
--- [S8i-DBG2] IDX_DEBUG: FIRST and LAST snapshots of the TOS 4.04 form_alert
--- look-ahead move.b (0,a0,a1.l),d0 at PC $E226F2..$E22700 (PC_I is usually the
--- extension word $E226FA; the instruction itself is $E226F8). Fires on An or Dn
--- index. Not reset. A0/A1 are AR(0)/AR(1) at STORE_ADR_FORMAT; INDEX_S is taken
--- at ST=2 (after possible An-index forwarding). The issued EA is captured in
--- falcon_core from the data-space address when AS falls, not here at ST=6.
+-- [F100] IDX_DEBUG: snapshot of an indexed EA at PC = DB_TARGET (xaaes env loop lea (1,a2,d0.l),a2).
+-- Not reset (survives the MiNT COLD reboot after the fault). Pruned by synthesis when DBG_IDX is unused.
+constant DB_TARGET : std_logic_vector(31 downto 0) := x"01FB114A";
 signal INDEX_S  : std_logic_vector(31 downto 0) := (others => '0');
 signal DB_ST    : integer range 0 to 7 := 0;
 signal DB_CNT   : std_logic_vector(7 downto 0) := (others => '0');
 signal DB_FL    : std_logic_vector(7 downto 0) := (others => '0');
 signal DB_TRK   : std_logic_vector(7 downto 0) := (others => '0');
 signal DB_IN, DB_LIVE0, DB_IDX2, DB_IDX6, DB_LIVE6, DB_EA6, DB_PC : std_logic_vector(31 downto 0) := (others => '0');
-signal F_A0, F_A1, F_XS : std_logic_vector(31 downto 0) := (others => '0'); -- [S8i-DBG2] first look-ahead
-signal F_DONE, F_XS_DONE : std_logic := '0';
 type AR_TYPE is array(0 to 6) of std_logic_vector(31 downto 0);
 signal ADR_EFF_I        : std_logic_vector(31 downto 0);
 signal ADR_EFF_NXT      : std_logic_vector(31 downto 0); -- [F171] D input of ADR_EFF_I (normal operation).
@@ -651,33 +646,24 @@ begin
 
     ADR_EFF <= ADR_EFF_I;
 
-    IDX_DBG: process -- [S8i-DBG2]
+    IDX_DBG: process -- [F100]
     begin
         wait until CLK = '1' and CLK' event;
-        -- PC range $E226F2..$E22700 inclusive (covers the extension word at $E226FA).
-        if STORE_ADR_FORMAT = '1' and DB_ST = 0 and
-           ((PC_I(31 downto 8) = x"00E226" and PC_I(7 downto 0) >= x"F2") or PC_I = x"00E22700") then
+        if STORE_ADR_FORMAT = '1' and EXT_WORD(15) = '0' and PC_I = DB_TARGET then
             DB_ST <= 1; DB_CNT <= DB_CNT + '1'; DB_PC <= PC_I;
-            DB_IN <= AR(0);     -- last A0
-            DB_LIVE0 <= AR(1);  -- last A1 (register file; may still be stale)
-            if F_DONE = '0' then
-                F_A0 <= AR(0); F_A1 <= AR(1); F_DONE <= '1';
-            end if;
-            DB_FL <= EXT_WORD(15) & to_stdulogic(AIDX_PEND) & to_stdulogic(INDEX_PEND) & "00000";
+            DB_IN <= INDEX_IN; DB_LIVE0 <= INDEX_LIVE;
+            DB_FL <= "0000000" & to_stdulogic(INDEX_PEND);
+            DB_TRK <= x"00";
         elsif DB_ST /= 0 then
-            DB_ST <= (DB_ST + 1) mod 8; -- returns to 0 after 7, re-arm for last-match
-            if DB_ST = 1 then
-                DB_IDX2 <= INDEX_S; -- early sample, overwritten at ST=2
-            end if;
-            if DB_ST = 2 then
-                DB_IDX2 <= INDEX_S; -- last INDEX_S after possible An-index forwarding
-                if F_XS_DONE = '0' then F_XS <= INDEX_S; F_XS_DONE <= '1'; end if;
-            end if;
+            DB_ST <= (DB_ST + 1) mod 8;
+            DB_FL(DB_ST) <= to_stdulogic(INDEX_PEND);
+            DB_TRK(DB_ST) <= to_stdulogic(IDX_TRK);
+            if DB_ST = 2 then DB_IDX2 <= INDEX_S; end if;
+            if DB_ST = 6 then DB_IDX6 <= INDEX_S; DB_LIVE6 <= INDEX_LIVE; DB_EA6 <= ADR_EFF_I; end if;
         end if;
     end process IDX_DBG;
-    -- [S8i-DBG2] 240 bits: F_A0, F_A1, F_XS, L_A0, L_A1, L_XS, CNT, FL, L_PC.
-    -- EA is captured in falcon_core from the data-space address when AS falls.
-    DBG_IDX <= F_A0 & F_A1 & F_XS & DB_IN & DB_LIVE0 & DB_IDX2 & DB_CNT & DB_FL & DB_PC;
+    -- cmd10 bytes 0..14: IN, LIVE0, FL, CNT, TRK, IDX2 ; cmd11 bytes 0..14: IDX6, LIVE6, EA6, PC(23:0)
+    DBG_IDX <= DB_IN & DB_LIVE0 & DB_FL & DB_CNT & DB_TRK & DB_IDX2 & DB_IDX6 & DB_LIVE6 & DB_EA6 & DB_PC(23 downto 0);
     ADR_EFF_WB <= ADR_WB(31 downto 0);
     
     -- Data outputs:

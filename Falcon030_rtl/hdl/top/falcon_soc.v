@@ -119,14 +119,8 @@ module falcon_soc (
             core_reset <= 1'b0;
     end
 
-    // loader and CPU share the lowest arbiter port: loader only while cpu_reset.
-    // Register the reset gate so cpu_reset (clk32) is not combinational on the
-    // clk32_core -> clk_sd80 request path (build 4 of the snoop-only dump failed
-    // setup cpu_reset_s6 -> creq_r by -2.654 ns, even with the DBG2 mux). One
-    // clk_cpu cycle of extra delay on request enable is harmless around reset.
-    reg         cpu_run = 1'b0;
-    always @(posedge clk_cpu) cpu_run <= ~cpu_reset;
-    wire        cpu_req  = cpu_run & mem_req;
+    // loader and CPU share the lowest arbiter port: loader only while cpu_reset
+    wire        cpu_req  = cpu_reset ? 1'b0 : mem_req;
     wire        use_ld   = cpu_reset & ld_req;
 
     // blitter master shares the CPU arbiter port while falcon_bus has parked the CPU (blt_g32)
@@ -149,8 +143,6 @@ module falcon_soc (
     reg         m_ack_c = 1'b0;
     reg  [15:0] m_rdata_c = 16'h0000;
     always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
-    // CPU request path is the DBG2 structure again (no dump mux). Builds 1-3 of
-    // an idle-cycle steal on this port failed timing_pairs and/or clk_cpu030 Fmax.
     wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
     wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : mem_a;
     wire        a_cpu_we  = blt_g_c ? blt_mwe_c : mem_we;
@@ -183,7 +175,7 @@ module falcon_soc (
         .dma_req(dma_req), .dma_we(dma_we), .dma_a(dma_a), .dma_d(dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(use_ld), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
-        .cpu_rd2(!blt_g_c && cpu_run && mem_rd2),
+        .cpu_rd2(!blt_g_c && !cpu_reset && mem_rd2),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog)
     );
@@ -254,11 +246,6 @@ module falcon_soc (
     reg [15:0] blt_wd32 = 16'h0000;
     always @(posedge clk_32) blt_wd32 <= p_wdata;
 
-    wire        la_we, la_done;
-    wire [5:0]  la_waddr;
-    wire [15:0] la_wdata;
-    wire [7:0]  la_n;
-
     falcon_core core (
         .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
@@ -282,9 +269,7 @@ module falcon_soc (
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),
         .dbg_vco(dbg_vco),
         .dbg_cycs(dbg_cycs), .dbg_ncyc(dbg_ncyc),
-        .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring),
-        .la_we(la_we), .la_waddr(la_waddr), .la_wdata(la_wdata),
-        .la_n(la_n), .la_done(la_done)
+        .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring)
     );
 
     wire [31:0] dbg_pc, dbg_berr_addr;
@@ -294,18 +279,8 @@ module falcon_soc (
     wire [15:0] dbg_vco;
     wire        dbg_reset_out;
     wire [383:0] dbg_cycs;
-    wire [19:0]  dbg_ncyc;
+    wire [3:0]   dbg_ncyc;
     wire [255:0] dbg_io_ring, dbg_pc_ring;
-
-    // [S8i-DBG3c] Look-ahead byte log from falcon_core (no snoop on mem_req,
-    // no mux on the CPU request path). Same 40x16 BSRAM, same HUD rows 6-9.
-    wire        dump_we    = la_we;
-    wire [5:0]  dump_waddr = la_waddr;
-    wire [15:0] dump_wdata = la_wdata;
-    wire [7:0]  dump_n     = la_n;
-    wire        dump_done  = la_done;
-    wire        dump_go    = (la_n != 8'd0) || la_done;
-    wire [23:0] dump_base  = 24'd0; // leftover CDC only; HUD no longer displays the snoop base
 
     // ---- blitter $FF8A00 (falcon_blitter.v wraps the proven stBlitter.sv) ----
     wire        p_sel_blt, p_uds, p_lds, blt_done, blt_br, blt_bg, cpu_cyc_tog, blt_irq_n;
@@ -581,11 +556,8 @@ module falcon_soc (
     reg [3:0]  pl_s, pl_p;
     reg        ro_s, ro_p, hl_s, hl_p, rr_s, rr_p, vbll_s, vbll_p, hd_s, hd_p, vd_s, vd_p;
     reg [383:0] cycs_s, cycs_p;
-    reg [19:0]  ncyc_s, ncyc_p;
+    reg [3:0]   ncyc_s, ncyc_p;
     reg [255:0] ioring_s, ioring_p, pcring_s, pcring_p;
-    reg [23:0]  dbase_s, dbase_p;
-    reg [7:0]   dn_s, dn_p;
-    reg         dgo_s, dgo_p, ddn_s, ddn_p;
     always @(posedge clk_pixel) begin
         pc_s  <= dbg_pc;           pc_p  <= pc_s;
         ba_s  <= dbg_berr_addr;    ba_p  <= ba_s;
@@ -608,9 +580,8 @@ module falcon_soc (
         vbll_s<= vbl;              vbll_p<= vbll_s;
         hd_s  <= hdbl;             hd_p  <= hd_s;
         vd_s  <= vdbl;             vd_p  <= vd_s;
-        // [S8i-DBG2] pass all 12 cycs words through (row 3/4/5 = pipe/first/last snapshots).
-        // dbg_lock is no longer overlaid on [191:160] (that slot is LAST INDEX_S).
-        cycs_s<= dbg_cycs;   cycs_p<= cycs_s;
+        // S8d DEBUG: HUD row 3 yellow slot (old _frclock, vlog1 = 0 since 8a0cc24) = 0000 + {pll_wdog status, lock losses}
+        cycs_s<= {dbg_cycs[383:192], 16'h0000, dbg_lock, dbg_cycs[159:0]};   cycs_p<= cycs_s;
         ncyc_s<= dbg_ncyc;         ncyc_p<= ncyc_s;
         // (dialog debug build 2: rows 6-7 = frozen blitter start ring, slot k = entry k, oldest first)
         ioring_s<= w_ring;
@@ -621,10 +592,6 @@ module falcon_soc (
         // (BLI-9: row 9 slot 7 = scanout pixel probe at native line 100, col 320 instead of blitter d_first)
         pcring_s<= (dbg_berr_count != 16'd0) ? {scan_probe, {5'd0, w_seq, w_nblt}, {8'd0, scan_probe_a, 1'b0}, blt_dbg[31:0], dbg_pc_ring[127:0]} : dbg_pc_ring;
         pcring_p<= pcring_s;
-        dbase_s <= dump_base;  dbase_p <= dbase_s;
-        dn_s    <= dump_n;     dn_p    <= dn_s;
-        dgo_s   <= dump_go;    dgo_p   <= dgo_s;
-        ddn_s   <= dump_done;  ddn_p   <= ddn_s;
     end
     // Freeze a consistent snapshot at the first pixel of the frame.
     reg [31:0] pc_f, ba_f, crc_f;
@@ -636,11 +603,8 @@ module falcon_soc (
     reg [3:0]  pl_f;
     reg        ro_f, hl_f, rr_f, vbll_f, hd_f, vd_f, crst_f, terr_f;
     reg [383:0] cycs_f;
-    reg [19:0]  ncyc_f;
+    reg [3:0]   ncyc_f;
     reg [255:0] ioring_f, pcring_f;
-    reg [23:0]  dbase_f;
-    reg [7:0]   dn_f;
-    reg         dgo_f, ddn_f;
     always @(posedge clk_pixel) begin
         if (cx == 10'd0 && cy == 10'd0) begin
             pc_f   <= pc_p;
@@ -670,10 +634,6 @@ module falcon_soc (
             ncyc_f <= ncyc_p;
             ioring_f <= ioring_p;
             pcring_f <= pcring_p;
-            dbase_f  <= dbase_p;
-            dn_f     <= dn_p;
-            dgo_f    <= dgo_p;
-            ddn_f    <= ddn_p;
             frame_f<= frame_c;
             frame_c<= frame_c + 8'd1;
         end
@@ -683,12 +643,6 @@ module falcon_soc (
     wire        crc_ok = (crc_f == 32'h028B561D);
     // flags[7:0] = {hb, vbl, ram_ready, crc_ok, halted, reset_out, tos_err, cpu_reset}
     wire [7:0]  hud_flags = {frame_f[0], vbll_f, rr_f, crc_ok, hl_f, ro_f, terr_f, crst_f};
-    wire [5:0]  dump_ra;
-    wire [15:0] dump_rq;
-    falcon_sdp_ram #(.DEPTH(40), .AW(6), .DW(16)) u_dump_ram (
-        .wclk(clk_cpu), .we(dump_we), .waddr(dump_waddr), .wdata(dump_wdata),
-        .rclk(clk_pixel), .raddr(dump_ra), .rdata(dump_rq)
-    );
     falcon_dbg_hud u_hud (
         .cx(cx), .cy(cy),
         .pc(pc_f), .io_a(ioa_f), .io_d(iod_f),
@@ -698,8 +652,6 @@ module falcon_soc (
         .planes(pl_f), .linebytes(lb_f), .height(ht_f), .hdbl(hd_f), .vdbl(vd_f),
         .frame(frame_f), .cycs(cycs_f), .ncyc(ncyc_f),
         .io_ring(ioring_f), .pc_ring(pcring_f),
-        .dump_rdata(dump_rq), .dump_raddr(dump_ra),
-        .dump_n(dn_f), .dump_go(dgo_f), .dump_done(ddn_f),
         .hit(hud_hit), .r(hud_r), .g(hud_g), .b(hud_b)
     );
 
