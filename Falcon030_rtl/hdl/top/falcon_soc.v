@@ -119,8 +119,14 @@ module falcon_soc (
             core_reset <= 1'b0;
     end
 
-    // loader and CPU share the lowest arbiter port: loader only while cpu_reset
-    wire        cpu_req  = cpu_reset ? 1'b0 : mem_req;
+    // loader and CPU share the lowest arbiter port: loader only while cpu_reset.
+    // Register the reset gate so cpu_reset (clk32) is not combinational on the
+    // clk32_core -> clk_sd80 request path (O1 build: setup cpu_reset_s1 -> creq_r
+    // -1.500 ns without it; first seen and fixed in S8i-DBG3 053b732). One clk_cpu
+    // cycle of extra delay on request enable is harmless around reset.
+    reg         cpu_run = 1'b0;
+    always @(posedge clk_cpu) cpu_run <= ~cpu_reset;
+    wire        cpu_req  = cpu_run & mem_req;
     wire        use_ld   = cpu_reset & ld_req;
 
     // blitter master shares the CPU arbiter port while falcon_bus has parked the CPU (blt_g32)
@@ -175,7 +181,7 @@ module falcon_soc (
         .dma_req(dma_req), .dma_we(dma_we), .dma_a(dma_a), .dma_d(dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(use_ld), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
-        .cpu_rd2(!blt_g_c && !cpu_reset && mem_rd2),
+        .cpu_rd2(!blt_g_c && cpu_run && mem_rd2),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog)
     );
