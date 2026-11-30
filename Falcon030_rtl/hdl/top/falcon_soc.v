@@ -303,7 +303,9 @@ module falcon_soc (
     wire [31:0] dump_a0_w  = dbg_cycs[383:352];
     wire        dump_go    = (dump_a0_w != 32'd0);
     wire [23:0] dump_base  = {dump_a0_w[23:1], 1'b0};
-    (* syn_ramstyle = "distributed_ram" *) reg [15:0] dump_ram [0:127];
+    // BSRAM (falcon_sdp_ram), not LUT/FF: DBG3b inferred dump_ram as FFs
+    // (~+2k FF vs DBG2) and failed timing_pairs on clk_cpu->clk32 line_base
+    // (-0.368 ns) and clk_sd->clk32 vid_q2 (-0.653 ns). 8fef5c3 mux kept.
     reg  [127:0] dump_valid = 128'd0;
     reg  [7:0]  dump_n     = 8'd0;
     reg         dump_done  = 1'b0;
@@ -314,13 +316,16 @@ module falcon_soc (
     reg         snoop_pend = 1'b0;
     reg  [23:1] snoop_a    = 23'd0;
     wire        m_ack_rise = m_ack_c & ~m_ack_d;
-    integer     di;
-    initial begin
-        for (di = 0; di < 128; di = di + 1) dump_ram[di] = 16'h0000;
-    end
     wire [6:0]  snoop_idx = snoop_a - dump_base[23:1];
     wire        snoop_in  = (snoop_a >= dump_base[23:1]) &&
                             (snoop_a <= (dump_base[23:1] + 23'd127));
+    // Combinational write port for u_dump_ram (clk_cpu). Steal and snoop
+    // are mutually exclusive (snoop requires !dump_active; steal has it set).
+    wire        dump_steal_wr = (dump_st == D_REQ) && m_ack_rise;
+    wire        dump_snoop_wr = snoop_pend && m_ack_rise && !dump_active && snoop_in;
+    wire        dump_we    = !core_reset && (dump_steal_wr || dump_snoop_wr);
+    wire [6:0]  dump_waddr = dump_steal_wr ? dump_idx : snoop_idx;
+    wire [15:0] dump_wdata = m_rdata_c;
     always @(posedge clk_cpu) begin
         m_ack_d <= m_ack_c;
         if (core_reset) begin
@@ -337,7 +342,6 @@ module falcon_soc (
                 snoop_pend <= 1'b1;
             end else if (snoop_pend && m_ack_rise && !dump_active) begin
                 if (snoop_in) begin
-                    dump_ram[snoop_idx] <= m_rdata_c;
                     if (!dump_valid[snoop_idx]) begin
                         dump_valid[snoop_idx] <= 1'b1;
                         if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
@@ -372,7 +376,6 @@ module falcon_soc (
                 D_REQ: begin
                     dump_tmo <= dump_tmo + 11'd1;
                     if (m_ack_rise) begin
-                        dump_ram[dump_idx] <= m_rdata_c;
                         if (!dump_valid[dump_idx]) begin
                             dump_valid[dump_idx] <= 1'b1;
                             if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
@@ -792,7 +795,11 @@ module falcon_soc (
     wire        dump_hit;
     wire [7:0]  dump_r, dump_g, dump_b;
     wire [6:0]  dump_ra;
-    wire [15:0] dump_rq = dump_ram[dump_ra];
+    wire [15:0] dump_rq;
+    falcon_sdp_ram #(.DEPTH(128), .AW(7), .DW(16)) u_dump_ram (
+        .wclk(clk_cpu), .we(dump_we), .waddr(dump_waddr), .wdata(dump_wdata),
+        .rclk(clk_pixel), .raddr(dump_ra), .rdata(dump_rq)
+    );
     falcon_dbg_memdump u_dump (
         .cx(cx), .cy(cy),
         .base(dbase_f), .nwords(dn_f), .go(dgo_f), .done(ddn_f),

@@ -1,5 +1,6 @@
 // falcon_dbg_memdump.v - S8i-DBG3: hex+ASCII overlay of 256 bytes captured at
 // the first form_alert look-ahead A0 (y=264..399, above the existing HUD).
+// raddr is issued one pixel early to match falcon_sdp_ram's registered read.
 //
 // FalconFPGA, Falcon030_rtl. Copyright (C) 2026 FalconFPGA project (dave-1024).
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -35,8 +36,7 @@ module falcon_dbg_memdump (
     wire        is_data = (row >= 5'd1) && (row <= 5'd16);
     wire [4:0]  dline5  = row - 5'd1;
     wire [3:0]  dline   = dline5[3:0];
-    // raddr is needed combinationally from the hex or ASCII column's byte.
-    // Compute the byte index for the current column.
+    // Compute the byte index for the current column (used to pick the drawn nibble/ASCII).
     reg  [3:0]  byte_i;
     reg         need_mem;
     integer     ii;
@@ -62,7 +62,26 @@ module falcon_dbg_memdump (
             end
         end
     end
-    assign raddr = {dline, byte_i[3:1]};
+    // raddr is issued one pixel early so a registered BSRAM read (rclk=clk_pixel)
+    // is aligned with the current character cell. First mem column is 3, so the
+    // start-of-line prefetch gap is harmless.
+    wire [9:0] cx_n  = cx + 10'd1;
+    wire [6:0] col_n = cx_n[9:3];
+    reg  [3:0]  byte_n;
+    integer     jj;
+    always @* begin
+        byte_n = 4'd0;
+        if (is_data) begin
+            if (col_n >= 7'd3 && col_n <= 7'd50) begin
+                for (jj = 0; jj < 16; jj = jj + 1)
+                    if (col_n >= (7'd3 + 3*jj) && col_n <= (7'd4 + 3*jj))
+                        byte_n = jj[3:0];
+            end
+            if (col_n >= 7'd52 && col_n <= 7'd67)
+                byte_n = col_n - 7'd52;
+        end
+    end
+    assign raddr = {dline, byte_n[3:1]};
     wire [7:0] dbyte = byte_i[0] ? rdata[7:0] : rdata[15:8];
 
     reg [7:0]  ch;          // ASCII code to draw; 8'h00 = blank
