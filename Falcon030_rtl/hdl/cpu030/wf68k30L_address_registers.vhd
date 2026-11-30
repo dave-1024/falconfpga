@@ -328,6 +328,120 @@ begin
     variable OUTER_DISPL        : std_logic_vector(31 downto 0);
     variable PCVAR              : std_logic_vector(31 downto 0);
     variable PCBASE             : std_logic_vector(31 downto 0); -- F19/U2: suppressible PC base.
+    -- [AX2] EA from the process variables (INDEX_SCALED, BASE_DISPL, ...). Called inside the
+    -- clocked region so ADR_EFF_I captures the INDEX just assigned on this edge (GHDL already
+    -- did that via the combinational ADR_EFF_VAR between two clocked ifs; Gowin synthesised
+    -- those variables as registers, so ADR_EFF_I got last clock's index).
+    procedure CALC_EA is
+    begin
+        I_S_IS := I_S & I_IS;
+        PCVAR := PC_I + PC_EW_OFFSET;
+        if ADR_MODE = "110" and F_E = '1' and B_S = '1' then
+            ADR_MUX := x"00000000";
+        elsif ADR_MODE = "111" and AMODE_SEL = "011" and F_E = '1' and B_S = '1' then
+            ADR_MUX := x"00000000";
+        elsif USE_DREG = '1' then
+            ADR_MUX := AR_IN_1;
+        else
+            case AR_PNTR_1 is
+                when 7 =>
+                    if SBIT = '1' and MBIT = '0' and ISP_EARLY = '1' then
+                        ADR_MUX := ISP_M4;
+                    elsif SBIT = '1' and MBIT = '0' then
+                        ADR_MUX := ISP_REG;
+                    elsif SBIT = '1' then
+                        ADR_MUX := MSP_REG;
+                    else
+                        ADR_MUX := USP_REG;
+                    end if;
+                when others => ADR_MUX := AR(AR_PNTR_1);
+            end case;
+        end if;
+        case ADR_MODE is
+            when "010" | "011" | "100" =>
+                ADR_EFF_VAR := ADR_MUX;
+            when "101" =>
+                ADR_EFF_VAR := ADR_MUX + BASE_DISPL;
+            when "110" =>
+                if F_E = '0' then
+                    ADR_EFF_VAR := ADR_MUX + BASE_DISPL + INDEX_SCALED;
+                else
+                    case I_S_IS is
+                        when "0000" =>
+                            ADR_EFF_VAR := ADR_MUX + BASE_DISPL + INDEX_SCALED;
+                        when "1000" =>
+                            ADR_EFF_VAR := ADR_MUX + BASE_DISPL;
+                        when "0001" | "0010" | "0011" =>
+                            if FETCH_MEM_ADR = '1' then
+                                ADR_EFF_VAR := ADR_MUX + BASE_DISPL + INDEX_SCALED;
+                            else
+                                ADR_EFF_VAR := MEM_ADR + OUTER_DISPL;
+                            end if;
+                        when "0101" | "0110" | "0111" =>
+                            if FETCH_MEM_ADR = '1' then
+                                ADR_EFF_VAR := ADR_MUX + BASE_DISPL;
+                            else
+                                ADR_EFF_VAR := MEM_ADR + INDEX_SCALED + OUTER_DISPL;
+                            end if;
+                        when "1001" | "1010" | "1011" =>
+                            if FETCH_MEM_ADR = '1' then
+                                ADR_EFF_VAR := ADR_MUX + BASE_DISPL;
+                            else
+                                ADR_EFF_VAR := MEM_ADR + OUTER_DISPL;
+                            end if;
+                        when others =>
+                            ADR_EFF_VAR := (others => '-');
+                    end case;
+                end if;
+            when "111" =>
+                case AMODE_SEL is
+                    when "000" | "001" =>
+                        ADR_EFF_VAR := ABS_ADDRESS;
+                    when "010" =>
+                        ADR_EFF_VAR := PCVAR + BASE_DISPL;
+                    when "011" =>
+                        if F_E = '1' and B_S = '1' then
+                            PCBASE := x"00000000";
+                        else
+                            PCBASE := PCVAR;
+                        end if;
+                        if F_E = '0' then
+                            ADR_EFF_VAR := PCVAR + BASE_DISPL + INDEX_SCALED;
+                        else
+                            case I_S_IS is
+                                when "0000" =>
+                                    ADR_EFF_VAR := PCBASE + BASE_DISPL + INDEX_SCALED;
+                                when "1000" =>
+                                    ADR_EFF_VAR := PCBASE + BASE_DISPL;
+                                when "0001" | "0010" | "0011" =>
+                                    if FETCH_MEM_ADR = '1' then
+                                        ADR_EFF_VAR := PCBASE + BASE_DISPL + INDEX_SCALED;
+                                    else
+                                        ADR_EFF_VAR := MEM_ADR + OUTER_DISPL;
+                                    end if;
+                                when "0101" | "0110" | "0111" =>
+                                    if FETCH_MEM_ADR = '1' then
+                                        ADR_EFF_VAR := PCBASE + BASE_DISPL;
+                                    else
+                                        ADR_EFF_VAR := MEM_ADR + INDEX_SCALED + OUTER_DISPL;
+                                    end if;
+                                when "1001" | "1010" | "1011" =>
+                                    if FETCH_MEM_ADR = '1' then
+                                        ADR_EFF_VAR := PCBASE + BASE_DISPL;
+                                    else
+                                        ADR_EFF_VAR := MEM_ADR + OUTER_DISPL;
+                                    end if;
+                                when others =>
+                                    ADR_EFF_VAR := (others => '-');
+                            end case;
+                        end if;
+                    when others =>
+                        ADR_EFF_VAR := (others => '-');
+                end case;
+            when others =>
+                ADR_EFF_VAR := (others => '-');
+        end case;
+    end procedure;
     begin
         I_S_IS := I_S & I_IS;        
         PCVAR := PC_I + PC_EW_OFFSET; -- This is the address of the extension word.
@@ -482,6 +596,20 @@ begin
             elsif STORE_ABS_HI = '1' then
                 ABS_ADDRESS(31 downto 16) := EXT_WORD;
             end if;
+            -- [AX2] Latch ADR_EFF_I from the INDEX / BASE_DISPL / ... just assigned above.
+            -- Leaving this assignment in a second clocked if after combinational ADR_EFF_VAR
+            -- made Gowin capture f(INDEX_reg) = the previous clock's index. TOS 4.04 fm_strbrk
+            -- moveaw d6,a1 / move.b (0,a0,a1.l),d0 then read palstr[curr_id-1], so '|' and ']'
+            -- looked like '||' / ']]' (board + Gowin post-synthesis netlist; GHDL RTL passed).
+            CALC_EA;
+            if RESTORE_ISP_PC = '1' then
+                ADR_EFF_I <= ADR_OFFSET;
+            elsif STORE_AEFF = '1' then
+                ADR_EFF_I <= ADR_EFF_TMP + ADR_OFFSET;
+            else
+                ADR_EFF_I <= ADR_EFF_VAR + ADR_OFFSET;
+                ADR_EFF_TMP := ADR_EFF_VAR;
+            end if;
         end if;
 
         -- F16/H23: base suppression was gated on FETCH_MEM_ADR, true only in
@@ -632,16 +760,7 @@ begin
         end case;
         --
         ADR_EFF_NXT <= ADR_EFF_VAR + ADR_OFFSET; -- [F171]
-        if CLK = '1' and CLK' event then
-            if RESTORE_ISP_PC = '1' then
-                ADR_EFF_I <= ADR_OFFSET; -- During system initialization.
-            elsif STORE_AEFF = '1' then -- Used for MOVEM.
-                ADR_EFF_I <= ADR_EFF_TMP + ADR_OFFSET; -- Keep the effective address. See also CONTROL section.
-            else -- Normal operation:
-                ADR_EFF_I <= ADR_EFF_VAR + ADR_OFFSET;
-                ADR_EFF_TMP := ADR_EFF_VAR;
-            end if;
-        end if;
+        -- [AX2] ADR_EFF_I is loaded in the clocked region above, from the just-updated INDEX.
     end process ADDRESS_MODES;
 
     ADR_EFF <= ADR_EFF_I;
