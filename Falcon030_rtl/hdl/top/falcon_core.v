@@ -82,7 +82,13 @@ module falcon_core (
     output wire [383:0] dbg_cycs,
     output wire [19:0]  dbg_ncyc,      // [19:12] look-ahead CNT, [11:4] first |/] char, [0] left $E0
     output reg  [255:0] dbg_io_ring,   // 8 x {addr[15:0], data[15:0]}, oldest in [31:0]
-    output reg  [255:0] dbg_pc_ring    // 8 x pc[31:0], oldest in [31:0]; frozen after leave
+    output reg  [255:0] dbg_pc_ring,   // 8 x pc[31:0], oldest in [31:0]; frozen after leave
+    // [S8i-DBG3c] look-ahead byte log -> existing dump BSRAM in falcon_soc (no request-path mux)
+    output wire        la_we,
+    output wire [5:0]  la_waddr,
+    output wire [15:0] la_wdata,
+    output wire [7:0]  la_n,
+    output wire        la_done
 );
     wire [31:0] cpu_a, cpu_dout, cpu_din;
     wire        cpu_as_n, cpu_ds_n, cpu_rw, cpu_rmc_n, cpu_reset_out;
@@ -279,6 +285,113 @@ module falcon_core (
         end
     end
     assign dbg_ncyc = {idx_cnt, pipe_char, 3'b000, left_e0};
+
+    // [S8i-DBG3c] Log the data-cycle byte returned by move.b (0,a0,a1.l),d0
+    // at $E226F8 (the same rd_done that feeds pipe_char). 40 x 16 BSRAM words:
+    //   W0      {8'h00, meta}  meta={SIZ[1:0], EA[0], DSACKn[1:0], saw_7C, saw_5D, 1}
+    //           of the FIRST sample
+    //   W1..W2  first EA[31:0]
+    //   W3      {cpu_din[31:24], cpu_din[23:16]}  both 32-bit lanes, first sample
+    //   W4..W35 32 x {A1[7:0], rd_byte[7:0]}   // typically A1=5..36, includes '|' at 29
+    //   W36..W37 EA of first '|' or ']' (0 if none in the 32)
+    //   W38     {A1, rd_byte} of that event
+    //   W39     {cpu_din[31:24], cpu_din[23:16]} of that event
+    // rd_byte = EA[0] ? cpu_din[7:0] : cpu_din[15:8] (16-bit port, word duplicated).
+    // A1 is L_A1 latched at ST=2, before this data cycle. Writes are 1 word/clk
+    // from a snap; the parser loop has many clocks between look-aheads.
+    // Not cleared on reset (same as the other look-ahead latches).
+    localparam [3:0] LA_IDLE = 4'd0, LA_W0 = 4'd1, LA_W1 = 4'd2, LA_W2 = 4'd3,
+                     LA_W3 = 4'd4, LA_REC = 4'd5, LA_P36 = 4'd6, LA_P37 = 4'd7,
+                     LA_P38 = 4'd8, LA_P39 = 4'd9;
+    reg  [3:0]  la_st = LA_IDLE;
+    reg  [7:0]  la_n_r = 8'd0;
+    reg         la_done_r = 1'b0, la_we_r = 1'b0, la_pipe_r = 1'b0;
+    reg  [5:0]  la_wa_r = 6'd0;
+    reg  [15:0] la_wd_r = 16'd0;
+    reg  [7:0]  snap_a1 = 8'd0, snap_byte = 8'd0, snap_meta = 8'd0;
+    reg  [31:0] snap_ea = 32'd0, snap_din = 32'd0;
+    wire [7:0]  cur_a1  = dbg_idx[87:80]; // L_A1[7:0]
+    wire [7:0]  cur_meta = {cpu_siz, ea_pend[0], cpu_dsack_n,
+                            (rd_byte == 8'h7C), (rd_byte == 8'h5D), 1'b1};
+    assign la_we    = la_we_r;
+    assign la_waddr = la_wa_r;
+    assign la_wdata = la_wd_r;
+    assign la_n     = la_n_r;
+    assign la_done  = la_done_r;
+
+    always @(posedge clk_cpu) begin
+        la_we_r <= 1'b0;
+        if (ea_wait && rd_done && la_st == LA_IDLE) begin
+            snap_a1   <= cur_a1;
+            snap_byte <= rd_byte;
+            snap_ea   <= ea_pend;
+            snap_din  <= cpu_din;
+            snap_meta <= cur_meta;
+            if (la_n_r == 8'd0)
+                la_st <= LA_W0;
+            else if (la_n_r < 8'd32) begin
+                la_we_r <= 1'b1;
+                la_wa_r <= 6'd4 + la_n_r[5:0];
+                la_wd_r <= {cur_a1, rd_byte};
+                la_n_r  <= la_n_r + 8'd1;
+                if (la_n_r + 8'd1 == 8'd32)
+                    la_done_r <= 1'b1;
+                if (!la_pipe_r && (rd_byte == 8'h7C || rd_byte == 8'h5D))
+                    la_st <= LA_P36;
+            end else if (!la_pipe_r && (rd_byte == 8'h7C || rd_byte == 8'h5D))
+                la_st <= LA_P36;
+        end else begin
+            case (la_st)
+                LA_W0: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd0; la_wd_r <= {8'h00, snap_meta};
+                    la_st   <= LA_W1;
+                end
+                LA_W1: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd1; la_wd_r <= snap_ea[31:16];
+                    la_st   <= LA_W2;
+                end
+                LA_W2: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd2; la_wd_r <= snap_ea[15:0];
+                    la_st   <= LA_W3;
+                end
+                LA_W3: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd3;
+                    la_wd_r <= {snap_din[31:24], snap_din[23:16]};
+                    la_st   <= LA_REC;
+                end
+                LA_REC: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd4 + la_n_r[5:0];
+                    la_wd_r <= {snap_a1, snap_byte};
+                    la_n_r  <= la_n_r + 8'd1;
+                    if (la_n_r + 8'd1 == 8'd32)
+                        la_done_r <= 1'b1;
+                    if (!la_pipe_r && (snap_byte == 8'h7C || snap_byte == 8'h5D))
+                        la_st <= LA_P36;
+                    else
+                        la_st <= LA_IDLE;
+                end
+                LA_P36: begin
+                    la_we_r    <= 1'b1; la_wa_r <= 6'd36; la_wd_r <= snap_ea[31:16];
+                    la_pipe_r  <= 1'b1;
+                    la_st      <= LA_P37;
+                end
+                LA_P37: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd37; la_wd_r <= snap_ea[15:0];
+                    la_st   <= LA_P38;
+                end
+                LA_P38: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd38; la_wd_r <= {snap_a1, snap_byte};
+                    la_st   <= LA_P39;
+                end
+                LA_P39: begin
+                    la_we_r <= 1'b1; la_wa_r <= 6'd39;
+                    la_wd_r <= {snap_din[31:24], snap_din[23:16]};
+                    la_st   <= LA_IDLE;
+                end
+                default: la_st <= LA_IDLE;
+            endcase
+        end
+    end
     // Row 4 FIRST A0/A1/XS/EA, row 5 LAST, row 3 first '|' or ']' (0 if none).
     // [191:160] is LAST XS — falcon_soc must pass cycs through (no dbg_lock overlay).
     assign dbg_cycs = {dbg_idx[239:208], dbg_idx[207:176], dbg_idx[175:144], ea_first,

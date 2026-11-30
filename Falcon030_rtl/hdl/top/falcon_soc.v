@@ -254,6 +254,11 @@ module falcon_soc (
     reg [15:0] blt_wd32 = 16'h0000;
     always @(posedge clk_32) blt_wd32 <= p_wdata;
 
+    wire        la_we, la_done;
+    wire [5:0]  la_waddr;
+    wire [15:0] la_wdata;
+    wire [7:0]  la_n;
+
     falcon_core core (
         .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
@@ -277,7 +282,9 @@ module falcon_soc (
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),
         .dbg_vco(dbg_vco),
         .dbg_cycs(dbg_cycs), .dbg_ncyc(dbg_ncyc),
-        .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring)
+        .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring),
+        .la_we(la_we), .la_waddr(la_waddr), .la_wdata(la_wdata),
+        .la_n(la_n), .la_done(la_done)
     );
 
     wire [31:0] dbg_pc, dbg_berr_addr;
@@ -290,49 +297,14 @@ module falcon_soc (
     wire [19:0]  dbg_ncyc;
     wire [255:0] dbg_io_ring, dbg_pc_ring;
 
-    // [S8i-DBG3b] Snoop-only 80-byte capture at FIRST look-ahead A0.
-    // No steal mux on the CPU request path. Shown as tight hex on HUD rows 6-9
-    // (existing hex font; no falcon_dbg_memdump overlay).
-    wire [31:0] dump_a0_w  = dbg_cycs[383:352];
-    wire        dump_go    = (dump_a0_w != 32'd0);
-    wire [23:0] dump_base  = {dump_a0_w[23:1], 1'b0};
-    reg  [39:0] dump_valid = 40'd0;
-    reg  [7:0]  dump_n     = 8'd0;
-    reg         dump_done  = 1'b0;
-    reg         m_ack_d    = 1'b0;
-    reg         snoop_pend = 1'b0;
-    reg  [23:1] snoop_a    = 23'd0;
-    wire        m_ack_rise = m_ack_c & ~m_ack_d;
-    wire [5:0]  snoop_idx = snoop_a - dump_base[23:1];
-    wire        snoop_in  = (snoop_a >= dump_base[23:1]) &&
-                            (snoop_a <= (dump_base[23:1] + 23'd39));
-    wire        dump_we    = !core_reset && snoop_pend && m_ack_rise && snoop_in;
-    wire [5:0]  dump_waddr = snoop_idx;
-    wire [15:0] dump_wdata = m_rdata_c;
-    always @(posedge clk_cpu) begin
-        m_ack_d <= m_ack_c;
-        if (core_reset) begin
-            snoop_pend <= 1'b0;
-            // keep dump_ram / dump_done / dump_n if already captured (F_A0 is sticky)
-        end else begin
-            // Snoop CPU reads that land in the window (address held with mem_req).
-            // Ignore blitter cycles (mem_a is the CPU address, not the blit).
-            if (dump_go && mem_req && !mem_we && !blt_g_c) begin
-                snoop_a    <= mem_a;
-                snoop_pend <= 1'b1;
-            end else if (snoop_pend && m_ack_rise) begin
-                if (snoop_in && !dump_valid[snoop_idx]) begin
-                    dump_valid[snoop_idx] <= 1'b1;
-                    if (dump_n != 8'd40) dump_n <= dump_n + 8'd1;
-                end
-                snoop_pend <= 1'b0;
-            end else if (!mem_req)
-                snoop_pend <= 1'b0;
-
-            if (dump_n == 8'd40)
-                dump_done <= 1'b1;
-        end
-    end
+    // [S8i-DBG3c] Look-ahead byte log from falcon_core (no snoop on mem_req,
+    // no mux on the CPU request path). Same 40x16 BSRAM, same HUD rows 6-9.
+    wire        dump_we    = la_we;
+    wire [5:0]  dump_waddr = la_waddr;
+    wire [15:0] dump_wdata = la_wdata;
+    wire [7:0]  dump_n     = la_n;
+    wire        dump_done  = la_done;
+    wire        dump_go    = (la_n != 8'd0) || la_done;
 
     // ---- blitter $FF8A00 (falcon_blitter.v wraps the proven stBlitter.sv) ----
     wire        p_sel_blt, p_uds, p_lds, blt_done, blt_br, blt_bg, cpu_cyc_tog, blt_irq_n;

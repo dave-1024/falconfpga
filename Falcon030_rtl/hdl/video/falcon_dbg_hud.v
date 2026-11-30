@@ -25,11 +25,12 @@
 //     red 8 hex first program fetch outside $00E0xxxx (0 if still in TOS);
 //     orange 8 hex previous $E0 fetch; grey 6 hex last $700..$7FF read
 //     address (table walk) + 8 hex data.
-//   Rows 6-9 y=48..79  (S8i-DBG3b): 80 bytes at the first form_alert
-//     look-ahead A0, hex only, 20 bytes (40 nibbles) per row, tight packed.
-//     col 0-1 offset (00/14/28/3C), col 3-42 data. Row 6 col 0 is a
-//     status bar (green=done, yellow=capturing, grey=idle); col 44-45
-//     are the word count (00..28). Reuses this module's hex font.
+//   Rows 6-9 y=48..79  (S8i-DBG3c): 80-byte look-ahead byte log, same hex
+//     font/rows as DBG3b (20 bytes/row, offsets 00/14/28/3C). Layout:
+//     W0 meta of first sample, W1-W2 first EA, W3 first cpu_din[31:16],
+//     W4-W35 32 x {A1, rd_byte}, W36-W39 first '|' or ']' EA/A1/byte/lanes.
+//     Row 6 col 0 status (green=done, yellow=go, grey=idle); col 44-45
+//     word count (records, 00..20). Decode on the box.
 module falcon_dbg_hud (
     input  wire [9:0]  cx,
     input  wire [9:0]  cy,
