@@ -25,8 +25,9 @@
 //     red 8 hex first program fetch outside $00E0xxxx (0 if still in TOS);
 //     orange 8 hex previous $E0 fetch; grey 6 hex last $700..$7FF read
 //     address (table walk) + 8 hex data.
-//   Rows 6-9 y=48..79  (S8i-DBG3c): 80-byte look-ahead byte log, same hex
+//   Rows 6-9 y=48..79  (S8i-DBG3d): 20 look-ahead records, same hex
 //     font/rows as DBG3b (20 bytes/row, offsets 00/14/28/3C). Layout:
+//     20 x {A1, bus_byte, d0.b, flags} gated on PC $E226F8.
 //     W0 meta of first sample, W1-W2 first EA, W3 first cpu_din[31:16],
 //     W4-W35 32 x {A1, rd_byte}, W36-W39 first '|' or ']' EA/A1/byte/lanes.
 //     Row 6 col 0 status (green=done, yellow=go, grey=idle); col 44-45

@@ -286,33 +286,53 @@ module falcon_core (
     end
     assign dbg_ncyc = {idx_cnt, pipe_char, 3'b000, left_e0};
 
-    // [S8i-DBG3c] Log the data-cycle byte returned by move.b (0,a0,a1.l),d0
-    // at $E226F8 (the same rd_done that feeds pipe_char). 40 x 16 BSRAM words:
-    //   W0      {8'h00, meta}  meta={SIZ[1:0], EA[0], DSACKn[1:0], saw_7C, saw_5D, 1}
-    //           of the FIRST sample
-    //   W1..W2  first EA[31:0]
-    //   W3      {cpu_din[31:24], cpu_din[23:16]}  both 32-bit lanes, first sample
-    //   W4..W35 32 x {A1[7:0], rd_byte[7:0]}   // typically A1=5..36, includes '|' at 29
-    //   W36..W37 EA of first '|' or ']' (0 if none in the 32)
-    //   W38     {A1, rd_byte} of that event
-    //   W39     {cpu_din[31:24], cpu_din[23:16]} of that event
-    // rd_byte = EA[0] ? cpu_din[7:0] : cpu_din[15:8] (16-bit port, word duplicated).
-    // A1 is L_A1 latched at ST=2, before this data cycle. Writes are 1 word/clk
-    // from a snap; the parser loop has many clocks between look-aheads.
+    // [S8i-DBG3d] Log ~20 consecutive form_alert look-aheads, gated on the
+    // executing instruction at PC $E226F8 (move.b (0,a0,a1.l),d0).
+    // No mux on the CPU request path: snoop program fetches, the byte data
+    // read of that instruction, and the following word write (movew d0,fp@(-6)
+    // after extw). The following compare/branch path is recorded if it is
+    // seen within a few dozen clocks.
+    // 40 x 16-bit BSRAM words = 20 records of 2 words:
+    //   {A1[7:0], bus_byte[7:0], d0[7:0], flags[7:0]}
+    // flags: {path[3:0], got_d0, ea_match, d0_eq_byte, EA[0]}
+    // path: 0=normal char (PC $E2273E without $E22712)
+    //       1=end field ($E22734, tmp != nxttmp)
+    //       2=escaped delimiter ($E2271E/$E22726, tmp == nxttmp)
+    //       3=escaped but len>=31 ($E2272E)
+    //       4=took ']' beq to $E22712 (path not yet refined)
+    //       5=fell through '|' to $E22712 (path not yet refined)
+    //      15=path not seen before timeout
+    // A0 / full first+last EA remain on HUD rows 4-5 (existing IDX/EA latches).
     // Not cleared on reset (same as the other look-ahead latches).
-    localparam [3:0] LA_IDLE = 4'd0, LA_W0 = 4'd1, LA_W1 = 4'd2, LA_W2 = 4'd3,
-                     LA_W3 = 4'd4, LA_REC = 4'd5, LA_P36 = 4'd6, LA_P37 = 4'd7,
-                     LA_P38 = 4'd8, LA_P39 = 4'd9;
+    localparam [3:0] LA_IDLE = 4'd0, LA_WAIT_D0 = 4'd1, LA_WAIT_PATH = 4'd2,
+                     LA_WH = 4'd3, LA_WL = 4'd4;
+    localparam [23:0] PC_LA   = 24'hE226F8; // move.b (0,a0,a1.l),d0
+    localparam [23:0] PC_STORE= 24'hE2273E; // move.b d3,(a0)  normal / after delim
+    localparam [23:0] PC_BRK  = 24'hE22734; // tmp != nxttmp
+    localparam [23:0] PC_ESC  = 24'hE2271E; // tmp == nxttmp (len check)
+    localparam [23:0] PC_ESC2 = 24'hE22726; // curr_id++ of escape
+    localparam [23:0] PC_CLRL = 24'hE2272E; // len>=31 on escape
+    localparam [23:0] PC_DELIM= 24'hE22712; // tmp was | or ]
+    localparam [23:0] PC_CMPP = 24'hE2270A; // cmpb #'|',d3  (']' not taken)
     reg  [3:0]  la_st = LA_IDLE;
     reg  [7:0]  la_n_r = 8'd0;
-    reg         la_done_r = 1'b0, la_we_r = 1'b0, la_pipe_r = 1'b0;
+    reg         la_done_r = 1'b0, la_we_r = 1'b0;
+    reg         la_f8 = 1'b0;
     reg  [5:0]  la_wa_r = 6'd0;
     reg  [15:0] la_wd_r = 16'd0;
-    reg  [7:0]  snap_a1 = 8'd0, snap_byte = 8'd0, snap_meta = 8'd0;
-    reg  [31:0] snap_ea = 32'd0, snap_din = 32'd0;
-    wire [7:0]  cur_a1  = dbg_idx[87:80]; // L_A1[7:0]
-    wire [7:0]  cur_meta = {cpu_siz, ea_pend[0], cpu_dsack_n,
-                            (rd_byte == 8'h7C), (rd_byte == 8'h5D), 1'b1};
+    reg  [7:0]  snap_a1 = 8'd0, snap_byte = 8'd0, snap_d0 = 8'd0;
+    reg  [31:0] snap_ea = 32'd0, snap_a0 = 32'd0;
+    reg  [5:0]  la_to = 6'd0;
+    reg  [3:0]  snap_path = 4'hF;
+    reg         snap_got_d0 = 1'b0;
+    wire [7:0]  cur_a1  = dbg_idx[87:80]; // L_A1[7:0] at STORE_ADR_FORMAT
+    wire [31:0] cur_a0  = dbg_idx[143:112]; // L_A0
+    wire        prog_as = as_d && !cpu_as_n && cpu_fc[1] && !cpu_fc[0];
+    wire [23:0] fetch_a = cpu_a[23:0];
+    wire        fetch_f8 = prog_as && (fetch_a == PC_LA);
+    wire        data_byte_rd = rd_done && cpu_rw && (cpu_fc[1:0] == 2'b01) && (cpu_siz == 2'b01);
+    wire        data_word_wr = wr_done && !cpu_rw && (cpu_fc[1:0] == 2'b01) && (cpu_siz == 2'b10);
+    wire [7:0]  wr_d0b = cpu_dout[23:16]; // word on D31:16, low byte is d0[7:0] after extw
     assign la_we    = la_we_r;
     assign la_waddr = la_wa_r;
     assign la_wdata = la_wd_r;
@@ -321,72 +341,79 @@ module falcon_core (
 
     always @(posedge clk_cpu) begin
         la_we_r <= 1'b0;
-        if (ea_wait && rd_done && la_st == LA_IDLE) begin
-            snap_a1   <= cur_a1;
-            snap_byte <= rd_byte;
-            snap_ea   <= ea_pend;
-            snap_din  <= cpu_din;
-            snap_meta <= cur_meta;
-            if (la_n_r == 8'd0)
-                la_st <= LA_W0;
-            else if (la_n_r < 8'd32) begin
-                la_we_r <= 1'b1;
-                la_wa_r <= 6'd4 + la_n_r[5:0];
-                la_wd_r <= {cur_a1, rd_byte};
-                la_n_r  <= la_n_r + 8'd1;
-                if (la_n_r + 8'd1 == 8'd32)
-                    la_done_r <= 1'b1;
-                if (!la_pipe_r && (rd_byte == 8'h7C || rd_byte == 8'h5D))
-                    la_st <= LA_P36;
-            end else if (!la_pipe_r && (rd_byte == 8'h7C || rd_byte == 8'h5D))
-                la_st <= LA_P36;
+        if (fetch_f8)
+            la_f8 <= 1'b1;
+        // Arm only on $E226F8; the look-ahead is a byte data read (moveal
+        // fp@(12),a0 just before it is a long stack read and is ignored).
+        if (la_f8 && data_byte_rd && la_st == LA_IDLE && !la_done_r) begin
+            la_f8       <= 1'b0;
+            snap_a1     <= cur_a1;
+            snap_a0     <= cur_a0;
+            snap_byte   <= cpu_a[0] ? cpu_din[7:0] : cpu_din[15:8];
+            snap_ea     <= cpu_a;
+            snap_d0     <= 8'd0;
+            snap_got_d0 <= 1'b0;
+            snap_path   <= 4'hF;
+            la_to       <= 6'd0;
+            la_st       <= LA_WAIT_D0;
         end else begin
             case (la_st)
-                LA_W0: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd0; la_wd_r <= {8'h00, snap_meta};
-                    la_st   <= LA_W1;
+                LA_WAIT_D0: begin
+                    la_to <= la_to + 6'd1;
+                    if (data_word_wr) begin
+                        snap_d0     <= wr_d0b;
+                        snap_got_d0 <= 1'b1;
+                        la_to       <= 6'd0;
+                        la_st       <= LA_WAIT_PATH;
+                    end else if (la_to == 6'd63) begin
+                        la_to <= 6'd0;
+                        la_st <= LA_WAIT_PATH; // d0 write missed
+                    end
                 end
-                LA_W1: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd1; la_wd_r <= snap_ea[31:16];
-                    la_st   <= LA_W2;
+                LA_WAIT_PATH: begin
+                    la_to <= la_to + 6'd1;
+                    if (prog_as) begin
+                        if (fetch_a == PC_STORE && snap_path == 4'hF)
+                            snap_path <= 4'h0; // normal char
+                        else if (fetch_a == PC_CMPP && snap_path == 4'hF)
+                            snap_path <= 4'h5; // not ']', going to cmp '|'
+                        else if (fetch_a == PC_DELIM && (snap_path == 4'hF || snap_path == 4'h5))
+                            snap_path <= (snap_path == 4'h5) ? 4'h5 : 4'h4; // '|' vs ']'
+                        else if (fetch_a == PC_BRK)
+                            snap_path <= 4'h1;
+                        else if (fetch_a == PC_ESC || fetch_a == PC_ESC2)
+                            snap_path <= 4'h2;
+                        else if (fetch_a == PC_CLRL)
+                            snap_path <= 4'h3;
+                    end
+                    // Commit once we have a refined path, or on STORE, or timeout.
+                    if ((prog_as && (fetch_a == PC_STORE || fetch_a == PC_BRK ||
+                                     fetch_a == PC_ESC || fetch_a == PC_ESC2 ||
+                                     fetch_a == PC_CLRL)) || la_to == 6'd63) begin
+                        la_st <= LA_WH;
+                    end
                 end
-                LA_W2: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd2; la_wd_r <= snap_ea[15:0];
-                    la_st   <= LA_W3;
-                end
-                LA_W3: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd3;
-                    la_wd_r <= {snap_din[31:24], snap_din[23:16]};
-                    la_st   <= LA_REC;
-                end
-                LA_REC: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd4 + la_n_r[5:0];
+                LA_WH: begin
+                    la_we_r <= 1'b1;
+                    la_wa_r <= {la_n_r[4:0], 1'b0}; // 2*n
                     la_wd_r <= {snap_a1, snap_byte};
-                    la_n_r  <= la_n_r + 8'd1;
-                    if (la_n_r + 8'd1 == 8'd32)
+                    la_st   <= LA_WL;
+                end
+                LA_WL: begin
+                    la_we_r <= 1'b1;
+                    la_wa_r <= {la_n_r[4:0], 1'b1}; // 2*n+1
+                    la_wd_r <= {snap_d0,
+                                snap_path,
+                                snap_got_d0,
+                                (snap_ea == (snap_a0 + {24'd0, snap_a1})),
+                                (snap_got_d0 && (snap_d0 == snap_byte)),
+                                snap_ea[0]};
+                    if (la_n_r + 8'd2 >= 8'd40) begin
+                        la_n_r    <= 8'd40;
                         la_done_r <= 1'b1;
-                    if (!la_pipe_r && (snap_byte == 8'h7C || snap_byte == 8'h5D))
-                        la_st <= LA_P36;
-                    else
-                        la_st <= LA_IDLE;
-                end
-                LA_P36: begin
-                    la_we_r    <= 1'b1; la_wa_r <= 6'd36; la_wd_r <= snap_ea[31:16];
-                    la_pipe_r  <= 1'b1;
-                    la_st      <= LA_P37;
-                end
-                LA_P37: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd37; la_wd_r <= snap_ea[15:0];
-                    la_st   <= LA_P38;
-                end
-                LA_P38: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd38; la_wd_r <= {snap_a1, snap_byte};
-                    la_st   <= LA_P39;
-                end
-                LA_P39: begin
-                    la_we_r <= 1'b1; la_wa_r <= 6'd39;
-                    la_wd_r <= {snap_din[31:24], snap_din[23:16]};
-                    la_st   <= LA_IDLE;
+                    end else
+                        la_n_r <= la_n_r + 8'd2;
+                    la_st <= LA_IDLE;
                 end
                 default: la_st <= LA_IDLE;
             endcase
