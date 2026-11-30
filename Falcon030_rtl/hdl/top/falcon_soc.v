@@ -119,8 +119,8 @@ module falcon_soc (
             core_reset <= 1'b0;
     end
 
-    // loader and CPU share the lowest arbiter port: loader only while cpu_reset.
-    // cpu_req is defined with the DBG3 mem_sel mux just below (cpu_reset ? 0 : mem_sel).
+    // loader and CPU share the lowest arbiter port: loader only while cpu_reset
+    wire        cpu_req  = cpu_reset ? 1'b0 : mem_req;
     wire        use_ld   = cpu_reset & ld_req;
 
     // blitter master shares the CPU arbiter port while falcon_bus has parked the CPU (blt_g32)
@@ -143,23 +143,12 @@ module falcon_soc (
     reg         m_ack_c = 1'b0;
     reg  [15:0] m_rdata_c = 16'h0000;
     always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
-    // [S8i-DBG3] idle-cycle steal of 256 bytes at first form_alert look-ahead A0.
-    // Keep the DBG2 a_cpu_req structure: cpu_reset is AND-gated onto the already-muxed
-    // CPU/steal request, then the blitter mux is unchanged. Putting dump_active in
-    // front of cpu_reset (build 1) grew the clk32_core -> clk_sd80 path
-    // cpu_reset_s1 -> creq_r by enough to fail setup (-1.386 ns).
-    // mem_ack is hidden from falcon_core while the steal is in flight (see .mem_ack below).
-    reg         dump_active = 1'b0;
-    reg         dump_req    = 1'b0;
-    reg  [23:1] dump_a      = 23'd0;
-
-    // dump sits only on the mem_req input, never in front of cpu_reset or the blitter.
-    wire        mem_sel   = dump_active ? dump_req : mem_req;
-    wire        cpu_req   = cpu_reset ? 1'b0 : mem_sel;
+    // CPU request path is the DBG2 structure again (no dump mux). Builds 1-3 of
+    // an idle-cycle steal on this port failed timing_pairs and/or clk_cpu030 Fmax.
     wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
-    wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : (dump_active ? dump_a : mem_a);
-    wire        a_cpu_we  = blt_g_c ? blt_mwe_c : (dump_active ? 1'b0 : mem_we);
-    wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : (dump_active ? 2'b11 : mem_be);
+    wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : mem_a;
+    wire        a_cpu_we  = blt_g_c ? blt_mwe_c : mem_we;
+    wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : mem_be;
     wire [15:0] a_cpu_d   = blt_g_c ? blt_mwd_c : mem_wdata;
 
     // Dialog debug 6 (BLI-9): write watch on the 8-byte plane group the scanout probe shows (native line 100,
@@ -188,7 +177,7 @@ module falcon_soc (
         .dma_req(dma_req), .dma_we(dma_we), .dma_a(dma_a), .dma_d(dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(use_ld), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
-        .cpu_rd2(!blt_g_c && !cpu_reset && !dump_active && mem_rd2),
+        .cpu_rd2(!blt_g_c && !cpu_reset && mem_rd2),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog)
     );
@@ -262,7 +251,7 @@ module falcon_soc (
     falcon_core core (
         .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
-        .mem_wdata(mem_wdata), .mem_ack(mem_ack & ~dump_active), .mem_rdata(mem_rdata),
+        .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
@@ -295,23 +284,19 @@ module falcon_soc (
     wire [19:0]  dbg_ncyc;
     wire [255:0] dbg_io_ring, dbg_pc_ring;
 
-    // [S8i-DBG3] Capture 256 bytes at FIRST look-ahead A0 (dbg_cycs[383:352] = F_A0).
-    // Prefer idle-cycle steals on the CPU SDRAM port; also snoop any CPU read in the
-    // window. The helper firmware cannot be changed (no flash), so the dump is shown
-    // as a hex+ASCII overlay (y=264..399) rather than shipped over the helper UART.
-    localparam [1:0] D_IDLE = 2'd0, D_REQ = 2'd1, D_HOLD = 2'd2;
+    // [S8i-DBG3] Snoop-only 256-byte capture at FIRST look-ahead A0.
+    // Stealing the CPU SDRAM port failed timing in builds 1-3 (cpu_reset_s1 ->
+    // creq_r, and/or clk_cpu030 Fmax < 16). The form_alert parser itself reads
+    // the string (DBG2: 161 look-aheads from A0=$1523C), so snooping those CPU
+    // reads fills enough of the window to classify the text. The dump is shown
+    // as a hex+ASCII overlay (y=264..399); helper firmware cannot be changed.
     wire [31:0] dump_a0_w  = dbg_cycs[383:352];
     wire        dump_go    = (dump_a0_w != 32'd0);
     wire [23:0] dump_base  = {dump_a0_w[23:1], 1'b0};
-    // BSRAM (falcon_sdp_ram), not LUT/FF: DBG3b inferred dump_ram as FFs
-    // (~+2k FF vs DBG2) and failed timing_pairs on clk_cpu->clk32 line_base
-    // (-0.368 ns) and clk_sd->clk32 vid_q2 (-0.653 ns). 8fef5c3 mux kept.
+    // BSRAM (falcon_sdp_ram): build 2 inferred a FF array and failed placement.
     reg  [127:0] dump_valid = 128'd0;
     reg  [7:0]  dump_n     = 8'd0;
     reg         dump_done  = 1'b0;
-    reg  [1:0]  dump_st    = D_IDLE;
-    reg  [6:0]  dump_idx   = 7'd0;
-    reg  [10:0] dump_tmo   = 11'd0;
     reg         m_ack_d    = 1'b0;
     reg         snoop_pend = 1'b0;
     reg  [23:1] snoop_a    = 23'd0;
@@ -319,33 +304,24 @@ module falcon_soc (
     wire [6:0]  snoop_idx = snoop_a - dump_base[23:1];
     wire        snoop_in  = (snoop_a >= dump_base[23:1]) &&
                             (snoop_a <= (dump_base[23:1] + 23'd127));
-    // Combinational write port for u_dump_ram (clk_cpu). Steal and snoop
-    // are mutually exclusive (snoop requires !dump_active; steal has it set).
-    wire        dump_steal_wr = (dump_st == D_REQ) && m_ack_rise;
-    wire        dump_snoop_wr = snoop_pend && m_ack_rise && !dump_active && snoop_in;
-    wire        dump_we    = !core_reset && (dump_steal_wr || dump_snoop_wr);
-    wire [6:0]  dump_waddr = dump_steal_wr ? dump_idx : snoop_idx;
+    wire        dump_we    = !core_reset && snoop_pend && m_ack_rise && snoop_in;
+    wire [6:0]  dump_waddr = snoop_idx;
     wire [15:0] dump_wdata = m_rdata_c;
     always @(posedge clk_cpu) begin
         m_ack_d <= m_ack_c;
         if (core_reset) begin
-            dump_active <= 1'b0;
-            dump_req    <= 1'b0;
-            dump_st     <= D_IDLE;
-            dump_tmo    <= 11'd0;
-            snoop_pend  <= 1'b0;
+            snoop_pend <= 1'b0;
             // keep dump_ram / dump_done / dump_n if already captured (F_A0 is sticky)
         end else begin
             // Snoop CPU reads that land in the window (address held with mem_req).
-            if (!dump_active && dump_go && mem_req && !mem_we) begin
+            // Ignore blitter cycles (mem_a is the CPU address, not the blit).
+            if (dump_go && mem_req && !mem_we && !blt_g_c) begin
                 snoop_a    <= mem_a;
                 snoop_pend <= 1'b1;
-            end else if (snoop_pend && m_ack_rise && !dump_active) begin
-                if (snoop_in) begin
-                    if (!dump_valid[snoop_idx]) begin
-                        dump_valid[snoop_idx] <= 1'b1;
-                        if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
-                    end
+            end else if (snoop_pend && m_ack_rise) begin
+                if (snoop_in && !dump_valid[snoop_idx]) begin
+                    dump_valid[snoop_idx] <= 1'b1;
+                    if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
                 end
                 snoop_pend <= 1'b0;
             end else if (!mem_req)
@@ -353,54 +329,6 @@ module falcon_soc (
 
             if (dump_n == 8'd128)
                 dump_done <= 1'b1;
-
-            case (dump_st)
-                D_IDLE: begin
-                    dump_active <= 1'b0;
-                    dump_req    <= 1'b0;
-                    dump_tmo    <= 11'd0;
-                    if (dump_go && !dump_done && !cpu_req && !blt_g_c && !m_ack_c) begin
-                        // next unfilled word, or dump_idx if already valid keep scanning
-                        if (!dump_valid[dump_idx]) begin
-                            dump_a      <= dump_base[23:1] + {16'd0, dump_idx};
-                            dump_active <= 1'b1;
-                            dump_req    <= 1'b1;
-                            snoop_pend  <= 1'b0;
-                            dump_st     <= D_REQ;
-                        end else if (dump_idx == 7'd127) begin
-                            dump_done <= 1'b1;
-                        end else
-                            dump_idx <= dump_idx + 7'd1;
-                    end
-                end
-                D_REQ: begin
-                    dump_tmo <= dump_tmo + 11'd1;
-                    if (m_ack_rise) begin
-                        if (!dump_valid[dump_idx]) begin
-                            dump_valid[dump_idx] <= 1'b1;
-                            if (dump_n != 8'd128) dump_n <= dump_n + 8'd1;
-                        end
-                        dump_req <= 1'b0;
-                        dump_st  <= D_HOLD;
-                    end else if (dump_tmo == 11'd2047) begin
-                        // give the CPU the port back; retry this word later
-                        dump_req    <= 1'b0;
-                        dump_active <= 1'b0;
-                        dump_st     <= D_IDLE;
-                    end
-                end
-                D_HOLD: begin
-                    if (!m_ack_c) begin
-                        dump_active <= 1'b0;
-                        if (dump_idx == 7'd127)
-                            dump_done <= 1'b1;
-                        else
-                            dump_idx <= dump_idx + 7'd1;
-                        dump_st <= D_IDLE;
-                    end
-                end
-                default: dump_st <= D_IDLE;
-            endcase
         end
     end
 
