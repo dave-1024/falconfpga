@@ -1,11 +1,10 @@
 # AE350 helper firmware
 
-> This is a **copy** of the AE350 helper firmware, kept with the Falcon core (`ce97945`).
-> Do not build or flash it until the helper cleanup is started, unless you mean to replace the image on the board.
-> The firmware already on the board stays as it is until then.
-> Step-by-step build and flash, including `FALCON_TC` / `FALCON_SDK`: [BUILD.md](../BUILD.md).
+> **falcon1** (30 Nov 2026) is the Falcon-only helper: build it with `companion/build_companion.sh` and flash
+> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). The previous board image was
+> `osd3` (15 Oct 2026). Step-by-step build and flash, including `FALCON_TC` / `FALCON_SDK`: [BUILD.md](../BUILD.md).
 >
-> Build and boot notes linked below live with the retired ST tree:
+> Older build and boot notes live with the retired ST tree:
 > [`Atarist_030_wip/docs/BUILD.md`](../../Atarist_030_wip/docs/BUILD.md),
 > [`ST_HELPER.md`](../../Atarist_030_wip/docs/ST_HELPER.md),
 > [`SD_WRITE_DEBUG.md`](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md).
@@ -14,6 +13,17 @@ The Tang Console 138K SOM has an Andes AE350 RISC-V SoC. In the `ST_HELPER` buil
 on MiSTeryNano: SD card, floppy images, USB keyboard/mouse, the OSD and a serial console. The BL616 stays the USB
 JTAG/serial bridge and is never reflashed.
 
+## falcon1 changes (BLI-15)
+- **F12 menu shows on HDMI.** The core side was missing: the Falcon top now has `hdl/misc/falcon_osd_hdmi.v`
+  (the companion's 128x64 menu, 4x scaled, centred). The helper code for the menu is unchanged upstream code.
+- **Falcon-only console.** `mount a` / `eject a` only (the Falcon core has one floppy and no ACSI; `b`, `h0`, `h1`
+  are gone). `sd` lists A: and the TOS image. `save` writes `falcon.ini`, never the ST's `atarist.ini`.
+- **Menu file.** An SD override of the menu is read from `/sd/falcon.xml` (was the generic `/sd/config.xml`, which
+  could pick up an ST/MiSTeryNano menu). Normally the menu comes from the core (`osd/falcon.xml`).
+- **Menu.** One "Disk A:" and one "TOS ROM" entry (the old Storage submenu repeated both), Settings (Monitor,
+  Save settings), Reset.
+- Kept: USB keyboard/mouse to IKBD, TOS 4.04 load from the SD card, floppy A:, NVRAM, the status link, and the
+  remote console (`key`, `type`, `mouse`, `click`, `mount`, `w`/`c` reset, `osd`).
 ## What is here
 - `fpga-companion/`: **FPGA-Companion** by Till Harbaum / MiSTle-Dev (the MiSTeryNano helper MCU firmware), with an
   AE350 port in `src/ae350/` (`main.c`, `mcu_hw.c`, `console.c`, `usb.c`, the RTOS shim). Menu, config, FatFs, the
