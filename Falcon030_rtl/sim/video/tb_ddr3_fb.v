@@ -191,6 +191,18 @@ module tb_ddr3_fb;
                 errors = errors + 1;
             end
         end
+        // VGA: fb_on=0 -> soc picture must pass through inside the window too
+        fb_on = 1'b0;
+        @(posedge pix);
+        while (!(cx == 10'd0 && cy == VTOP)) @(posedge pix);
+        for (x = 0; x < 640; x = x + 1) begin
+            @(negedge pix);
+            if (ro !== 8'h12 || go !== 8'h34 || bo !== 8'h56) begin
+                if (errors < 16) $display("FAIL VGA passthrough x=%0d y=%0d: %02h%02h%02h", cx, cy, ro, go, bo);
+                errors = errors + 1;
+            end
+        end
+        $display("VGA passthrough row checked (errors=%0d)", errors);
         $display("checked %0d pixels, errors=%0d, tears=%0d, uf=%0d, l5_tmo=%0d l4_tmo=%0d badw=%0d l5_beats=%0d l4_beats=%0d",
                  seen, errors, tears, u.uf_cnt, u.l5_tmo, u.l4_tmo, badw, u.l5_beats, u.l4_beats);
         if (errors == 0 && seen > 1000 && u.uf_cnt == 0 && badw == 0 && (TRIPLE == 0 || tears == 0))

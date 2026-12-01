@@ -223,8 +223,12 @@ module falcon_ddr3_fb #(
         if (cx == 10'd0)   line_tag   <= line_tag_n;
     end
     wire        vid_ready_h = rdy_s[2];
-    // Picture only; outside the window (and VGA / not-ready) pass soc through.
-    wire        show = vid_ready_h && (cy < 10'd480) && (cy >= vtop) && (cy < vbot);
+    // fb_on (clk_32) into clk_pixel, 2 stages: same latency as the scanout's fbm_ps,
+    // which blanks its own VGA picture while fb mode is on, so the two hand over cleanly.
+    reg  [1:0]  on_ps = 2'b00;
+    always @(posedge clk_pixel) on_ps <= {on_ps[0], fb_on};
+    // Picture only; outside the window, in VGA (fb_on=0) and not-ready pass soc through.
+    wire        show = on_ps[1] && vid_ready_h && (cy < 10'd480) && (cy >= vtop) && (cy < vbot);
     // line_tag updates at cx==0 (NBA); pixel 0 must use the tag captured at 798.
     wire [15:0] line_tag_now = (cx == 10'd0) ? line_tag_n : line_tag;
     wire        tag_ok = line_tag_now[15] && (line_tag_now[9:0] == nl_cy);
