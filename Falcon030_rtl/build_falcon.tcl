@@ -38,6 +38,7 @@ add_file $F/hdl/video/videl_regs.v
 add_file $F/hdl/video/falcon_sdp_ram.v
 add_file $F/hdl/video/falcon_fb_base_x.v
 add_file $F/hdl/video/falcon_scanout.v
+add_file $F/hdl/video/falcon_ddr3_fb.v
 add_file $F/hdl/video/falcon_videl_timing.v
 add_file $F/hdl/video/falcon_dbg_hud.v
 add_file $F/hdl/peri/falcon_io.v
