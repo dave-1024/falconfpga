@@ -271,7 +271,7 @@ These are not bugs in the HDL in this repo. They are faults in the **Gowin DDR3 
 
 As of September 2026 they were not in Gowin's IP notes, not in Sipeed's board documentation, and not in Sipeed's public repositories. They were not found described anywhere else on the public web either. They are written here so the next person does not have to discover them the same way.
 
-- Shared DDR3 **write lane 4** never completes. `wr_done` does not arrive, including on an isolated copy of the vendor example. Tied off 14 July 2026. `falcon_wprobe` returned nothing.
+- Shared DDR3 **write lane 4** was thought dead (July 2026: `wr_done` never arrived, so it was tied off). Re-measured 1 Dec 2026 on the Falcon core: it **does** work, but the IP **throws away the first 2 beats of every write burst**. Normal use writes the data 8 bytes low, writes 4 beats twice and loses the rest. Workaround: start enable, go and the first beat on the same clock, send 2 dummy beats first and ask for 2 extra (burstcount n+2), and wait for `wr_done` after every burst. Then every word lands, at about 90 MB/s, also while lane 5 reads at the same time. Sending data before go wedges the port (reads then time out).
 - The **upper half of a 64-bit DDR3 read** is dead. Measured 11 July 2026: `fb_base` latched address-independent garbage while `magic[31:0]` validated. Lanes were cut from 64-bit to 32-bit. 32-bit is the width Gowin's own `DDR3_Shared` example validates.
 - The **upper 32 bits of Extended AHB `HWDATA`** are dead. 32-bit transfers, even-word addresses, payload at +0 and +8. A write at +4 does not land.
 
