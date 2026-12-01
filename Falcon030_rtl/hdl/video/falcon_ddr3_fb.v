@@ -5,18 +5,28 @@
 // FalconFPGA, Falcon030_rtl. Copyright (C) 2026 FalconFPGA project (dave-1024).
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Decoder (clk_32) writes 12-bit pixels packed into 16-bit
-// ({4'b0,r,g,b}) for a 640 x <=240 frame at FB=0x04000000 (S). A 2-bank
-// ping-pong line buffer (clk_32 write, DDR3_RW_CLK read) feeds the L1d
-// lane4 PAD writer (2 dummy beats, burstcount n+2, wait wr_done, 5 x 64
-// per line). lane5 is the L2-proven 5 x 64-beat Hybrid handshake into a
-// 4-line dual-clock FIFO; HDMI line-doubles via vtop/vbot/vdbl (same
-// contract as the old u_fb reader). Single buffer, tear accepted.
+// F2 (modes branch): full colour. The decoder (clk_32) writes finished
+// 24-bit RGB, one pixel per 32-bit DDR3 word ({8'h00,R,G,B}), so the Falcon
+// 18-bit palette and RGB565 true colour reach HDMI unrounded (F1 kept 12
+// bits). A line is 640 x 4 = 2560 B at FB + buf*BUFSTRIDE + line*4096.
+// A 2-bank ping-pong capture buffer (clk_32 write, DDR3_RW_CLK read) feeds
+// the L1d lane4 PAD writer (2 dummy beats, burstcount n+2, wait wr_done,
+// 10 x 64 beats per line). lane5 is the L2-proven 64-beat Hybrid handshake
+// (10 bursts per line) into a 4-native-line dual-clock FIFO. The FIFO is
+// tagged by NATIVE line, so a line-doubled (vdbl) picture reads each native
+// line from DDR3 once and shows it on both HDMI rows (36.9 MB/s at 240 lines,
+// not 73.7). TRIPLE=1: triple buffering. The writer fills buffer wbuf; a
+// finished native frame becomes cbuf; the HDMI reader switches rbuf <= cbuf
+// only at HDMI row 480 (its own vblank), so the 50 Hz native / 60 Hz HDMI
+// pair never tears (one frame in five is shown twice). TRIPLE=0 is the F1
+// single buffer.
 // Normal build: no diagnostic HUD. The error counters remain in the RTL but
 // have no output, so synthesis prunes them.
 module falcon_ddr3_fb #(
-    parameter [31:0] FB    = 32'h0400_0000,
-    parameter integer DLYB = 16
+    parameter [31:0] FB        = 32'h0400_0000,
+    parameter [31:0] BUFSTRIDE = 32'h0040_0000,   // 4 MB per buffer (room for 1024 lines x 4 KB)
+    parameter integer TRIPLE   = 1,
+    parameter integer DLYB     = 16
 ) (
     input  wire        clk,             // DDR3_RW_CLK 50 MHz
     input  wire        start_a,
@@ -39,7 +49,7 @@ module falcon_ddr3_fb #(
     input  wire        clk_32,
     input  wire        pix_we,
     input  wire [9:0]  pix_x,
-    input  wire [11:0] pix_d,
+    input  wire [23:0] pix_d,           // F2: RGB888
     input  wire [9:0]  pix_line,
     input  wire        fb_on,           // clk_32: use_fb && height<=240
     input  wire [9:0]  vtop,
@@ -57,11 +67,10 @@ module falcon_ddr3_fb #(
     output wire [7:0]  b_out
 );
     function [31:0] LINEA;
+        input [1:0] bsel;
         input [9:0] line;
-        LINEA = FB + {13'd0, line, 10'd0} + {15'd0, line, 8'd0}; // line * 1280
+        LINEA = FB + (TRIPLE != 0 ? BUFSTRIDE * bsel : 32'd0) + {10'd0, line, 12'd0}; // line * 4096
     endfunction
-
-    function [7:0] X4; input [3:0] n; X4 = {n, n}; endfunction
 
     wire start;
     reg [2:0] start_s = 3'b000;
@@ -70,20 +79,16 @@ module falcon_ddr3_fb #(
 
     // ---------------- clk_32: pack 2 pixels / word into a 2-bank line buffer ----
     reg         cap_we;
-    reg  [9:0]  cap_wa;
+    reg  [10:0] cap_wa;
     reg  [31:0] cap_wd;
-    reg  [15:0] cap_lo;
     reg         cap_done = 1'b0;
     reg  [9:0]  cap_yl = 10'd0;
     always @(posedge clk_32) begin
         cap_we <= 1'b0;
         if (pix_we) begin
-            if (!pix_x[0]) cap_lo <= {4'b0, pix_d};
-            else begin
-                cap_we <= 1'b1;
-                cap_wa <= {pix_line[0], pix_x[9:1]};
-                cap_wd <= {{4'b0, pix_d}, cap_lo};
-            end
+            cap_we <= 1'b1;
+            cap_wa <= {pix_line[0], pix_x};
+            cap_wd <= {8'h00, pix_d};
             if (pix_x == 10'd639) begin
                 cap_done <= ~cap_done;
                 cap_yl   <= pix_line;
@@ -92,7 +97,7 @@ module falcon_ddr3_fb #(
     end
 
     wire [31:0] cap_rd;
-    reg  [9:0]  cap_ra;
+    reg  [10:0] cap_ra;
     // SDP rdata is a same-edge register: a posedge consumer sees mem[raddr]
     // two cycles after cap_ra is assigned. pf_vp pipelines that valid; the
     // 4-deep queue lets lane4 pop a word on every !wr_wait beat.
@@ -100,7 +105,7 @@ module falcon_ddr3_fb #(
     reg [1:0]  pf_vp;
     reg [31:0] pf_q0, pf_q1, pf_q2, pf_q3;
     reg [2:0]  pf_n;
-    falcon_sdp_ram #(.DEPTH(1024), .AW(10), .DW(32)) u_cap (
+    falcon_sdp_ram #(.DEPTH(2048), .AW(11), .DW(32)) u_cap (
         .wclk(clk_32), .we(cap_we), .waddr(cap_wa), .wdata(cap_wd),
         .rclk(clk),    .raddr(cap_ra), .rdata(cap_rd)
     );
@@ -167,18 +172,44 @@ module falcon_ddr3_fb #(
         INPIC = (y >= vtop_s) && (y < vbot_s);
     endfunction
 
-    // ---------------- 4-line FIFO (identical contract to L2) -------------------
+    // ---------------- triple-buffer state (clk) ------------------------------
+    reg  [1:0] wbuf = 2'd0;     // buffer the writer fills (native frame in progress)
+    reg  [1:0] cbuf = 2'd0;     // newest complete native frame
+    reg        cvalid = 1'b0;   // cbuf holds a whole frame
+    reg  [1:0] rbuf = 2'd0;     // buffer the HDMI reader shows (switches at HDMI row 480)
+    function [1:0] OTHER;       // the buffer that is neither a nor b (0..2)
+        input [1:0] a, b;
+        begin
+            if (a == b) OTHER = (a == 2'd2) ? 2'd0 : a + 2'd1;
+            else        OTHER = 2'd3 - a - b;
+        end
+    endfunction
+
+    // ---------------- 4-native-line FIFO, 1 pixel per word --------------------
+    // slot = native line[1:0]; words 0..639 pixels, word 640 = tag {valid, 5'b0, line}.
     reg         lb_we;
-    reg  [10:0] lb_wa;
+    reg  [11:0] lb_wa;
     reg  [31:0] lb_wd;
-    wire [10:0] lb_ra;
+    wire [11:0] lb_ra;
     wire [31:0] lb_rd;
     wire [9:0]  cx_next = (cx == 10'd799) ? 10'd0 : (cx + 10'd1);
     wire [9:0]  cy_next = (cx == 10'd799) ? ((cy == 10'd524) ? 10'd0 : (cy + 10'd1)) : cy;
     wire [9:0]  next_line = (cy == 10'd524) ? 10'd0 : (cy + 10'd1);
     wire        tag_peek = (cx == 10'd797);
-    assign lb_ra = tag_peek ? {next_line[1:0], 9'd320} : {cy_next[1:0], cx_next[9:1]};
-    falcon_sdp_ram #(.DEPTH(2048), .AW(11), .DW(32)) u_lb (
+    // HDMI row -> native line (pixel side; vtop/vbot/vdbl are quasi-static)
+    function [9:0] PROW;
+        input [9:0] y;
+        reg [9:0] d;
+        begin
+            d = y - vtop;
+            PROW = (y < vtop || y >= vbot) ? 10'd0 : (vdbl ? {1'b0, d[9:1]} : d);
+        end
+    endfunction
+    wire [9:0]  nl_cyn  = PROW(cy_next);
+    wire [9:0]  nl_next = PROW(next_line);
+    wire [9:0]  nl_cy   = PROW(cy);
+    assign lb_ra = tag_peek ? {nl_next[1:0], 10'd640} : {nl_cyn[1:0], cx_next};
+    falcon_sdp_ram #(.DEPTH(4096), .AW(12), .DW(32)) u_lb (
         .wclk(clk), .we(lb_we), .waddr(lb_wa), .wdata(lb_wd),
         .rclk(clk_pixel), .raddr(lb_ra), .rdata(lb_rd)
     );
@@ -196,19 +227,21 @@ module falcon_ddr3_fb #(
     wire        show = vid_ready_h && (cy < 10'd480) && (cy >= vtop) && (cy < vbot);
     // line_tag updates at cx==0 (NBA); pixel 0 must use the tag captured at 798.
     wire [15:0] line_tag_now = (cx == 10'd0) ? line_tag_n : line_tag;
-    wire        tag_ok = line_tag_now[15] && (line_tag_now[9:0] == cy);
+    wire        tag_ok = line_tag_now[15] && (line_tag_now[9:0] == nl_cy);
     wire        pix_uf = show && !tag_ok;
-    wire [15:0] pix = cx[0] ? lb_rd[31:16] : lb_rd[15:0];
-    wire [7:0]  pr = X4(pix[11:8]), pg = X4(pix[7:4]), pb = X4(pix[3:0]);
-    assign r_out = !show ? r_in : pix_uf ? 8'hFF : pr;
-    assign g_out = !show ? g_in : pix_uf ? 8'h00 : pg;
-    assign b_out = !show ? b_in : pix_uf ? 8'hFF : pb;
+    assign r_out = !show ? r_in : pix_uf ? 8'hFF : lb_rd[23:16];
+    assign g_out = !show ? g_in : pix_uf ? 8'h00 : lb_rd[15:8];
+    assign b_out = !show ? b_in : pix_uf ? 8'hFF : lb_rd[7:0];
 
     reg  [15:0] uf_cnt = 16'd0;
     reg  [9:0]  uf_last = 10'd0;
-    reg  [15:0] tags [0:3];
+    reg  [15:0] tags [0:3];     // clk side: {valid, buf[1:0], 3'b0, native line}
     integer ti;
     initial for (ti = 0; ti < 4; ti = ti + 1) tags[ti] = 16'd0;
+    function TAGHIT;
+        input [9:0] n;
+        TAGHIT = (tags[n[1:0]] == {1'b1, rbuf, 3'b000, n});
+    endfunction
 
     // ---------------- lane5 engine (L2, unchanged handshake) -------------------
     localparam [2:0] R_IDLE = 3'd0, R_WAIT = 3'd1, R_DATA = 3'd2, R_GAP = 3'd3, R_NEXT = 3'd4;
@@ -218,7 +251,7 @@ module falcon_ddr3_fb #(
     reg  [9:0]  rq_line;
     reg  [15:0] rtm;
     reg  [7:0]  rbeat, rtot;
-    reg  [8:0]  wix;
+    reg  [9:0]  wix;
     reg  [1:0]  rgap;
     reg         rbdone, rline_done, rline_done_d, line_ok;
     reg  [31:0] l5_beats = 32'd0;
@@ -234,7 +267,7 @@ module falcon_ddr3_fb #(
             R_IDLE: if (rreq) begin
                 addr_lane5 <= rq_a; burstcount_lane5 <= 8'd64; rtot <= 8'd64;
                 rd_go_lane5 <= 1'b1; rbeat <= 8'd0; rtm <= 16'd0; rs <= R_WAIT;
-                if (wix_clr) begin wix <= 9'd0; line_ok <= 1'b0; end
+                if (wix_clr) begin wix <= 10'd0; line_ok <= 1'b0; end
             end
             R_WAIT: begin
                 rtm <= rtm + 16'd1;
@@ -247,8 +280,8 @@ module falcon_ddr3_fb #(
                     rtm <= 16'd0;
                     lb_we <= 1'b1; lb_wa <= {rq_line[1:0], wix}; lb_wd <= rd_data_lane5;
                     l5_beats <= l5_beats + 32'd1;
-                    if (wix == 9'd319) rline_done <= 1'b1;
-                    wix <= wix + 9'd1;
+                    if (wix == 10'd639) rline_done <= 1'b1;
+                    wix <= wix + 10'd1;
                     if (rbeat == rtot - 8'd1) begin
                         rd_en_lane5 <= 1'b0; rs <= R_GAP; rgap <= 2'd2;
                     end
@@ -259,7 +292,7 @@ module falcon_ddr3_fb #(
             end
             R_GAP: begin
                 if (rline_done_d) begin
-                    lb_we <= 1'b1; lb_wa <= {rq_line[1:0], 9'd320};
+                    lb_we <= 1'b1; lb_wa <= {rq_line[1:0], 10'd640};
                     lb_wd <= {16'd0, 1'b1, 5'd0, rq_line};
                     line_ok <= 1'b1;
                 end
@@ -290,7 +323,7 @@ module falcon_ddr3_fb #(
     wire pf_pop = (ws == W_DATA) && !wr_wait_lane4 && (wbeat != wtot - 8'd1) && (wbeat != 8'd0) && (pf_n != 3'd0);
     // Occupied slots + in-flight reads; never issue if a later capture could overflow the 4-deep queue.
     wire [2:0] pf_occ = pf_n + {2'b00, pf_vp[0]} + {2'b00, pf_vp[1]};
-    wire pf_issue = pf_run && (pf_occ < 3'd4) && (cap_ra[8:0] < 9'd320);
+    wire pf_issue = pf_run && (pf_occ < 3'd4) && (cap_ra[9:0] < 10'd640);
     wire pf_push = pf_run && pf_vp[0];
     always @(posedge clk) begin
         done_d <= wr_done_lane4;
@@ -325,7 +358,7 @@ module falcon_ddr3_fb #(
                 pf_n <= pf_n + 3'd1;
             end
             if (pf_issue) begin
-                cap_ra <= cap_ra + 10'd1;
+                cap_ra <= cap_ra + 11'd1;
                 pf_vp  <= {pf_vp[0], 1'b1};
             end else
                 pf_vp  <= {pf_vp[0], 1'b0};
@@ -372,47 +405,52 @@ module falcon_ddr3_fb #(
         endcase
     end
 
-    // ---------------- sequencer: copy completed lines, prefetch HDMI rows ------
+    // ---------------- sequencer: copy completed lines, prefetch native lines --
     localparam [3:0] Q_WAIT = 4'd0, Q_RUN = 4'd1, Q_PREF = 4'd2;
+    localparam [3:0] NPART = 4'd9;          // 10 x 64 beats = 640 pixels per line
     reg  [3:0]  q = Q_WAIT;
     reg  [28:0] dly = 29'd0;
-    reg  [9:0]  fline;
-    reg  [2:0]  rpart;
+    reg  [9:0]  fline;                      // native line being fetched
+    reg  [1:0]  fbuf;                       // its buffer
+    reg  [3:0]  rpart;
     reg  [2:0]  npref;
-    reg  [2:0]  wpart;
+    reg  [3:0]  wpart;
+    reg  [1:0]  pend_buf = 2'd0, copy_buf = 2'd0;
     reg         saw_act = 1'b0;
     integer     k;
+    wire        have_frame = (TRIPLE != 0) ? cvalid : (lines_wr >= 16'd4);
+    // HDMI vblank (row 480): the reader takes the newest complete frame. rbuf_n
+    // is the reader buffer after this edge, so a native frame that wraps on the
+    // same clock never picks the buffer the reader is switching to.
+    wire        rsw    = start && (TRIPLE != 0) && cvalid && tog_edge && (cy_hold == 10'd480);
+    wire [1:0]  rbuf_n = rsw ? cbuf : rbuf;
 
+    // Next native line the HDMI side needs that is not in the FIFO: look at the
+    // next three HDMI rows (in vblank: the first four picture rows). With vdbl
+    // three rows span two native lines, so the slot of the line on screen
+    // (cur) is never the one refilled.
     reg  [9:0]  fwant;
     reg         fgo;
     always @* begin
         fgo = 1'b0; fwant = 10'd0;
         if (in_vbl) begin
-            if (INPIC(10'd0) || vtop_s < 10'd480) begin
-                // first four picture rows (or 0..3 if the window starts at 0)
-                if (!(tags[vtop_s[1:0]][15] && tags[vtop_s[1:0]][9:0] == vtop_s))
-                    begin fgo = 1'b1; fwant = vtop_s; end
-                else if (INPIC(vtop_s+10'd1) && !(tags[(vtop_s+10'd1)&2'd3][15] && tags[(vtop_s+10'd1)&2'd3][9:0] == (vtop_s+10'd1)))
-                    begin fgo = 1'b1; fwant = vtop_s + 10'd1; end
-                else if (INPIC(vtop_s+10'd2) && !(tags[(vtop_s+10'd2)&2'd3][15] && tags[(vtop_s+10'd2)&2'd3][9:0] == (vtop_s+10'd2)))
-                    begin fgo = 1'b1; fwant = vtop_s + 10'd2; end
-                else if (INPIC(vtop_s+10'd3) && !(tags[(vtop_s+10'd3)&2'd3][15] && tags[(vtop_s+10'd3)&2'd3][9:0] == (vtop_s+10'd3)))
-                    begin fgo = 1'b1; fwant = vtop_s + 10'd3; end
+            if (vtop_s < 10'd480) begin
+                if      (!TAGHIT(NROW(vtop_s)))                                     begin fgo = 1'b1; fwant = NROW(vtop_s); end
+                else if (INPIC(vtop_s + 10'd1) && !TAGHIT(NROW(vtop_s + 10'd1)))   begin fgo = 1'b1; fwant = NROW(vtop_s + 10'd1); end
+                else if (INPIC(vtop_s + 10'd2) && !TAGHIT(NROW(vtop_s + 10'd2)))   begin fgo = 1'b1; fwant = NROW(vtop_s + 10'd2); end
+                else if (INPIC(vtop_s + 10'd3) && !TAGHIT(NROW(vtop_s + 10'd3)))   begin fgo = 1'b1; fwant = NROW(vtop_s + 10'd3); end
             end
-        end else if (INPIC(dcy) || (dcy < vbot_s)) begin
-            if (INPIC(dcy + 10'd1) && !(tags[(dcy + 10'd1) & 2'd3][15] && tags[(dcy + 10'd1) & 2'd3][9:0] == (dcy + 10'd1)))
-                begin fgo = 1'b1; fwant = dcy + 10'd1; end
-            else if (INPIC(dcy + 10'd2) && !(tags[(dcy + 10'd2) & 2'd3][15] && tags[(dcy + 10'd2) & 2'd3][9:0] == (dcy + 10'd2)))
-                begin fgo = 1'b1; fwant = dcy + 10'd2; end
-            else if (INPIC(dcy + 10'd3) && !(tags[(dcy + 10'd3) & 2'd3][15] && tags[(dcy + 10'd3) & 2'd3][9:0] == (dcy + 10'd3)))
-                begin fgo = 1'b1; fwant = dcy + 10'd3; end
+        end else if (dcy < vbot_s) begin
+            if      (INPIC(dcy + 10'd1) && !TAGHIT(NROW(dcy + 10'd1))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd1); end
+            else if (INPIC(dcy + 10'd2) && !TAGHIT(NROW(dcy + 10'd2))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd2); end
+            else if (INPIC(dcy + 10'd3) && !TAGHIT(NROW(dcy + 10'd3))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd3); end
         end
     end
 
     always @(posedge clk) begin
         if (tog_edge) begin
             if (vid_ready && INPIC(dcy)) begin
-                if (!(tags[dcy[1:0]][15] && tags[dcy[1:0]][9:0] == dcy)) begin
+                if (!TAGHIT(NROW(dcy))) begin
                     if (uf_cnt != 16'hFFFF) uf_cnt <= uf_cnt + 16'd1;
                     uf_last <= dcy;
                 end
@@ -422,13 +460,24 @@ module falcon_ddr3_fb #(
         if (rs != R_IDLE) wix_clr <= 1'b0;
 
         // Capture a completed decoder line. If a copy is already in flight,
-        // pend just remembers the newest (banks alternate, two-line period
-        // is ~128 us, a 5-burst PAD copy is well under that).
+        // pend just remembers the newest (banks alternate, the native line
+        // period is 64 us, a 10-burst PAD copy is about 15-20 us).
+        // A native line number lower than the last one starts a new native
+        // frame: the frame in wbuf is complete (cbuf), and the new frame goes
+        // to the buffer that is neither cbuf nor the one on screen (rbuf).
         if (new_line) begin
             pend      <= 1'b1;
             pend_y    <= cap_yl_s;
             pend_bank <= cap_yl_s[0];
-            if (cap_yl_s < last_y) fr <= fr + 16'd1;
+            if (cap_yl_s < last_y) begin
+                fr <= fr + 16'd1;
+                if (TRIPLE != 0) begin
+                    cbuf     <= wbuf;
+                    cvalid   <= 1'b1;
+                    wbuf     <= OTHER(wbuf, rbuf_n);
+                    pend_buf <= OTHER(wbuf, rbuf_n);
+                end
+            end else pend_buf <= wbuf;
             last_y    <= cap_yl_s;
         end
 
@@ -436,16 +485,22 @@ module falcon_ddr3_fb #(
             q <= Q_WAIT; dly <= 29'd0; wreq <= 1'b0; rreq <= 1'b0; wix_clr <= 1'b0;
             vid_ready <= 1'b0; fr <= 16'd0; saw_act <= 1'b0; lines_wr <= 16'd0;
             pend <= 1'b0; copying <= 1'b0; last_y <= 10'd0;
+            wbuf <= 2'd0; cbuf <= 2'd0; cvalid <= 1'b0; rbuf <= 2'd0;
             for (k = 0; k < 4; k = k + 1) tags[k] <= 16'd0;
         end else begin
+            // HDMI vblank: show the newest complete frame. Lines already in the
+            // FIFO belong to the old buffer, so their clk-side tags stop matching
+            // and the vblank prefetch reloads the top lines from the new one.
+            if (rsw) rbuf <= cbuf;
+
             // lane4 copy engine, independent of prefetch
             if (pend && !copying && !wreq && ws == W_IDLE) begin
-                copying <= 1'b1; wpart <= 3'd0; pend <= 1'b0;
-                copy_bank <= pend_bank; copy_y <= pend_y;
-                wq_a <= LINEA(pend_y); wq_n <= 8'd64; wreq <= 1'b1;
+                copying <= 1'b1; wpart <= 4'd0; pend <= 1'b0;
+                copy_bank <= pend_bank; copy_y <= pend_y; copy_buf <= pend_buf;
+                wq_a <= LINEA(pend_buf, pend_y); wq_n <= 8'd64; wreq <= 1'b1;
             end else if (copying && wbdone) begin
-                if (wpart != 3'd4) begin
-                    wpart <= wpart + 3'd1;
+                if (wpart != NPART) begin
+                    wpart <= wpart + 4'd1;
                     wq_a <= wq_a + 32'd256; wq_n <= 8'd64;
                 end else begin
                     wreq <= 1'b0; copying <= 1'b0;
@@ -456,42 +511,45 @@ module falcon_ddr3_fb #(
             case (q)
                 Q_WAIT: begin
                     dly <= dly + 29'd1;
-                    // Wait until a few native lines are in DDR3 so a prefetch
-                    // does not display unwritten memory as magenta underflow.
-                    if (dly[DLYB] && lines_wr >= 16'd4) begin
-                        q <= Q_PREF; npref <= 3'd4; fline <= vtop_s; rpart <= 3'd0;
-                        rq_a <= LINEA(NROW(vtop_s)); rq_line <= vtop_s;
+                    // Wait until a whole native frame is in DDR3 (TRIPLE) or a
+                    // few lines (single buffer) so the first prefetch does not
+                    // show unwritten memory as magenta underflow.
+                    if (dly[DLYB] && have_frame) begin
+                        q <= Q_PREF; npref <= 3'd4; rpart <= 4'd0;
+                        fline <= NROW(vtop_s); fbuf <= (TRIPLE != 0) ? cbuf : 2'd0;
+                        rq_a <= LINEA((TRIPLE != 0) ? cbuf : 2'd0, NROW(vtop_s)); rq_line <= NROW(vtop_s);
+                        if (TRIPLE != 0) rbuf <= cbuf;
                         rreq <= 1'b1; wix_clr <= 1'b1;
                         for (k = 0; k < 4; k = k + 1) tags[k] <= 16'd0;
                     end
                 end
                 Q_PREF: if (rbdone) begin
-                    if (rpart != 3'd4) begin
-                        rpart <= rpart + 3'd1; rq_a <= rq_a + 32'd256;
+                    if (rpart != NPART) begin
+                        rpart <= rpart + 4'd1; rq_a <= rq_a + 32'd256;
                     end else if (line_ok) begin
-                        tags[fline[1:0]] <= {1'b1, 5'd0, fline};
+                        tags[fline[1:0]] <= {1'b1, fbuf, 3'b000, fline};
                         if (npref == 3'd1) begin
                             rreq <= 1'b0; vid_ready <= 1'b1; q <= Q_RUN;
                         end else begin
                             npref <= npref - 3'd1;
-                            fline <= fline + 10'd1; rpart <= 3'd0;
+                            fline <= fline + 10'd1; rpart <= 4'd0;
                             rq_line <= fline + 10'd1;
-                            rq_a <= LINEA(NROW(fline + 10'd1)); wix_clr <= 1'b1;
+                            rq_a <= LINEA(fbuf, fline + 10'd1); wix_clr <= 1'b1;
                         end
                     end else begin
-                        rpart <= 3'd0; rq_a <= LINEA(NROW(fline)); wix_clr <= 1'b1;
+                        rpart <= 4'd0; rq_a <= LINEA(fbuf, fline); wix_clr <= 1'b1;
                     end
                 end
                 Q_RUN: begin
-                    if (!rreq && rs == R_IDLE && fgo && lines_wr >= 16'd4) begin
-                        fline <= fwant; rpart <= 3'd0;
-                        rq_line <= fwant; rq_a <= LINEA(NROW(fwant));
+                    if (!rreq && rs == R_IDLE && fgo && have_frame) begin
+                        fline <= fwant; fbuf <= rbuf; rpart <= 4'd0;
+                        rq_line <= fwant; rq_a <= LINEA(rbuf, fwant);
                         rreq <= 1'b1; wix_clr <= 1'b1;
                     end else if (rreq && rbdone) begin
-                        if (rpart != 3'd4) begin
-                            rpart <= rpart + 3'd1; rq_a <= rq_a + 32'd256;
+                        if (rpart != NPART) begin
+                            rpart <= rpart + 4'd1; rq_a <= rq_a + 32'd256;
                         end else begin
-                            if (line_ok) tags[fline[1:0]] <= {1'b1, 5'd0, fline};
+                            if (line_ok) tags[fline[1:0]] <= {1'b1, fbuf, 3'b000, fline};
                             rreq <= 1'b0;
                         end
                     end

@@ -63,7 +63,7 @@ module falcon_soc (
     // F1: RGB-monitor pixel stream + geometry for ddr3_f1 (clk_32 / clk_pixel)
     output wire        fb_we,
     output wire [9:0]  fb_x,
-    output wire [11:0] fb_d,
+    output wire [23:0] fb_d,
     output wire [9:0]  fb_line,
     output wire        fb_on,
     output wire        fb_hdmi,

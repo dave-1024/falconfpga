@@ -70,7 +70,7 @@ module falcon_scanout (
     // F1: pixel stream for the DDR3 RGB-monitor buffer (clk_32); HDMI flag
     output wire        fb_we_o,
     output wire [9:0]  fb_x_o,
-    output wire [11:0] fb_d_o,
+    output wire [23:0] fb_d_o,          // F2: finished RGB888
     output wire [9:0]  fb_line_o,
     output wire        fb_on_o,         // fbm32 (clk_32)
     output wire        fb_hdmi_o,       // fbm, clk_pixel (2-stage)
@@ -221,7 +221,7 @@ module falcon_scanout (
     // and exposes the 12-bit pixels; ddr3_f1 writes them to DDR3.
     assign fb_we_o   = rgb_we && fbm_l;
     assign fb_x_o    = (st == S_FILL) ? dcol : dcol_w;
-    assign fb_d_o    = {rgb_wd[23:20], rgb_wd[15:12], rgb_wd[7:4]};
+    assign fb_d_o    = rgb_wd;          // F2: full 24 bits (F1 sent the top nibbles)
     assign fb_line_o = nline_l;
     assign fb_on_o   = fbm32;
     reg [23:1] line_a;
