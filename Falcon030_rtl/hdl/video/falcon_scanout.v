@@ -169,12 +169,18 @@ module falcon_scanout (
         assign dbg_pal[gp*12 +: 12] = pal[gp];
     end endgenerate
 
-    // Falcon palette: SDP BSRAM, both ports on clk_32, registered read
+    // Falcon palette: SDP BSRAM, both ports on clk_32, registered read.
+    // F2 fix: the read address is the live idx8 of the compute column (dcol), so the stage-A edge
+    // registers that column's entry and stage B (S_PIX) writes it. With raddr = fpal_ra (idx8
+    // registered at stage A) the entry arrived one clock late: every Falcon-palette pixel showed its
+    // left neighbour's colour (8-plane and SPSHIFT 1/4-plane modes, VGA and RGB; tb_scanout_fb.v).
+    // fpal_ra is kept for the HUD probe only.
     wire [17:0] fpal_q;
     reg  [7:0]  fpal_ra;
+    wire [7:0]  idx8;
     falcon_sdp_ram #(.DEPTH(256), .AW(8), .DW(18)) u_fpal (
         .wclk(clk_32), .we(fpal_we_r), .waddr(fpal_wa_r), .wdata(fpal_wd_r),
-        .rclk(clk_32), .raddr(fpal_ra), .rdata(fpal_q)
+        .rclk(clk_32), .raddr(idx8), .rdata(fpal_q)
     );
 
     // Ping-pong RGB line buffer: 1024x24 SDP, bank in addr[9], dual clock
@@ -220,7 +226,11 @@ module falcon_scanout (
     // F1: u_fb (640x240x12 BSRAM) is gone. Decoder still runs at native time
     // and exposes the 12-bit pixels; ddr3_f1 writes them to DDR3.
     assign fb_we_o   = rgb_we && fbm_l;
-    assign fb_x_o    = (st == S_FILL) ? dcol : dcol_w;
+    // F2 fix: the column that goes with rgb_we/rgb_wd is the REGISTERED write address. The old
+    // combinational (st == S_FILL ? dcol : dcol_w) was one clock ahead: every column got its left
+    // neighbour and the first column of each group was never written (F2 board: stripe every 32 px;
+    // F1's 2-pixel packing hid it on flat colours). sim/video/tb_scanout_fb.v.
+    assign fb_x_o    = rgb_wa[9:0];
     assign fb_d_o    = rgb_wd;          // F2: full 24 bits (F1 sent the top nibbles)
     assign fb_line_o = nline_l;
     assign fb_on_o   = fbm32;
@@ -240,7 +250,7 @@ module falcon_scanout (
     // decode of the CURRENT compute column (dcol) from the latched plane words
     wire [9:0] nat_x  = hdbl_l ? {1'b0, dcol[9:1]} : dcol;
     wire [3:0] pk     = nat_x[3:0];
-    wire [7:0] idx8   = { (planes_l>4'd7) ? pw[7][15-pk] : 1'b0,
+    assign     idx8   = { (planes_l>4'd7) ? pw[7][15-pk] : 1'b0,
                           (planes_l>4'd6) ? pw[6][15-pk] : 1'b0,
                           (planes_l>4'd5) ? pw[5][15-pk] : 1'b0,
                           (planes_l>4'd4) ? pw[4][15-pk] : 1'b0,
