@@ -516,6 +516,7 @@ signal MOVEM_END            : boolean := false;  -- [F1] no register-list bit se
 signal MOVEM_FIRST_RD       : boolean := false;  -- [F54] measured warm-boot value
 signal MOVEM_INH_WR         : boolean := false;  -- [F54] measured warm-boot value
 signal MOVEM_PNTR           : std_logic_vector(3 downto 0) := x"F";  -- [F54] measured warm-boot value
+signal MOVEM_PVAR           : std_logic_vector(3 downto 0) := x"0";  -- [T10] registered pointer (was a process variable)
 signal MOVEP_PNTR_I         : integer range 0 to 3 := 0;  -- [F54] measured warm-boot value
 signal OD_REQ_16            : std_logic;
 signal OD_REQ_32            : std_logic;
@@ -2139,14 +2140,23 @@ begin
         end if;
     end process BITFIELD_CONTROL;
 
-    MOVEM_CONTROL: process(ADR_MODE_I, CLK, BIW_0, BIW_1, OP, RESET_CPU, FETCH_STATE, NEXT_FETCH_STATE, ALU_BSY, ALU_BSY_M, MOVEM_PNTR)
-    variable INDEX      : integer range 0 to 15 := 0;
-    variable MOVEM_PVAR : std_logic_vector(3 downto 0) := x"0";
+    -- [T10] Split the old mixed MOVEM_CONTROL process: MOVEM_PVAR is a rising-edge
+    -- register, and MOVEM_PNTR / MOVEM_COND / MOVEM_ADn / MOVEM_END are combo from
+    -- that Q. They used to be assigned in the same process as a VHDL variable
+    -- update of MOVEM_PVAR, which Gowin timed as a combo path from falling-edge
+    -- WR_EARLY / ALU_BSY_M (RETRY on CLK_F) through the variable's D into
+    -- ALU_TRIG, MOVEM_INH_WR, NEXT_FETCH_STATE and the EA adder, failing setup
+    -- RETRY -> ADR_EFF_I on the clk_cpu030_n -> clk_cpu030 half cycle. The
+    -- pointer outputs were already signal assignments (NBA), so same-edge
+    -- consumers already sampled the previous pointer; cycle counts stay the same.
+    -- F3 / WR_EARLY still release ALU_BSY_M in time for the S3 rising update of
+    -- MOVEM_PVAR (MOVEM r-to-m outcome remains final in S3).
+    MOVEM_PVAR_REG: process
     variable MOVEM_NXT  : std_logic_vector(3 downto 0); -- [F1] Next set register-list bit above MOVEM_PVAR (x"F" if none).
     variable MOVEM_1ST  : std_logic_vector(3 downto 0); -- [F1] Lowest set register-list bit (x"0" if the list is empty).
     variable PIDX       : integer range 0 to 15;
     begin
-        if CLK = '1' and CLK' event then
+        wait until CLK = '1' and CLK' event;
             -- [F1] Like the real 68030 (8+4n clocks, independent of the mask), MOVEM does not spend clocks on
             -- registers that are not in the list: MOVEM_PVAR starts at the first set bit and jumps to the next
             -- set bit (priority encoder) instead of stepping through all 16 positions. The scan order (and the
@@ -2164,15 +2174,15 @@ begin
             end loop;
 
             if FETCH_STATE = START_OP and OP = MOVEM and NEXT_FETCH_STATE /= START_OP then
-                MOVEM_PVAR := MOVEM_1ST; -- [F1] Start at the first register in the list.
+                MOVEM_PVAR <= MOVEM_1ST; -- [F1] Start at the first register in the list.
             elsif FETCH_STATE = START_OP then
-                MOVEM_PVAR := x"0";
+                MOVEM_PVAR <= x"0";
             elsif FETCH_STATE = INIT_EXEC_WB and MOVEM_COND = false and MOVEM_PVAR < x"F" and ALU_BSY_M = '0' then
-                MOVEM_PVAR := MOVEM_NXT; -- No data to write.
+                MOVEM_PVAR <= MOVEM_NXT; -- No data to write.
             elsif BIW_0(10) = '1' and MOVEM_FIRST_RD = true and FETCH_STATE = INIT_EXEC_WB and MOVEM_PVAR < x"F" and ALU_BSY_M = '0' then
-                MOVEM_PVAR := MOVEM_NXT; -- Data has not been read.
+                MOVEM_PVAR <= MOVEM_NXT; -- Data has not been read.
             elsif BIW_0(10) = '0' and FETCH_STATE = INIT_EXEC_WB and MOVEM_PVAR < x"F" and ALU_BSY_M = '0' then
-                MOVEM_PVAR := MOVEM_NXT; -- Data has been written.
+                MOVEM_PVAR <= MOVEM_NXT; -- Data has been written.
             end if;
 
             if OP = MOVEM and ALU_INIT_I = '1' and ADR_MODE_I = "011" and MOVEM_ADn_I = '1' and MOVEM_PNTR(2 downto 0) = BIW_0(2 downto 0) then
@@ -2200,8 +2210,11 @@ begin
             elsif FETCH_STATE = SWITCH_STATE or FETCH_STATE = CALC_AEFF or FETCH_STATE = FETCH_OPERAND or FETCH_STATE = INIT_EXEC_WB then
                 STORE_AEFF <= '1';
             end if;
-        end if;
+    end process MOVEM_PVAR_REG;
 
+    MOVEM_DECODE: process(ADR_MODE_I, MOVEM_PVAR, BIW_1, OP)
+    variable INDEX      : integer range 0 to 15 := 0;
+    begin
         -- This signal determines whether to handle address or data registers.
         if ADR_MODE_I = "100" then -- -(An).
             MOVEM_ADn_I <= not To_Bit(MOVEM_PVAR(3));
@@ -2235,7 +2248,7 @@ begin
         else
             MOVEM_PNTR <= MOVEM_PVAR;
         end if;
-    end process MOVEM_CONTROL;
+    end process MOVEM_DECODE;
 
     MOVEP_CONTROL: process(CLK, MOVEP_PNTR_I)
     -- This logic handles the bytes to be written or read during the MOVEP
