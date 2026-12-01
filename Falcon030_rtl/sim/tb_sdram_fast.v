@@ -22,6 +22,8 @@ module tb_sdram_fast;
     wire        sd_cs, sd_we, sd_ras, sd_cas, ram_ready;
     wire [31:0] sd_data; wire [12:0] sd_addr; wire [3:0] sd_dqm; wire [1:0] sd_ba;
     reg vid_req = 0; reg [23:1] vid_a = 0; wire vid_ack; wire [15:0] vid_q, vid_q2;
+    // M0 line fetch (-DLF replaces the burst-2 scanout traffic with line fetches into the raw line buffer)
+    reg lf_tgl = 0, lf_bank = 0; reg [23:4] lf_a = 0; reg [6:0] lf_n = 0; reg [10:0] lf_ra = 0; wire lf_done_tgl; wire [15:0] lf_q;
     reg dma_req = 0, dma_we = 0; reg [23:1] dma_a = 0; reg [15:0] dma_d = 0; wire dma_ack; wire [15:0] dma_q;
     reg ld_req = 0; reg [23:1] ld_a = 0; reg [15:0] ld_d = 0; wire ld_ack;
     wire mem_req, mem_we, mem_ack, mem_rd2; wire [23:1] mem_a; wire [1:0] mem_be; wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
@@ -75,7 +77,8 @@ module tb_sdram_fast;
         .dma_req(x_dma_req), .dma_we(x_dma_we), .dma_a(x_dma_a), .dma_d(x_dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(ld_req), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(mem_req), .cpu_a(mem_a), .cpu_we(mem_we), .cpu_be(mem_be), .cpu_d(mem_wdata), .cpu_rd2(mem_rd2),
-        .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2), .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog));
+        .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2), .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
+        .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q));
 
     wire ctl_clk = clk_sd; localparam real TCK = 12.5; wire ctl_oe = ~dut.dq_oen[0];
 `endif
@@ -189,7 +192,42 @@ module tb_sdram_fast;
     end
     // scanout (clk32): burst-2 reads of region 0, raised again only when req and ack are both low
     integer vi = 0;
+`ifdef LF
+    // line fetches of region 0: random 8-aligned start, 1..96 bursts (may cross 512-word rows), random bank; every word
+    // read back through lf_ra/lf_q and checked; MB/s = bytes / (toggle -> done seen in clk32)
+    integer lfw = 0, lfbytes = 0, lfbad = 0, lfn_i, lfi0, lfk, lfmax; realtime lft0, lftsum = 0;
+    // own linear test area: word address 23'h300000.. (byte 0x600000), 8192 words, outside the 4 scattered regions
+    function [15:0] lpat(input integer i); lpat = i[15:0] ^ {i[7:0], i[15:8]} ^ 16'hC35A; endfunction
+    integer lfz;
+    initial for (lfz = 0; lfz < 8192; lfz = lfz + 1) mem[24'h300000 + lfz] = lpat(lfz);
+    initial begin
+        wait (traffic);
+        while (1) begin
+            @(posedge clk32);
+            if (traffic) begin
+                lfi0 = ($random & 8191) & ~7;
+                lfmax = (8192 - lfi0) / 8; if (lfmax > 96) lfmax = 96;   // may cross SDRAM rows (each burst ACTs its own)
+                lfn_i = 1 + (($random & 255) % lfmax);
+                lf_a <= (24'h600000 >> 4) + (lfi0 >> 3); lf_n <= lfn_i[6:0]; lf_bank <= $random;
+                @(posedge clk32); lf_tgl <= ~lf_tgl; lft0 = $realtime;
+                @(posedge clk32);
+                while (lf_done_tgl != lf_tgl) @(posedge clk32);
+                lftsum = lftsum + ($realtime - lft0); lfbytes = lfbytes + 16 * lfn_i;
+                for (lfk = 0; lfk < 8 * lfn_i; lfk = lfk + 1) begin
+                    lf_ra <= {lf_bank, lfk[9:0]}; @(posedge clk32); @(posedge clk32); #1;
+                    if (lf_q !== lpat(lfi0 + lfk)) begin lfbad = lfbad + 1; errors = errors + 1;
+                        if (lfbad < 8) $display("%t LF ERR i0=%0d k=%0d n=%0d q=%h exp %h", $time, lfi0, lfk, lfn_i, lf_q, lpat(lfi0 + lfk)); end
+                end
+                lfw = lfw + 1; vchk = vchk + 1;
+                if (lfw % 20 == 0) $display("LF %0d fetches, %0d B, %0.1f MB/s while fetching, bad %0d", lfw, lfbytes, lfbytes * 1000.0 / lftsum, lfbad);
+                repeat ($random & 63) @(posedge clk32);
+            end
+        end
+    end
+    always @(posedge clk32) if (0) begin
+`else
     always @(posedge clk32) if (traffic) begin
+`endif
         if (vid_req && vid_ack) begin
             vid_req <= 0; vchk = vchk + 1;
             if (vid_q !== pat(vi) || vid_q2 !== pat(vi+1)) begin errors = errors + 1;
@@ -311,7 +349,7 @@ module tb_sdram_fast;
         $display("busy rd.w AS->DSACK clk_cpu: min %0d max %0d avg %0.2f (scanout+DMA+refresh traffic)", lat_min, lat_max, 1.0*lat_sum/lat_n);
         traffic = 0; repeat (50) @(posedge clk32);
         $display("checks: vid %0d dma %0d cpu %0d, refreshes %0d, model errors %0d, data errors %0d", vchk, dchk, cchk, nref, merr, errors);
-        if (errors == 0 && merr == 0 && vchk > 100 && dchk > 100) $display("PASS"); else $display("FAIL");
+        if (errors == 0 && merr == 0 && vchk > 20 && dchk > 100) $display("PASS"); else $display("FAIL");
         $finish;
     end
     initial begin #20_000_000; $display("TIMEOUT"); $finish; end

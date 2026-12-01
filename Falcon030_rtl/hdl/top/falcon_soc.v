@@ -183,6 +183,12 @@ module falcon_soc (
 
     // SDR-1 (26 Nov 2026): 80 MHz controller + arbiter (replaces falcon_sdram_arb + sdram.v at 32 MHz).
     // falcon_bus takes the clk_sd ack/data; the blitter and the write watch (clk_32) take the clk_32 copies.
+    // M0: scanout line fetch (8-word bursts into the raw line buffer inside falcon_sdram_fast)
+    wire        lf_tgl, lf_bank, lf_done_tgl;
+    wire [23:4] lf_a;
+    wire [6:0]  lf_n;
+    wire [10:0] lf_ra;
+    wire [15:0] lf_q;
     falcon_sdram_fast sdram (
         .clk_sd(clk_sd), .clk_32(clk_32), .reset(por),
         .sd_clk(sd_clk), .sd_cke(sd_cke), .sd_cs(sd_cs), .sd_we(sd_we), .sd_ras(sd_ras), .sd_cas(sd_cas),
@@ -193,7 +199,8 @@ module falcon_soc (
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
         .cpu_rd2(!blt_g_c && cpu_run && mem_rd2),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
-        .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog)
+        .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
+        .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q)
     );
 
     // ---- clk_32 enables, same idea as atarist.v (no GSTMCU) ----
@@ -436,6 +443,7 @@ module falcon_soc (
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(vid_req), .ram_rd2(vid_rd2), .ram_a(vid_a),
         .ram_ack(vid_ack), .ram_q(vid_q), .ram_q2(vid_q2),
+        .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q),
         .cx(cx), .cy(cy), .hsync(hsync), .vsync(vsync), .de(de),
         .vr(scan_r), .vg(scan_g), .vb(scan_b),
         .vbl(), .hbl(), .tb_de(), .vcount(), .underrun(scan_underrun),

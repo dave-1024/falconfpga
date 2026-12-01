@@ -143,7 +143,9 @@ module videl_regs (
         else case (shmode[1:0])
             2'd0: planes = 4'd4; 2'd1: planes = 4'd2; default: planes = 4'd1;
         endcase
-        hdbl   = (linebytes <= 12'd320) && (planes != 4'd0) ? (linebytes < (planes * 12'd80)) : 1'b0;
+        // M0: true colour 320 wide (640 B) is doubled; 640 wide (1280 B) is not
+        hdbl   = (planes == 4'd0) ? (linebytes < 12'd1024) :
+                 (linebytes <= 12'd320) ? (linebytes < (planes * 12'd80)) : 1'b0;
         height = (vde > vdb) ? ((vde - vdb) >> (vmode[0] ? 1 : 0)) >> 1 : 10'd480;  // half-lines on VGA
         // HDMI doubling: VMODE bit 0 (VGA double-scan), or a <= 240-line picture (RGB monitor ST/Falcon
         // modes are not double-scanned natively but are shown line-doubled on the 640x480 HDMI output).

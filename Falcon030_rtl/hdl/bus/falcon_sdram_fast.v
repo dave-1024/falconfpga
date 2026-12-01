@@ -44,6 +44,19 @@ module falcon_sdram_fast #(
     output reg         vid_ack,
     output reg  [15:0] vid_q,
     output reg  [15:0] vid_q2,
+    // M0: scanout LINE FETCH (clk32 side). The scanout sets lf_a/lf_n/lf_bank, then toggles lf_tgl. The controller reads
+    // lf_n 8-word bursts (ACT, 8 READs on consecutive clk_sd, PRE: 16 B per 12 clk_sd) from the 8-word aligned word
+    // address {lf_a, 3'b000} into the dual-clock raw line buffer (2 banks x 1024 words, write clk_sd, read clk32) at
+    // {lf_bank, burst, word}, and toggles lf_done_tgl after the last word is in the RAM. A burst has priority over the
+    // floppy DMA / loader / CPU, but after each burst one waiting client slot is served first (lf_yield), so the CPU
+    // still gets at least every other slot while a line is fetched. Refresh still goes first.
+    input  wire        lf_tgl,
+    input  wire [23:4] lf_a,
+    input  wire [6:0]  lf_n,            // bursts (1..96 = 1536 B)
+    input  wire        lf_bank,
+    output reg         lf_done_tgl,     // clk32
+    input  wire [10:0] lf_ra,           // clk32 raw buffer read address {bank, word}
+    output wire [15:0] lf_q,            // clk32, registered read (mem[lf_ra] one clk32 after lf_ra)
     // floppy DMA (clk32)
     input  wire        dma_req,
     input  wire        dma_we,
@@ -74,7 +87,7 @@ module falcon_sdram_fast #(
                      CMD_PRE = 3'b010, CMD_REF = 3'b001, CMD_MRS = 3'b000;
     // {WB single, op 00, CL2, sequential, BL1}
     localparam [12:0] MODE = 13'h0220;
-    localparam [2:0] W_NONE = 3'd0, W_VID = 3'd2, W_DMA = 3'd3, W_LD = 3'd4, W_CPU = 3'd5;
+    localparam [2:0] W_NONE = 3'd0, W_VID = 3'd2, W_DMA = 3'd3, W_LD = 3'd4, W_CPU = 3'd5, W_LF = 3'd6;
 
     // SDR-1 S3: fabric command registers (*_f, with enables) feed one IOB register stage that loads every clock (no CE, so
     // Gowin can pack it; S2's sa/sb with CE stayed in fabric: -10.3 ns pad path). Pins are one clk_sd behind the *_f regs.
@@ -130,6 +143,16 @@ module falcon_sdram_fast #(
         dreq_p <= dma_req; dwe_p <= dma_we; da_p <= dma_a; dd_p <= dma_d;
         lreq_p <= ld_req;  la_p <= ld_a; ld_p <= ld_d;
     end
+    // M0 line fetch: parameters are held by the scanout from before lf_tgl until lf_done_tgl, so they are sampled in
+    // clk_sd only after the toggle has passed a 2-flop synchroniser (no multi-bit race).
+    reg        lft_p = 1'b0;
+    reg [23:4] lfa_p;
+    reg [6:0]  lfn_p;
+    reg        lfb_p;
+    always @(posedge clk_32) begin lft_p <= lf_tgl; lfa_p <= lf_a; lfn_p <= lf_n; lfb_p <= lf_bank; end
+    reg [2:0]  lft_s = 3'b000;
+    always @(posedge clk_sd) lft_s <= {lft_s[1:0], lft_p};
+    wire       lf_start = lft_s[2] != lft_s[1];
     // ---- input registers (one clk_sd stage, no logic in front) ----
     reg        vreq_r = 1'b0, dreq_r = 1'b0, dwe_r = 1'b0, lreq_r = 1'b0, creq_r = 1'b0, cwe_r = 1'b0, crd2_r = 1'b0;
     reg [23:1] va_r, da_r, la_r, ca_r;
@@ -157,7 +180,7 @@ module falcon_sdram_fast #(
     reg [8:0]  reftmr = 9'd0;
     reg        ref_pend = 1'b0;
     reg        busy = 1'b0;
-    reg [2:0]  sc = 3'd0;            // slot clock of the NEXT edge (1..5)
+    reg [3:0]  sc = 4'd0;            // slot clock of the NEXT edge (1..5; line-fetch burst 1..11)
     reg [2:0]  win = W_NONE;
     reg        s_we = 1'b0, s_rd2 = 1'b0;
     reg [8:0]  s_col = 9'd0;
@@ -168,6 +191,20 @@ module falcon_sdram_fast #(
     reg [4:0]  rp0 = 5'd0, rp1 = 5'd0;   // S3: +1 for the IOB stage (pin READ = issue+1, dq_in = issue+4, copy issue+5)
     reg [2:0]  dwin = W_NONE;        // owner of the words in flight (set at the first READ)
     reg        d_rd2 = 1'b0;
+    // M0 line fetch state (clk_sd)
+    reg        lf_act = 1'b0, lf_yield = 1'b0, lf_bk = 1'b0;
+    reg [23:4] lf_ca;                // next burst address (8-word aligned)
+    reg [6:0]  lf_left = 7'd0;       // bursts not yet issued
+    reg [6:0]  lf_bi = 7'd0;         // burst index of the slot in progress
+    reg [9:0]  lf_wleft = 10'd0;     // words still to arrive
+    reg [9:0]  lf_wix = 10'd0;       // raw-buffer word index of the next arriving word
+    reg [4:0]  lfp = 5'd0;           // read pipeline for the burst READs (same latency as rp0)
+    reg        lf_fin = 1'b0;        // last word arrived (clk_sd), done toggles after the RAM write stage
+    reg        lf_done_sd = 1'b0;
+    reg        lf_we_x = 1'b0;
+    reg [10:0] lf_wa_x = 11'd0;
+    reg [15:0] lf_d_x = 16'h0;
+    wire       other_pend = take_dma || take_ld || take_cpu;
 
     function [12:0] rowof; input [23:1] a; begin rowof = a[22:10]; end endfunction
     function [8:0]  colof; input [23:1] a; begin colof = a[9:1];   end endfunction
@@ -181,6 +218,9 @@ module falcon_sdram_fast #(
         dq_in  <= sd_data[15:0];
         rp0 <= {rp0[3:0], 1'b0};
         rp1 <= {rp1[3:0], 1'b0};
+        lfp <= {lfp[3:0], 1'b0};
+        lf_we_x <= 1'b0;
+        lf_fin  <= 1'b0;
         // 4-phase: an ack falls once its request is seen low
         if (vack && !vreq_r) vack <= 1'b0;
         if (dack && !dreq_r) dack <= 1'b0;
@@ -190,6 +230,7 @@ module falcon_sdram_fast #(
         if (rst) begin
             icnt <= 15'd0; istep <= 4'd0; ready <= 1'b0; busy <= 1'b0; sc <= 3'd0;
             reftmr <= 9'd0; ref_pend <= 1'b0; win <= W_NONE; rp0 <= 5'd0; rp1 <= 5'd0;
+            lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
             vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; ext_wr_tog <= 1'b0;
         end else if (!ready) begin
             // power-up: NOP wait, PRECHARGE ALL, 2 x AUTO REFRESH, LOAD MODE
@@ -206,10 +247,23 @@ module falcon_sdram_fast #(
             reftmr <= reftmr + 9'd1;
             if (reftmr == REF_INT[8:0] - 9'd1) begin reftmr <= 9'd0; ref_pend <= 1'b1; end
 
-            if (busy) begin
-                sc <= sc + 3'd1;
-                if (sc == 3'd5) busy <= 1'b0;
-                if (sc == 3'd2 && win != W_NONE) begin
+            if (lf_start && !lf_act && lf_wleft == 10'd0) begin
+                lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_bk <= lfb_p;
+                lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
+            end
+            if (busy && win == W_LF) begin
+                // line-fetch burst: ACT a0, READ a2..a9 (col +0..+7), PRE a10, next ACT a12
+                sc <= sc + 4'd1;
+                if (sc == 4'd11) busy <= 1'b0;
+                if (sc >= 4'd2 && sc <= 4'd9) begin
+                    cmd_f <= CMD_RD; sa <= {4'b0000, s_col[8:3], sc[2:0] - 3'd2}; sb <= s_ba;
+                    lfp[0] <= 1'b1;
+                end
+                if (sc == 4'd10) begin cmd_f <= CMD_PRE; sa <= 13'h0000; sb <= s_ba; end
+            end else if (busy) begin
+                sc <= sc + 4'd1;
+                if (sc == 4'd5) busy <= 1'b0;
+                if (sc == 4'd2 && win != W_NONE) begin
                     sb <= s_ba;
                     if (s_we) begin
                         cmd_f <= CMD_WR; sa <= {4'b0000, s_col};
@@ -219,20 +273,25 @@ module falcon_sdram_fast #(
                         rp0[0] <= 1'b1; dwin <= win; d_rd2 <= s_rd2;
                     end
                 end
-                if (sc == 3'd3 && win != W_NONE && !s_we && s_rd2) begin
+                if (sc == 4'd3 && win != W_NONE && !s_we && s_rd2) begin
                     cmd_f <= CMD_RD; sa <= {4'b0000, s_col + 9'd1}; sb <= s_ba;
                     rp1[0] <= 1'b1;
                 end
                 // explicit bank PRECHARGE at a4 (tRAS 50 ns, tWR 2 after the a2 WRITE, after the last READ of
                 // a burst-2 at a3 with CL2 the data is not cut); next ACT at a6 (tRP 25 ns, tRC 75 ns)
-                if (sc == 3'd4 && win != W_NONE) begin
+                if (sc == 4'd4 && win != W_NONE) begin
                     cmd_f <= CMD_PRE; sa <= 13'h0000; sb <= s_ba;
                 end
             end else begin
                 // slot start: ACT (or REFRESH) on this edge
-                sc <= 3'd1;
+                sc <= 4'd1;
                 if (ref_pend) begin
                     busy <= 1'b1; win <= W_NONE; ref_pend <= 1'b0; cmd_f <= CMD_REF;
+                end else if (lf_act && lf_left != 7'd0 && !(lf_yield && other_pend)) begin
+                    busy <= 1'b1; win <= W_LF; lf_yield <= 1'b1;
+                    cmd_f <= CMD_ACT; sa <= rowof({lf_ca, 3'b000}); sb <= bankof({lf_ca, 3'b000});
+                    s_col <= colof({lf_ca, 3'b000}); s_ba <= bankof({lf_ca, 3'b000});
+                    lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1;
                 end else if (take_vid) begin
                     busy <= 1'b1; win <= W_VID; s_we <= 1'b0; s_rd2 <= (va_r[9:1] != 9'h1FF);
                     cmd_f <= CMD_ACT; sa <= rowof(va_r); sb <= bankof(va_r);
@@ -254,6 +313,15 @@ module falcon_sdram_fast #(
                     s_col <= colof(ca_r); s_ba <= bankof(ca_r);
                     if (cwe_r) cpu_ack <= 1'b1;   // posted write
                 end
+            end
+
+            if (!busy && !ref_pend && !(lf_act && lf_left != 7'd0 && !(lf_yield && other_pend))) lf_yield <= 1'b0;
+            if (lf_act && lf_left == 7'd0 && !(busy && win == W_LF)) lf_act <= 1'b0;   // all bursts issued
+            // M0 line-fetch data: one word per clk_sd, same latency as rp0
+            if (lfp[4]) begin
+                lf_we_x <= 1'b1; lf_wa_x <= {lf_bk, lf_wix}; lf_d_x <= dq_in;
+                lf_wix <= lf_wix + 10'd1; lf_wleft <= lf_wleft - 10'd1;
+                lf_fin <= (lf_wleft == 10'd1);     // pulse with the last word's RAM write strobe
             end
 
             // read data hand-off (pin READ+4; dq_in was sampled on pin READ+3)
@@ -298,6 +366,17 @@ module falcon_sdram_fast #(
     //   clk32 edge n+1: the RAM output register reads the word (>= 31 ns after T0) and *_ack rises with it.
     // The 4-phase handshake means the next write for that client comes only after the client has dropped req, so the
     // word read at n+1 is not overwritten while the client samples it. Cost: each ack edge one clk32 later than S4.
+    // M0 raw line buffer: written one clk_sd after the word arrives (lf_*_x), read in clk32. lf_done_sd toggles one clk_sd
+    // after the last write; the clk32 side sees it through 2 flops, so every word is in the array well before it reads.
+    reg lf_fin_d = 1'b0;
+    always @(posedge clk_sd) begin
+        lf_fin_d <= lf_fin;                          // the RAM write of the last word happens on this edge
+        if (lf_fin_d) lf_done_sd <= ~lf_done_sd;
+    end
+    falcon_sdp_ram #(.DEPTH(2048), .AW(11), .DW(16)) u_lf (.wclk(clk_sd), .we(lf_we_x), .waddr(lf_wa_x),
+        .wdata(lf_d_x), .rclk(clk_32), .raddr(lf_ra), .rdata(lf_q));
+    reg [1:0] lfd_s = 2'b00;
+    always @(posedge clk_32) begin lfd_s <= {lfd_s[0], lf_done_sd}; lf_done_tgl <= lfd_s[1]; end
     reg        vack_xd = 1'b0, dack_xd = 1'b0, vack_c = 1'b0, dack_c = 1'b0;
     always @(posedge clk_sd) begin vack_xd <= vack_x; dack_xd <= dack_x; end
     wire [31:0] vram_q;
