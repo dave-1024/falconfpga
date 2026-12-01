@@ -49,8 +49,9 @@ module falcon_sdram_fast #(
     // address {lf_a, 3'b000} into the dual-clock raw line buffer (2 banks x 1024 words, write clk_sd, read clk32) at
     // {lf_bank, burst, word}, and toggles lf_done_tgl after the last word is in the RAM. A burst has priority over the
     // floppy DMA / loader, but after each burst one waiting client slot is served first (lf_yield). M0b: a waiting CPU
-    // request goes ahead of any burst that has not started, and a burst in progress stops at the next word boundary
-    // (after >= 2 words) for it, so the CPU never waits longer than with the burst-2 scanout. Refresh still goes first.
+    // request goes ahead of any burst that has not started
+    // M0d: bursts are 4 words (each 8-word group is read as two 4-word bursts), so a CPU request waits for at most
+    // one short burst; the CPU never waits longer than with the burst-2 scanout. Refresh still goes first.
     input  wire        lf_tgl,
     input  wire [23:4] lf_a,
     input  wire [6:0]  lf_n,            // bursts (1..96 = 1536 B)
@@ -260,16 +261,14 @@ module falcon_sdram_fast #(
                 lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
             end
             if (busy && win == W_LF) begin
-                // line-fetch burst: ACT a0, READ a2..a9 (col +0..+7), PRE a10, next ACT a12.
-                // M0b: interruptible at a word boundary. When a CPU request is waiting and this burst has read at least
-                // 2 words (tRAS), the next READ is replaced by the PRE; the rest of the 8-word group is read by the next
-                // burst (lf_wo = first column, the group and its burst count are given back).
+                // line-fetch burst (M0d): ACT a0, READ a2..a5 (4 columns from lf_wo), PRE a6, next ACT a8. An 8-word
+                // group is two bursts: after the first half the group and its burst count are given back with lf_wo 4.
                 sc <= sc + 4'd1;
                 if (lf_pdone) begin busy <= 1'b0; lf_pdone <= 1'b0; end
                 else if (sc >= 4'd2) begin
                     if (lf_rdi[3] && sc < 4'd4) begin
                         // a 1-word resumed burst (lf_wo 7): hold the PRE to a4 (tRAS 4)
-                    end else if (lf_rdi[3] || (take_cpu && lf_rdi >= {1'b0, lf_swo} + 4'd2)) begin
+                    end else if (lf_rdi[3] || (lf_rdi == {1'b0, lf_swo} + 4'd4)) begin
                         cmd_f <= CMD_PRE; sa <= 13'h0000; sb <= s_ba; lf_pdone <= 1'b1;
                         if (lf_rdi[3]) lf_wo <= 3'd0;
                         else begin lf_wo <= lf_rdi[2:0]; lf_ca <= lf_ca - 20'd1; lf_left <= lf_left + 7'd1; end
