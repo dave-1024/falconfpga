@@ -287,9 +287,17 @@ module falcon_sdram_fast #(
         lack_x <= lack;
         cack_x <= cpu_ack; cq_x <= cpu_q;
     end
+    // S8 (VQ-1): the scanout copy gets one more clk32 stage (*_c: fanout-1 landing registers next to the *_x sources,
+    // then vid_* next to the scanout's pw[] mux). The 6.25 ns clk_sd -> clk32 pair is then a short hop; the long route
+    // to the scanout is on the 31.25 ns clk32 pair. Was -0.047 / -0.274 ns (vq_x/vq2_x -> vid_q/vid_q2) in the DDR3
+    // diag builds, +0.058 on AX2b. ack and data move together, so the 4-phase handshake is unchanged; each ack edge
+    // reaches the scanout one clk32 later.
+    reg        vack_c = 1'b0;
+    reg [15:0] vq_c = 16'h0, vq2_c = 16'h0;
     always @(posedge clk_32) begin
         ram_ready <= rdy_x;
-        vid_ack <= vack_x; vid_q <= vq_x; vid_q2 <= vq2_x;
+        vack_c <= vack_x; vq_c <= vq_x; vq2_c <= vq2_x;
+        vid_ack <= vack_c; vid_q <= vq_c; vid_q2 <= vq2_c;
         dma_ack <= dack_x; dma_q <= dq_x;
         ld_ack  <= lack_x;
         cpu_ack_32 <= cack_x; cpu_q_32 <= cq_x;
