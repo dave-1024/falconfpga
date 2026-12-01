@@ -659,6 +659,16 @@ always @(posedge clk32) begin
 end
 wire helper_timeout = (helper_timer == 30'd640_000_000);
 
+// ---- HDMI frame buffer in DDR3 (hdl/video/falcon_ddr3_fb.v, docs/hdmi_ddr3_fb_plan.md) ----
+// RGB-monitor mode only; the VGA path does not use it. Lane 4 writes the decoder's
+// pixels, lane 5 reads them back for HDMI.
+wire [31:0] fb3_a4, fb3_d4, fb3_a5, fb3_d5;
+wire [3:0]  fb3_m4;
+wire [7:0]  fb3_bc4, fb3_bc5;
+wire        fb3_en4, fb3_go4, fb3_wait4, fb3_done4, fb3_en5, fb3_go5, fb3_val5, fb3_rdy5;
+reg         fb3_start = 1'b0;     // clk32: ST released and DDR3 trained
+always @(posedge clk32) fb3_start <= ~helper_hold & ddr3_init_sync[1];
+
 RiscV_AE350_SOC_Top u_RiscV_AE350_SOC_Top (
 `ifdef AE350_SERIAL
     // Direct to pads, hybrid map (no assign middleman on CSN/CLK).
@@ -678,12 +688,13 @@ RiscV_AE350_SOC_Top u_RiscV_AE350_SOC_Top (
     .DDR3_RESET_N(DDR3_RESET_N), .DDR3_ODT(DDR3_ODT), .DDR3_ADDR(DDR3_ADDR),
     .DDR3_DM(DDR3_DM), .DDR3_DQ(DDR3_DQ), .DDR3_DQS(DDR3_DQS),
     .DDR3_DQS_N(DDR3_DQS_N),
-    .clk_lane4(DDR3_RW_CLK), .addr_lane4(32'd0), .wr_mask_lane4(4'd0),
-    .wr_data_lane4(32'd0), .wr_en_lane4(1'b0), .wr_go_lane4(1'b0),
-    .burstcount_lane4(8'd0), .wr_wait_lane4(), .wr_done_lane4(),
-    .clk_lane5(DDR3_RW_CLK), .addr_lane5(32'd0), .rd_en_lane5(1'b0),
-    .rd_go_lane5(1'b0), .burstcount_lane5(8'd0),
-    .rd_valid_lane5(), .rd_data_lane5(), .rd_rdy_lane5(),
+    // HDMI frame buffer (falcon_ddr3_fb): lane 4 writer + lane 5 reader. EXTM idle.
+    .clk_lane4(DDR3_RW_CLK), .addr_lane4(fb3_a4), .wr_mask_lane4(fb3_m4),
+    .wr_data_lane4(fb3_d4), .wr_en_lane4(fb3_en4), .wr_go_lane4(fb3_go4),
+    .burstcount_lane4(fb3_bc4), .wr_wait_lane4(fb3_wait4), .wr_done_lane4(fb3_done4),
+    .clk_lane5(DDR3_RW_CLK), .addr_lane5(fb3_a5), .rd_en_lane5(fb3_en5),
+    .rd_go_lane5(fb3_go5), .burstcount_lane5(fb3_bc5),
+    .rd_valid_lane5(fb3_val5), .rd_data_lane5(fb3_d5), .rd_rdy_lane5(fb3_rdy5),
     .EXTM_HADDR(32'd0), .EXTM_HBURST(3'd0), .EXTM_HPROT(4'd0),
     .EXTM_HREADY(extm_hreadyout), .EXTM_HSEL(1'b0), .EXTM_HSIZE(3'd0),
     .EXTM_HTRANS(2'd0), .EXTM_HWDATA(64'd0), .EXTM_HWRITE(1'b0),
@@ -855,6 +866,22 @@ wire [9:0]  hdmi_cx, hdmi_cy;
 wire        hdmi_hs, hdmi_vs, hdmi_de, hdmi_vbl, hdmi_hbl;
 wire [7:0]  hdmi_r, hdmi_g, hdmi_b;
 wire [7:0]  soc_r, soc_g, soc_b;      // BLI-24: scanout picture before the helper OSD
+wire        fb_we, fb_on, fb_hdmi, fb_vdbl;
+wire [9:0]  fb_x, fb_line, fb_vtop, fb_vbot;
+wire [11:0] fb_d;
+wire [7:0]  fbo_r, fbo_g, fbo_b;      // picture after the DDR3 frame buffer (before the helper OSD)
+falcon_ddr3_fb u_ddr3fb (
+    .clk(DDR3_RW_CLK), .start_a(fb3_start),
+    .addr_lane5(fb3_a5), .rd_go_lane5(fb3_go5), .rd_en_lane5(fb3_en5), .burstcount_lane5(fb3_bc5),
+    .rd_rdy_lane5(fb3_rdy5), .rd_valid_lane5(fb3_val5), .rd_data_lane5(fb3_d5),
+    .addr_lane4(fb3_a4), .wr_mask_lane4(fb3_m4), .wr_data_lane4(fb3_d4), .wr_en_lane4(fb3_en4),
+    .wr_go_lane4(fb3_go4), .burstcount_lane4(fb3_bc4), .wr_wait_lane4(fb3_wait4), .wr_done_lane4(fb3_done4),
+    .clk_32(clk32), .pix_we(fb_we), .pix_x(fb_x), .pix_d(fb_d), .pix_line(fb_line),
+    .fb_on(fb_on), .vtop(fb_vtop), .vbot(fb_vbot), .vdbl(fb_vdbl),
+    .clk_pixel(clk_hdmi), .cx(hdmi_cx), .cy(hdmi_cy),
+    .r_in(soc_r), .g_in(soc_g), .b_in(soc_b),
+    .r_out(fbo_r), .g_out(fbo_g), .b_out(fbo_b)
+);
 wire [63:0] sd_img_size;
 wire [7:0]  sd_img_mounted;
 wire        sd_busy, sd_done, sd_err, sd_rd_byte_strobe;
@@ -1002,6 +1029,9 @@ falcon_soc u_soc (
     .cx(hdmi_cx), .cy(hdmi_cy),
     .hsync(hdmi_hs), .vsync(hdmi_vs), .de(hdmi_de),
     .vr(soc_r), .vg(soc_g), .vb(soc_b),   // BLI-24: through falcon_osd_hdmi
+    .fb_we(fb_we), .fb_x(fb_x), .fb_d(fb_d), .fb_line(fb_line),
+    .fb_on(fb_on), .fb_hdmi(fb_hdmi),
+    .fb_vtop(fb_vtop), .fb_vbot(fb_vbot), .fb_vdbl(fb_vdbl),
     .vbl(hdmi_vbl), .hbl(hdmi_hbl),
     .scan_underrun   ( scan_underrun ),
     .cpu_halted_n    ( cpu_halted_n ),
@@ -1043,7 +1073,7 @@ falcon_osd_hdmi u_osd (
     .clk(clk32), .reset(por32),
     .data_in_strobe(mcu_osd_strobe), .data_in_start(mcu_start), .data_in(mcu_data_out),
     .clk_pixel(clk_hdmi), .cx(hdmi_cx), .cy(hdmi_cy),
-    .r_in(soc_r), .g_in(soc_g), .b_in(soc_b),
+    .r_in(fbo_r), .g_in(fbo_g), .b_in(fbo_b),
     .r_out(hdmi_r), .g_out(hdmi_g), .b_out(hdmi_b)
 );
 

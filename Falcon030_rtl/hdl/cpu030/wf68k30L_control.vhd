@@ -488,6 +488,7 @@ signal WR_LAST              : boolean; -- [FLT2] The running write is its instru
 signal F3_EARLY             : bit; -- [F3] Next MOVEM register taken in the S3 clock of the running write.
 signal F3_BYP_I             : bit := '0';
 signal ALU_BSY_M            : bit := '0'; -- Option A: ALU busy as seen by MOVEM register-to-memory.
+signal ALU_BSY_M_F          : bit := '0'; -- [T10b] low-phase latch of ALU_BSY_M for ALU_TRIG / NEXT_FETCH_STATE / ADR_MARK_USED
 signal ALU_TRIG             : bit := '0';  -- [F54] measured warm-boot value
 signal ALU_INIT_C2          : bit := '0';  -- [T7] ALU_INIT_I for CHK2/CMP2 without the [F3] MOVEM term
 signal AR_DEC_I             : bit := '1';  -- [F54] measured warm-boot value
@@ -516,6 +517,7 @@ signal MOVEM_END            : boolean := false;  -- [F1] no register-list bit se
 signal MOVEM_FIRST_RD       : boolean := false;  -- [F54] measured warm-boot value
 signal MOVEM_INH_WR         : boolean := false;  -- [F54] measured warm-boot value
 signal MOVEM_PNTR           : std_logic_vector(3 downto 0) := x"F";  -- [F54] measured warm-boot value
+signal MOVEM_PVAR           : std_logic_vector(3 downto 0) := x"0";  -- [T10] registered pointer (was a process variable)
 signal MOVEP_PNTR_I         : integer range 0 to 3 := 0;  -- [F54] measured warm-boot value
 signal OD_REQ_16            : std_logic;
 signal OD_REQ_32            : std_logic;
@@ -618,6 +620,19 @@ begin
                           EXEC_WB_STATE = WRITE_DEST and WR_RDY = '1' and DATA_VALID = '1' else
                  '0' when F3_EARLY = '1' else
                  '0' when WR_OLAP = '1' else '1'; -- [F165]
+    -- [T10b] Latch ALU_BSY_M while CLK is low (transparent in the CLK_F / S3 half,
+    -- held through the high phase). ALU_TRIG, NEXT_FETCH_STATE and ADR_MARK_USED_I
+    -- use this Q so RETRY -> WR_EARLY -> ALU_BSY_M does not continue combinationally
+    -- into the EA adder / ADR_EFF_I. The latch closes on the rising edge with the
+    -- F3 release already captured, so those consumers still see ALU_BSY_M = '0' in
+    -- the S3 clock (cycle counts). MOVEM_PVAR and ADDRESS_OFFSET keep the live
+    -- ALU_BSY_M on their rising-edge CE so the pointer and offset still update in S3.
+    P_T10B_LATCH: process(CLK, ALU_BSY_M)
+    begin
+        if CLK = '0' then
+            ALU_BSY_M_F <= ALU_BSY_M;
+        end if;
+    end process P_T10B_LATCH;
     -- [F165] Write acknowledged without a fault (posted S3 or S5): the next operation may load now.
     -- [F166] Registered operation qualifier: OP/BIW_0 (waiting operation) and OP_WB_I (write in WRITE_DEST) are
     -- flip flops that do not change while the operation waits in INIT_EXEC_WB and its predecessor is in WRITE_DEST
@@ -1801,7 +1816,7 @@ begin
     -- [F157a] A new ALU_INIT may overlap the current WRITEBACK (ALU_BSY still set until this
     -- clock's ALU_ACK). Without this, ALU_TRIG stays low and the next op never loads.
     ALU_TRIG <= '1' when MEM_FAST = '1' else -- [F165] read-ready clock, ALU idle.
-                '0' when (ALU_BSY_M = '1' and F157_OLAP = '0') or FETCH_STATE /= INIT_EXEC_WB else
+                '0' when (ALU_BSY_M_F = '1' and F157_OLAP = '0') or FETCH_STATE /= INIT_EXEC_WB else -- [T10b] not live ALU_BSY_M
                 '0' when WR_FLT = '1' or WFLT = '1' else -- [FLT1] Nothing new after a data write fault.
                 '0' when BCC_INIT = '1' else -- [F162] decided from the live CCR, no ALU.
                 '0' when (OP = CHK2 or OP = CMP2 or OP = CMPM) and PHASE2 = false else
@@ -1911,7 +1926,7 @@ begin
                             SUB | SUBI | SUBQ | SUBX | SWAP | TAS | TST, '0' when others;
 
     ADR_MARK_USED_I <= '1' when OP = MOVE and FETCH_STATE = INIT_EXEC_WB and PHASE2 = true else -- Destination address calculation done.
-                       '0' when FETCH_STATE /= INIT_EXEC_WB or ALU_BSY_M = '1' else -- Deactivate except in the end of INIT_EXEC_WB.
+                       '0' when FETCH_STATE /= INIT_EXEC_WB or ALU_BSY_M_F = '1' else -- [T10b] Deactivate except in the end of INIT_EXEC_WB.
                        '1' when OP = BFCHG or OP = BFCLR or OP = BFINS or OP = BFSET or OP = BSR  or OP = JSR or OP = LINK or OP = PEA  else
                        '1' when (OP = ADDI or OP = ANDI or OP = EOR or OP = EORI or OP = ORI or OP = SUBI) and BIW_0(5 downto 3) /= "000" else
                        '1' when (OP = ABCD or OP = SBCD or OP = ADDX or OP = SUBX) and BIW_0(3) = '1' else
@@ -2139,14 +2154,23 @@ begin
         end if;
     end process BITFIELD_CONTROL;
 
-    MOVEM_CONTROL: process(ADR_MODE_I, CLK, BIW_0, BIW_1, OP, RESET_CPU, FETCH_STATE, NEXT_FETCH_STATE, ALU_BSY, ALU_BSY_M, MOVEM_PNTR)
-    variable INDEX      : integer range 0 to 15 := 0;
-    variable MOVEM_PVAR : std_logic_vector(3 downto 0) := x"0";
+    -- [T10] Split the old mixed MOVEM_CONTROL process: MOVEM_PVAR is a rising-edge
+    -- register, and MOVEM_PNTR / MOVEM_COND / MOVEM_ADn / MOVEM_END are combo from
+    -- that Q. They used to be assigned in the same process as a VHDL variable
+    -- update of MOVEM_PVAR, which Gowin timed as a combo path from falling-edge
+    -- WR_EARLY / ALU_BSY_M (RETRY on CLK_F) through the variable's D into
+    -- ALU_TRIG, MOVEM_INH_WR, NEXT_FETCH_STATE and the EA adder, failing setup
+    -- RETRY -> ADR_EFF_I on the clk_cpu030_n -> clk_cpu030 half cycle. The
+    -- pointer outputs were already signal assignments (NBA), so same-edge
+    -- consumers already sampled the previous pointer; cycle counts stay the same.
+    -- F3 / WR_EARLY still release ALU_BSY_M in time for the S3 rising update of
+    -- MOVEM_PVAR (MOVEM r-to-m outcome remains final in S3).
+    MOVEM_PVAR_REG: process
     variable MOVEM_NXT  : std_logic_vector(3 downto 0); -- [F1] Next set register-list bit above MOVEM_PVAR (x"F" if none).
     variable MOVEM_1ST  : std_logic_vector(3 downto 0); -- [F1] Lowest set register-list bit (x"0" if the list is empty).
     variable PIDX       : integer range 0 to 15;
     begin
-        if CLK = '1' and CLK' event then
+        wait until CLK = '1' and CLK' event;
             -- [F1] Like the real 68030 (8+4n clocks, independent of the mask), MOVEM does not spend clocks on
             -- registers that are not in the list: MOVEM_PVAR starts at the first set bit and jumps to the next
             -- set bit (priority encoder) instead of stepping through all 16 positions. The scan order (and the
@@ -2164,15 +2188,15 @@ begin
             end loop;
 
             if FETCH_STATE = START_OP and OP = MOVEM and NEXT_FETCH_STATE /= START_OP then
-                MOVEM_PVAR := MOVEM_1ST; -- [F1] Start at the first register in the list.
+                MOVEM_PVAR <= MOVEM_1ST; -- [F1] Start at the first register in the list.
             elsif FETCH_STATE = START_OP then
-                MOVEM_PVAR := x"0";
+                MOVEM_PVAR <= x"0";
             elsif FETCH_STATE = INIT_EXEC_WB and MOVEM_COND = false and MOVEM_PVAR < x"F" and ALU_BSY_M = '0' then
-                MOVEM_PVAR := MOVEM_NXT; -- No data to write.
+                MOVEM_PVAR <= MOVEM_NXT; -- No data to write.
             elsif BIW_0(10) = '1' and MOVEM_FIRST_RD = true and FETCH_STATE = INIT_EXEC_WB and MOVEM_PVAR < x"F" and ALU_BSY_M = '0' then
-                MOVEM_PVAR := MOVEM_NXT; -- Data has not been read.
+                MOVEM_PVAR <= MOVEM_NXT; -- Data has not been read.
             elsif BIW_0(10) = '0' and FETCH_STATE = INIT_EXEC_WB and MOVEM_PVAR < x"F" and ALU_BSY_M = '0' then
-                MOVEM_PVAR := MOVEM_NXT; -- Data has been written.
+                MOVEM_PVAR <= MOVEM_NXT; -- Data has been written.
             end if;
 
             if OP = MOVEM and ALU_INIT_I = '1' and ADR_MODE_I = "011" and MOVEM_ADn_I = '1' and MOVEM_PNTR(2 downto 0) = BIW_0(2 downto 0) then
@@ -2200,8 +2224,11 @@ begin
             elsif FETCH_STATE = SWITCH_STATE or FETCH_STATE = CALC_AEFF or FETCH_STATE = FETCH_OPERAND or FETCH_STATE = INIT_EXEC_WB then
                 STORE_AEFF <= '1';
             end if;
-        end if;
+    end process MOVEM_PVAR_REG;
 
+    MOVEM_DECODE: process(ADR_MODE_I, MOVEM_PVAR, BIW_1, OP)
+    variable INDEX      : integer range 0 to 15 := 0;
+    begin
         -- This signal determines whether to handle address or data registers.
         if ADR_MODE_I = "100" then -- -(An).
             MOVEM_ADn_I <= not To_Bit(MOVEM_PVAR(3));
@@ -2235,7 +2262,7 @@ begin
         else
             MOVEM_PNTR <= MOVEM_PVAR;
         end if;
-    end process MOVEM_CONTROL;
+    end process MOVEM_DECODE;
 
     MOVEP_CONTROL: process(CLK, MOVEP_PNTR_I)
     -- This logic handles the bytes to be written or read during the MOVEP
@@ -2438,7 +2465,7 @@ begin
     --                         Bcc | BSR | CHK | DBcc | JSR | TRAPV | RTR | Scc | STOP | 
     --                         ADDI | ANDI | SUBI | CMPI | EORI | ORI | MULS | MULU, '0' when others;
 
-    FETCH_DEC: process(ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, 
+    FETCH_DEC: process(ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
                        OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
@@ -3365,11 +3392,11 @@ begin
                         end if;
                     when MOVEM =>
                         -- [F1] Finish on the last register in the list (MOVEM_END) instead of at position 15 (-(An): 0).
-                        if ALU_BSY_M = '0' and BIW_0(10) = '0' and MOVEM_END = true then -- Register to memory, all modes.
+                        if ALU_BSY_M_F = '0' and BIW_0(10) = '0' and MOVEM_END = true then -- [T10b] Register to memory, all modes.
                             NEXT_FETCH_STATE <= SLEEP; -- Data completely transfered to the ALU.
-                        elsif ALU_BSY_M = '0' and BIW_0(10) = '1' and MOVEM_END = true and (MOVEM_FIRST_RD = true or MOVEM_COND = false) then -- Memory to register.
+                        elsif ALU_BSY_M_F = '0' and BIW_0(10) = '1' and MOVEM_END = true and (MOVEM_FIRST_RD = true or MOVEM_COND = false) then -- [T10b] Memory to register.
                             NEXT_FETCH_STATE <= SLEEP; -- Data completely transfered to the ALU (or empty list).
-                        elsif ALU_BSY_M = '0' and BIW_0(10) = '1' then -- Memory to register.
+                        elsif ALU_BSY_M_F = '0' and BIW_0(10) = '1' then -- [T10b] Memory to register.
                             NEXT_FETCH_STATE <= SWITCH_STATE;
                         else
                             NEXT_FETCH_STATE <= INIT_EXEC_WB; -- Register to memory.

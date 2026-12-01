@@ -65,7 +65,15 @@ module falcon_scanout (
     output reg  [23:0] vcount,
     output reg         underrun,
     output wire [9:0]  vtop_o,          // VID-SPLIT: picture top row, for the native timing genlock
+    output wire [9:0]  vbot_o,
     output reg         fs_tgl,          // VID-SPLIT: toggles at HDMI frame start (cx 0, cy 0), clk_pixel
+    // F1: pixel stream for the DDR3 RGB-monitor buffer (clk_32); HDMI flag
+    output wire        fb_we_o,
+    output wire [9:0]  fb_x_o,
+    output wire [11:0] fb_d_o,
+    output wire [9:0]  fb_line_o,
+    output wire        fb_on_o,         // fbm32 (clk_32)
+    output wire        fb_hdmi_o,       // fbm, clk_pixel (2-stage)
     output wire [191:0] dbg_pal,        // HUD debug: ST palette copy as displayed, entry 0 in [11:0]
     output reg  [31:0]  dbg_probe,      // HUD debug (BLI-9): {Falcon pal, 3'b0, pixel index 3:0, RGB} at native line 100, col 320
     output reg  [23:1]  dbg_probe_a     // HUD debug (BLI-9 dlg6): word address of the first plane word of that pixel group
@@ -97,6 +105,7 @@ module falcon_scanout (
     wire [9:0] vtop   = (disp_h >= V_ACT) ? 10'd0 : ((V_ACT - disp_h) >> 1);
     wire [9:0] vbot   = vtop + (disp_h >= V_ACT ? V_ACT : disp_h);
     assign vtop_o = vtop;
+    assign vbot_o = vbot;
     always @(posedge clk_pixel) begin
         if (reset) fs_tgl <= 1'b0;
         else if (cx == 10'd0 && cy == 10'd0) fs_tgl <= ~fs_tgl;
@@ -196,17 +205,6 @@ module falcon_scanout (
     wire [9:0]  go_line    = fbm32 ? nat_line : fetch_line;
     wire        go_odd     = fbm32 ? 1'b0 : fetch_odd;
     reg         fbm_l;
-    reg  [17:0] fb_rowb;
-    wire [17:0] fb_wa = fb_rowb + {8'd0, rgb_wa};
-    wire        fb_we = rgb_we && fbm_l;
-    wire [11:0] fb_rd;
-    reg  [17:0] fb_ra;
-    falcon_sdp_ram #(.DEPTH(153600), .AW(18), .DW(12)) u_fb (
-        .wclk(clk_32), .we(fb_we && (fb_wa < 18'd153600)), .waddr(fb_wa),
-        .wdata({rgb_wd[23:20], rgb_wd[15:12], rgb_wd[7:4]}),
-        .rclk(clk_pixel), .raddr(fb_ra), .rdata(fb_rd)
-    );
-
     // latched geometry for this line
     reg [23:0] base_l;
     reg [3:0]  planes_l;
@@ -219,6 +217,13 @@ module falcon_scanout (
     localparam S_IDLE=3'd0, S_START=3'd1, S_WAIT=3'd2, S_PRIME=3'd3, S_PIX=3'd4, S_FILL=3'd5;
     reg [2:0]  st;
     reg [9:0]  dcol, dcol_w;
+    // F1: u_fb (640x240x12 BSRAM) is gone. Decoder still runs at native time
+    // and exposes the 12-bit pixels; ddr3_f1 writes them to DDR3.
+    assign fb_we_o   = rgb_we && fbm_l;
+    assign fb_x_o    = (st == S_FILL) ? dcol : dcol_w;
+    assign fb_d_o    = {rgb_wd[23:20], rgb_wd[15:12], rgb_wd[7:4]};
+    assign fb_line_o = nline_l;
+    assign fb_on_o   = fbm32;
     reg [23:1] line_a;
     reg        wrbuf;
     reg        busy_line;
@@ -291,7 +296,6 @@ module falcon_scanout (
                     ok_l     <= lb_ok;
                     wrbuf    <= go_odd;
                     fbm_l    <= fbm32;
-                    fb_rowb  <= ({8'd0, go_line} << 9) + ({8'd0, go_line} << 7);   // line * 640
                     dcol     <= 10'd0;
                     if (!lb_ok) begin
                         busy_line <= 1'b1;
@@ -411,15 +415,12 @@ module falcon_scanout (
     // current counters, not from the ahead in_f.
     reg [23:0] q2;
     always @(posedge clk_pixel) q2 <= rgb_rd;
-    // fb reader (step 3): same +2 ahead / 2-stage contract; buffer row = native line
+    // F1: in fb mode the HDMI pixels come from ddr3_f1 (top mux). Output
+    // black here so a stale line-buffer is not shown while F1 is starting.
     reg  [1:0]  fbm_ps;
     always @(posedge clk_pixel) fbm_ps <= {fbm_ps[0], fbm32};
-    wire [9:0]  frow   = vdbl ? {1'b0, drow_f[9:1]} : drow_f;
-    always @(*) fb_ra = ({8'd0, frow} << 9) + ({8'd0, frow} << 7) + {8'd0, hfetch};
-    reg  [11:0] fq2;
-    always @(posedge clk_pixel) fq2 <= fb_rd;
-    wire [23:0] fpix   = {fq2[11:8], fq2[11:8], fq2[7:4], fq2[7:4], fq2[3:0], fq2[3:0]};
-    wire [23:0] pix = ((cx < H_ACT) && (cy >= vtop) && (cy < vbot)) ? (fbm_ps[1] ? fpix : q2) : 24'd0;
+    assign fb_hdmi_o = fbm_ps[1];
+    wire [23:0] pix = ((cx < H_ACT) && (cy >= vtop) && (cy < vbot) && !fbm_ps[1]) ? q2 : 24'd0;
     assign vr = pix[23:16];
     assign vg = pix[15:8];
     assign vb = pix[7:0];

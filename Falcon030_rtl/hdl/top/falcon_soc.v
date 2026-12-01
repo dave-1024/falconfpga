@@ -60,6 +60,16 @@ module falcon_soc (
     output wire [9:0]  cx, cy,
     output wire        hsync, vsync, de,
     output wire [7:0]  vr, vg, vb,
+    // F1: RGB-monitor pixel stream + geometry for ddr3_f1 (clk_32 / clk_pixel)
+    output wire        fb_we,
+    output wire [9:0]  fb_x,
+    output wire [11:0] fb_d,
+    output wire [9:0]  fb_line,
+    output wire        fb_on,
+    output wire        fb_hdmi,
+    output wire [9:0]  fb_vtop,
+    output wire [9:0]  fb_vbot,
+    output wire        fb_vdbl,
     output wire        vbl, hbl,
     output wire        scan_underrun,
     output wire        cpu_halted_n,
@@ -228,13 +238,16 @@ module falcon_soc (
     wire        tb_de;      // MFP TBI = native DE from falcon_videl_timing (VID-SPLIT; FB-1 had it from the scanout)
     wire [15:0] nat_vdb;
     wire        nat_vdbl;
-    wire [9:0]  scan_vtop;
+    wire [9:0]  scan_vtop, scan_vbot;
     wire        scan_fs_tgl;
     wire [7:0]  ym_porta;
 
     wire [23:0] fb_base, vcount;
     wire [3:0]  planes;
     wire        hdbl, vdbl;
+    assign fb_vtop = scan_vtop;
+    assign fb_vbot = scan_vbot;
+    assign fb_vdbl = vdbl;
     wire [9:0]  height;
     wire [11:0] linebytes;
     wire [11:0] st_pal_rd;
@@ -426,15 +439,29 @@ module falcon_soc (
         .cx(cx), .cy(cy), .hsync(hsync), .vsync(vsync), .de(de),
         .vr(scan_r), .vg(scan_g), .vb(scan_b),
         .vbl(), .hbl(), .tb_de(), .vcount(), .underrun(scan_underrun),
-        .vtop_o(scan_vtop), .fs_tgl(scan_fs_tgl)
+        .vtop_o(scan_vtop), .vbot_o(scan_vbot), .fs_tgl(scan_fs_tgl),
+        .fb_we_o(fb_we), .fb_x_o(fb_x), .fb_d_o(fb_d), .fb_line_o(fb_line),
+        .fb_on_o(fb_on), .fb_hdmi_o(fb_hdmi)
     );
 
     // VID-SPLIT step 1+2: native Videl beam timing (clk_32) drives TBI, HBL, VBL and the
     // $FF8205/07/09 counter, as gstmcu does in the ST core; HDMI stays a reader.
+    // fb_base / linebytes: clk_cpu -> clk_32 through a dual-clock BSRAM (falcon_fb_base_x,
+    // same idea as VQ2). The live clk_cpu fb_base -> vtim.line_base hop failed
+    // timing_pairs on D3P9 (-0.522 ns) and D3P10 (-2.342 ns).
+    wire [23:0] fb_base_32;
+    wire [11:0] linebytes_32;
+    reg  [1:0]  por_c = 2'b11;
+    always @(posedge clk_cpu) por_c <= {por_c[0], por};
+    falcon_fb_base_x u_fbx (
+        .clk_cpu(clk_cpu), .clk_32(clk_32), .reset_cpu(por_c[1]),
+        .fb_base_c(fb_base), .linebytes_c(linebytes),
+        .fb_base_32(fb_base_32), .linebytes_32(linebytes_32)
+    );
     falcon_videl_timing vtim (
         .clk_32(clk_32), .reset(por), .mon_rgb(mon_rgb),
         .vft(dbg_vft), .vdb(nat_vdb), .vdbl(nat_vdbl), .height(height),
-        .fb_base(fb_base), .linebytes(linebytes),
+        .fb_base(fb_base_32), .linebytes(linebytes_32),
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
         .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
         .line_go(nat_go), .pline_o(nat_line), .vl_o(), .hc_o()

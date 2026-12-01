@@ -1,0 +1,504 @@
+// falcon_ddr3_fb.v - F1: replace scanout u_fb (RGB-monitor converter) with a DDR3
+// frame buffer. VGA path is unchanged (this module passes r_in/g_in/b_in
+// through unless fb_on && vid_ready && the HDMI row is in the picture).
+//
+// FalconFPGA, Falcon030_rtl. Copyright (C) 2026 FalconFPGA project (dave-1024).
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Decoder (clk_32) writes 12-bit pixels packed into 16-bit
+// ({4'b0,r,g,b}) for a 640 x <=240 frame at FB=0x04000000 (S). A 2-bank
+// ping-pong line buffer (clk_32 write, DDR3_RW_CLK read) feeds the L1d
+// lane4 PAD writer (2 dummy beats, burstcount n+2, wait wr_done, 5 x 64
+// per line). lane5 is the L2-proven 5 x 64-beat Hybrid handshake into a
+// 4-line dual-clock FIFO; HDMI line-doubles via vtop/vbot/vdbl (same
+// contract as the old u_fb reader). Single buffer, tear accepted.
+// Normal build: no diagnostic HUD. The error counters remain in the RTL but
+// have no output, so synthesis prunes them.
+module falcon_ddr3_fb #(
+    parameter [31:0] FB    = 32'h0400_0000,
+    parameter integer DLYB = 16
+) (
+    input  wire        clk,             // DDR3_RW_CLK 50 MHz
+    input  wire        start_a,
+    output reg  [31:0] addr_lane5,
+    output reg         rd_go_lane5,
+    output reg         rd_en_lane5,
+    output reg  [7:0]  burstcount_lane5,
+    input  wire        rd_rdy_lane5,
+    input  wire        rd_valid_lane5,
+    input  wire [31:0] rd_data_lane5,
+    output reg  [31:0] addr_lane4,
+    output reg  [3:0]  wr_mask_lane4,
+    output wire [31:0] wr_data_lane4,
+    output reg         wr_en_lane4,
+    output reg         wr_go_lane4,
+    output reg  [7:0]  burstcount_lane4,
+    input  wire        wr_wait_lane4,
+    input  wire        wr_done_lane4,
+    // decoder pixel stream (clk_32)
+    input  wire        clk_32,
+    input  wire        pix_we,
+    input  wire [9:0]  pix_x,
+    input  wire [11:0] pix_d,
+    input  wire [9:0]  pix_line,
+    input  wire        fb_on,           // clk_32: use_fb && height<=240
+    input  wire [9:0]  vtop,
+    input  wire [9:0]  vbot,
+    input  wire        vdbl,
+    // HDMI
+    input  wire        clk_pixel,
+    input  wire [9:0]  cx,
+    input  wire [9:0]  cy,
+    input  wire [7:0]  r_in,
+    input  wire [7:0]  g_in,
+    input  wire [7:0]  b_in,
+    output wire [7:0]  r_out,
+    output wire [7:0]  g_out,
+    output wire [7:0]  b_out
+);
+    function [31:0] LINEA;
+        input [9:0] line;
+        LINEA = FB + {13'd0, line, 10'd0} + {15'd0, line, 8'd0}; // line * 1280
+    endfunction
+
+    function [7:0] X4; input [3:0] n; X4 = {n, n}; endfunction
+
+    wire start;
+    reg [2:0] start_s = 3'b000;
+    always @(posedge clk) start_s <= {start_s[1:0], start_a};
+    assign start = start_s[2];
+
+    // ---------------- clk_32: pack 2 pixels / word into a 2-bank line buffer ----
+    reg         cap_we;
+    reg  [9:0]  cap_wa;
+    reg  [31:0] cap_wd;
+    reg  [15:0] cap_lo;
+    reg         cap_done = 1'b0;
+    reg  [9:0]  cap_yl = 10'd0;
+    always @(posedge clk_32) begin
+        cap_we <= 1'b0;
+        if (pix_we) begin
+            if (!pix_x[0]) cap_lo <= {4'b0, pix_d};
+            else begin
+                cap_we <= 1'b1;
+                cap_wa <= {pix_line[0], pix_x[9:1]};
+                cap_wd <= {{4'b0, pix_d}, cap_lo};
+            end
+            if (pix_x == 10'd639) begin
+                cap_done <= ~cap_done;
+                cap_yl   <= pix_line;
+            end
+        end
+    end
+
+    wire [31:0] cap_rd;
+    reg  [9:0]  cap_ra;
+    // SDP rdata is a same-edge register: a posedge consumer sees mem[raddr]
+    // two cycles after cap_ra is assigned. pf_vp pipelines that valid; the
+    // 4-deep queue lets lane4 pop a word on every !wr_wait beat.
+    reg        pf_run;
+    reg [1:0]  pf_vp;
+    reg [31:0] pf_q0, pf_q1, pf_q2, pf_q3;
+    reg [2:0]  pf_n;
+    falcon_sdp_ram #(.DEPTH(1024), .AW(10), .DW(32)) u_cap (
+        .wclk(clk_32), .we(cap_we), .waddr(cap_wa), .wdata(cap_wd),
+        .rclk(clk),    .raddr(cap_ra), .rdata(cap_rd)
+    );
+
+    // ---------------- 50 MHz: new-line strobe + pending copy --------------------
+    reg  [2:0] done_s = 3'b000;
+    reg  [9:0] cap_yl_s = 10'd0;
+    always @(posedge clk) begin
+        done_s   <= {done_s[1:0], cap_done};
+        cap_yl_s <= cap_yl;
+    end
+    wire new_line = (done_s[1] != done_s[2]);
+
+    reg        pend = 1'b0, copying = 1'b0;
+    reg        pend_bank = 1'b0, copy_bank = 1'b0;
+    reg  [9:0] pend_y = 10'd0, copy_y = 10'd0;
+    reg  [15:0] lines_wr = 16'd0;
+    reg  [15:0] fr = 16'd0;
+    reg  [9:0]  last_y = 10'd0;
+
+    // ---------------- HDMI beam handshake (same as L2) -------------------------
+    reg        tog = 1'b0;
+    reg [9:0]  cy_hold = 10'd0;
+    always @(posedge clk_pixel) begin
+        if (cx == 10'd1) cy_hold <= cy;
+        if (cx == 10'd2) tog <= ~tog;
+    end
+    reg [2:0] tog_s = 3'b000;
+    reg [9:0] dcy = 10'd0;
+    reg       tog_d = 1'b0;
+    wire      tog_edge = (tog_s[2] != tog_d);
+    always @(posedge clk) begin
+        tog_s <= {tog_s[1:0], tog};
+        tog_d <= tog_s[2];
+        if (tog_s[2] != tog_d) dcy <= cy_hold;
+    end
+    wire in_vbl = (dcy >= 10'd480);
+
+    // geometry / fb_on, loosely timed (mode changes)
+    reg [2:0] on_s = 3'b000;
+    reg [9:0] vtop_s = 10'd0, vbot_s = 10'd480;
+    reg       vdbl_s = 1'b1;
+    always @(posedge clk) begin
+        on_s   <= {on_s[1:0], fb_on};
+        vtop_s <= vtop;
+        vbot_s <= vbot;
+        vdbl_s <= vdbl;
+    end
+    wire fb_on_w = on_s[2];
+
+    function [9:0] NROW;
+        input [9:0] y;
+        reg [9:0] d;
+        begin
+            if (y < vtop_s || y >= vbot_s) NROW = 10'd0;
+            else begin
+                d = y - vtop_s;
+                NROW = vdbl_s ? {1'b0, d[9:1]} : d;
+            end
+        end
+    endfunction
+    function        INPIC;
+        input [9:0] y;
+        INPIC = (y >= vtop_s) && (y < vbot_s);
+    endfunction
+
+    // ---------------- 4-line FIFO (identical contract to L2) -------------------
+    reg         lb_we;
+    reg  [10:0] lb_wa;
+    reg  [31:0] lb_wd;
+    wire [10:0] lb_ra;
+    wire [31:0] lb_rd;
+    wire [9:0]  cx_next = (cx == 10'd799) ? 10'd0 : (cx + 10'd1);
+    wire [9:0]  cy_next = (cx == 10'd799) ? ((cy == 10'd524) ? 10'd0 : (cy + 10'd1)) : cy;
+    wire [9:0]  next_line = (cy == 10'd524) ? 10'd0 : (cy + 10'd1);
+    wire        tag_peek = (cx == 10'd797);
+    assign lb_ra = tag_peek ? {next_line[1:0], 9'd320} : {cy_next[1:0], cx_next[9:1]};
+    falcon_sdp_ram #(.DEPTH(2048), .AW(11), .DW(32)) u_lb (
+        .wclk(clk), .we(lb_we), .waddr(lb_wa), .wdata(lb_wd),
+        .rclk(clk_pixel), .raddr(lb_ra), .rdata(lb_rd)
+    );
+
+    reg        vid_ready = 1'b0;
+    reg  [2:0] rdy_s = 3'b000;
+    reg [15:0] line_tag_n = 16'd0, line_tag = 16'd0;
+    always @(posedge clk_pixel) begin
+        rdy_s <= {rdy_s[1:0], vid_ready};
+        if (cx == 10'd798) line_tag_n <= lb_rd[15:0];
+        if (cx == 10'd0)   line_tag   <= line_tag_n;
+    end
+    wire        vid_ready_h = rdy_s[2];
+    // Picture only; outside the window (and VGA / not-ready) pass soc through.
+    wire        show = vid_ready_h && (cy < 10'd480) && (cy >= vtop) && (cy < vbot);
+    // line_tag updates at cx==0 (NBA); pixel 0 must use the tag captured at 798.
+    wire [15:0] line_tag_now = (cx == 10'd0) ? line_tag_n : line_tag;
+    wire        tag_ok = line_tag_now[15] && (line_tag_now[9:0] == cy);
+    wire        pix_uf = show && !tag_ok;
+    wire [15:0] pix = cx[0] ? lb_rd[31:16] : lb_rd[15:0];
+    wire [7:0]  pr = X4(pix[11:8]), pg = X4(pix[7:4]), pb = X4(pix[3:0]);
+    assign r_out = !show ? r_in : pix_uf ? 8'hFF : pr;
+    assign g_out = !show ? g_in : pix_uf ? 8'h00 : pg;
+    assign b_out = !show ? b_in : pix_uf ? 8'hFF : pb;
+
+    reg  [15:0] uf_cnt = 16'd0;
+    reg  [9:0]  uf_last = 10'd0;
+    reg  [15:0] tags [0:3];
+    integer ti;
+    initial for (ti = 0; ti < 4; ti = ti + 1) tags[ti] = 16'd0;
+
+    // ---------------- lane5 engine (L2, unchanged handshake) -------------------
+    localparam [2:0] R_IDLE = 3'd0, R_WAIT = 3'd1, R_DATA = 3'd2, R_GAP = 3'd3, R_NEXT = 3'd4;
+    reg  [2:0]  rs = R_IDLE;
+    reg         rreq = 1'b0, wix_clr = 1'b0;
+    reg  [31:0] rq_a;
+    reg  [9:0]  rq_line;
+    reg  [15:0] rtm;
+    reg  [7:0]  rbeat, rtot;
+    reg  [8:0]  wix;
+    reg  [1:0]  rgap;
+    reg         rbdone, rline_done, rline_done_d, line_ok;
+    reg  [31:0] l5_beats = 32'd0;
+    reg  [15:0] l5_tmo = 16'd0;
+    always @(posedge clk) begin
+        rd_go_lane5 <= 1'b0;
+        rbdone <= 1'b0;
+        rline_done <= 1'b0;
+        rline_done_d <= rline_done;
+        lb_we <= 1'b0;
+        if (!start) begin rs <= R_IDLE; rd_en_lane5 <= 1'b0; line_ok <= 1'b0; end
+        else case (rs)
+            R_IDLE: if (rreq) begin
+                addr_lane5 <= rq_a; burstcount_lane5 <= 8'd64; rtot <= 8'd64;
+                rd_go_lane5 <= 1'b1; rbeat <= 8'd0; rtm <= 16'd0; rs <= R_WAIT;
+                if (wix_clr) begin wix <= 9'd0; line_ok <= 1'b0; end
+            end
+            R_WAIT: begin
+                rtm <= rtm + 16'd1;
+                if (rd_rdy_lane5) begin rd_en_lane5 <= 1'b1; rs <= R_DATA; rtm <= 16'd0; end
+                else if (&rtm) begin l5_tmo <= l5_tmo + 16'd1; rs <= R_GAP; rgap <= 2'd2; end
+            end
+            R_DATA: begin
+                rtm <= rtm + 16'd1;
+                if (rd_valid_lane5) begin
+                    rtm <= 16'd0;
+                    lb_we <= 1'b1; lb_wa <= {rq_line[1:0], wix}; lb_wd <= rd_data_lane5;
+                    l5_beats <= l5_beats + 32'd1;
+                    if (wix == 9'd319) rline_done <= 1'b1;
+                    wix <= wix + 9'd1;
+                    if (rbeat == rtot - 8'd1) begin
+                        rd_en_lane5 <= 1'b0; rs <= R_GAP; rgap <= 2'd2;
+                    end
+                    rbeat <= rbeat + 8'd1;
+                end else if (&rtm) begin
+                    l5_tmo <= l5_tmo + 16'd1; rd_en_lane5 <= 1'b0; rs <= R_GAP; rgap <= 2'd2;
+                end
+            end
+            R_GAP: begin
+                if (rline_done_d) begin
+                    lb_we <= 1'b1; lb_wa <= {rq_line[1:0], 9'd320};
+                    lb_wd <= {16'd0, 1'b1, 5'd0, rq_line};
+                    line_ok <= 1'b1;
+                end
+                if (rgap <= 2'd1) begin rs <= R_NEXT; rbdone <= 1'b1; end else rgap <= rgap - 2'd1;
+            end
+            default: rs <= R_IDLE;
+        endcase
+    end
+
+    // ---------------- lane4 engine (PAD, data from cap RAM) ---------------------
+    localparam [2:0] W_IDLE = 3'd0, W_PRIME = 3'd5, W_DATA = 3'd1, W_DONE = 3'd2, W_GAP = 3'd3, W_NEXT = 3'd4;
+    reg  [2:0]  ws = W_IDLE;
+    reg         wreq = 1'b0;
+    reg  [31:0] wq_a;
+    reg  [7:0]  wq_n;
+    reg  [7:0]  wbeat, wtot;
+    reg  [16:0] wt;
+    reg  [15:0] wgap;
+    reg         wbdone;
+    reg         inb = 1'b0;
+    reg         done_d = 1'b0, done_seen;
+    reg  [31:0] wdi = 32'd0;
+    reg  [15:0] l4_tmo = 16'd0;
+    reg  [31:0] l4_beats = 32'd0;
+    wire        d_r = wr_done_lane4 & ~done_d;
+    assign wr_data_lane4 = wdi;
+    // Consume a queued word when preparing the next real (non-pad) beat.
+    wire pf_pop = (ws == W_DATA) && !wr_wait_lane4 && (wbeat != wtot - 8'd1) && (wbeat != 8'd0) && (pf_n != 3'd0);
+    // Occupied slots + in-flight reads; never issue if a later capture could overflow the 4-deep queue.
+    wire [2:0] pf_occ = pf_n + {2'b00, pf_vp[0]} + {2'b00, pf_vp[1]};
+    wire pf_issue = pf_run && (pf_occ < 3'd4) && (cap_ra[8:0] < 9'd320);
+    wire pf_push = pf_run && pf_vp[0];
+    always @(posedge clk) begin
+        done_d <= wr_done_lane4;
+        wr_go_lane4 <= 1'b0;
+        wbdone <= 1'b0;
+        if (!inb) wdi <= 32'hDD00_0000;
+        if (d_r) done_seen <= 1'b1;
+
+        // Prefetch fill/pop (single driver for pf_n / pf_q* / cap_ra / pf_vp).
+        if (!start || !pf_run) begin
+            pf_vp <= 2'b00;
+        end else begin
+            if (pf_pop && pf_push) begin
+                case (pf_n)
+                    3'd1: pf_q0 <= cap_rd;
+                    3'd2: begin pf_q0 <= pf_q1; pf_q1 <= cap_rd; end
+                    3'd3: begin pf_q0 <= pf_q1; pf_q1 <= pf_q2; pf_q2 <= cap_rd; end
+                    default: begin pf_q0 <= pf_q1; pf_q1 <= pf_q2; pf_q2 <= pf_q3; pf_q3 <= cap_rd; end
+                endcase
+            end else if (pf_pop) begin
+                pf_q0 <= pf_q1;
+                pf_q1 <= pf_q2;
+                pf_q2 <= pf_q3;
+                pf_n <= pf_n - 3'd1;
+            end else if (pf_push && (pf_n < 3'd4)) begin
+                case (pf_n)
+                    3'd0: pf_q0 <= cap_rd;
+                    3'd1: pf_q1 <= cap_rd;
+                    3'd2: pf_q2 <= cap_rd;
+                    default: pf_q3 <= cap_rd;
+                endcase
+                pf_n <= pf_n + 3'd1;
+            end
+            if (pf_issue) begin
+                cap_ra <= cap_ra + 10'd1;
+                pf_vp  <= {pf_vp[0], 1'b1};
+            end else
+                pf_vp  <= {pf_vp[0], 1'b0};
+        end
+
+        if (!start) begin ws <= W_IDLE; wr_en_lane4 <= 1'b0; inb <= 1'b0; pf_run <= 1'b0; end
+        else case (ws)
+            W_IDLE: if (wreq) begin
+                addr_lane4 <= wq_a;
+                burstcount_lane4 <= wq_n + 8'd2; wtot <= wq_n + 8'd2;
+                wr_mask_lane4 <= 4'h0; wbeat <= 8'd0; wt <= 17'd0; done_seen <= 1'b0;
+                cap_ra <= {copy_bank, wpart, 6'd0};
+                pf_run <= 1'b1; pf_vp <= 2'b00; pf_n <= 3'd0;
+                ws <= W_PRIME;
+            end
+            W_PRIME: if (pf_n >= 3'd2) begin
+                inb <= 1'b1; wr_go_lane4 <= 1'b1; wr_en_lane4 <= 1'b1; ws <= W_DATA;
+                wdi <= 32'hEE00_0000;
+            end
+            W_DATA: begin
+                wt <= wt + 17'd1;
+                if (!wr_wait_lane4) begin
+                    wt <= 17'd0; l4_beats <= l4_beats + 32'd1;
+                    if (wbeat == wtot - 8'd1) begin
+                        wr_en_lane4 <= 1'b0; inb <= 1'b0; wdi <= 32'hDD00_0000;
+                        ws <= W_DONE; wgap <= 16'd2; pf_run <= 1'b0;
+                    end else begin
+                        wbeat <= wbeat + 8'd1;
+                        if (wbeat == 8'd0) wdi <= 32'hEE00_0000;
+                        else wdi <= pf_q0;
+                    end
+                end else if (&wt) begin
+                    wr_en_lane4 <= 1'b0; inb <= 1'b0; l4_tmo <= l4_tmo + 16'd1;
+                    ws <= W_GAP; wgap <= 16'd2; pf_run <= 1'b0;
+                end
+            end
+            W_DONE: begin
+                wt <= wt + 17'd1;
+                if (done_seen || d_r) begin ws <= W_GAP; end
+                else if (&wt) begin l4_tmo <= l4_tmo + 16'd1; ws <= W_GAP; end
+            end
+            W_GAP: if (wgap <= 16'd1) begin ws <= W_NEXT; wbdone <= 1'b1; end else wgap <= wgap - 16'd1;
+            default: ws <= W_IDLE;
+        endcase
+    end
+
+    // ---------------- sequencer: copy completed lines, prefetch HDMI rows ------
+    localparam [3:0] Q_WAIT = 4'd0, Q_RUN = 4'd1, Q_PREF = 4'd2;
+    reg  [3:0]  q = Q_WAIT;
+    reg  [28:0] dly = 29'd0;
+    reg  [9:0]  fline;
+    reg  [2:0]  rpart;
+    reg  [2:0]  npref;
+    reg  [2:0]  wpart;
+    reg         saw_act = 1'b0;
+    integer     k;
+
+    reg  [9:0]  fwant;
+    reg         fgo;
+    always @* begin
+        fgo = 1'b0; fwant = 10'd0;
+        if (in_vbl) begin
+            if (INPIC(10'd0) || vtop_s < 10'd480) begin
+                // first four picture rows (or 0..3 if the window starts at 0)
+                if (!(tags[vtop_s[1:0]][15] && tags[vtop_s[1:0]][9:0] == vtop_s))
+                    begin fgo = 1'b1; fwant = vtop_s; end
+                else if (INPIC(vtop_s+10'd1) && !(tags[(vtop_s+10'd1)&2'd3][15] && tags[(vtop_s+10'd1)&2'd3][9:0] == (vtop_s+10'd1)))
+                    begin fgo = 1'b1; fwant = vtop_s + 10'd1; end
+                else if (INPIC(vtop_s+10'd2) && !(tags[(vtop_s+10'd2)&2'd3][15] && tags[(vtop_s+10'd2)&2'd3][9:0] == (vtop_s+10'd2)))
+                    begin fgo = 1'b1; fwant = vtop_s + 10'd2; end
+                else if (INPIC(vtop_s+10'd3) && !(tags[(vtop_s+10'd3)&2'd3][15] && tags[(vtop_s+10'd3)&2'd3][9:0] == (vtop_s+10'd3)))
+                    begin fgo = 1'b1; fwant = vtop_s + 10'd3; end
+            end
+        end else if (INPIC(dcy) || (dcy < vbot_s)) begin
+            if (INPIC(dcy + 10'd1) && !(tags[(dcy + 10'd1) & 2'd3][15] && tags[(dcy + 10'd1) & 2'd3][9:0] == (dcy + 10'd1)))
+                begin fgo = 1'b1; fwant = dcy + 10'd1; end
+            else if (INPIC(dcy + 10'd2) && !(tags[(dcy + 10'd2) & 2'd3][15] && tags[(dcy + 10'd2) & 2'd3][9:0] == (dcy + 10'd2)))
+                begin fgo = 1'b1; fwant = dcy + 10'd2; end
+            else if (INPIC(dcy + 10'd3) && !(tags[(dcy + 10'd3) & 2'd3][15] && tags[(dcy + 10'd3) & 2'd3][9:0] == (dcy + 10'd3)))
+                begin fgo = 1'b1; fwant = dcy + 10'd3; end
+        end
+    end
+
+    always @(posedge clk) begin
+        if (tog_edge) begin
+            if (vid_ready && INPIC(dcy)) begin
+                if (!(tags[dcy[1:0]][15] && tags[dcy[1:0]][9:0] == dcy)) begin
+                    if (uf_cnt != 16'hFFFF) uf_cnt <= uf_cnt + 16'd1;
+                    uf_last <= dcy;
+                end
+            end
+            if (!in_vbl) saw_act <= vid_ready ? 1'b1 : saw_act;
+        end
+        if (rs != R_IDLE) wix_clr <= 1'b0;
+
+        // Capture a completed decoder line. If a copy is already in flight,
+        // pend just remembers the newest (banks alternate, two-line period
+        // is ~128 us, a 5-burst PAD copy is well under that).
+        if (new_line) begin
+            pend      <= 1'b1;
+            pend_y    <= cap_yl_s;
+            pend_bank <= cap_yl_s[0];
+            if (cap_yl_s < last_y) fr <= fr + 16'd1;
+            last_y    <= cap_yl_s;
+        end
+
+        if (!start) begin
+            q <= Q_WAIT; dly <= 29'd0; wreq <= 1'b0; rreq <= 1'b0; wix_clr <= 1'b0;
+            vid_ready <= 1'b0; fr <= 16'd0; saw_act <= 1'b0; lines_wr <= 16'd0;
+            pend <= 1'b0; copying <= 1'b0; last_y <= 10'd0;
+            for (k = 0; k < 4; k = k + 1) tags[k] <= 16'd0;
+        end else begin
+            // lane4 copy engine, independent of prefetch
+            if (pend && !copying && !wreq && ws == W_IDLE) begin
+                copying <= 1'b1; wpart <= 3'd0; pend <= 1'b0;
+                copy_bank <= pend_bank; copy_y <= pend_y;
+                wq_a <= LINEA(pend_y); wq_n <= 8'd64; wreq <= 1'b1;
+            end else if (copying && wbdone) begin
+                if (wpart != 3'd4) begin
+                    wpart <= wpart + 3'd1;
+                    wq_a <= wq_a + 32'd256; wq_n <= 8'd64;
+                end else begin
+                    wreq <= 1'b0; copying <= 1'b0;
+                    if (lines_wr != 16'hFFFF) lines_wr <= lines_wr + 16'd1;
+                end
+            end
+
+            case (q)
+                Q_WAIT: begin
+                    dly <= dly + 29'd1;
+                    // Wait until a few native lines are in DDR3 so a prefetch
+                    // does not display unwritten memory as magenta underflow.
+                    if (dly[DLYB] && lines_wr >= 16'd4) begin
+                        q <= Q_PREF; npref <= 3'd4; fline <= vtop_s; rpart <= 3'd0;
+                        rq_a <= LINEA(NROW(vtop_s)); rq_line <= vtop_s;
+                        rreq <= 1'b1; wix_clr <= 1'b1;
+                        for (k = 0; k < 4; k = k + 1) tags[k] <= 16'd0;
+                    end
+                end
+                Q_PREF: if (rbdone) begin
+                    if (rpart != 3'd4) begin
+                        rpart <= rpart + 3'd1; rq_a <= rq_a + 32'd256;
+                    end else if (line_ok) begin
+                        tags[fline[1:0]] <= {1'b1, 5'd0, fline};
+                        if (npref == 3'd1) begin
+                            rreq <= 1'b0; vid_ready <= 1'b1; q <= Q_RUN;
+                        end else begin
+                            npref <= npref - 3'd1;
+                            fline <= fline + 10'd1; rpart <= 3'd0;
+                            rq_line <= fline + 10'd1;
+                            rq_a <= LINEA(NROW(fline + 10'd1)); wix_clr <= 1'b1;
+                        end
+                    end else begin
+                        rpart <= 3'd0; rq_a <= LINEA(NROW(fline)); wix_clr <= 1'b1;
+                    end
+                end
+                Q_RUN: begin
+                    if (!rreq && rs == R_IDLE && fgo && lines_wr >= 16'd4) begin
+                        fline <= fwant; rpart <= 3'd0;
+                        rq_line <= fwant; rq_a <= LINEA(NROW(fwant));
+                        rreq <= 1'b1; wix_clr <= 1'b1;
+                    end else if (rreq && rbdone) begin
+                        if (rpart != 3'd4) begin
+                            rpart <= rpart + 3'd1; rq_a <= rq_a + 32'd256;
+                        end else begin
+                            if (line_ok) tags[fline[1:0]] <= {1'b1, 5'd0, fline};
+                            rreq <= 1'b0;
+                        end
+                    end
+                end
+                default: q <= Q_WAIT;
+            endcase
+        end
+    end
+
+endmodule
