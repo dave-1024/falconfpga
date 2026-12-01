@@ -144,3 +144,28 @@ Each step is one build (about 17-20 min), timing_pairs with clk_cpu030 ≥ 16 MH
 - **Timing:** new logic on DDR3_RW_CLK (50 MHz, LW), and the CDC paths need false-path/max-delay constraints (David's OK needed for constraint changes). clk_cpu030 has only 0.016 MHz of margin, so any placement change can push it under 16 MHz, though nothing here touches the CPU.
 - **Timer B splits on RGB modes:** palettes are applied at native decode time. That already works with `u_fb` and stays the same.
 - **Rough effort:** about 1-2 weeks of builds and board time for steps 1-6.
+
+## L1 result (1 Dec 2026, diag build D3P2, branch diag-ddr3probe c1f670a)
+
+Blueprint: Hybrid030 `falcon_video.v` v6.2 (lane5 handshake, burst class, gated on DDR3 init) and `falcon_hid_ahb.v` (EXTM AHB master).
+
+Build `falcon_D3P2.fs` (md5 db444317): V1.9.12.03, 0 errors, timing_pairs pass, no negative slack. Fmax:
+- clk_cpu030 17.231 MHz
+- clk32 37.1, clk_sd 122.2, hdmi 40.7, ddr3_rw 66.0, ahb 66.5
+
+Resources: BSRAM 174/340, FF 27,156. No constraint changes. Every crossing goes through 3-flop synchronisers or a held snapshot.
+
+Board test: SRAM load, TOS 4.04 running with the helper. All of the following were measured with zero data errors and zero timeouts:
+
+| Test | Result |
+|---|---|
+| lane5 read, 128-beat bursts, gap 1024 / 256 / 64 / 32 / 16 / 8 / 4 / 2 clk | 20.3 / 52.4 / 89.8 / 98.2 / 105.2 / 108.6 / 108.6 / **110.9 MB/s** |
+| lane5 soak at gap 2 (with AHB soak writes running) | 110.9 MB/s for 118 windows (~158 s), 0 errors, 0 timeouts |
+| EXTM AHB write: single 32-bit / INCR16 32-bit / single 64-bit / INCR16 64-bit | 9.1 / 14.7 / 18.2 / **29.5 MB/s**, all read back correctly by lane5 (the 64-bit upper half works) |
+| lane4 write, 4 x 16 beats | wr_done arrives (8 pulses for 4 bursts, no timeouts, wr_wait never seen), **but none of the data was found at the expected address** |
+| Helper during the soak | OSD open/close fine, keyboard (alt+a), floppy A: window on fbst.st |
+
+Conclusions:
+- The read side passes with room to spare. Hybrid's 20 us gap is not needed: back-to-back reissue at gap 2 is clean.
+- The write side is the bottleneck. AHB INCR16 64-bit gives about 30 MB/s, which is enough for 16-bit 640x240/288 frame buffer writes (15-22 MB/s) but not for 32-bit.
+- lane4 accepts writes, but the address mapping is unknown. Next probe, L1b: scan for a lane4 signature at other address scalings (x2, x4, and the 28-bit wrap).
