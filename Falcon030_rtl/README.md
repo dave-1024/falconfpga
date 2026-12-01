@@ -61,6 +61,9 @@ S8f scored 1954 on the same test.
 - Work in progress (started 1 Dec 2026): the other Falcon screen modes through DDR3: full colour
   depth (16-bit true colour, 24-bit palette), double buffering, the remaining RGB modes, then the
   heavier VGA modes (the VGA path still uses the block-RAM buffer).
+  Currently working on: faster screen reads from SDRAM for the video side (bigger bursts plus reading
+  the next line ahead, from about 10 MB/s to 35 MB/s or more), which the heavier modes need
+  (640-wide 256 colours, true colour, VGA 640x480).
 - Not yet: DSP 56001, YM2149 / DMA sound and codec (JT49 and STE DMA sound are copied in but not wired),
   SCSI-2 and IDE, EmuTOS, helper firmware cleanup.
 

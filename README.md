@@ -162,6 +162,11 @@ Falcon README).
   4. **The heavier VGA modes** (640-pixel 256-colour, high-colour, true-colour and larger
      resolutions), which still use the old on-chip buffer.
 
+  **Currently working on:** speeding up how the video side reads the screen from SDRAM. It now
+  reads in bigger bursts and fetches the next line while the current one is being drawn, which
+  takes it from about 10 MB/s to 35 MB/s or more. The heavier modes need this: 640-wide
+  256 colours, true colour and VGA 640x480.
+
   Until these are finished, treat the heavier modes as not working (see
   [What doesn't work (yet)](#what-doesnt-work-yet)).
 
