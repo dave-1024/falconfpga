@@ -15,12 +15,12 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (30 Nov 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
+**Where it stands (1 Dec 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
 HDMI video work, and the on-screen menu now appears when you press **F12**. Usual tests such as
 GEMBENCH and FrontBench run. The processor's caches are on, as on a real Falcon, and the memory chips
-run at 80 MHz. The board's flash now holds core build **O1b** and the new Falcon-only helper
-**falcon1**. Small TOS alert boxes are still broken (see below). Sound, hard disk and the Falcon's
-DSP chip are not ready yet.
+run at 80 MHz. The board's flash now holds core build **AX2b** and the new Falcon-only helper
+**falcon1**. TOS alert boxes (such as "Save Desktop?") now work. EmuTOS also boots. Sound, hard
+disk and the Falcon's DSP chip are not ready yet.
 
 The live source is on the [`falcon`](https://github.com/dave-1024/falconfpga/tree/falcon) branch.
 A step-by-step guide to building and flashing it is in
@@ -39,13 +39,19 @@ This GitHub repository's default branch is `main`; clone or check out `falcon` f
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
 GEMBENCH 6.31 in ST medium on build S8 (the first 80 MHz memory build): Display 147%, CPU 278%,
-average 202%. Build S8i, which the O1b build now in flash 0 is based on, scored 145%, 278% and 201%.
+average 202%. Build S8i, which the AX2b build now in flash 0 is based on, scored 145%, 278% and 201%.
 The older build C5 scored 120%, 237% and 169%.
 
 ## What works now
 
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
+- **TOS alert boxes** (the small message boxes with buttons, such as "Save Desktop?", "Drive D:
+  does not exist." or "You can only show or print this document.") show their text and buttons
+  correctly, with no crash. This was fixed on 1 Dec 2026 in build AX2b: a timing slip inside the
+  processor core made it read the wrong letter of the message. The helper was never the cause.
+- **EmuTOS** (the free replacement for TOS) 1.3, 512 KB version, boots to the desktop, and its alert
+  boxes work too.
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu needs a core from 30 Nov 2026 or later (build O1b onward).
 - A **new Falcon-only helper** ("falcon1", the small program that looks after the SD card, the
@@ -79,7 +85,6 @@ Parts of the Falcon that are not finished:
   and codec are not wired up either.
 - **Hard disk.** SCSI-2 and IDE are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
-- **EmuTOS** (the free replacement for TOS) has not been tried on this Falcon build.
 
 **Screen modes.** The heavier Falcon video modes (640-pixel-wide 256-colour, high-colour, true-colour
 and larger resolutions) have not been worked on yet. Before the 80 MHz memory work, the memory
@@ -98,9 +103,6 @@ Open problems still carried over from the earlier work:
   transfer is closed. That transfer path has been flaky.
 - A few **processor bugs** are still open (rare crash reports, a trace mode that can loop, and a
   serial-port stall after one kind of blitter operation). Details are in the Falcon README.
-- **TOS alert boxes are broken.** Small TOS message boxes with buttons (for example "Save Desktop?"
-  or "drive not responding") show their text garbled, and some end in a crash (2 bombs). Normal
-  dialog windows are fine. The cause is still being tracked down; it is not the helper.
 - There is **no maths co-processor (FPU)**. A real stock Falcon has none either.
 
 There is still a debug overlay on the picture, and a few small video blemishes (listed in the
@@ -108,9 +110,9 @@ Falcon README).
 
 ## Work in progress
 
-- **The TOS alert-box bug.** The helper has been ruled out (a test build that shut the helper off
-  still showed the fault). The next step is a full simulation of the Falcon core running the TOS
-  alert code, to see where it goes wrong.
+- Nothing large is half-finished right now. The TOS alert-box bug is fixed (see
+  [What works now](#what-works-now)); the next big job is the screen modes, under
+  [Planned](#planned).
 
 ## Planned
 
@@ -129,7 +131,7 @@ This is a map of the work, not a timetable. Next:
 5. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
    menu now shows on the screen, and the ST-only drive options are gone. More may follow.
 
-Later: trying EmuTOS, taking the debug overlay off the picture, and using NetBSD as another
+Later: more EmuTOS testing, taking the debug overlay off the picture, and using NetBSD as another
 processor test.
 
 ## What you need, and how to build it
