@@ -116,8 +116,8 @@ is an open corner; the serial port can stall after one kind of blitter operation
 Video caveats still open: a single-buffer artefact on VGA around HDMI row 375; the RGB frame buffer
 stores 4 bits per colour (the Falcon palette is 6); RGB modes taller than 240 lines still use the
 HDMI-row fetch path and can roll; a debug HUD is still on the picture. Heavier Videl modes (a
-640-pixel 256-colour line, and other high-colour, true-colour and larger-resolution modes) wait on
-faster SDRAM.
+640-pixel 256-colour line, and other high-colour, true-colour and larger-resolution modes) are
+work in progress (Dec 2026), starting with moving the HDMI frame buffer into DDR3.
 
 In this tree, `sim/tb_bus_sdram` failed after the folder was made self-contained; the bus logic was
 not changed in that commit, and the failure is still to be checked.

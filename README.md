@@ -87,9 +87,9 @@ Parts of the Falcon that are not finished:
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
 
 **Screen modes.** The heavier Falcon video modes (640-pixel-wide 256-colour, high-colour, true-colour
-and larger resolutions) have not been worked on yet. Before the 80 MHz memory work, the memory
+and larger resolutions) are being worked on now but do not work yet. Before the 80 MHz memory work, the memory
 holding the screen was too slow to fetch a wide 256-colour line within one HDMI line. It should now
-be fast enough, but those modes have not been built or tested, so treat them as not working yet.
+be fast enough, but those modes are not finished or tested, so treat them as not working yet.
 Separately, in RGB modes
 taller than 240 lines (interlaced 400 or 480 lines) the picture drifts slowly up or down
 the screen, because they do not use the native-time frame buffer.
@@ -110,22 +110,24 @@ Falcon README).
 
 ## Work in progress
 
-- Nothing large is half-finished right now. The TOS alert-box bug is fixed (see
-  [What works now](#what-works-now)); the next big job is the screen modes, under
-  [Planned](#planned).
+- **Screen modes** (started 1 Dec 2026). The first step is moving the HDMI picture buffer into the
+  board's DDR3 memory. That makes room for the heavier Falcon modes (640-pixel 256-colour,
+  high-colour, true-colour and larger resolutions), frees the FPGA's block RAM, and should stop
+  tall RGB modes drifting. Until it is finished, treat those modes as not working (see
+  [What doesn't work (yet)](#what-doesnt-work-yet)).
 
 ## Planned
 
 This is a map of the work, not a timetable. Next:
 
-1. **Heavier screen modes,** now that the memory runs at 80 MHz (not started yet), see
-   [What doesn't work (yet)](#what-doesnt-work-yet). An S8 bomb seen once on the first boot after
+1. **Heavier screen modes,** now in progress, see [Work in progress](#work-in-progress). An S8 bomb seen once on the first boot after
    writing it to flash is being checked.
 2. **Make the processor as fast as a real 68030.** A long list of instruction timings is still a
    little slower than Motorola's manual. The list, and the order of work, is in the
    [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md#planned).
 3. **A full-height picture buffer so tall RGB modes stop drifting,** using the board's
-   DDR3 memory (keeping the FPGA's block RAM free for the DSP).
+   DDR3 memory (keeping the FPGA's block RAM free for the DSP). This is now part of the screen-mode
+   work in progress.
 4. **The rest of the Falcon chipset:** the YM2149 sound chip, then DMA sound and the codec, then
    SCSI-2 and IDE, then the DSP.
 5. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
@@ -306,7 +308,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. Next are the remaining screen modes, then the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The screen modes are in progress; next are then the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
 
 ### Methods
 
