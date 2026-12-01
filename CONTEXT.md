@@ -47,7 +47,14 @@ is retired for now.
 - Main tcl = board build; variants in `debug_builds/`, retired in `build_legacy/`.
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 
-## Current state (summary, 25 Nov 2026)
+## Current state (1 Dec 2026)
+Flash 0 holds **F1b** (md5 `6dce60e91893f949f53170cd5d795961`, merged to `main`): the HDMI frame buffer
+is in DDR3 (RGB-monitor mode; BSRAM 64 of 340) and the WF68K30L timing fix gives clk_cpu030 17.35 MHz
+with cycle counts unchanged. Work in progress: the other Falcon screen modes through DDR3 (16-bit
+true colour, 24-bit palette, double buffering, the remaining RGB modes, then the heavier VGA modes).
+The summary below is older history.
+
+## Earlier state (summary, 25 Nov 2026)
 Live work is the Falcon core on branch `falcon`. Flash 0 holds **7f0611e**: TOS 4.04 from the SD card
 reaches the GEM desktop; clk_cpu030 Fmax 17.548 MHz; HDMI 640x480@60 with native VGA 60 / RGB 50
 timing; FrontBench lastcount 1079 (VGA) / 1319 (RGB 50). The tree is self-contained as of `ce97945`

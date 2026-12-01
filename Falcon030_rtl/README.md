@@ -11,18 +11,35 @@ Live branch: `falcon`. Project overview and credits: the root [`README.md`](../R
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (26 Nov 2026)
+## Status (1 Dec 2026)
 
-Flash 0 holds **S8f** (`bc97c66`, SDR-1: the SDRAM controller now runs at **80 MHz**, on top of
-C5's full instruction and data cache). Written 26 Nov 2026, 20:09:22–20:11:37 UK with op 53, no
-bulk erase: start `0x000000`, end `0x04DCB00` (`< 0x500000`), `Program Flash finished`, cost
-134.91 s. clk_cpu030 Fmax 17.596 MHz (16 MHz floor), clk32_core 37.596 MHz, clk_sd80
-127.093 MHz. `timing_pairs` passes, Gowin V1.9.12.03. Bitstream `falcon_sdr1_S8f_DEBUG.fs`, md5
-`3560bf4ba6c19c101749dc417e6d9ae3`. The build from `main` makes exactly this bitstream. "DEBUG" only
-means two extra debug-HUD fields (the first unexpected bus error, and PLL lock losses); they show
-only on the debug overlay. Previous flash 0 was C5 (`46d2de6`, md5 `6aff47de0f551e6c66441d05b9b7d635`).
+Flash 0 holds **F1b** (`58945a8`, 1 Dec 2026): the HDMI frame buffer in RGB-monitor mode lives in
+**DDR3** (`falcon_ddr3_fb`) instead of the 640x240x12 block-RAM `u_fb`, and the WF68K30L core has the
+T10/T10b timing fix. Written 1 Dec 2026, 18:20-18:23 UK with op 53 (start `0x000000`, end
+`0x0483900`, `< 0x500000`, no bulk erase) and verified with op 66 ("Verify Flash successfully").
+Bitstream `falcon_F1b.fs`, md5 `6dce60e91893f949f53170cd5d795961`, Gowin V1.9.12.03. `timing_pairs`
+passes with no exemptions. clk_cpu030 Fmax **17.350 MHz** (16 MHz floor), clk32_core 37.157 MHz,
+clk_sd80 140.691 MHz. Block RAM use is **64 of 340** (it was 185). Instruction cycle counts are
+unchanged (the simulation regression and the speed run are identical to before). The build from
+`main` makes exactly this bitstream. Previous flash 0 was AX2b (`84f068f`, md5 `85de0bc4...`).
+
+FrontBench on F1b (RGB mode, full run, DDR3 frame buffer): first pass lastcount **1956**, end-of-run
+screen **1945 Frames / 1945 lastcount** (`docs/img/frontbench_result_F1b.png` on the front page);
+S8f scored 1954 on the same test.
+
+**Done in F1b**
+- **DDR3 frame buffer:** the GEM desktop, TOS alert boxes and FrontBench display through DDR3,
+  including FrontBench's Timer B split (screenshots on the front page). Colour is stored as 12-bit
+  packed in 16 bits.
+- **CPU timing fix:** the RETRY → ADR_EFF_I path (about −3.5 ns) is gone: T10b latches ALU_BSY_M so
+  RETRY no longer feeds ALU_TRIG / ADR_EFF_I. Cycle counts unchanged.
+- **DDR3 write-port workaround:** lane 4 drops the first 2 beats of every burst, so each burst is
+  sent with `go`, enable and the first data on one clock, two dummy beats, burst count n+2, and a wait
+  for `wr_done`. Writes measure 90.5 MB/s, with lane-5 reads at 92.6 MB/s at the same time. Reads are
+  64-beat bursts (160-beat bursts time out).
 
 - TOS 4.04 from the SD card (`TOS404.IMG`) boots to the GEM desktop. Default monitor is VGA.
+- DDR3 HDMI frame buffer (RGB-monitor mode) and the CPU timing fix are in flash (F1b).
 - HDMI output is 640x480@60. The core runs native Falcon VGA 60 Hz or RGB 50 Hz timing (RGB is forced to a
   313-line 50 Hz beam). An occasional torn frame is accepted. Switch from the OSD (Settings > Monitor), or
   with `var V=1` in `falcon.ini`. TOS is mounted only if `falcon.ini` contains `drive4=/sd/TOS404.IMG`
@@ -41,7 +58,9 @@ only on the debug overlay. Previous flash 0 was C5 (`46d2de6`, md5 `6aff47de0f55
 - Being checked: S8 once bombed on the first boot after it was written to flash (bus error at
   `$E80000` on the TOS cold path); 5 forced cold boots of S8f from SRAM were clean. With S8 in
   flash 0 the USB debugger once stayed away until FPGA recovery mode was used (unproven lead).
-- Next: the heavier Videl modes on the faster SDRAM.
+- Work in progress (started 1 Dec 2026): the other Falcon screen modes through DDR3: full colour
+  depth (16-bit true colour, 24-bit palette), double buffering, the remaining RGB modes, then the
+  heavier VGA modes (the VGA path still uses the block-RAM buffer).
 - Not yet: DSP 56001, YM2149 / DMA sound and codec (JT49 and STE DMA sound are copied in but not wired),
   SCSI-2 and IDE, EmuTOS, helper firmware cleanup.
 
@@ -119,14 +138,14 @@ RGB modes taller than 240 lines have not been finished or tested on the new buff
 roll; a debug HUD is still on the picture; a few leftover pixels can appear on HDMI line 0, above
 the Falcon picture (cosmetic, and also present on the old block-RAM buffer). Heavier Videl modes (a
 640-pixel 256-colour line, and other high-colour, true-colour and larger-resolution modes) are
-work in progress (Dec 2026). The HDMI frame buffer in RGB-monitor mode now lives in DDR3 in test
-build F1 (1 Dec 2026): the GEM desktop, TOS alerts and FrontBench all display through it, including
-FrontBench's Timer B split (screenshots on the front page). Writes use the 2-dummy-beat workaround
-for lane 4; reads are 64-beat bursts. BSRAM use fell from 185 to 66 of 340. The VGA-monitor path
-still uses the old block-RAM buffer (`u_fb`). This is not in the flashed build yet: one CPU timing
-path (RETRY → ADR_EFF_I, around −3.5 ns) is being fixed in the WF68K30L core first. Next: fold that
-fix into a flashable build, then double buffering and 16/24-bit colour, then new RGB modes, then
-the heavier VGA modes.
+work in progress (Dec 2026). The HDMI frame buffer in RGB-monitor mode now lives in DDR3 and is in
+the flashed build F1b (1 Dec 2026): the GEM desktop, TOS alerts and FrontBench all display through
+it, including FrontBench's Timer B split (screenshots on the front page). Writes use the 2-dummy-beat
+workaround for lane 4; reads are 64-beat bursts. BSRAM use fell from 185 to 64 of 340. The
+VGA-monitor path still uses the old block-RAM buffer (`u_fb`). The CPU timing path that blocked this
+(RETRY → ADR_EFF_I) is fixed in the WF68K30L core (clk_cpu030 17.35 MHz, cycle counts unchanged).
+Next: double buffering and 16/24-bit colour, then the new RGB modes, then the heavier VGA modes. The
+stray top-line pixels are cosmetic and pinned for later.
 
 In this tree, `sim/tb_bus_sdram` failed after the folder was made self-contained; the bus logic was
 not changed in that commit, and the failure is still to be checked.

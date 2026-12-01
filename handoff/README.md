@@ -1,3 +1,5 @@
+> **Update 1 Dec 2026:** the live core is the Falcon (`Falcon030_rtl/`); flash 0 holds build **F1b**. The notes below describe the earlier ST-era hand-off.
+
 > The live core is now the Falcon on branch `falcon` (`Falcon030_rtl/`). The ST core is
 > retired for now. Project overview: the root [`README.md`](../README.md). The notes
 > below still describe the older ST-era handoff flow.

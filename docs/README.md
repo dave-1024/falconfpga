@@ -12,6 +12,7 @@
   build guide (switches, defaults, flash map).
 - [TOS_COMPAT.md](TOS_COMPAT.md): which TOS versions work on the retired ST core. The Falcon
   loads TOS 4.04 from the SD card.
+- Current flash: Falcon build **F1b** (1 Dec 2026), with the HDMI picture buffer in DDR3 and the processor timing fix; see the top [README](../README.md).
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
   items that still apply to the Falcon are also listed on the root README.
 - [../Falcon030_rtl/README.md](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md):
