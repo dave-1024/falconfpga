@@ -60,10 +60,14 @@ S8f scored 1954 on the same test.
   flash 0 the USB debugger once stayed away until FPGA recovery mode was used (unproven lead).
 - Work in progress (started 1 Dec 2026): the other Falcon screen modes through DDR3: full colour
   depth (16-bit true colour, 24-bit palette), double buffering, the remaining RGB modes, then the
-  heavier VGA modes (the VGA path still uses the block-RAM buffer).
+  heavier VGA modes (VGA modes never used a frame buffer: their ~60 Hz 640x480 timing is close to
+  HDMI's, so they go out through a small ping-pong line buffer, `u_rgb`; their limit is SDRAM read speed).
   Currently working on: faster screen reads from SDRAM for the video side (bigger bursts plus reading
   the next line ahead, from about 10 MB/s to 35 MB/s or more), which the heavier modes need
   (640-wide 256 colours, true colour, VGA 640x480).
+  Also: the CPU must never wait longer for SDRAM than before while the faster screen reads run. A waiting
+  CPU request goes ahead of any screen burst that has not started, and a burst in progress stops at the next
+  word for it; CPU cycle counts stay identical.
 - Not yet: DSP 56001, YM2149 / DMA sound and codec (JT49 and STE DMA sound are copied in but not wired),
   SCSI-2 and IDE, EmuTOS, helper firmware cleanup.
 
@@ -144,8 +148,10 @@ the Falcon picture (cosmetic, and also present on the old block-RAM buffer). Hea
 work in progress (Dec 2026). The HDMI frame buffer in RGB-monitor mode now lives in DDR3 and is in
 the flashed build F1b (1 Dec 2026): the GEM desktop, TOS alerts and FrontBench all display through
 it, including FrontBench's Timer B split (screenshots on the front page). Writes use the 2-dummy-beat
-workaround for lane 4; reads are 64-beat bursts. BSRAM use fell from 185 to 64 of 340. The
-VGA-monitor path still uses the old block-RAM buffer (`u_fb`). The CPU timing path that blocked this
+workaround for lane 4; reads are 64-beat bursts. BSRAM use fell from 185 to 64 of 340. VGA-monitor
+modes never used that frame buffer: they already run at about 60 Hz with 640x480 timing, so the
+picture goes to HDMI more or less directly through a small ping-pong line buffer (`u_rgb`); their
+limit is the SDRAM read speed, which is being fixed now. The CPU timing path that blocked this
 (RETRY → ADR_EFF_I) is fixed in the WF68K30L core (clk_cpu030 17.35 MHz, cycle counts unchanged).
 Next: double buffering and 16/24-bit colour, then the new RGB modes, then the heavier VGA modes. The
 stray top-line pixels are cosmetic and pinned for later.

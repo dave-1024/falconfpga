@@ -102,9 +102,11 @@ new picture buffer costs no speed. The coloured panel at the bottom is the debug
   RGB-monitor mode the GEM desktop, TOS alert boxes and FrontBench all display correctly through
   it, including FrontBench's split-screen logo (screenshots above). This frees most of the FPGA's
   on-chip memory that was holding the picture (185 blocks down to 64 of 340). Colour is stored as
-  12-bit (4 bits each for red, green and blue). The VGA-monitor path still uses the old on-chip
-  buffer. A few leftover pixels can appear on the very top HDMI line, above the Falcon picture;
-  they are only cosmetic, they were already there with the old buffer, and they are pinned for later.
+  12-bit (4 bits each for red, green and blue). VGA-monitor modes never needed this buffer: they
+  already run at about 60 Hz with 640x480 timing, close to what HDMI expects, so they go to HDMI
+  more or less directly through a small line buffer. A few leftover pixels can appear on the very
+  top HDMI line, above the Falcon picture; they are only cosmetic, they were already there with
+  the old buffer, and they are pinned for later.
 - **A processor timing fix** (F1b). One slow path inside the processor core that got worse when the
   DDR3 picture buffer was added has been fixed. The processor clock now comes out at **17.35 MHz**
   (the floor is 16 MHz), and every instruction still takes exactly the same number of clock ticks
@@ -160,12 +162,19 @@ Falcon README).
   3. **The remaining RGB modes** (true colour, overscan, interlace), which should also stop tall
      RGB modes drifting.
   4. **The heavier VGA modes** (640-pixel 256-colour, high-colour, true-colour and larger
-     resolutions), which still use the old on-chip buffer.
+     resolutions). These never needed the full-picture buffer, because VGA timing is already
+     close to HDMI's; what held them back is how fast the screen can be read from SDRAM, which
+     is what we are fixing now.
 
   **Currently working on:** speeding up how the video side reads the screen from SDRAM. It now
   reads in bigger bursts and fetches the next line while the current one is being drawn, which
   takes it from about 10 MB/s to 35 MB/s or more. The heavier modes need this: 640-wide
   256 colours, true colour and VGA 640x480.
+
+  At the same time we are making sure the processor never waits longer for memory than it did
+  before while these faster screen reads run. When the processor asks for memory, it goes ahead
+  of any screen read that has not started yet, and a screen read in progress pauses for it. The
+  number of clock ticks each instruction takes stays exactly the same.
 
   Until these are finished, treat the heavier modes as not working (see
   [What doesn't work (yet)](#what-doesnt-work-yet)).
