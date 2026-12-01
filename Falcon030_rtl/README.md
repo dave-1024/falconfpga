@@ -123,6 +123,14 @@ README, [What doesn't work (yet)](../README.md#what-doesnt-work-yet)):
 - Next: use the extra bandwidth for the heavier Videl modes (a 640-pixel 8-plane line needed 40 µs
   at 32 MHz, longer than one 31.8 µs HDMI line), and shorten the CPU's ST-RAM read further.
 
+**Register-driven picture geometry** (groundwork for overscan and custom resolutions): the scanout
+geometry is to come from the real Videl timing registers (HHT/HBB/HBE/HDB/HDE/HSS, VFT/VBB/VBE/VDB/VDE/VSS,
+VCO/VMODE, line width/offset), following Hybrid030 first and cross-checked against the AURA "Falcon Hardware
+Registers" document, instead of fixed per-mode values. Groundwork now for the standard modes; overscan and
+custom-resolution tuning (games, demos, BlowUP / ScreenBlaster style modes) pinned until the standard modes
+work. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
+type (see `docs/screen_modes_plan.md`).
+
 **Falcon hardware still to add:** wire the YM2149 (the JT49 copy already in the tree), then the
 Falcon's own DMA sound and codec, then SCSI-2 and IDE, then the DSP 56001.
 

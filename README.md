@@ -210,9 +210,14 @@ This is a map of the work, not a timetable. Next:
    DDR3 memory (keeping the FPGA's on-chip memory free for the DSP). The RGB-mode buffer is
    already in DDR3 in the flashed build (F1b); double buffering, 16/24-bit colour and the taller
    modes are still to do. This is part of the screen-mode work in progress.
-4. **The rest of the Falcon chipset:** the YM2149 sound chip, then DMA sound and the codec, then
+4. **Register-driven picture geometry** (groundwork for overscan and custom resolutions). The
+   picture size and position will come from the Falcon's own video timing registers, not from a
+   fixed list of modes, so overscan and the custom resolutions used by games, demos and tools such
+   as BlowUP can work later. Overscan and custom-resolution tuning are pinned until the standard
+   modes work.
+5. **The rest of the Falcon chipset:** the YM2149 sound chip, then DMA sound and the codec, then
    SCSI-2 and IDE, then the DSP.
-5. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
+6. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
    menu now shows on the screen, and the ST-only drive options are gone. More may follow.
 
 Later: more EmuTOS testing, taking the debug overlay off the picture, and using NetBSD as another
