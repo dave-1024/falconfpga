@@ -106,7 +106,8 @@ module tb_scanout_fb;
 
     // VGA: compare output pixels of rows 0..NROWS-1 in frame 2 (vtop = 0)
     integer frame = 0, verr = 0, vchk = 0;
-    always @(posedge clk_pixel) if (cx == 0 && cy == 0) frame = frame + 1;
+    reg at0_d = 1'b0;   // count frame starts once (cx/cy sit at 0 during reset and for a pixel clock or more)
+    always @(posedge clk_pixel) begin at0_d <= (cx == 0 && cy == 0); if (!reset && cx == 0 && cy == 0 && !at0_d) frame = frame + 1; end
     always @(posedge clk_pixel) if (VGA && frame == 2 && cy < NROWS && cx < 640 && !reset) begin
         vchk = vchk + 1;
         if ({vr, vg, vb} !== REF(cy, cx)) begin

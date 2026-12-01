@@ -195,13 +195,16 @@ module falcon_scanout (
         .rclk(clk_32), .raddr(idx8), .rdata(fpal_q)
     );
 
-    // Ping-pong RGB line buffer: 1024x24 SDP, bank in addr[9], dual clock
+    // Ping-pong RGB line buffer: 2048x24 SDP, bank in addr[10], dual clock.
+    // M0b: was 1024 deep with the bank in addr[9]; {bank, 10-bit column} was cut to the column, so the two banks
+    // were one buffer and the VGA decode of row n+1 overwrote row n while HDMI was still reading it (tb_scanout_fb
+    // VGA: row 0 showed line 1 from x~108 on; the README "single-buffer artefact on VGA").
     reg         rgb_we;
-    reg  [9:0]  rgb_wa;
+    reg  [10:0] rgb_wa;
     reg  [23:0] rgb_wd;
-    wire [9:0]  rgb_ra;
+    wire [10:0] rgb_ra;
     wire [23:0] rgb_rd;
-    falcon_sdp_ram #(.DEPTH(1024), .AW(10), .DW(24)) u_rgb (
+    falcon_sdp_ram #(.DEPTH(2048), .AW(11), .DW(24)) u_rgb (
         .wclk(clk_32), .we(rgb_we && !fbm_l), .waddr(rgb_wa), .wdata(rgb_wd),
         .rclk(clk_pixel), .raddr(rgb_ra), .rdata(rgb_rd)
     );
