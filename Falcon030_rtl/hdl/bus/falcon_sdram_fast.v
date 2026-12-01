@@ -287,19 +287,31 @@ module falcon_sdram_fast #(
         lack_x <= lack;
         cack_x <= cpu_ack; cq_x <= cpu_q;
     end
-    // S8 (VQ-1): the scanout copy gets one more clk32 stage (*_c: fanout-1 landing registers next to the *_x sources,
-    // then vid_* next to the scanout's pw[] mux). The 6.25 ns clk_sd -> clk32 pair is then a short hop; the long route
-    // to the scanout is on the 31.25 ns clk32 pair. Was -0.047 / -0.274 ns (vq_x/vq2_x -> vid_q/vid_q2) in the DDR3
-    // diag builds, +0.058 on AX2b. ack and data move together, so the 4-phase handshake is unchanged; each ack edge
-    // reaches the scanout one clk32 later.
-    reg        vack_c = 1'b0;
-    reg [15:0] vq_c = 16'h0, vq2_c = 16'h0;
+    // S8 (VQ-1b): the scanout and floppy-DMA read data cross clk_sd -> clk32 through a dual-clock BSRAM, not a
+    // register pair. The SDRAM DQ side sits at the chip edge (R9C156) and the scanout / FDC logic mid-chip, so any
+    // clk_sd -> clk32 register hop is a cross-chip route on the 6.25 ns edge pair (was -0.047 / -0.274 ns vq_x/vq2_x ->
+    // vid_q/vid_q2 in the DDR3 diag builds; a clk32 landing register alone: -0.417 ns vq2_x -> vq2_c, -0.235 ns
+    // dq_x -> dma_q, because the placer still put it next to its consumer). The BSRAM write is a clk_sd -> clk_sd
+    // path and the read a clk32 -> clk32 path; STA has no path through the array, and none is needed:
+    //   clk_sd edge T0: the word is written and *ack_x rises (one write per access, at the ack's rising edge);
+    //   clk32 edge n:   *ack_c samples *ack_x (single bit, the only clk_sd -> clk32 hop left on this path);
+    //   clk32 edge n+1: the RAM output register reads the word (>= 31 ns after T0) and *_ack rises with it.
+    // The 4-phase handshake means the next write for that client comes only after the client has dropped req, so the
+    // word read at n+1 is not overwritten while the client samples it. Cost: each ack edge one clk32 later than S4.
+    reg        vack_xd = 1'b0, dack_xd = 1'b0, vack_c = 1'b0, dack_c = 1'b0;
+    always @(posedge clk_sd) begin vack_xd <= vack_x; dack_xd <= dack_x; end
+    wire [31:0] vram_q;
+    wire [15:0] dram_q;
+    falcon_sdp_ram #(.DEPTH(16), .AW(4), .DW(32)) u_vx (.wclk(clk_sd), .we(vack_x & ~vack_xd), .waddr(4'd0),
+        .wdata({vq_x, vq2_x}), .rclk(clk_32), .raddr(4'd0), .rdata(vram_q));
+    falcon_sdp_ram #(.DEPTH(16), .AW(4), .DW(16)) u_dx (.wclk(clk_sd), .we(dack_x & ~dack_xd), .waddr(4'd0),
+        .wdata(dq_x), .rclk(clk_32), .raddr(4'd0), .rdata(dram_q));
     always @(posedge clk_32) begin
         ram_ready <= rdy_x;
-        vack_c <= vack_x; vq_c <= vq_x; vq2_c <= vq2_x;
-        vid_ack <= vack_c; vid_q <= vq_c; vid_q2 <= vq2_c;
-        dma_ack <= dack_x; dma_q <= dq_x;
+        vack_c <= vack_x; vid_ack <= vack_c;
+        dack_c <= dack_x; dma_ack <= dack_c;
         ld_ack  <= lack_x;
         cpu_ack_32 <= cack_x; cpu_q_32 <= cq_x;
     end
+    always @(*) begin vid_q = vram_q[31:16]; vid_q2 = vram_q[15:0]; dma_q = dram_q; end
 endmodule
