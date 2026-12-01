@@ -114,13 +114,19 @@ supervisor mode just before a `BSR` can loop forever; a stale bus-fault flag on 
 is an open corner; the serial port can stall after one kind of blitter operation.
 
 Video caveats still open: a single-buffer artefact on VGA around HDMI row 375; the RGB frame buffer
-stores 4 bits per colour (the Falcon palette is 6); RGB modes taller than 240 lines still use the
-HDMI-row fetch path and can roll; a debug HUD is still on the picture. Heavier Videl modes (a
+stores 4 bits per colour packed in 16 bits (the Falcon palette is 6; 16/24-bit colour is planned);
+RGB modes taller than 240 lines have not been finished or tested on the new buffer and can still
+roll; a debug HUD is still on the picture; a few leftover pixels can appear on HDMI line 0, above
+the Falcon picture (cosmetic, and also present on the old block-RAM buffer). Heavier Videl modes (a
 640-pixel 256-colour line, and other high-colour, true-colour and larger-resolution modes) are
-work in progress (Dec 2026), starting with moving the HDMI frame buffer into DDR3. Test builds
-(1 Dec 2026) have DDR3 reads at about 110 MB/s and writes at about 90 MB/s (with the 2-dummy-beat
-workaround for lane 4), and a DDR3 test pattern on HDMI at 60 Hz with no underflows (screenshot on
-the front page). Next: replace the RGB-mode block-RAM frame buffer (`u_fb`) with the DDR3 one.
+work in progress (Dec 2026). The HDMI frame buffer in RGB-monitor mode now lives in DDR3 in test
+build F1 (1 Dec 2026): the GEM desktop, TOS alerts and FrontBench all display through it, including
+FrontBench's Timer B split (screenshots on the front page). Writes use the 2-dummy-beat workaround
+for lane 4; reads are 64-beat bursts. BSRAM use fell from 185 to 66 of 340. The VGA-monitor path
+still uses the old block-RAM buffer (`u_fb`). This is not in the flashed build yet: one CPU timing
+path (RETRY → ADR_EFF_I, around −3.5 ns) is being fixed in the WF68K30L core first. Next: fold that
+fix into a flashable build, then double buffering and 16/24-bit colour, then new RGB modes, then
+the heavier VGA modes.
 
 In this tree, `sim/tb_bus_sdram` failed after the folder was made self-contained; the bus logic was
 not changed in that commit, and the failure is still to be checked.
