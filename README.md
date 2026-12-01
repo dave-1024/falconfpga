@@ -213,11 +213,13 @@ This is a map of the work, not a timetable. Next:
 4. **Register-driven picture geometry** (groundwork for overscan and custom resolutions). The
    picture size and position will come from the Falcon's own video timing registers, not from a
    fixed list of modes, so overscan and the custom resolutions used by games, demos and tools such
-   as BlowUP can work later. Overscan and custom-resolution tuning are pinned until the standard
-   modes work.
+   as BlowUP can work later. This groundwork goes in now, with the standard modes.
 5. **The rest of the Falcon chipset:** the YM2149 sound chip, then DMA sound and the codec, then
    SCSI-2 and IDE, then the DSP.
-6. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
+6. **Overscan and custom-resolution tuning** (games, demos, BlowUP / ScreenBlaster style modes),
+   on top of the register-driven geometry. This comes after sound, IDE and SCSI, but it stays on
+   the list.
+7. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
    menu now shows on the screen, and the ST-only drive options are gone. More may follow.
 
 Later: more EmuTOS testing, taking the debug overlay off the picture, and using NetBSD as another
