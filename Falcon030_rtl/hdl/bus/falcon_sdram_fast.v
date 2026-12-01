@@ -48,8 +48,9 @@ module falcon_sdram_fast #(
     // lf_n 8-word bursts (ACT, 8 READs on consecutive clk_sd, PRE: 16 B per 12 clk_sd) from the 8-word aligned word
     // address {lf_a, 3'b000} into the dual-clock raw line buffer (2 banks x 1024 words, write clk_sd, read clk32) at
     // {lf_bank, burst, word}, and toggles lf_done_tgl after the last word is in the RAM. A burst has priority over the
-    // floppy DMA / loader / CPU, but after each burst one waiting client slot is served first (lf_yield), so the CPU
-    // still gets at least every other slot while a line is fetched. Refresh still goes first.
+    // floppy DMA / loader, but after each burst one waiting client slot is served first (lf_yield). M0b: a waiting CPU
+    // request goes ahead of any burst that has not started, and a burst in progress stops at the next word boundary
+    // (after >= 2 words) for it, so the CPU never waits longer than with the burst-2 scanout. Refresh still goes first.
     input  wire        lf_tgl,
     input  wire [23:4] lf_a,
     input  wire [6:0]  lf_n,            // bursts (1..96 = 1536 B)
@@ -199,12 +200,19 @@ module falcon_sdram_fast #(
     reg [9:0]  lf_wleft = 10'd0;     // words still to arrive
     reg [9:0]  lf_wix = 10'd0;       // raw-buffer word index of the next arriving word
     reg [4:0]  lfp = 5'd0;           // read pipeline for the burst READs (same latency as rp0)
+    reg [2:0]  lf_wo = 3'd0;         // M0b: first column of the next burst inside its 8-word group (after an interrupt)
+    reg [2:0]  lf_swo = 3'd0;        // lf_wo of the burst in progress
+    reg [3:0]  lf_rdi = 4'd0;        // next column (0..7) of the burst in progress, 8 = all read
+    reg        lf_pdone = 1'b0;      // PRE issued, slot ends on the next edge
     reg        lf_fin = 1'b0;        // last word arrived (clk_sd), done toggles after the RAM write stage
     reg        lf_done_sd = 1'b0;
     reg        lf_we_x = 1'b0;
     reg [10:0] lf_wa_x = 11'd0;
     reg [15:0] lf_d_x = 16'h0;
     wire       other_pend = take_dma || take_ld || take_cpu;
+    // M0b: a waiting CPU request goes ahead of any line-fetch burst that has not started (the CPU never waits for more
+    // than the one burst already on the bus); DMA / loader still get one slot after each burst (lf_yield).
+    wire       lf_go = lf_act && lf_left != 7'd0 && !take_cpu && !(lf_yield && other_pend);
 
     function [12:0] rowof; input [23:1] a; begin rowof = a[22:10]; end endfunction
     function [8:0]  colof; input [23:1] a; begin colof = a[9:1];   end endfunction
@@ -230,7 +238,7 @@ module falcon_sdram_fast #(
         if (rst) begin
             icnt <= 15'd0; istep <= 4'd0; ready <= 1'b0; busy <= 1'b0; sc <= 3'd0;
             reftmr <= 9'd0; ref_pend <= 1'b0; win <= W_NONE; rp0 <= 5'd0; rp1 <= 5'd0;
-            lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
+            lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wo <= 3'd0; lf_pdone <= 1'b0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
             vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; ext_wr_tog <= 1'b0;
         end else if (!ready) begin
             // power-up: NOP wait, PRECHARGE ALL, 2 x AUTO REFRESH, LOAD MODE
@@ -248,18 +256,28 @@ module falcon_sdram_fast #(
             if (reftmr == REF_INT[8:0] - 9'd1) begin reftmr <= 9'd0; ref_pend <= 1'b1; end
 
             if (lf_start && !lf_act && lf_wleft == 10'd0) begin
-                lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_bk <= lfb_p;
+                lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_bk <= lfb_p; lf_wo <= 3'd0;
                 lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
             end
             if (busy && win == W_LF) begin
-                // line-fetch burst: ACT a0, READ a2..a9 (col +0..+7), PRE a10, next ACT a12
+                // line-fetch burst: ACT a0, READ a2..a9 (col +0..+7), PRE a10, next ACT a12.
+                // M0b: interruptible at a word boundary. When a CPU request is waiting and this burst has read at least
+                // 2 words (tRAS), the next READ is replaced by the PRE; the rest of the 8-word group is read by the next
+                // burst (lf_wo = first column, the group and its burst count are given back).
                 sc <= sc + 4'd1;
-                if (sc == 4'd11) busy <= 1'b0;
-                if (sc >= 4'd2 && sc <= 4'd9) begin
-                    cmd_f <= CMD_RD; sa <= {4'b0000, s_col[8:3], sc[2:0] - 3'd2}; sb <= s_ba;
-                    lfp[0] <= 1'b1;
+                if (lf_pdone) begin busy <= 1'b0; lf_pdone <= 1'b0; end
+                else if (sc >= 4'd2) begin
+                    if (lf_rdi[3] && sc < 4'd4) begin
+                        // a 1-word resumed burst (lf_wo 7): hold the PRE to a4 (tRAS 4)
+                    end else if (lf_rdi[3] || (take_cpu && lf_rdi >= {1'b0, lf_swo} + 4'd2)) begin
+                        cmd_f <= CMD_PRE; sa <= 13'h0000; sb <= s_ba; lf_pdone <= 1'b1;
+                        if (lf_rdi[3]) lf_wo <= 3'd0;
+                        else begin lf_wo <= lf_rdi[2:0]; lf_ca <= lf_ca - 20'd1; lf_left <= lf_left + 7'd1; end
+                    end else begin
+                        cmd_f <= CMD_RD; sa <= {4'b0000, s_col[8:3], lf_rdi[2:0]}; sb <= s_ba;
+                        lfp[0] <= 1'b1; lf_rdi <= lf_rdi + 4'd1;
+                    end
                 end
-                if (sc == 4'd10) begin cmd_f <= CMD_PRE; sa <= 13'h0000; sb <= s_ba; end
             end else if (busy) begin
                 sc <= sc + 4'd1;
                 if (sc == 4'd5) busy <= 1'b0;
@@ -287,11 +305,12 @@ module falcon_sdram_fast #(
                 sc <= 4'd1;
                 if (ref_pend) begin
                     busy <= 1'b1; win <= W_NONE; ref_pend <= 1'b0; cmd_f <= CMD_REF;
-                end else if (lf_act && lf_left != 7'd0 && !(lf_yield && other_pend)) begin
+                end else if (lf_go) begin
                     busy <= 1'b1; win <= W_LF; lf_yield <= 1'b1;
                     cmd_f <= CMD_ACT; sa <= rowof({lf_ca, 3'b000}); sb <= bankof({lf_ca, 3'b000});
                     s_col <= colof({lf_ca, 3'b000}); s_ba <= bankof({lf_ca, 3'b000});
                     lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1;
+                    lf_rdi <= {1'b0, lf_wo}; lf_swo <= lf_wo; lf_pdone <= 1'b0;
                 end else if (take_vid) begin
                     busy <= 1'b1; win <= W_VID; s_we <= 1'b0; s_rd2 <= (va_r[9:1] != 9'h1FF);
                     cmd_f <= CMD_ACT; sa <= rowof(va_r); sb <= bankof(va_r);
@@ -315,7 +334,7 @@ module falcon_sdram_fast #(
                 end
             end
 
-            if (!busy && !ref_pend && !(lf_act && lf_left != 7'd0 && !(lf_yield && other_pend))) lf_yield <= 1'b0;
+            if (!busy && !ref_pend && !lf_go) lf_yield <= 1'b0;
             if (lf_act && lf_left == 7'd0 && !(busy && win == W_LF)) lf_act <= 1'b0;   // all bursts issued
             // M0 line-fetch data: one word per clk_sd, same latency as rp0
             if (lfp[4]) begin

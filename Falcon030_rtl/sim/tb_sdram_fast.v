@@ -18,6 +18,8 @@ module tb_sdram_fast;
     wire clk_cpu = (n % 100) < 50;
 
     reg por = 1'b1;
+    // +seed=N: advance the global $random sequence N steps first (different traffic phases)
+    integer seedn, seedd; initial if ($value$plusargs("seed=%d", seedn)) repeat (seedn) seedd = $random;
     // ---------------- DUT ----------------
     wire        sd_cs, sd_we, sd_ras, sd_cas, ram_ready;
     wire [31:0] sd_data; wire [12:0] sd_addr; wire [3:0] sd_dqm; wire [1:0] sd_ba;
