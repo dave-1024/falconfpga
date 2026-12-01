@@ -67,5 +67,29 @@ direct genlocked path (zero latency, already raster-correct). The limit for the 
    - Interlace: height x2 when VCO/VMODE says interlace. Field f writes native rows 2n+f, and the HDMI side shows 400 lines progressive (no doubling). The writer fills both fields into the same buffer before it counts as a complete frame.
    - Overscan: centre-crop 768 to 640 (later: optional scale), heights up to 288/576.
    - RGB pictures over 240 lines then also go through DDR3 (`fb_on` = RGB monitor, any height).
+   - **Requirement (David, 1 Dec 2026): Videl behaviour and geometry come from the registers, not mode tables.**
+     - Register behaviour follows Hybrid030 first (hardware-checked against a real Falcon; note its Videl registers
+       were AE350 software and only its scanout was RTL), cross-checked against the AURA "Falcon Hardware Registers"
+       document (saved copy: `/workspace/falcon_refs/neperos_qs4f.txt` / `.html`, not in git).
+     - Picture geometry is computed from the actual Videl timing registers: HHT/HBB/HBE/HDB/HDE/HSS ($8282-$828C),
+       VFT/VBB/VBE/VDB/VDE/VSS ($82A2-$82AC), VCO $82C0 / VMODE $82C2, line width $8210 and line offset $820E
+       (plus hscroll $8264/$8265). No fixed per-mode tables, so overscan and custom resolutions used by games and
+       demos (ScreenBlaster / BlowUP style modes) work, within the HDMI 640x480 frame and the bandwidth limits.
+     - State today (M0): see "What is register-driven today" below.
 4. **M2, VGA modes on the direct path:** with M0 the 640x480 2/4/16/256-colour and 320x240/480 TC modes fit the 31.75 us row. Board-check each through TOS Set Video. VGA through DDR3 stays optional.
 5. **Board test set per step:** TOS Set Video for each depth and width, FrontBench split (RGB), GEMBENCH (CPU share), a TC picture (colour ramp) and a 256-colour gradient.
+
+## What is register-driven today (M0, 1 Dec 2026)
+
+- `videl_regs.v`: register file after Hatari `videl.c` and the Hybrid030 IO whitelist (`falcon_m28.c`); it outputs the
+  same fields the Hybrid030 mailbox carried into `falcon_video.v`. All $8280-$82C3 timing words are stored and read
+  back as written, but only VDB, VDE, VFT and VMODE bit 0 are used.
+- From registers: screen base ($8201/03/0D, latched at VBL), depth (SPSHIFT $8266 bits 8/4/10, else ST shift mode
+  $8260), line length (VWRAP $8210 x 2 = linebytes), picture height ((VDE - VDB) half-lines, halved again with
+  VMODE bit 0), picture start (VDB/2 on RGB, with a fixed +29 line offset when VFT says NTSC), native line doubling
+  (VMODE bit 0).
+- Heuristic / fixed: horizontal doubling (`hdbl`) is guessed from linebytes vs planes (true colour: < 1024 B);
+  HDMI doubling when height <= 240; output width always 640 HDMI pixels; line offset $820E and hscroll
+  $8264/$8265 are stored but not applied; HHT/HBB/HBE/HDB/HDE/HSS and VBB/VBE/VSS are ignored.
+- Beam (`falcon_videl_timing.v`): fixed per monitor type, not from the registers. VGA 1016 clk32 x 525 lines,
+  genlocked to HDMI; RGB forced to 50 Hz, 2048 x 313, whatever VFT says; active length fixed (812 / 1280 clk32).
