@@ -42,13 +42,12 @@ GEMBENCH 6.31 in ST medium on build S8 (the first 80 MHz memory build): Display 
 average 202%. Build S8i, which the AX2b build now in flash 0 is based on, scored 145%, 278% and 201%.
 The older build C5 scored 120%, 237% and 169%.
 
-![Test pattern drawn on HDMI straight from the board's DDR3 memory (test build D3P9, 1 Dec 2026)](docs/img/ddr3_testpattern_D3P9.png)
+![Test pattern drawn on HDMI straight from the board's DDR3 memory (test build D3P10, 1 Dec 2026)](docs/img/ddr3_testpattern_D3P10.png)
 
-The first picture shown on HDMI straight from the board's **DDR3 memory** (test build D3P9,
+The first picture shown on HDMI straight from the board's **DDR3 memory** (test build D3P10,
 1 Dec 2026). It is a test pattern (grid, frame counter, moving block and colour ramp), written into
 DDR3 and read back out live at 60 frames a second, with no dropped lines or read failures over two
-minutes. The colour bars show black in this build because of a sizing slip in the pattern
-generator, which has since been fixed. This is the first step towards the heavier Falcon screen
+minutes. This is the first step towards the heavier Falcon screen
 modes (see [Work in progress](#work-in-progress)). It is a test build, not the build in flash.
 
 ## What works now
