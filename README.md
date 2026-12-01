@@ -50,7 +50,7 @@ The older build C5 scored 120%, 237% and 169%.
   does not exist." or "You can only show or print this document.") show their text and buttons
   correctly, with no crash. This was fixed on 1 Dec 2026 in build AX2b: a timing slip inside the
   processor core made it read the wrong letter of the message. The helper was never the cause.
-- **EmuTOS** (the free replacement for TOS) 1.3, 512 KB version, boots to the desktop, and its alert
+- **EmuTOS** (the free replacement for TOS) 1.4, 512 KB version, boots to the desktop, and its alert
   boxes work too.
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu needs a core from 30 Nov 2026 or later (build O1b onward).
