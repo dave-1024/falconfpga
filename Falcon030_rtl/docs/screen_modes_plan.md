@@ -77,7 +77,8 @@ direct genlocked path (zero latency, already raster-correct). The limit for the 
        demos (ScreenBlaster / BlowUP style modes) work, within the HDMI 640x480 frame and the bandwidth limits.
      - Scope (David, 1 Dec 2026 20:32 UK): do the groundwork now, i.e. make the scanout geometry register-driven
        for the standard TOS modes (same pictures as today, now computed from the registers). Tweaking and testing
-       overscan and custom demo / game / BlowUP resolutions is pinned until the standard modes work.
+       overscan and custom demo / game / BlowUP resolutions comes AFTER sound, IDE and SCSI (David 20:33 UK), but
+       stays on the list.
      - State today (M0): see "What is register-driven today" below.
 4. **M2, VGA modes on the direct path:** with M0 the 640x480 2/4/16/256-colour and 320x240/480 TC modes fit the 31.75 us row. Board-check each through TOS Set Video. VGA through DDR3 stays optional.
 5. **Board test set per step:** TOS Set Video for each depth and width, FrontBench split (RGB), GEMBENCH (CPU share), a TC picture (colour ramp) and a 256-colour gradient.
