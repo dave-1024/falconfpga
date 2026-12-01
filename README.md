@@ -308,7 +308,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The screen modes are in progress; next are then the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The screen modes are in progress; next are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
 
 ### Methods
 
