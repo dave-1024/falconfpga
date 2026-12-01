@@ -140,6 +140,10 @@ module videl_regs (
         if (spshift[8])       planes = 4'd0;        // true colour
         else if (spshift[4])  planes = 4'd8;
         else if (spshift[10]) planes = 4'd1;
+        // M1b: Hatari VIDEL_getScreenBpp - the ST shift mode only counts when $8260 was written last
+        // (bUseSTShifter); after an SPSHIFT write with no mode bits it is 4 planes. A 640x200 16c mode set
+        // after ST-medium 4c left shmode=1 and was shown as 2 planes.
+        else if (!st_shifter) planes = 4'd4;
         else case (shmode[1:0])
             2'd0: planes = 4'd4; 2'd1: planes = 4'd2; default: planes = 4'd1;
         endcase
