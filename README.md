@@ -42,6 +42,15 @@ GEMBENCH 6.31 in ST medium on build S8 (the first 80 MHz memory build): Display 
 average 202%. Build S8i, which the AX2b build now in flash 0 is based on, scored 145%, 278% and 201%.
 The older build C5 scored 120%, 237% and 169%.
 
+![Test pattern drawn on HDMI straight from the board's DDR3 memory (test build D3P9, 1 Dec 2026)](docs/img/ddr3_testpattern_D3P9.png)
+
+The first picture shown on HDMI straight from the board's **DDR3 memory** (test build D3P9,
+1 Dec 2026). It is a test pattern (grid, frame counter, moving block and colour ramp), written into
+DDR3 and read back out live at 60 frames a second, with no dropped lines or read failures over two
+minutes. The colour bars show black in this build because of a sizing slip in the pattern
+generator, which has since been fixed. This is the first step towards the heavier Falcon screen
+modes (see [Work in progress](#work-in-progress)). It is a test build, not the build in flash.
+
 ## What works now
 
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
@@ -115,6 +124,29 @@ Falcon README).
   high-colour, true-colour and larger resolutions), frees the FPGA's block RAM, and should stop
   tall RGB modes drifting. Until it is finished, treat those modes as not working (see
   [What doesn't work (yet)](#what-doesnt-work-yet)).
+
+  Progress so far (1 Dec 2026), all on test builds, nothing in flash yet:
+  - **Reading DDR3 works and is fast:** about 110 MB/s, with no errors.
+  - **Writing DDR3 works too,** at about 90 MB/s, even while reads run at the same time. Gowin's
+    DDR3 write port had been written off as dead in July. It turned out to throw away the first two
+    words of every write, and sending two dummy words first fixes it (details in
+    [SOM DDR3 faults](#som-ddr3--faults-that-were-not-published)). Both speeds are far more than
+    a real Falcon needs, even in true colour.
+  - **A test pattern now shows on HDMI straight from DDR3** (the screenshot above), steady at
+    60 frames a second.
+  - **The video timing hand-over** between the memory clock and the video clock has been made
+    much safer (it had almost no timing margin left). This is on the `falcon` branch and will come
+    to `main` with the next flashed build.
+
+  Next: move the real RGB-mode picture buffer into DDR3 in place of the FPGA block RAM, then
+  double buffering and more colours, then the new RGB modes (true colour, overscan, interlace),
+  then the heavier VGA modes.
+
+  **What this means for the project:** the picture buffer currently uses 120 of the FPGA's 166 large
+  memory blocks. Moving it to DDR3 frees most of those for the rest of the Falcon (especially the
+  DSP), removes the 240-line limit that makes tall RGB modes drift, and gives room for the
+  larger, higher-colour Falcon screens. It will not make the processor faster; the target is real
+  Falcon speed, not faster.
 
 ## Planned
 
