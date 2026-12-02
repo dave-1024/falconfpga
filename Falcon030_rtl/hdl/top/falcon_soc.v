@@ -51,6 +51,23 @@ module falcon_soc (
     input  wire [7:0]  fdc_sd_dout,
     output wire [7:0]  fdc_sd_din,
     input  wire        fdc_sd_dout_strobe,
+    // IDE1: IDE master/slave <-> helper SD image slots 2/3; identity strings from sysctrl cmd 11
+    input  wire [1:0]  ide_img_mounted,
+    input  wire [39:0] ide_img_size,
+    output wire [31:0] ide_sd_lba,
+    output wire [1:0]  ide_sd_rd,
+    output wire [1:0]  ide_sd_wr,
+    input  wire        ide_sd_ack,
+    input  wire        ide_sd_err,
+    input  wire [8:0]  ide_sd_buff_addr,
+    input  wire [7:0]  ide_sd_dout,
+    output wire [7:0]  ide_sd_din,
+    input  wire        ide_sd_dout_strobe,
+    input  wire        ide_id_we,
+    input  wire [7:0]  ide_id_addr,
+    input  wire [7:0]  ide_id_d,
+    input  wire [1:0]  ide_id_set,
+    input  wire [1:0]  ide_swap,
     // IKBD matrix + joystick/mouse (helper HID, clk_32)
     output wire [14:0] keyboard_matrix_out,
     input  wire [7:0]  keyboard_matrix_in,
@@ -284,6 +301,7 @@ module falcon_soc (
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
+        .p_sel_ide(p_sel_ide), .ide_rdata(ide_rdata), .ide_done(ide_done),
         .p_sel_blt(p_sel_blt), .p_uds(p_uds), .p_lds(p_lds), .blt_rdata(blt_rdata), .blt_done(blt_done),
         .blt_br(blt_br), .blt_bg(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
         .p_iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack),
@@ -384,6 +402,22 @@ module falcon_soc (
         .out_l(snd_l), .out_r(snd_r), .out_tog(snd_tog)
     );
 
+    // IDE1: Falcon IDE, two devices on SD image slots 2/3 (falcon_ide.v, docs/IDE_PLAN.md)
+    wire        p_sel_ide, ide_done, ide_irq;
+    wire [15:0] ide_rdata;
+    reg  [15:0] ide_wd32 = 16'h0000;
+    always @(posedge clk_32) ide_wd32 <= p_wdata;
+    falcon_ide ide (
+        .clk(clk_32), .reset(por | user_reset),
+        .sel(p_sel_ide), .a(p_a[5:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(ide_wd32),
+        .rdata(ide_rdata), .done(ide_done), .irq(ide_irq),
+        .id_we(ide_id_we), .id_addr(ide_id_addr), .id_d(ide_id_d), .id_set(ide_id_set), .cfg_swap(ide_swap),
+        .img_mounted(ide_img_mounted), .img_size(ide_img_size),
+        .sd_lba(ide_sd_lba), .sd_rd(ide_sd_rd), .sd_wr(ide_sd_wr), .sd_ack(ide_sd_ack), .sd_err(ide_sd_err),
+        .sd_buff_addr(ide_sd_buff_addr), .sd_dout(ide_sd_dout), .sd_din(ide_sd_din), .sd_dout_strobe(ide_sd_dout_strobe),
+        .dbg()
+    );
+
     wire fdc_irq;
     falcon_fdc fdc (
         .clk_32(clk_32), .clk8_en(clk8_en), .reset(por | user_reset),
@@ -458,8 +492,8 @@ module falcon_soc (
     );
 
     // GPIP: Hybrid030 / DESIGN.md. DMA1: GPIP7 = SNDINT, timer A input = SOUNDINT (falcon_dmasnd, 1 = idle). GPIP5 = !FDC IRQ
-    // (IDE later shares it). GPIP4 = !ACIA IRQ. GPIP3 = blitter INTn (low = done), as atarist.v.
-    wire [7:0] mfp_gpio_in = {sndint, 1'b1, !fdc_irq, !acia_irq, blt_irq_n, 2'b11, 1'b1};
+    // (IDE1: wired-OR with the IDE INTRQ, as Hatari MFP_GPIP_LINE_FDC_HDC). GPIP4 = !ACIA IRQ. GPIP3 = blitter INTn (low = done), as atarist.v.
+    wire [7:0] mfp_gpio_in = {sndint, 1'b1, !(fdc_irq || ide_irq), !acia_irq, blt_irq_n, 2'b11, 1'b1};
     wire       mfp_int;
     assign mfp_irq = mfp_int;
     assign mfp_vector = mfp_d;   // during IACK, mfp.v puts the vector on dout

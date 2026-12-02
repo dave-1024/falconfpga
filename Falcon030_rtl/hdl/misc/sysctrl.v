@@ -51,7 +51,14 @@ module sysctrl (
   output reg	    system_cubase_en,
   output reg [1:0]  system_port_mouse,
   output reg [1:0]  system_port_joy,
-  output reg	    system_tos_slot
+  output reg	    system_tos_slot,
+  // IDE1 (FalconFPGA): CMD 11, IDE identity strings from falcon.ini. Byte 0 = {6'b0, swap, unit},
+  // then up to 68 bytes: model[40], serial[20], firmware[8] (IDENTIFY words 27-46, 10-19, 23-26).
+  output reg        ide_id_we,
+  output reg [7:0]  ide_id_addr,
+  output reg [7:0]  ide_id_d,
+  output reg [1:0]  ide_id_set,
+  output reg [1:0]  ide_swap
 );
 
 reg [3:0] state;
@@ -79,6 +86,10 @@ reg [7:0] port_cmd;
 reg [7:0] port_index;
 
 reg [7:0] rtc_cmd;   
+
+// IDE1: CMD 11 state
+reg       ide_unit;
+reg [6:0] ide_idx;
 
 // include the menu rom derived from atarist.xml
 reg [11:0] menu_rom_addr;
@@ -112,8 +123,11 @@ always @(posedge clk)
    
 // process mouse events
 always @(posedge clk) begin
+   ide_id_we <= 1'b0;
    if(reset) begin
       state <= 4'd0;      
+      ide_id_set <= 2'b00;
+      ide_swap <= 2'b00;
       leds <= 2'b00;        // after reset leds are off
       color <= 24'h000000;  // color black -> rgb led off
 
@@ -313,6 +327,21 @@ always @(posedge clk) begin
 	       data_out <= menu_rom_data;
 	       menu_rom_addr <= menu_rom_addr + 12'd1;
 	    end
+
+            // CMD 11 (FalconFPGA IDE1): IDE identity strings and byte swap for one unit
+            if(command == 8'd11) begin
+               if(state == 4'd0) begin
+                  ide_unit <= data_in[0];
+                  ide_swap[data_in[0]] <= data_in[1];
+                  ide_idx <= 7'd0;
+               end else if(ide_idx < 7'd68) begin
+                  ide_id_we <= 1'b1;
+                  ide_id_addr <= { ide_unit, ide_idx };
+                  ide_id_d <= data_in;
+                  ide_idx <= ide_idx + 7'd1;
+                  if(ide_idx == 7'd67) ide_id_set[ide_unit] <= 1'b1;
+               end
+            end
 
             // CMD 9: jtagsel
             if(command == 8'd9) begin

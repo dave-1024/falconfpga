@@ -35,6 +35,10 @@ module falcon_core (
     output wire        p_sel_snd,
     input  wire [15:0] snd_rdata,
     input  wire        snd_done,
+    // IDE1: Falcon IDE ($F00000-$F0003F, falcon_ide.v on clk_32), same io_ext cycle as the blitter
+    output wire        p_sel_ide,
+    input  wire [15:0] ide_rdata,
+    input  wire        ide_done,
     output wire        p_uds, p_lds,
     input  wire [15:0] blt_rdata,
     input  wire        blt_done,
@@ -267,7 +271,10 @@ module falcon_core (
     // $FF forever (board f6e5591: last 8 IO = 8A3C=FFFF, PC around E12BCC..BD6).
     wire sel_blt = io_cyc && (io_a[15:6] == 10'h228);   // $FF8A00-$FF8A3F
     wire sel_snd = io_cyc && (io_a[15:7] == 9'h112) && (io_a[6:1] <= 6'h21);   // $FF8900-$FF8943
-    wire io_ext = sel_mfp || sel_acia || sel_dma || sel_blt || sel_snd;
+    // IDE1: falcon_bus passes $F00000-$F0003F as an IO cycle with io_a = A15:1 = $0000-$001F; every
+    // $FF8000 register has A15 set, so io_a[15:6] == 0 is the IDE window.
+    wire sel_ide = io_cyc && (io_a[15:6] == 10'h000);
+    wire io_ext = sel_mfp || sel_acia || sel_dma || sel_blt || sel_snd || sel_ide;
     wire io_cyc, io_uds, io_lds, io_wr, io_rw; wire [15:1] io_a; wire [15:0] io_wdata, io_rdata;
     falcon_bus bus (
         .clk(clk_cpu), .reset(reset),
@@ -277,8 +284,8 @@ module falcon_core (
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be), .mem_wdata(mem_wdata),
         .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .io_cyc(io_cyc), .io_a(io_a), .io_uds(io_uds), .io_lds(io_lds), .io_rw(io_rw), .io_wr(io_wr), .io_wdata(io_wdata),
-        .io_rdata(sel_blt ? blt_rdata : sel_snd ? snd_rdata : io_ext ? p_rdata : io_rdata), .io_ext(io_ext),
-        .io_done(sel_blt ? blt_done : sel_snd ? snd_done : p_done), .br_want(blt_br), .bus_grant(blt_bg), .cyc_tog(cpu_cyc_tog), .iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack));
+        .io_rdata(sel_blt ? blt_rdata : sel_snd ? snd_rdata : sel_ide ? ide_rdata : io_ext ? p_rdata : io_rdata), .io_ext(io_ext),
+        .io_done(sel_blt ? blt_done : sel_snd ? snd_done : sel_ide ? ide_done : p_done), .br_want(blt_br), .bus_grant(blt_bg), .cyc_tog(cpu_cyc_tog), .iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack));
 
     wire [15:0] videl_d; wire [7:0] nv_d, ym_d;
     falcon_io io (
@@ -291,7 +298,7 @@ module falcon_core (
     assign p_sel_mfp = sel_mfp; assign p_sel_acia = sel_acia; assign p_sel_dma = sel_dma && !io_a[3];
     assign p_sel_dmaaddr = sel_dma && io_a[3];
     assign p_a = io_a; assign p_rw = io_rw; assign p_wdata = io_wdata;
-    assign p_sel_blt = sel_blt; assign p_sel_snd = sel_snd; assign p_uds = io_uds; assign p_lds = io_lds;
+    assign p_sel_blt = sel_blt; assign p_sel_snd = sel_snd; assign p_sel_ide = sel_ide; assign p_uds = io_uds; assign p_lds = io_lds;
 
     falcon_nvram nvram (.clk(clk_cpu), .reset(reset), .sel_addr(sel_nv_a), .sel_data(sel_nv_d), .wr(io_wr),
         .din(io_wdata[7:0]), .dout(nv_d));

@@ -27,6 +27,9 @@
          image reloads it into the ROM area with the CPU held in reset (tos_loader). -->
     <fileselector label="Disk A:" ext="st" index="0" default="disk_a.st"/>
     <fileselector label="TOS ROM" ext="img;rom;bin" index="4" default="TOS404.IMG"/>
+    <!-- IDE1: IDE master/slave hard-disk images (raw sectors; sd_card slots 2/3, ini drive2=/drive3=) -->
+    <fileselector label="IDE 0:" ext="img;hd;hdf;raw" index="2"/>
+    <fileselector label="IDE 1:" ext="img;hd;hdf;raw" index="3"/>
     <menu label="Settings">
       <!-- VID-SPLIT: monitor sense ($FF8006 b7:6) and native Videl timing; HDMI stays 640x480@60.
            Takes effect at the next reset (TOS reads the monitor type at boot). -->

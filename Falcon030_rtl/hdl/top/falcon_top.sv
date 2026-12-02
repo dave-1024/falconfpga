@@ -895,8 +895,31 @@ wire [7:0]  sd_rd_data, sd_wr_data;
 wire        fdc_img_mounted = sd_img_mounted[0];
 wire [31:0] tos_sd_lba, fdc_sd_lba;
 wire        tos_sd_rd, fdc_sd_rd, fdc_sd_wr;
-wire        tos_sd_ack = sd_busy;
-wire        fdc_sd_ack = sd_busy;
+// IDE1: the IDE (sd_card slots 2/3) is the lowest-priority SD user. ide_own is granted only while no TOS/FDC
+// request is up and the card is idle, masks the TOS/FDC requests and acks while it is held, and is released
+// when the IDE's transfer has finished (busy seen and fallen). TOS/FDC behaviour is unchanged otherwise.
+wire [31:0] ide_sd_lba;
+wire [1:0]  ide_sd_rd, ide_sd_wr;
+wire [7:0]  ide_sd_din, fdc_sd_din_w;
+reg         ide_own = 1'b0, ide_seen = 1'b0;
+always @(posedge clk32) begin
+    if (por32) begin ide_own <= 1'b0; ide_seen <= 1'b0; end
+    else if (!ide_own) begin
+        if ((|ide_sd_rd || |ide_sd_wr) && !tos_sd_rd && !fdc_sd_rd && !fdc_sd_wr && !sd_busy) begin
+            ide_own <= 1'b1; ide_seen <= 1'b0;
+        end
+    end else begin
+        if (sd_busy) ide_seen <= 1'b1;
+        else if (ide_seen) begin ide_own <= 1'b0; ide_seen <= 1'b0; end
+    end
+end
+wire        tos_sd_ack = sd_busy && !ide_own;
+wire        fdc_sd_ack = sd_busy && !ide_own;
+wire        ide_sd_ack = sd_busy && ide_own;
+assign      sd_wr_data = ide_own ? ide_sd_din : fdc_sd_din_w;
+wire        ide_id_we;
+wire [7:0]  ide_id_addr, ide_id_d;
+wire [1:0]  ide_id_set, ide_swap;
 // Latch per-slot sizes: sd_card.v keeps only the last mounted image's size.
 reg  [31:0] tos_img_size_r, fdc_img_size_r;
 wire [1:0]  system_floppy_wprot;
@@ -1025,8 +1048,24 @@ falcon_soc u_soc (
     .fdc_sd_err      ( sd_err       ),
     .fdc_sd_buff_addr( sd_byte_index ),
     .fdc_sd_dout     ( sd_rd_data   ),
-    .fdc_sd_din      ( sd_wr_data   ),
+    .fdc_sd_din      ( fdc_sd_din_w ),
     .fdc_sd_dout_strobe ( sd_rd_byte_strobe ),
+    .ide_img_mounted ( sd_img_mounted[3:2] ),
+    .ide_img_size    ( sd_img_size[39:0] ),
+    .ide_sd_lba      ( ide_sd_lba   ),
+    .ide_sd_rd       ( ide_sd_rd    ),
+    .ide_sd_wr       ( ide_sd_wr    ),
+    .ide_sd_ack      ( ide_sd_ack   ),
+    .ide_sd_err      ( sd_err       ),
+    .ide_sd_buff_addr( sd_byte_index ),
+    .ide_sd_dout     ( sd_rd_data   ),
+    .ide_sd_din      ( ide_sd_din   ),
+    .ide_sd_dout_strobe ( sd_rd_byte_strobe ),
+    .ide_id_we       ( ide_id_we    ),
+    .ide_id_addr     ( ide_id_addr  ),
+    .ide_id_d        ( ide_id_d     ),
+    .ide_id_set      ( ide_id_set   ),
+    .ide_swap        ( ide_swap     ),
     .keyboard_matrix_out ( keyboard_matrix_out ),
     .keyboard_matrix_in  ( gate_kbd_in  ),
     .joy0            ( gate_mouse   ),
@@ -1104,7 +1143,8 @@ sysctrl sysctrl (
     .system_chipset(), .system_memory(), .system_video(system_video_h), .system_reset(system_reset),
     .system_scanlines(), .system_volume(system_audio_h), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
-    .system_port_mouse(), .system_port_joy(), .system_tos_slot()
+    .system_port_mouse(), .system_port_joy(), .system_tos_slot(),
+    .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap)
 );
 
 wire hid_iack = int_ack[1];
@@ -1151,9 +1191,9 @@ sd_card #(.CLK_DIV(3'd0), .WRITE_FIX(1), .HARDEN(1), .DEBUG_LOG(1)) sd_card (
     .data_in(mcu_data_out), .data_out(sdc_data_out),
     .image_size(sd_img_size), .image_mounted(sd_img_mounted),
     .irq(sdc_int), .iack(sdc_iack),
-    .rstart({ 3'b000, tos_sd_rd, 3'b000, fdc_sd_rd & ~sd_tos_busy }),
-    .wstart({ 7'b0000000, fdc_sd_wr & ~sd_tos_busy }),
-    .rsector(sd_tos_busy ? tos_sd_lba : fdc_sd_lba),
+    .rstart({ 3'b000, tos_sd_rd & ~ide_own, ide_own & ide_sd_rd[1], ide_own & ide_sd_rd[0], 1'b0, fdc_sd_rd & ~sd_tos_busy & ~ide_own }),
+    .wstart({ 4'b0000, ide_own & ide_sd_wr[1], ide_own & ide_sd_wr[0], 1'b0, fdc_sd_wr & ~sd_tos_busy & ~ide_own }),
+    .rsector(ide_own ? ide_sd_lba : sd_tos_busy ? tos_sd_lba : fdc_sd_lba),
     .idx_dbg(240'd0),
     .rsrc(),
     .rbusy(sd_busy), .sd_err(sd_err), .rdone(sd_done),

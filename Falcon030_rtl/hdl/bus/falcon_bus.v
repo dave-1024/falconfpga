@@ -11,7 +11,7 @@
 //   $000000-$000007  ROM vector mirror (reads; writes go to RAM)
 //   $000008-$DFFFFF  14 MB ST-RAM in SDRAM  -> mem_* port (ram)
 //   $E00000-$E7FFFF  TOS 4.04, SDRAM copy loaded by the helper -> mem_* port (rom, writes dropped)
-//   $F00000-$F0003F  IDE, one interface (falcon_m28.c M11q), v1 stub: no device -> io port
+//   $F00000-$F0003F  IDE, one interface (falcon_m28.c M11q) -> io port, falcon_ide.v (IDE1, clk_32 io_ext)
 //   $FA0000-$FBFFFF  cartridge: reads $FFFF
 //   $FF8000-$FFFFFF  IO: decoded selects below; whitelisted stubs latch; anything else BERR
 //   everything else  BERR  (unmapped space must bus-error: that is how TOS tells the machine)

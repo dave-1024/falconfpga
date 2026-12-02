@@ -45,6 +45,7 @@ add_file $F/hdl/peri/falcon_io.v
 add_file $F/hdl/peri/falcon_nvram.v
 add_file $F/hdl/peri/falcon_ym.v
 add_file $F/hdl/peri/falcon_dmasnd.v
+add_file $F/hdl/peri/falcon_ide.v
 # BLI-35: JT49 (José Tejada, GPL-3.0-or-later) for the YM2149 sound
 add_file $F/hdl/jt49/jt49.v
 add_file $F/hdl/jt49/jt49_cen.v
