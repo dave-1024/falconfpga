@@ -14,6 +14,15 @@ Starting point: F1b (origin/falcon 58945a8). The RGB-monitor modes with at most 
   - Measured in simulation (copy of `sim/tb_sdram_fast.v`, scanout port only): **13.0 clk32 per burst-2 request = 4 bytes per 408 ns, about 9.8 MB/s**. The 4-phase clk32/clk_sd handshake costs this, not the 75 ns SDRAM slot.
   - Line time is about groups x (requests x 13 + 16 or 32 columns + 3) clk32. Budget: 2048 clk32 per RGB native line (64 us), 1016 per VGA HDMI row (31.75 us), 2032 for a line-doubled VGA line.
 
+## Board results: M1f (modes 95dafea, 2 Dec 2026)
+
+M1f = M1e with the debug readout rows switched off (`DBG_HUD = 0` in `falcon_soc.v`; nothing else changed, CPU
+sources byte-identical). `falcon_M1f.fs` md5 210dea44eb359bbc767f3733b6c82ef8: 0 errors, timing_pairs rc=0, no
+negative slack (TNS 0 on every clock), Fmax clk_cpu030 16.318 MHz (57 levels), clk32 32.535, sd80 118.839, hdmi 69.143.
+Written to flash 0 (op 53 end 0x04AB000, op 66 verify OK), cold boot: desktop without the bottom rows, both alerts OK.
+MODETEST spot check on the flashed build: RGB r00, r04, r08, r10, r12, r14, r17 and VGA v00, v04, v08, v11, v13, v15
+all as in M1e (the VGA frames were taken with the on-screen menu open on top).
+
 ## Board results: M1e (modes 41a733e, 2 Dec 2026)
 
 Build M1e (`falcon_M1e.fs` md5 c908075a9b1ae1e0bd29c12fffa5cf71): 0 errors, timing_pairs rc=0, no negative slack
@@ -24,8 +33,8 @@ M1e was then written to flash 0 (verify OK) and cold-booted from flash: desktop,
 again OK, FrontBench count 1970 (run-to-run noise; M1b from flash gave 1983 and 1968).
 
 Test program: `modetest.s` (AUTO folder, `Setscreen` per mode, label top-left, colour bars / 256-colour gradient / true-colour
-R/G/B/grey ramps), checked against Hatari 2.5 first. The small debug HUD rows at the bottom of every frame are the existing
-diagnostic overlay, not part of the picture.
+R/G/B/grey ramps), checked against Hatari 2.5 first. The small debug HUD rows at the bottom of every frame (M1e and earlier) were the existing
+diagnostic overlay, not part of the picture; M1f removes them.
 
 | # | Monitor | Mode (VsetMode) | Result |
 |---|---|---|---|

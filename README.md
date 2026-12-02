@@ -15,15 +15,17 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (1 Dec 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
-HDMI video work, and the on-screen menu now appears when you press **F12**. Usual tests such as
+**Where it stands (2 Dec 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
+HDMI video work, and the on-screen menu appears when you press **F12**. Usual tests such as
 GEMBENCH and FrontBench run. The processor's caches are on, as on a real Falcon, and the memory chips
-run at 80 MHz. The board's flash now holds core build **F1b** (1 Dec 2026) and the new Falcon-only
-helper **falcon1**. In F1b the HDMI picture buffer lives in the board's **DDR3 memory** instead of
-the FPGA's on-chip memory, and a processor timing fix lets the processor clock come out at 17.35 MHz
-with every instruction taking exactly the same number of clock ticks as before. TOS alert boxes
+run at 80 MHz. The board's flash now holds core build **M1f** (2 Dec 2026) and the Falcon-only
+helper **falcon1**. **All the standard Falcon screen modes now work**, on both the RGB monitor setting
+and the VGA monitor setting: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual
+widths and heights (including the 400-line interlaced modes), and the ST low / medium / high modes.
+The picture buffer lives in the board's **DDR3 memory**, the processor clock comes out above the 16 MHz
+floor, and every instruction takes exactly the same number of clock ticks as before. TOS alert boxes
 (such as "Save Desktop?") work. EmuTOS also boots. Sound, hard disk and the Falcon's DSP chip are
-not ready yet.
+not ready yet, and overscan and custom (BlowUP-style) resolutions are planned for later.
 
 The live source is on the [`falcon`](https://github.com/dave-1024/falconfpga/tree/falcon) branch.
 A step-by-step guide to building and flashing it is in
@@ -66,7 +68,17 @@ most of those blocks (185 down to 64 of the 340 available in the flashed build).
 FrontBench's result screen at the end of a full run on the flashed **F1b** build (1 Dec 2026, RGB
 monitor mode, picture buffer in DDR3): **1945 Frames / 1945 lastcount**. The first pass scored a
 lastcount of 1956. That is the same speed as before the move to DDR3 (build S8f scored 1954), so the
-new picture buffer costs no speed. The coloured panel at the bottom is the debug overlay.
+new picture buffer costs no speed. The coloured panel at the bottom is the debug overlay; it was taken off the picture in build M1f.
+
+![Spot check of the standard screen modes on the flashed M1f build (RGB and VGA)](docs/img/screen_modes_M1f.png)
+
+A spot check of the standard Falcon screen modes on the flashed **M1f** build (2 Dec 2026), taken from
+the HDMI output with a small test program (MODETEST). The top two rows are RGB-monitor modes (320x200
+and 640x200 at 16 colours, 640x200 and 640x400 interlaced true colour, 256-colour gradient, ST high);
+the rest are VGA-monitor modes (320x240, 640x480, 320x480, 640x240, ST low and ST high). In the VGA
+frames the on-screen settings menu is still open on top of the test pattern. The earlier full run
+(all 18 RGB and 16 VGA modes) is in
+[the screen-mode plan](Falcon030_rtl/docs/screen_modes_plan.md).
 
 ## What works now
 
@@ -86,6 +98,15 @@ new picture buffer costs no speed. The coloured panel at the bottom is the debug
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. The default is VGA. You can switch to
   RGB from the on-screen menu (Settings > Monitor). An occasional torn frame is accepted.
+- **All the standard Falcon screen modes** (flashed build M1f, 2 Dec 2026). Every mode TOS offers
+  through "Set Video" works on HDMI, in both monitor settings: on the RGB setting 320x200 and 640x200
+  in 2, 4, 16 and 256 colours and 16-bit true colour, the 400-line interlaced modes, and ST low /
+  medium / high; on the VGA setting 320x240, 640x480, 320x480 and 640x240 in every colour depth, and
+  ST low / medium / high. Checked on the board with a test program (18 RGB and 16 VGA modes), and the
+  GEM desktop, alert boxes and FrontBench still run. To get there the screen is now read from the
+  SDRAM in bigger bursts, one line ahead, at over 35 MB/s, while the processor always goes first and
+  never waits longer than before; two video bugs in the VGA modes were fixed on the way. The debug
+  overlay at the bottom of the picture is gone.
 - **14 MB** of the Falcon's main memory (ST-RAM). The extra "fast RAM" from the earlier ST test bed
   is not part of this Falcon build.
 - The **blitter** (a chip that draws blocks of graphics), the floppy drive, the keyboard, and the
@@ -98,7 +119,7 @@ new picture buffer costs no speed. The coloured panel at the bottom is the debug
   in ST medium scored Display 147%, CPU 278% and an average of 202% (compared with a blitter STE;
   C5 scored 120/237/169). FrontBench's lastcount on S8 was 1612 (C5 1317 in the same set-up). More detail is in the
   [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
-- **The HDMI picture buffer in DDR3 works, and is in the flashed build (F1b, 1 Dec 2026).** In
+- **The HDMI picture buffer in DDR3 works (first flashed in F1b, 1 Dec 2026).** In
   RGB-monitor mode the GEM desktop, TOS alert boxes and FrontBench all display correctly through
   it, including FrontBench's split-screen logo (screenshots above). This frees most of the FPGA's
   on-chip memory that was holding the picture (185 blocks down to 64 of 340). Colour is stored as
@@ -107,9 +128,9 @@ new picture buffer costs no speed. The coloured panel at the bottom is the debug
   more or less directly through a small line buffer. A few leftover pixels can appear on the very
   top HDMI line, above the Falcon picture; they are only cosmetic, they were already there with
   the old buffer, and they are pinned for later.
-- **A processor timing fix** (F1b). One slow path inside the processor core that got worse when the
-  DDR3 picture buffer was added has been fixed. The processor clock now comes out at **17.35 MHz**
-  (the floor is 16 MHz), and every instruction still takes exactly the same number of clock ticks
+- **A processor timing fix** (F1b, with a second one in M1e). One slow path inside the processor core that got worse when the
+  DDR3 picture buffer was added has been fixed, and a second slow path that appeared with the faster
+  screen reads was removed in M1e. The processor clock stays above the 16 MHz floor (17.35 MHz in F1b, 16.3 MHz in M1f), and every instruction still takes exactly the same number of clock ticks
   as before, MOVEM included. The fix is in the WF68K30L core.
 - **DDR3 write-port workaround.** Gowin's DDR3 write port throws away the first two words of every
   write. Sending two dummy words first fixes it, so DDR3 now writes at about 90 MB/s (reads about
@@ -128,14 +149,13 @@ Parts of the Falcon that are not finished:
 - **Hard disk.** SCSI-2 and IDE are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
 
-**Screen modes.** The HDMI picture buffer now works from DDR3 in RGB-monitor mode, in the flashed
-build (see [What works now](#what-works-now)), but the heavier Falcon video modes themselves (640-pixel-wide
-256-colour, high-colour, true-colour and larger resolutions) are still being worked on and do not
-work yet. Before the 80 MHz memory work, the memory holding the screen was too slow to fetch a wide
-256-colour line within one HDMI line. That is no longer what holds them back, but those modes are not
-finished or tested, so treat them as not working yet. In RGB modes taller than 240 lines
-(interlaced 400 or 480 lines) the picture may still drift slowly up or down the screen; those
-taller modes have not been finished or checked on the new buffer.
+**Screen modes.** The standard Falcon modes all work (see [What works now](#what-works-now)). What
+does not work yet is everything outside that standard list: **overscan** (a picture bigger than the
+normal screen area) and **custom resolutions** such as the ones games, demos and BlowUP /
+ScreenBlaster tools set up by programming the video registers directly. For now the picture size and
+position come from the normal mode list, not from every video register. This is planned (see
+[Planned](#planned)), after sound, hard disk (IDE and SCSI). Small blemishes: a few leftover pixels can
+appear on the very top HDMI line, above the picture, in some modes.
 
 Open problems still carried over from the earlier work:
 
@@ -148,82 +168,52 @@ Open problems still carried over from the earlier work:
   serial-port stall after one kind of blitter operation). Details are in the Falcon README.
 - There is **no maths co-processor (FPU)**. A real stock Falcon has none either.
 
-There is still a debug overlay on the picture, and a few small video blemishes (listed in the
-Falcon README).
+A few small video blemishes are listed in the Falcon README.
 
 ## Work in progress
 
-- **Screen modes** (started 1 Dec 2026). The first step, moving the HDMI picture buffer into the
-  board's DDR3 memory, is done and in the flashed build (F1b). We have now started on the other
-  Falcon screen modes through DDR3, in this order:
-  1. **Full colour depth:** 16-bit true colour and a 24-bit palette (the picture buffer holds
-     12-bit colour today).
-  2. **Double buffering**, so the picture can be drawn off-screen and swapped in.
-  3. **The remaining RGB modes** (true colour, overscan, interlace), which should also stop tall
-     RGB modes drifting.
-  4. **The heavier VGA modes** (640-pixel 256-colour, high-colour, true-colour and larger
-     resolutions). These never needed the full-picture buffer, because VGA timing is already
-     close to HDMI's; what held them back is how fast the screen can be read from SDRAM, which
-     is what we are fixing now.
+- **Nothing is half-finished on the screen side right now.** The screen-mode work (started 1 Dec 2026) is
+  done for the standard modes and is in the flashed build **M1f** (2 Dec 2026). The next items are on the
+  [Planned](#planned) list.
 
-  **Currently working on:** speeding up how the video side reads the screen from SDRAM. It now
-  reads in bigger bursts and fetches the next line while the current one is being drawn, which
-  takes it from about 10 MB/s to 35 MB/s or more. The heavier modes need this: 640-wide
-  256 colours, true colour and VGA 640x480.
-
-  At the same time we are making sure the processor never waits longer for memory than it did
-  before while these faster screen reads run. When the processor asks for memory, it goes ahead
-  of any screen read that has not started yet, and a screen read in progress pauses for it. The
-  number of clock ticks each instruction takes stays exactly the same.
-
-  Until these are finished, treat the heavier modes as not working (see
-  [What doesn't work (yet)](#what-doesnt-work-yet)).
-
-  Done so far (1 Dec 2026):
-  - **DDR3 frame buffer, now in flash (F1b).** The GEM desktop, TOS alert boxes and FrontBench all
-    display through it, with FrontBench's logo split correct. On-chip picture memory went from 185
-    blocks to 64 of 340.
-  - **Processor timing fix, now in flash (F1b):** clk_cpu030 17.35 MHz, cycle counts unchanged.
+  Done (1-2 Dec 2026):
+  - **DDR3 frame buffer (F1b).** The GEM desktop, TOS alert boxes and FrontBench all display through
+    it, with FrontBench's logo split correct. On-chip picture memory went from 185 blocks to 64 of 340.
+  - **Faster screen reads from SDRAM.** The video side reads in bigger bursts and fetches the next line
+    while the current one is drawn: from about 10 MB/s to over 35 MB/s. The processor always goes ahead
+    of a screen read that has not started and a read in progress pauses for it, so the processor never
+    waits longer than before. The number of clock ticks per instruction is unchanged.
+  - **All the standard RGB and VGA screen modes** (M1b to M1f): 2/4/16/256 colours, 16-bit true colour,
+    interlaced 400-line modes, ST low / medium / high, on both monitor settings. Fixed on the way: wrong
+    height of interlaced modes, the VGA setting showing a stale picture, and the line-doubled 240-line VGA
+    modes showing every second row wrong.
+  - **Processor timing fixes (F1b, M1e):** clk_cpu030 stays above 16 MHz, cycle counts unchanged.
   - **DDR3 write-port workaround:** two dummy words first, about 90 MB/s writes, even while reads
     run at the same time (details in [SOM DDR3 faults](#som-ddr3--faults-that-were-not-published)).
-  - **DDR3 reads** work at about 110 MB/s with no errors, and a test pattern shows on HDMI straight
-    from DDR3 at 60 frames a second (the colour-bar screenshot above).
-  - **The video timing hand-over** between the memory clock and the video clock has been made much
-    safer (it had almost no timing margin left).
-
-  **What this means for the project:** the picture buffer used to take 185 of the FPGA's 340
-  on-chip memory blocks; it is now 64, which frees most of those blocks for the rest of the Falcon
-  (especially the DSP), removes the 240-line limit that makes tall RGB modes drift, and gives room
-  for the larger, higher-colour Falcon screens. It will not make the processor faster; the target
-  is real Falcon speed, not faster.
+  - **Debug overlay taken off the picture** (M1f).
 
 ## Planned
 
 This is a map of the work, not a timetable. Next:
 
-1. **Heavier screen modes,** now in progress, see [Work in progress](#work-in-progress). An S8 bomb seen once on the first boot after
-   writing it to flash is being checked.
+1. **Sound next** (the YM2149 sound chip, then DMA sound and the codec). An S8 bomb seen once on the first boot after
+   writing it to flash is still being checked.
 2. **Make the processor as fast as a real 68030.** A long list of instruction timings is still a
    little slower than Motorola's manual. The list, and the order of work, is in the
    [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md#planned).
-3. **A full-height picture buffer so tall RGB modes stop drifting,** using the board's
-   DDR3 memory (keeping the FPGA's on-chip memory free for the DSP). The RGB-mode buffer is
-   already in DDR3 in the flashed build (F1b); double buffering, 16/24-bit colour and the taller
-   modes are still to do. This is part of the screen-mode work in progress.
+3. **Screen-mode polish:** double buffering, and the remaining small blemishes (stray pixels on the top HDMI line).
 4. **Register-driven picture geometry** (groundwork for overscan and custom resolutions). The
    picture size and position will come from the Falcon's own video timing registers, not from a
    fixed list of modes, so overscan and the custom resolutions used by games, demos and tools such
-   as BlowUP can work later. This groundwork goes in now, with the standard modes.
-5. **The rest of the Falcon chipset:** the YM2149 sound chip, then DMA sound and the codec, then
-   SCSI-2 and IDE, then the DSP.
+   as BlowUP can work later. The groundwork is the next screen step; the standard modes already work from a mode list.
+5. **The rest of the Falcon chipset:** sound (above), then SCSI-2 and IDE, then the DSP.
 6. **Overscan and custom-resolution tuning** (games, demos, BlowUP / ScreenBlaster style modes),
    on top of the register-driven geometry. This comes after sound, IDE and SCSI, but it stays on
    the list.
 7. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
    menu now shows on the screen, and the ST-only drive options are gone. More may follow.
 
-Later: more EmuTOS testing, taking the debug overlay off the picture, and using NetBSD as another
-processor test.
+Later: more EmuTOS testing, and using NetBSD as another processor test.
 
 ## What you need, and how to build it
 
@@ -397,7 +387,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 in the flashed build (F1b). The heavier screen modes are in progress (16/24-bit colour, double buffering, the remaining RGB modes, then the heavier VGA modes); other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA (flashed build M1f). Next: sound, then hard disk (IDE/SCSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
 
 ### Methods
 

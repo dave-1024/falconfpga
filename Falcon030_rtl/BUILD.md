@@ -9,9 +9,9 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (1 Dec 2026):** building from `main` makes the **F1b** bitstream (HDMI picture buffer in the
-> board's DDR3, CPU timing fix, clk_cpu030 about 17.35 MHz). Keep the bitstream end below `0x500000`;
-> F1b ends at `0x0483900`.
+> **What you get (2 Dec 2026):** building from `main` makes the **M1f** bitstream (HDMI picture buffer in the
+> board's DDR3, all standard screen modes, CPU timing fixes, clk_cpu030 about 16.3 MHz). Keep the bitstream end
+> below `0x500000`; M1f ends at `0x04AB000` (F1b ended at `0x0483900`).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
 "This is not a product" in the main [README](../README.md) before you buy anything.

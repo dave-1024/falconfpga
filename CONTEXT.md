@@ -47,12 +47,13 @@ is retired for now.
 - Main tcl = board build; variants in `debug_builds/`, retired in `build_legacy/`.
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 
-## Current state (1 Dec 2026)
-Flash 0 holds **F1b** (md5 `6dce60e91893f949f53170cd5d795961`, merged to `main`): the HDMI frame buffer
+## Current state (2 Dec 2026)
+Flash 0 holds **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`, merged to `main`): all the standard Falcon screen
+modes work on RGB and VGA (18 + 16 modes checked on the board), the debug rows are off, clk_cpu030 Fmax 16.318 MHz,
+cycle counts unchanged. Next: sound, IDE and SCSI, then overscan and custom resolutions (register-driven geometry).
+Earlier: **F1b** (md5 `6dce60e91893f949f53170cd5d795961`): the HDMI frame buffer
 is in DDR3 (RGB-monitor mode; BSRAM 64 of 340) and the WF68K30L timing fix gives clk_cpu030 17.35 MHz
-with cycle counts unchanged. Work in progress: the other Falcon screen modes through DDR3 (16-bit
-true colour, 24-bit palette, double buffering, the remaining RGB modes, then the heavier VGA modes).
-The summary below is older history.
+with cycle counts unchanged. The summary below is older history.
 
 ## Earlier state (summary, 25 Nov 2026)
 Live work is the Falcon core on branch `falcon`. Flash 0 holds **7f0611e**: TOS 4.04 from the SD card

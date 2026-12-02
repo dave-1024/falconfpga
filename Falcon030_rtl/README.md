@@ -11,9 +11,22 @@ Live branch: `falcon`. Project overview and credits: the root [`README.md`](../R
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (1 Dec 2026)
+## Status (2 Dec 2026)
 
-Flash 0 holds **F1b** (`58945a8`, 1 Dec 2026): the HDMI frame buffer in RGB-monitor mode lives in
+Flash 0 holds **M1f** (modes `95dafea`, 2 Dec 2026): all the standard Falcon screen modes work on the RGB and
+the VGA monitor setting (18 RGB and 16 VGA modes in the MODETEST run, see
+[docs/screen_modes_plan.md](docs/screen_modes_plan.md)). M1f is M1e plus the debug readout rows switched off
+(`DBG_HUD = 0` in `falcon_soc.v`; set it to 1 to draw them again). Written 2 Dec 2026, 06:56-06:59 UK with op 53
+(start `0x000000`, end `0x04AB000`, `< 0x500000`, no bulk erase), verified with op 66 ("Verify Flash
+successfully"), cold boot to the desktop and alerts checked. Bitstream `falcon_M1f.fs`, md5
+`210dea44eb359bbc767f3733b6c82ef8`, Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, no negative slack on any
+clock (clk_cpu030 setup TNS 0). clk_cpu030 Fmax **16.318 MHz** (16 MHz floor), clk32_core 32.535 MHz, clk_sd80
+118.839 MHz, clk_hdmi640_pix 69.143 MHz. CPU cycle counts identical to the base (the CPU sources are
+byte-identical to M1e, whose speed run matched). M1e (`falcon_M1e.fs` md5 `c908075a9b1ae1e0bd29c12fffa5cf71`,
+Fmax 17.269 MHz) measured FrontBench **1970** / 1963 from flash; M1f was not re-run (it changes only the debug
+overlay). Previous flash 0 was M1e.
+
+Earlier status: flash 0 held **F1b** (`58945a8`, 1 Dec 2026): the HDMI frame buffer in RGB-monitor mode lives in
 **DDR3** (`falcon_ddr3_fb`) instead of the 640x240x12 block-RAM `u_fb`, and the WF68K30L core has the
 T10/T10b timing fix. Written 1 Dec 2026, 18:20-18:23 UK with op 53 (start `0x000000`, end
 `0x0483900`, `< 0x500000`, no bulk erase) and verified with op 66 ("Verify Flash successfully").
@@ -39,7 +52,7 @@ S8f scored 1954 on the same test.
   64-beat bursts (160-beat bursts time out).
 
 - TOS 4.04 from the SD card (`TOS404.IMG`) boots to the GEM desktop. Default monitor is VGA.
-- DDR3 HDMI frame buffer (RGB-monitor mode) and the CPU timing fix are in flash (F1b).
+- DDR3 HDMI frame buffer, the CPU timing fixes and all standard RGB and VGA screen modes are in flash (M1f).
 - HDMI output is 640x480@60. The core runs native Falcon VGA 60 Hz or RGB 50 Hz timing (RGB is forced to a
   313-line 50 Hz beam). An occasional torn frame is accepted. Switch from the OSD (Settings > Monitor), or
   with `var V=1` in `falcon.ini`. TOS is mounted only if `falcon.ini` contains `drive4=/sd/TOS404.IMG`
@@ -58,16 +71,11 @@ S8f scored 1954 on the same test.
 - Being checked: S8 once bombed on the first boot after it was written to flash (bus error at
   `$E80000` on the TOS cold path); 5 forced cold boots of S8f from SRAM were clean. With S8 in
   flash 0 the USB debugger once stayed away until FPGA recovery mode was used (unproven lead).
-- Work in progress (started 1 Dec 2026): the other Falcon screen modes through DDR3: full colour
-  depth (16-bit true colour, 24-bit palette), double buffering, the remaining RGB modes, then the
-  heavier VGA modes (VGA modes never used a frame buffer: their ~60 Hz 640x480 timing is close to
-  HDMI's, so they go out through a small ping-pong line buffer, `u_rgb`; their limit is SDRAM read speed).
-  Currently working on: faster screen reads from SDRAM for the video side (bigger bursts plus reading
-  the next line ahead, from about 10 MB/s to 35 MB/s or more), which the heavier modes need
-  (640-wide 256 colours, true colour, VGA 640x480).
-  Also: the CPU must never wait longer for SDRAM than before while the faster screen reads run. A waiting
-  CPU request goes ahead of any screen burst that has not started, and a burst in progress stops at the next
-  word for it; CPU cycle counts stay identical.
+- Done (1-2 Dec 2026): the other Falcon screen modes through DDR3 and the SDRAM line-fetch port: 8-word bursts into a
+  2-bank line buffer with the next line prefetched (about 10 MB/s to over 35 MB/s). A waiting CPU request goes
+  ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
+  counts are identical. All standard RGB and VGA modes work (M1f). Open: overscan and custom resolutions
+  (register-driven geometry, planned after sound, IDE and SCSI).
 - Not yet: DSP 56001, YM2149 / DMA sound and codec (JT49 and STE DMA sound are copied in but not wired),
   SCSI-2 and IDE, EmuTOS, helper firmware cleanup.
 
@@ -147,22 +155,16 @@ board lack the FC/FB bits (not reproduced in simulation); turning on instruction
 supervisor mode just before a `BSR` can loop forever; a stale bus-fault flag on a chained late BERR
 is an open corner; the serial port can stall after one kind of blitter operation.
 
-Video caveats still open: a single-buffer artefact on VGA around HDMI row 375; the RGB frame buffer
-stores 4 bits per colour packed in 16 bits (the Falcon palette is 6; 16/24-bit colour is planned);
-RGB modes taller than 240 lines have not been finished or tested on the new buffer and can still
-roll; a debug HUD is still on the picture; a few leftover pixels can appear on HDMI line 0, above
-the Falcon picture (cosmetic, and also present on the old block-RAM buffer). Heavier Videl modes (a
-640-pixel 256-colour line, and other high-colour, true-colour and larger-resolution modes) are
-work in progress (Dec 2026). The HDMI frame buffer in RGB-monitor mode now lives in DDR3 and is in
-the flashed build F1b (1 Dec 2026): the GEM desktop, TOS alerts and FrontBench all display through
-it, including FrontBench's Timer B split (screenshots on the front page). Writes use the 2-dummy-beat
-workaround for lane 4; reads are 64-beat bursts. BSRAM use fell from 185 to 64 of 340. VGA-monitor
-modes never used that frame buffer: they already run at about 60 Hz with 640x480 timing, so the
-picture goes to HDMI more or less directly through a small ping-pong line buffer (`u_rgb`); their
-limit is the SDRAM read speed, which is being fixed now. The CPU timing path that blocked this
-(RETRY → ADR_EFF_I) is fixed in the WF68K30L core (clk_cpu030 17.35 MHz, cycle counts unchanged).
-Next: double buffering and 16/24-bit colour, then the new RGB modes, then the heavier VGA modes. The
-stray top-line pixels are cosmetic and pinned for later.
+Video caveats still open: a few leftover pixels can appear on HDMI line 0, above the Falcon picture (cosmetic, also
+present on the old block-RAM buffer); the picture size and position still come from the standard mode list rather
+than from every Videl timing register, so overscan and custom resolutions are not done (planned after sound, IDE
+and SCSI); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
+work (M1f, 2 Dec 2026; see [docs/screen_modes_plan.md](docs/screen_modes_plan.md)). The HDMI frame buffer in
+RGB-monitor mode lives in DDR3 (first flashed in F1b, 1 Dec 2026), and the 18-bit palette and RGB565 true colour
+reach HDMI unrounded. Writes use the 2-dummy-beat workaround for lane 4; reads are 64-beat bursts. BSRAM use fell
+from 185 to 64 of 340. VGA-monitor modes use a small ping-pong line buffer (`u_rgb`) fed by the faster SDRAM line
+fetch. The CPU timing paths that blocked this (RETRY to ADR_EFF_I in F1b, the T10b latch path in M1e) are fixed in
+the WF68K30L core, cycle counts unchanged.
 
 In this tree, `sim/tb_bus_sdram` failed after the folder was made self-contained; the bus logic was
 not changed in that commit, and the failure is still to be checked.
