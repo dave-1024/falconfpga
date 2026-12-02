@@ -17,7 +17,7 @@ and HDMI video work, and the on-screen menu appears when you press **F12** (its 
 not work yet). All the standard Falcon screen modes work, including a true-colour GEM desktop.
 **YM2149 sound** and the Falcon's own **DMA sound** (with the sound crossbar) play over HDMI, and
 sound is on by default. EmuTOS and FreeMiNT also boot. Usual tests such as GEMBENCH and FrontBench
-run, as do period programs such as Treasure Island Dizzy (through GameX) and a real MOD player.
+run, as do period programs such as Treasure Island Dizzy (through GameX) and Paula 2.5.
 The processor runs at 16 MHz (this build measures 16.056 MHz, which we keep at or above 16 MHz).
 The board's flash holds core build **DMA1b** and the Falcon helper **falcon1c**. Hard disk and the
 Falcon's DSP chip are not ready yet.
@@ -106,7 +106,8 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
 - **GEMBENCH** and **FrontBench** both run. Period software such as Treasure Island Dizzy (through
-  GameX) has been used on the board.
+  GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
+  (checked on the board on DMA1b).
 
 The long-term aim is that each instruction takes the same number of clock ticks as a real 68030.
 Where an exact match is not possible, slightly faster is preferred to slower. The detailed timing
@@ -118,8 +119,6 @@ This is a map of the work, not a timetable.
 
 ### Working on now
 
-- **Paula 2.5** (MOD player) shows "Playing" but stays silent on our core. It plays fine in the
-  Hatari emulator, so we are checking the end-of-sound-frame interrupt.
 - **IDE hard disk interface**, using the earlier hybrid Falcon's IDE as a guide. The drive name
   string will be settable in `falcon.ini`, because some original Atari tools like HDX expect
   particular drive names. The aim is for legacy Atari hard disk tools to work properly. First
