@@ -509,11 +509,12 @@ static void up_zfill(const char *name, const char *mb) {
   unsigned long size = f_size(&f);
   if(size >= target) { f_close(&f); sdc_unlock(); printf("already %lu bytes\r\n", size); return; }
   f_lseek(&f, size);
+  unsigned long chunks = 0;
   while(size < target) {
     UINT n = (target - size) > sizeof(z) ? sizeof(z) : (UINT)(target - size);
     if(f_write(&f, z, n, &w) != FR_OK || w != n) { printf("e write at %lu\r\n", size); break; }
     size += n;
-    if(!(size & 0x3FFFFF)) printf("zfill %lu MB\r\n", size >> 20);
+    if(!(++chunks & 1023)) printf("zfill %lu MB\r\n", size >> 20);   /* every 4 MB */
   }
   f_close(&f);
   sdc_unlock();
