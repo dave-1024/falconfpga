@@ -2,7 +2,7 @@
 // PLANES 1/2/4/8 or 0 (true colour RGB565), HDBL 0/1, BASE (byte address, may be off a 16-byte boundary).
 // VGA=0: RGB-monitor mode (use_fb, nat_go every 2048 clk_32 = one 64 us native line); every column 0..639 of each
 //        native line must reach fb_we_o/fb_x_o/fb_d_o exactly once with the reference colour, within the line.
-// VGA=1: VGA mode (use_fb 0, height 480, vdbl 0): the HDMI output pixels of rows 0..NROWS-1 of the 2nd frame are
+// VGA=1: VGA mode (use_fb 0, height 480, vdbl 0; -DVDB: height 240, vdbl 1, HDMI rows 2n and 2n+1 = native line n): the HDMI output pixels of rows 0..NROWS-1 of the 2nd frame are
 //        compared with the reference (line fetch at VBL for line 0, then one HDMI row per native line).
 // The line-fetch port is modelled: after a toggle the words appear in the raw RAM at RATE MB/s, then done toggles.
 // Run: iverilog -g2012 -DPL=8 -DHD=0 -o /tmp/tsfb.vvp sim/video/tb_scanout_fb.v hdl/video/falcon_scanout.v hdl/video/falcon_sdp_ram.v && vvp /tmp/tsfb.vvp
@@ -22,6 +22,11 @@ module tb_scanout_fb;
     parameter integer VGA = 1;
 `else
     parameter integer VGA = 0;
+`endif
+`ifdef VDB
+    parameter integer VDBLM = 1;    // VGA line-doubled (240-line) modes: height 240, vdbl 1, rows 2n/2n+1 = line n
+`else
+    parameter integer VDBLM = 0;
 `endif
 `ifdef BASEB
     parameter integer BASE = `BASEB;
@@ -70,8 +75,8 @@ module tb_scanout_fb;
 
     falcon_scanout dut (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
-        .fb_base(BASE[23:0]), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VGA ? 1'b0 : 1'b1),
-        .height(VGA ? 10'd480 : 10'd200), .linebytes(LB[11:0]),
+        .fb_base(BASE[23:0]), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VGA ? VDBLM[0] : 1'b1),
+        .height(VGA ? (VDBLM ? 10'd240 : 10'd480) : 10'd200), .linebytes(LB[11:0]),
         .use_fb(VGA ? 1'b0 : 1'b1), .nat_go(nat_go), .nat_line(nat_line),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
@@ -110,8 +115,8 @@ module tb_scanout_fb;
     always @(posedge clk_pixel) begin at0_d <= (cx == 0 && cy == 0); if (!reset && cx == 0 && cy == 0 && !at0_d) frame = frame + 1; end
     always @(posedge clk_pixel) if (VGA && frame == 2 && cy < NROWS && cx < 640 && !reset) begin
         vchk = vchk + 1;
-        if ({vr, vg, vb} !== REF(cy, cx)) begin
-            if (verr < 12) $display("VGA row %0d x %0d: got %06h exp %06h", cy, cx, {vr, vg, vb}, REF(cy, cx));
+        if ({vr, vg, vb} !== REF(VDBLM ? cy / 2 : cy, cx)) begin
+            if (verr < 12) $display("VGA row %0d x %0d: got %06h exp %06h", cy, cx, {vr, vg, vb}, REF(VDBLM ? cy / 2 : cy, cx));
             verr = verr + 1;
         end
     end
@@ -133,8 +138,8 @@ module tb_scanout_fb;
         repeat (8) @(posedge clk_32);
         if (VGA) begin
             wait (frame == 3);
-            $display("VGA P%0d H%0d base %0d: %0d pixels of rows 0..%0d checked, errors=%0d, underrun=%0d, fetches %0d",
-                     PLANES, HDBL, BASE, vchk, NROWS - 1, verr, underrun, lfreq);
+            $display("VGA P%0d H%0d V%0d base %0d: %0d pixels of rows 0..%0d checked, errors=%0d, underrun=%0d, fetches %0d",
+                     PLANES, HDBL, VDBLM, BASE, vchk, NROWS - 1, verr, underrun, lfreq);
             errors = verr + underrun + (vchk != NROWS * 640);
         end else begin
             for (ln = 0; ln < 6; ln = ln + 1) begin

@@ -149,7 +149,7 @@ module falcon_scanout (
         if (reset) fetch_tgl <= 1'b0;
         else if (cx == 10'd0 && nfetch) begin
             fetch_line <= nnline;
-            fetch_odd  <= ndrow[0];
+            fetch_odd  <= nnline[0];   // [M1d] bank = native line parity (vdbl: rows 2n/2n+1 share bank n&1)
             fetch_tgl  <= ~fetch_tgl;
         end
     end
@@ -490,7 +490,10 @@ module falcon_scanout (
     wire [9:0] hfetch = (cx >= H_TOT-10'd2) ? (cx - (H_TOT-10'd2)) : (cx + 10'd2);
     wire [9:0] yfetch = (cx >= H_TOT-10'd2) ? ((cy == V_TOT-10'd1) ? 10'd0 : cy + 10'd1) : cy;
     wire [9:0] drow_f = (yfetch >= vtop) && (yfetch < vbot) ? (yfetch - vtop) : 10'd0;
-    wire       rsel   = drow_f[0];
+    // [M1d] VGA line-doubled modes (vdbl: 640x240, 320x240, ST low/medium on VGA): both HDMI rows of native line n
+    // read bank n&1, the bank the decode wrote. drow_f[0] sent every odd row to the other, unwritten bank (board M1c:
+    // alternate rows white / garbage; tb_scanout_fb -DVGAM -DVDB: 1920 errors = the 3 odd rows of 6).
+    wire       rsel   = vdbl ? drow_f[1] : drow_f[0];
     assign     rgb_ra = {rsel, hfetch};
     // Address is +2 ahead; rdata is registered in the SDP, q2 is the second
     // stage, so q2 at cx is the pixel for this cx (Hybrid / hdmi_640 contract:
