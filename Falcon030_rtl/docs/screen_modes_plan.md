@@ -14,6 +14,67 @@ Starting point: F1b (origin/falcon 58945a8). The RGB-monitor modes with at most 
   - Measured in simulation (copy of `sim/tb_sdram_fast.v`, scanout port only): **13.0 clk32 per burst-2 request = 4 bytes per 408 ns, about 9.8 MB/s**. The 4-phase clk32/clk_sd handshake costs this, not the 75 ns SDRAM slot.
   - Line time is about groups x (requests x 13 + 16 or 32 columns + 3) clk32. Budget: 2048 clk32 per RGB native line (64 us), 1016 per VGA HDMI row (31.75 us), 2032 for a line-doubled VGA line.
 
+## Board results: M1e (modes 41a733e, 2 Dec 2026)
+
+Build M1e (`falcon_M1e.fs` md5 c908075a9b1ae1e0bd29c12fffa5cf71): 0 errors, timing_pairs rc=0, no negative slack
+(TNS 0 on every clock), Fmax clk_cpu030 17.269 MHz, clk32 37.06, sd80 122.60, hdmi 32.79. CPU cycle counts identical
+to the base (speed/runall cmp). Same picture checks on the SRAM-loaded build: TOS desktop, Drive D: alert, Save Desktop
+alert, FrontBench Timer B split OK, FrontBench count 1981 (M1b 1983, F1b 1945).
+M1e was then written to flash 0 (verify OK) and cold-booted from flash: desktop, both alerts and the FrontBench split
+again OK, FrontBench count 1970 (run-to-run noise; M1b from flash gave 1983 and 1968).
+
+Test program: `modetest.s` (AUTO folder, `Setscreen` per mode, label top-left, colour bars / 256-colour gradient / true-colour
+R/G/B/grey ramps), checked against Hatari 2.5 first. The small debug HUD rows at the bottom of every frame are the existing
+diagnostic overlay, not part of the picture.
+
+| # | Monitor | Mode (VsetMode) | Result |
+|---|---|---|---|
+| r00 | RGB | 320x200 16c ($0022) | Works |
+| r01 | RGB | 320x200 256c ($0023) | Works |
+| r02 | RGB | 320x200 true colour ($0024) | Works |
+| r03 | RGB | 320x200 4c ($0021) | Works |
+| r04 | RGB | 640x200 2c ($0028) | Works |
+| r05 | RGB | 640x200 4c ($0029) | Works |
+| r06 | RGB | 640x200 16c ($002A) | Works |
+| r07 | RGB | 640x200 256c ($002B) | Works |
+| r08 | RGB | 640x200 true colour ($002C) | Works |
+| r09 | RGB | 640x400i 2c ($0128) | Works |
+| r10 | RGB | 640x400i 16c ($012A) | Works |
+| r11 | RGB | 320x400i 256c ($0123) | Works |
+| r12 | RGB | 640x400i 256c ($012B) | Works |
+| r13 | RGB | 320x400i true colour ($0124) | Works |
+| r14 | RGB | 640x400i true colour ($012C) | Works |
+| r15 | RGB | ST low ($00A2) | Works |
+| r16 | RGB | ST medium ($00A9) | Works |
+| r17 | RGB | ST high ($01A8) | Works |
+| v00 | VGA | 320x240 16c ($0112) | Works |
+| v01 | VGA | 320x240 256c ($0113) | Works |
+| v02 | VGA | 320x240 true colour ($0114) | Works |
+| v03 | VGA | 320x240 4c ($0111) | Works |
+| v04 | VGA | 640x480 2c ($0018) | Works |
+| v05 | VGA | 640x480 4c ($0019) | Works |
+| v06 | VGA | 640x480 16c ($001A) | Works |
+| v07 | VGA | 640x480 256c ($001B) | Works |
+| v08 | VGA | 320x480 16c ($0012) | Works |
+| v09 | VGA | 320x480 256c ($0013) | Works |
+| v10 | VGA | 320x480 true colour ($0014) | Works |
+| v11 | VGA | 640x240 16c ($011A) | Works |
+| v12 | VGA | 640x240 256c ($011B) | Works |
+| v13 | VGA | ST low ($0092) | Works |
+| v14 | VGA | ST medium ($0099) | Works |
+| v15 | VGA | ST high ($0098) | Works |
+
+All 34 tested standard modes work on the board (18 RGB, 16 VGA). The VGA desktop after the mode run is also correct.
+Not covered yet: 640x480 true colour on VGA (not a Falcon mode on VGA), overscan / custom (BlowUP-style) resolutions,
+and register-driven horizontal geometry (still the heuristic below). Those stay on the list for after sound, IDE and SCSI.
+
+What it took (modes branch): M0b/M0d SDRAM line fetch in 4-word bursts that the CPU can still overtake (sim 48.4-48.8 MB/s
+under heavy CPU + DMA, CPU wait no worse than before); M0c 2-bank VGA line buffer; M1a interlace height from VMODE bit 1;
+M1b planes after Hatari `VIDEL_getScreenBpp`; M1c DDR3 picture only while `fb_on` (VGA passes the live scanout through);
+M1d line-doubled VGA 240-line modes; M1e CPU timing fix (time-borrow latch path) to get clk_cpu030 back above 16 MHz.
+
+The inventory below is the 1 Dec estimate before this work; the table above replaces its Status column.
+
 ## Inventory (estimates from the formula above unless marked "board")
 
 | Monitor | Mode | Bytes/line | Path | Est. clk32/line | Status |
