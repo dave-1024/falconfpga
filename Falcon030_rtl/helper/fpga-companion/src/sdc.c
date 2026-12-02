@@ -736,7 +736,16 @@ bool sdc_check_for_pending_image_uploads(void) {
 int sdc_image_open(int drive, char *name) {
   unsigned long start_sector = 0;
 
-  // close any file that may be open for this drive
+  // tell the core first that the "disk" has been removed, so it stops
+  // asking for sectors of the file that is closed below
+  if(drive < MAX_DRIVES)
+    sdc_image_inserted(drive, 0);
+
+  // Close any file that may be open for this drive. The file system is locked
+  // as sdc_handle_event() serves core requests from fil[] and lktbl[] on
+  // another task. The link table is released here, too. It used to be checked
+  // after the file had been cleared and thus never was released at all.
+  sdc_lock();
   if(fil[drive].flag) {
     sdc_debugf("%s %d: closing file '%s'", (drive < MAX_DRIVES)?"DRV":"IMG",
 	       (drive < MAX_DRIVES)?drive:(drive-MAX_DRIVES),
@@ -744,11 +753,14 @@ int sdc_image_open(int drive, char *name) {
     f_close(&fil[drive]);
     memset(&fil[drive], 0, sizeof(FIL));
   }
+  if(drive < MAX_DRIVES && lktbl[drive]) {
+    sdc_debugf("DRV %d: freeing link table", drive);
+    vPortFree(lktbl[drive]);
+    lktbl[drive] = NULL;
+  }
+  sdc_unlock();
   
-  if(drive < MAX_DRIVES) {
-    // tell core that the "disk" has been removed
-    sdc_image_inserted(drive, 0);
-  } else if(drive < MAX_DRIVES+MAX_IMAGES) {
+  if(drive >= MAX_DRIVES && drive < MAX_DRIVES+MAX_IMAGES) {
     // report image de-selection
     sdc_rom_image_selected(drive-MAX_DRIVES, 0);
   }
@@ -774,14 +786,6 @@ int sdc_image_open(int drive, char *name) {
   if(drive < MAX_DRIVES) {
     sdc_lock();
   
-    // close any previous image, especially free the link table
-    if(fil[drive].cltbl) {
-      sdc_debugf("DRV %d: freeing link table", drive);
-      vPortFree(lktbl[drive]);
-      lktbl[drive] = NULL;
-      fil[drive].cltbl = NULL;
-    }
-    
     sdc_debugf("DRV %d: Mounting %s", drive, fname);
     
     if(f_open(&fil[drive], fname, FA_OPEN_EXISTING | FA_READ) != 0) {
@@ -796,7 +800,14 @@ int sdc_image_open(int drive, char *name) {
 		 (unsigned long)fil[drive].obj.objsize / 512 / fs.csize);      
       
       // try with a 16 entry link table
-      lktbl[drive] = pvPortMalloc(16 * sizeof(DWORD));    
+      lktbl[drive] = pvPortMalloc(16 * sizeof(DWORD));
+      if(!lktbl[drive]) {
+	sdc_debugf("DRV %d: out of memory", drive);
+	f_close(&fil[drive]);
+	memset(&fil[drive], 0, sizeof(FIL));
+	sdc_unlock();
+	return -1;
+      }
       fil[drive].cltbl = lktbl[drive];
       lktbl[drive][0] = 16;
       
@@ -806,9 +817,20 @@ int sdc_image_open(int drive, char *name) {
 	sdc_debugf("DRV %d: Short link table creation failed, "
 		   "required size: %lu", drive, (unsigned long)lktbl[drive][0]);
 	
-	// re-alloc sufficient memory
+	// re-alloc sufficient memory. The size has to be read before the
+	// table is released.
+	DWORD entries = lktbl[drive][0];
 	vPortFree(lktbl[drive]);
-	lktbl[drive] = pvPortMalloc(sizeof(DWORD) * lktbl[drive][0]);
+	lktbl[drive] = pvPortMalloc(sizeof(DWORD) * entries);
+	if(!lktbl[drive]) {
+	  sdc_debugf("DRV %d: out of memory for link table", drive);
+	  f_close(&fil[drive]);
+	  memset(&fil[drive], 0, sizeof(FIL));
+	  sdc_unlock();
+	  return -1;
+	}
+	fil[drive].cltbl = lktbl[drive];
+	lktbl[drive][0] = entries;
 	
 	// and retry link table creation
 	if(f_lseek(&fil[drive], CREATE_LINKMAP)) {
@@ -816,7 +838,11 @@ int sdc_image_open(int drive, char *name) {
 		     "required size: %lu", drive, (unsigned long)lktbl[drive][0]);
 	  vPortFree(lktbl[drive]);
 	  lktbl[drive] = NULL;
-	  fil[drive].cltbl = NULL;
+
+	  // don't leave a half mounted file around, the core is not told
+	  // about this image
+	  f_close(&fil[drive]);
+	  memset(&fil[drive], 0, sizeof(FIL));
 	  
 	  sdc_unlock();
 	  return -1;

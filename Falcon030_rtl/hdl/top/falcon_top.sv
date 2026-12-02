@@ -860,6 +860,9 @@ assign diag_vbase    = 24'd0;
 
 wire        soc_reset = por32 | helper_hold;
 wire        ram_ready, tos_err, cpu_reset, scan_underrun, cpu_halted_n;
+wire [15:0] ym_sample;        // BLI-35: YM mix, clk_cpu030 domain, held 256 clk after ym_tog changes
+wire        ym_tog;
+wire [1:0]  system_audio_h;   // BLI-35: helper option "A" (falcon.xml Sound output): 0 = off (DVI), 1 = HDMI sound
 wire [31:0] loader_status;
 wire        sd_clk_unused, sd_cke_unused;
 wire [9:0]  hdmi_cx, hdmi_cy;
@@ -1035,6 +1038,8 @@ falcon_soc u_soc (
     .vbl(hdmi_vbl), .hbl(hdmi_hbl),
     .scan_underrun   ( scan_underrun ),
     .cpu_halted_n    ( cpu_halted_n ),
+    .ym_sample       ( ym_sample    ),
+    .ym_tog          ( ym_tog       ),
     .dbg_mnt         ( sd_img_mounted[4] ),
     .dbg_mnt_size    ( sd_img_mounted[4] ? sd_img_size[31:0] : tos_img_size_r ),
     .dbg_hold        ( soc_reset ),
@@ -1092,7 +1097,7 @@ sysctrl sysctrl (
     .port_out_data(8'd0), .port_in_available(8'd0), .port_in_strobe(), .port_in_data(),
     .rtc(),
     .system_chipset(), .system_memory(), .system_video(system_video_h), .system_reset(system_reset),
-    .system_scanlines(), .system_volume(), .system_screen(),
+    .system_scanlines(), .system_volume(system_audio_h), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
     .system_port_mouse(), .system_port_joy(), .system_tos_slot()
 );
@@ -1294,7 +1299,7 @@ always @(posedge clk_hdmi) begin
 end
 wire hdmi_pix_rst = (hdmi_rst_cnt != 8'hff);
 
-// 48 kHz HDMI audio clock: 25.2 MHz / 525. Silent in v1 (YM stub later).
+// 48 kHz HDMI audio clock: 25.2 MHz / 525. BLI-35: carries the YM when Sound output = HDMI.
 // Named hdmi_* so it does not collide with the I2S clk_audio / aclk_cnt above.
 reg [9:0] hdmi_aclk_cnt  = 10'd0;
 reg       hdmi_clk_audio = 1'b0;
@@ -1303,14 +1308,27 @@ always @(posedge clk_hdmi) begin
     else                          hdmi_aclk_cnt <= hdmi_aclk_cnt + 10'd1;
     hdmi_clk_audio <= (hdmi_aclk_cnt < 10'd262);
 end
+// BLI-35: Sound output switch and YM sample into the HDMI domain (asynchronous clock groups).
+// hdmi_audio_en: option A bit 0 (clk32 flop, changes only on a helper write), 2-flop synchronised;
+// hdmi_640 applies it at the start of a frame. The YM sample is held 256 clk_cpu030 (16 us) after
+// each ym_tog change, so it is captured 3 flops (about 120 ns) after the synchronised toggle.
+reg  [1:0]  hdmi_aen_sync = 2'b00;
+reg  [2:0]  hdmi_ymt_sync = 3'b000;
+reg  [15:0] hdmi_ym = 16'd0;
+always @(posedge clk_hdmi) begin
+    hdmi_aen_sync <= { hdmi_aen_sync[0], system_audio_h[0] };
+    hdmi_ymt_sync <= { hdmi_ymt_sync[1:0], ym_tog };
+    if (hdmi_ymt_sync[2] ^ hdmi_ymt_sync[1]) hdmi_ym <= ym_sample;
+end
+wire hdmi_audio_en = hdmi_aen_sync[1];
 wire [15:0] hdmi_audio [1:0];
-assign hdmi_audio[0] = 16'h0000;
-assign hdmi_audio[1] = 16'h0000;
+assign hdmi_audio[0] = hdmi_audio_en ? hdmi_ym : 16'h0000;
+assign hdmi_audio[1] = hdmi_audio_en ? hdmi_ym : 16'h0000;
 
 wire [2:0] tmds;
 wire       tmds_clock;
 hdmi_640 #(
-    .DVI_OUTPUT(1),
+    .DVI_OUTPUT(0),   // BLI-35: run-time switch below (audio_en = 0 is the old DVI_OUTPUT(1) stream)
     .AUDIO_RATE(48000), .AUDIO_BIT_WIDTH(16),
     .VENDOR_NAME( { "MiSTle", 16'd0} ),
     .PRODUCT_DESCRIPTION( {"Falcon030 v1  ", 16'd0} )
@@ -1325,6 +1343,7 @@ hdmi_640 #(
     .vsync             ( hdmi_vs      ),
     .rgb               ( { hdmi_r, hdmi_g, hdmi_b } ),
     .audio_sample_word ( hdmi_audio   ),
+    .audio_en          ( hdmi_audio_en ),
     .tmds              ( tmds         ),
     .tmds_clock        ( tmds_clock   )
 );

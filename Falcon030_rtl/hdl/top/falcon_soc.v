@@ -73,6 +73,8 @@ module falcon_soc (
     output wire        vbl, hbl,
     output wire        scan_underrun,
     output wire        cpu_halted_n,
+    output wire [15:0] ym_sample,        // BLI-35: YM mix, clk_cpu domain, held 256 clk after ym_tog changes
+    output wire        ym_tog,
     // raw mount path (clk_32), for the colour-bar debug tray / helper port_status
     input  wire        dbg_mnt,          // sd_card image_mounted[4] pulse
     input  wire [31:0] dbg_mnt_size,
@@ -288,7 +290,7 @@ module falcon_soc (
         .st_pal_idx(st_pal_idx), .st_pal_rd(st_pal_rd),
         .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
-        .ym_porta(ym_porta), .fdc_hd(), .cpu_halted_n(cpu_halted_n),
+        .ym_porta(ym_porta), .ym_sample(ym_sample), .ym_tog(ym_tog), .fdc_hd(), .cpu_halted_n(cpu_halted_n),
         .dbg_pc(dbg_pc), .dbg_berr_count(dbg_berr_count), .dbg_berr_addr(dbg_berr_addr),
         .dbg_reset_out(dbg_reset_out), .dbg_io_addr(dbg_io_addr), .dbg_io_data(dbg_io_data),
         .dbg_fetch_count(dbg_fetch_count),

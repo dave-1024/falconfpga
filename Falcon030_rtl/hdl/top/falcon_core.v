@@ -62,6 +62,8 @@ module falcon_core (
     output wire [11:0] stpal_wd,
     output wire        st_shifter,
     output wire [7:0]  ym_porta,
+    output wire [15:0] ym_sample,     // BLI-35: signed YM mix (clk_cpu, held 256 clk after ym_tog changes)
+    output wire        ym_tog,
     output wire [1:0]  fdc_hd,
     output wire        cpu_halted_n,
     // debug samples for the always-on HDMI hex overlay (clk_cpu)
@@ -288,8 +290,8 @@ module falcon_core (
 
     falcon_nvram nvram (.clk(clk_cpu), .reset(reset), .sel_addr(sel_nv_a), .sel_data(sel_nv_d), .wr(io_wr),
         .din(io_wdata[7:0]), .dout(nv_d));
-    falcon_ym_stub ym (.clk(clk_cpu), .reset(reset), .sel(sel_ym), .a(io_a[1]), .wr(io_wr),
-        .din(io_wdata[15:8]), .dout(ym_d), .porta(ym_porta));
+    falcon_ym ym (.clk(clk_cpu), .reset(reset), .sel(sel_ym), .a(io_a[1]), .wr(io_wr),
+        .din(io_wdata[15:8]), .dout(ym_d), .porta(ym_porta), .sample(ym_sample), .sample_tog(ym_tog));
     videl_regs videl (.clk(clk_cpu), .reset(reset), .sel(sel_videl), .a(io_a), .uds(io_uds), .lds(io_lds),
         .wr(io_wr), .din(io_wdata), .dout(videl_d), .vcount(vcount),
         .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl), .height(height), .linebytes(linebytes),
