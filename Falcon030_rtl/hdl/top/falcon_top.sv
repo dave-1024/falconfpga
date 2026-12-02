@@ -862,6 +862,8 @@ wire        soc_reset = por32 | helper_hold;
 wire        ram_ready, tos_err, cpu_reset, scan_underrun, cpu_halted_n;
 wire [15:0] ym_sample;        // BLI-35: YM mix, clk_cpu030 domain, held 256 clk after ym_tog changes
 wire        ym_tog;
+wire [15:0] snd_l, snd_r;     // DMA1: Falcon DAC mix (DMA sound + PSG), clk32 domain, held 512 clk after snd_tog changes
+wire        snd_tog;
 wire [1:0]  system_audio_h;   // BLI-35: helper option "A" (falcon.xml Sound output): 0 = off (DVI), 1 = HDMI sound
 wire [31:0] loader_status;
 wire        sd_clk_unused, sd_cke_unused;
@@ -1040,6 +1042,9 @@ falcon_soc u_soc (
     .cpu_halted_n    ( cpu_halted_n ),
     .ym_sample       ( ym_sample    ),
     .ym_tog          ( ym_tog       ),
+    .snd_l           ( snd_l        ),
+    .snd_r           ( snd_r        ),
+    .snd_tog         ( snd_tog      ),
     .dbg_mnt         ( sd_img_mounted[4] ),
     .dbg_mnt_size    ( sd_img_mounted[4] ? sd_img_size[31:0] : tos_img_size_r ),
     .dbg_hold        ( soc_reset ),
@@ -1314,16 +1319,18 @@ end
 // each ym_tog change, so it is captured 3 flops (about 120 ns) after the synchronised toggle.
 reg  [1:0]  hdmi_aen_sync = 2'b00;
 reg  [2:0]  hdmi_ymt_sync = 3'b000;
-reg  [15:0] hdmi_ym = 16'd0;
+// DMA1: the sample is now the Falcon DAC mix from falcon_dmasnd (DMA sound + PSG through the crossbar),
+// stereo, clk32 domain, held 512 clk32 (16 us) after each snd_tog change; same 3-flop capture.
+reg  [15:0] hdmi_snd_l = 16'd0, hdmi_snd_r = 16'd0;
 always @(posedge clk_hdmi) begin
     hdmi_aen_sync <= { hdmi_aen_sync[0], system_audio_h[0] };
-    hdmi_ymt_sync <= { hdmi_ymt_sync[1:0], ym_tog };
-    if (hdmi_ymt_sync[2] ^ hdmi_ymt_sync[1]) hdmi_ym <= ym_sample;
+    hdmi_ymt_sync <= { hdmi_ymt_sync[1:0], snd_tog };
+    if (hdmi_ymt_sync[2] ^ hdmi_ymt_sync[1]) begin hdmi_snd_l <= snd_l; hdmi_snd_r <= snd_r; end
 end
 wire hdmi_audio_en = hdmi_aen_sync[1];
 wire [15:0] hdmi_audio [1:0];
-assign hdmi_audio[0] = hdmi_audio_en ? hdmi_ym : 16'h0000;
-assign hdmi_audio[1] = hdmi_audio_en ? hdmi_ym : 16'h0000;
+assign hdmi_audio[0] = hdmi_audio_en ? hdmi_snd_l : 16'h0000;   // left
+assign hdmi_audio[1] = hdmi_audio_en ? hdmi_snd_r : 16'h0000;   // right
 
 wire [2:0] tmds;
 wire       tmds_clock;
