@@ -37,7 +37,7 @@
 
 void rtos_poll(void);  /* rtos_shim/coop.c */
 
-#define FW_VERSION "falcon1"
+#define FW_VERSION "falcon1b"
 
 static void load_config(void) {
   FIL fil;

@@ -121,6 +121,7 @@ static void help(void) {
          "               space tab bs del up down left right f1-f10 help undo, alt+x ctrl+x shift+x\r\n"
          "  type <text>  type text on the Falcon (letters, digits, space, '.')\r\n"
          "  mouse <dx> <dy>  move the mouse;  click [2]  left click (2 = double)\r\n"
+         "  mdown / mup  press and hold / release the left button (mouse moves keep it held)\r\n"
          "  put <f> / h <hex> / pend  upload a file to /sd (PC script, hex lines)\r\n"
          "  crc <f>      size and CRC32 of /sd/<f>\r\n"
          "  ?            this help; other lines are echoed in upper case\r\n");
@@ -306,6 +307,10 @@ static void type_text(const char *s) {
   }
 }
 
+/* mdown/mup: left button state held between console commands, so a GEM
+   popup can be opened with mdown, moved over with mouse, picked with mup */
+static uint8_t mouse_btns = 0;
+
 static void mouse_tx(uint8_t btns, int8_t dx, int8_t dy) {
   mcu_hw_spi_begin();
   mcu_hw_spi_tx_u08(SPI_TARGET_HID);
@@ -322,7 +327,7 @@ static void mouse_move(int dx, int dy) {
   while(dx || dy) {
     int sx = dx > 60 ? 60 : dx < -60 ? -60 : dx;
     int sy = dy > 60 ? 60 : dy < -60 ? -60 : dy;
-    mouse_tx(0, (int8_t)sx, (int8_t)sy);
+    mouse_tx(mouse_btns, (int8_t)sx, (int8_t)sy);
     dx -= sx; dy -= sy;
     vTaskDelay(80);
   }
@@ -544,7 +549,8 @@ static void run_line(const char *line) {
     printf("settings written to %s/falcon.ini\r\n", CARD_MOUNTPOINT);
     return;
   }
-  if(!strcmp(c, "key") || !strcmp(c, "type") || !strcmp(c, "mouse") || !strcmp(c, "click")) {
+  if(!strcmp(c, "key") || !strcmp(c, "type") || !strcmp(c, "mouse") || !strcmp(c, "click") ||
+     !strcmp(c, "mdown") || !strcmp(c, "mup")) {
     if(!link) { printf("companion link not up (see boot messages)\r\n"); return; }
     if(!strcmp(c, "key")) {
       /* argv holds at most 3 tokens: walk the raw line instead */
@@ -563,6 +569,10 @@ static void run_line(const char *line) {
     } else if(!strcmp(c, "mouse")) {
       if(argc < 3) { printf("usage: mouse <dx> <dy>\r\n"); return; }
       mouse_move(atoi(argv[1]), atoi(argv[2]));
+    } else if(!strcmp(c, "mdown")) {
+      mouse_btns = 1; mouse_tx(1, 0, 0);
+    } else if(!strcmp(c, "mup")) {
+      mouse_btns = 0; mouse_tx(0, 0, 0);
     } else mouse_click(argc > 1 ? atoi(argv[1]) : 1);
     printf("ok\r\n");
     return;
