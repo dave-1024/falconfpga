@@ -96,10 +96,10 @@ frames the on-screen settings menu is still open on top of the test pattern. The
 (all 18 RGB and 16 VGA modes) is in
 [the screen-mode plan](Falcon030_rtl/docs/screen_modes_plan.md).
 
-<!-- PLACEHOLDER: Treasure Island Dizzy (GameX) screenshot from the board.
-     Expected path: docs/img/dizzy_gamex.png
-     Caption: Treasure Island Dizzy running through GameX on the flashed DMA1b build,
-     taken from the HDMI output. Fill in the image and caption when the capture is ready. -->
+![Treasure Island Dizzy (Codemasters, 1989) running via GameX](docs/img/dizzy_gamex.png)
+
+Treasure Island Dizzy (Codemasters, 1989), running via GameX on the core. Taken from the HDMI
+output on 2 December 2026, on the flashed DMA1b build.
 
 ## What works now
 
