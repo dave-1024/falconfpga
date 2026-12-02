@@ -18,7 +18,7 @@ this work stands on cores and tools written by other people.
 **Where it stands (2 Dec 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
 HDMI video work, and the on-screen menu appears when you press **F12** (its Reset option does not
 work yet). Usual tests such as GEMBENCH and FrontBench run. The processor's caches are on, as on a
-real Falcon, and the memory chips run at 80 MHz. The board's flash now holds core build **YM1**
+real Falcon, and the memory chips run at 80 MHz. The board's flash now holds core build **DMA1b**
 (2 Dec 2026) and the Falcon-only helper **falcon1c**. **All the standard Falcon screen modes now
 work**, on both the RGB monitor setting and the VGA monitor setting: 2, 4, 16 and 256 colours and
 16-bit true colour, in the usual widths and heights (including the 400-line interlaced modes), and
@@ -29,7 +29,7 @@ floor, and every instruction takes exactly the same number of clock ticks as bef
 fault that could jam the card was fixed earlier; a later fix, taken from the FPGA-Companion project,
 also lets floppy images that are split into many pieces on the card mount reliably). FreeMiNT boots, and the processor's memory
 protection works. **YM2149 sound works over HDMI, and is on by default.** The F12 menu's **Sound out** setting (and
-`falcon.ini` `var A`) chooses HDMI sound (`var A=1`, the default) or Off (`var A=0`). Hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image
+`falcon.ini` `var A`) chooses HDMI sound (`var A=1`, the default) or Off (`var A=0`). **The Falcon's own DMA sound and the sound crossbar also work**, mixed with the YM over HDMI. Hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image
 was tried: the loader starts, then returns to the TOS desktop. Overscan and custom (BlowUP-style)
 resolutions are planned for later.
 
@@ -40,7 +40,7 @@ More technical status is in the
 [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
 This GitHub repository's default branch is `main`; clone or check out `falcon` for the live source.
 
-**[Download a ready-to-flash build](falcon_built/)** — the YM1 bitstream, the falcon1c helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
+**[Download a ready-to-flash build](falcon_built/)** — the DMA1b bitstream, the falcon1c helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
@@ -96,6 +96,11 @@ frames the on-screen settings menu is still open on top of the test pattern. The
 (all 18 RGB and 16 VGA modes) is in
 [the screen-mode plan](Falcon030_rtl/docs/screen_modes_plan.md).
 
+<!-- PLACEHOLDER: Treasure Island Dizzy (GameX) screenshot from the board.
+     Expected path: docs/img/dizzy_gamex.png
+     Caption: Treasure Island Dizzy running through GameX on the flashed DMA1b build,
+     taken from the HDMI output. Fill in the image and caption when the capture is ready. -->
+
 ## What works now
 
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
@@ -127,7 +132,7 @@ frames the on-screen settings menu is still open on top of the test pattern. The
   SDRAM in bigger bursts, one line ahead, at over 35 MB/s, while the processor always goes first and
   never waits longer than before; two video bugs in the VGA modes were fixed on the way. The debug
   overlay at the bottom of the picture is gone.
-- **Reading and writing the SD card** both work (the write fix was first flashed in SD1, 2 Dec 2026, and is still in YM1). A write fault that
+- **Reading and writing the SD card** both work (the write fix was first flashed in SD1, 2 Dec 2026, and is still in DMA1b). A write fault that
   could jam the card, and that stopped helper file uploads, was fixed by turning on the same SD
   write hardening the earlier ST core already used. Helper **falcon1c** also fixes a bug that
   could break floppy images split into many pieces on the card (the change was taken from the
@@ -141,8 +146,13 @@ frames the on-screen settings menu is still open on top of the test pattern. The
   capture devices) or **Off** (`var A=0`: the picture is sent as a plain DVI stream, with no
   sound). If your monitor or an HDMI-to-DVI adapter or cable shows no picture, set Sound out
   to Off in F12 or put `var A=0` in `falcon.ini`. This was checked on the development board
-  with a test tune and with FrontBench. Analogue sound from the headphone socket, and the Falcon's own
-  DMA sound, are still to come.
+  with a test tune and with FrontBench. Digital audio played through the YM2149 volume registers
+  (PSG digi) also works, at the right pitch. Analogue sound from the headphone socket is still to come.
+- **DMA sound and the sound crossbar** (flashed build DMA1b, 2 Dec 2026). Falcon games, demos and
+  trackers that play samples and music through the Falcon's own sound system now work over HDMI,
+  mixed with the YM2149. A real MOD player plays at the correct speed and pitch at the Falcon's
+  usual 25 kHz rate. Playing at 50 kHz with interpolation is too much work for a 16 MHz 68030
+  (that is expected on a real unaccelerated Falcon too). The sample rates match a real Falcon.
 - **14 MB** of the Falcon's main memory (ST-RAM). The extra "fast RAM" from the earlier ST test bed
   is not part of this Falcon build.
 - The **blitter** (a chip that draws blocks of graphics), the floppy drive, the keyboard, and the
@@ -180,10 +190,9 @@ slower. The detailed timing list is in the Falcon README.
 
 Parts of the Falcon that are not finished:
 
-- **DMA sound, the sound crossbar, and analogue sound.** The YM2149 already plays over HDMI (see
-  [What works now](#what-works-now)). A first version of the Falcon's own DMA sound and the
-  sound crossbar is working on the board (see [Work in progress](#work-in-progress)). Analogue sound from the headphone
-  socket comes later, for when Sound out is Off.
+- **Analogue sound.** The YM2149, DMA sound and the sound crossbar already play over HDMI (see
+  [What works now](#what-works-now)). Analogue sound from the headphone socket comes later, for
+  when Sound out is Off.
 - **Hard disk.** SCSI-2, IDE and ACSI are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
 - **The on-screen menu's Reset option** does not work yet (the rest of the F12 menu does).
@@ -212,15 +221,17 @@ A few small video blemishes are listed in the Falcon README.
 
 ## Work in progress
 
-- **Sound.** YM2149 sound over HDMI is done (flashed build **YM1**, on by default). The chip the
-  Falcon shares with the ST handles beeps, key clicks and most ST-style game and demo music.
+- **Sound.** YM2149 sound over HDMI is done (first flashed in **YM1**, on by default). The Falcon's
+  own **DMA sound** and the **sound crossbar matrix** are also done (flashed build **DMA1b**,
+  2 Dec 2026) and are in the downloadable build. DMA sound is how Falcon games, demos and
+  trackers play samples and music, beyond those ST-style chip-tunes. The crossbar is the Falcon's
+  mixer: it routes DMA playback (and later the DSP and the sound inputs) to the output. A real
+  MOD music player, **Paula 2.4**, plays a four-channel module at the correct speed and pitch at
+  the Falcon's usual 25 kHz rate, with good sound quality. An earlier report of gaps in the sound
+  was a fault in the recording script, not in the core.
 
-  A first version of the Falcon's own **DMA sound** and the **sound crossbar matrix** is working on
-  the board (2 Dec 2026). DMA sound is how Falcon games, demos and trackers play samples and music,
-  beyond those ST-style chip-tunes. The crossbar is the Falcon's mixer: it routes DMA playback (and
-  later the DSP and the sound inputs) to the output. A real MOD music player, **Paula 2.4**, plays a
-  four-channel module with good sound quality. It is not in the downloadable build yet: we are
-  checking for gaps in the sound reaching HDMI when DMA sound is used before it goes to main.
+  Next for sound is analogue output from the headphone socket (for when Sound out is Off), then
+  recording and the analogue-to-digital converter, the DSP, and proper 48 kHz resampling into HDMI.
 
   **How it works.** DMA sound mixes with the YM2149 and goes out over HDMI with the picture.
   Analogue sound from the headphone socket comes later, when Sound out is Off, so people using a
@@ -271,10 +282,11 @@ A few small video blemishes are listed in the Falcon README.
 
 This is a map of the work, not a timetable. Next:
 
-1. **DMA sound and the sound crossbar**, now in progress (see
-   [Work in progress](#work-in-progress)). YM2149 over HDMI is done. Analogue output for Sound out
-   Off (the board's headphone socket) comes after that. An S8 bomb seen once on the first boot after
-   writing it to flash is still being checked.
+1. **Analogue sound, recording, the DSP, and 48 kHz resampling.** YM2149 over HDMI, DMA sound
+   and the sound crossbar are done (flashed build DMA1b; see [What works now](#what-works-now)).
+   Next is analogue output for Sound out Off (the board's headphone socket), then recording and
+   the analogue-to-digital converter, the DSP, and proper 48 kHz resampling into HDMI. An S8 bomb
+   seen once on the first boot after writing it to flash is still being checked.
 2. **Make the processor as fast as a real 68030.** A long list of instruction timings is still a
    little slower than Motorola's manual. The list, and the order of work, is in the
    [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md#planned).
@@ -283,7 +295,7 @@ This is a map of the work, not a timetable. Next:
    picture size and position will come from the Falcon's own video timing registers, not from a
    fixed list of modes, so overscan and the custom resolutions used by games, demos and tools such
    as BlowUP can work later. The groundwork is the next screen step; the standard modes already work from a mode list.
-5. **The rest of the Falcon chipset:** SCSI-2 and IDE, then the DSP (DMA sound is above).
+5. **The rest of the Falcon chipset:** SCSI-2 and IDE (the DSP is with the sound work above).
 6. **Overscan and custom-resolution tuning** (games, demos, BlowUP / ScreenBlaster style modes),
    on top of the register-driven geometry. This comes after sound, IDE and SCSI, but it stays on
    the list.
@@ -470,7 +482,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop. SD card reads and writes work. FreeMiNT boots. YM2149 sound works over HDMI and is on by default (flashed build YM1). Now: DMA sound and the sound crossbar. Then analogue sound, hard disk (IDE/SCSI/ACSI), and overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop. SD card reads and writes work. FreeMiNT boots. YM2149 sound works over HDMI and is on by default. DMA sound and the sound crossbar work (flashed build DMA1b). Now: analogue sound, hard disk (IDE/SCSI/ACSI), and overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
 
 ### Methods
 

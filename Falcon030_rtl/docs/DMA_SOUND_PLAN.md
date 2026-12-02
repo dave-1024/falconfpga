@@ -1,6 +1,6 @@
-# DMA sound and the sound crossbar (DMA1)
+# DMA sound and the sound crossbar (DMA1b)
 
-Status: phase 1 on the `falcon` branch (`hdl/peri/falcon_dmasnd.v`). Not in flash, not on main.
+Status: in flash as **DMA1b** and on `main` (2 Dec 2026). Source: `hdl/peri/falcon_dmasnd.v` (`f05c153` + Falcon-exact rates in `b675cab`). Helper remains falcon1c.
 
 ## What the Falcon has
 
@@ -96,9 +96,31 @@ TOS 4.04 never writes $8939 at boot (only XBIOS `soundcmd`), so the PSG runs at 
 
 * `sim/tb_dmasnd.v` (iverilog): register read-back and reset values, 16-bit stereo at 49170 Hz, end of
   frame, loop reload with new registers, 8-bit stereo, gain, mic select, attenuation, 6.25 kHz mute,
-  STe-compatible 25/50 kHz tick counts at the Falcon 24585/49170 Hz rates.
+  STe-compatible 25/50 kHz tick counts at the Falcon 24585/49170 Hz rates. DONE, errs=0.
 * `sim/dmasnd/dmatest.s` -> AUTO\DMATEST.PRG: 10 s DMA 16-bit stereo sine (L 1024 Hz, R 2049 Hz,
-  -6 dBFS) through DMA play -> DAC, then 5 s YM 440 Hz.
+  -6 dBFS) through DMA play -> DAC, then 5 s YM 440 Hz. On the board, from flash: L 1024.4 Hz /
+  R 2048.8 Hz, both -9.3 dBFS, 0 dips, 0 phase jumps, no held runs, crosstalk about -42 dB; YM 440 Hz
+  at -30.1 dBFS, clean.
+
+## Board results (flash DMA1 / DMA1b, 2 Dec 2026)
+
+* **Isolation test** (`isotest.st`, four 5 s segments): YM 300 Hz + DMA 1200 Hz, then swapped, then
+  each alone. Every segment had full capture coverage, 0 held-sample runs, 0 dips, 0 phase jumps.
+  Combined levels matched the solo levels (YM -21.0 dBFS, DMA -9.3 dBFS); the unused tone sat at the
+  noise floor (about -64 dBFS). Clean.
+* **Choppiness** reported on the first MOD captures was a fault in the recording script
+  (`-use_wallclock_as_timestamps` plus a small ALSA queue), not a gap in the core. There are no gaps
+  in the sound reaching HDMI.
+* **MODs at 25 kHz:** a real player (Paula 2.4) plays at the correct tempo and pitch on DMA1b, with
+  the Falcon STE-compatible rates (24585 / 49170 / 12292 Hz). Tempo ratio vs a reference render was
+  1.000 at 25 kHz, interpolate off.
+* **50 kHz with interpolation** overloads the 16 MHz 030 (CPU load bar pegged, tempo around 0.58x).
+  That is expected on a real unaccelerated Falcon; it is not a DMA or IRQ fault. Pitch/DMA rate stayed
+  correct.
+* **PSG digi** (`psgdigi3`, 8 kHz and 16 kHz 440 Hz sines, then a drum sample): clean on DMA1b, no
+  bombs, no dropouts, no held samples, no clipping. Pitch 439.5 Hz at both rates (within about 0.1%
+  of Hatari Falcon: 8 kHz -0.035%, 16 kHz +0.102%). A small second harmonic is from the YM volume
+  curve.
 
 ## Next
 

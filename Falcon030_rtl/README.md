@@ -13,7 +13,21 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 ## Status (2 Dec 2026)
 
-Flash 0 holds **YM1** (falcon `02cf186`, 2 Dec 2026): SD1 plus YM2149 sound over HDMI (JT49 at
+Flash 0 holds **DMA1b** (falcon `b675cab`, 2 Dec 2026): YM1 plus Falcon DMA sound (`$FF8900-$FF8925`)
+and the sound crossbar/codec registers (`$FF8930-$FF8943`), in `hdl/peri/falcon_dmasnd.v` on clk_32.
+STE-compatible rates are the real Falcon ones (25.175 MHz / 256 / 2, 4, 8 = 49170 / 24585 / 12292 Hz;
+6.25 kHz still mutes). DMA playback mixes with the YM2149 into HDMI. The helper in flash is still
+**falcon1c** (`72ea3d8`; it identifies itself as `falcon1c, Dec  2 2026 11:38:23`). Written 2 Dec 2026,
+17:13-17:16 UK with op 53 (start `0x000000`, end `0x0497A00`, `< 0x500000`, no bulk erase), verified
+with op 66 ("Verify Flash successfully"). HDMI sound was checked on the board: an isolation test
+(YM 300 Hz + DMA 1200 Hz, then swapped, then each alone) was clean; Paula 2.4 plays MODs at the
+correct tempo and pitch at 25 kHz; 50 kHz with interpolation overloads the 16 MHz 030 (expected);
+PSG digi (`psgdigi3`) at 8 kHz and 16 kHz was clean, with pitch within about 0.1% of Hatari. Bitstream
+`falcon_DMA1b.fs`, md5 `b5dec0914827cabbc52c3103f3b66763`, Gowin V1.9.12.03, 0 errors,
+`timing_pairs` rc=0, no negative slack on any clock. clk_cpu030 Fmax **16.056 MHz** (16 MHz floor).
+CPU cycle counts are unchanged. Previous flash 0 was YM1.
+
+Earlier status: flash 0 held **YM1** (falcon `02cf186`, 2 Dec 2026): SD1 plus YM2149 sound over HDMI (JT49 at
 `$FF8800`, run-time Sound out Off / HDMI switch, helper option A / `falcon.ini` `var A=0|1`,
 default HDMI / `var A=1` in the ready-to-flash `falcon.ini`). Off keeps the `hdmi_640` DVI stream bit-identical to `DVI_OUTPUT(1)`; HDMI adds
 data islands and 48 kHz YM audio. I2S is left silent (analogue later). If a monitor or HDMI-to-DVI
@@ -110,7 +124,9 @@ S8f scored 1954 on the same test.
   counts are identical. All standard RGB and VGA modes work (M1f, still in SD1). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
 - Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
-- Not yet: analogue (I2S/headphone) output, DMA sound and codec (STE DMA sound is copied in but not wired), DSP 56001,
+- Done (DMA1b): Falcon DMA sound and the sound crossbar (`falcon_dmasnd.v`), mixed with the YM into HDMI.
+  Record/ADC, the DSP port and 48 kHz resampling are still stubs. See [docs/DMA_SOUND_PLAN.md](docs/DMA_SOUND_PLAN.md).
+- Not yet: analogue (I2S/headphone) output, record/ADC, DSP 56001,
   SCSI-2, IDE and ACSI, Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
   the F12 menu's Reset option.
 
@@ -123,7 +139,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 - `hdl/cpu030` — WF68K30L (local copy)
 - `hdl/atarist`, `hdl/fdc1772`, `hdl/ikbd`, `hdl/hdmi`, `hdl/misc`, `hdl/tang`,
   `hdl/helper` — local copies of the modules the Falcon build uses
-- `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and STE DMA sound (copied, not wired yet)
+- `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and a copy of STE DMA sound (unused; Falcon DMA is `hdl/peri/falcon_dmasnd.v`)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
 - `helper/` — the AE350 helper firmware source ("falcon1c", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
@@ -131,7 +147,9 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias).
   The blitter suite is `sim/blit/run.sh`.
 - `docs/DESIGN.md` — v1 design note. Some blocks have moved on since it was written:
-  the blitter and the keyboard ACIA/IKBD are real, not stubs.
+  the blitter and the keyboard ACIA/IKBD are real, not stubs; YM2149 (YM1) and DMA sound /
+  the crossbar (DMA1b) are also real.
+- `docs/DMA_SOUND_PLAN.md` — DMA sound and the sound crossbar (what is implemented, board results, what is next).
 - `docs/FALCON_LESSONS.md` — lessons and bugs found (ST-era list plus Falcon-era findings).
 - `BUILD.md` — step-by-step build, flash and SD card guide.
 
@@ -174,9 +192,9 @@ Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster styl
 IDE and SCSI, but stays on the list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
 type (see `docs/screen_modes_plan.md`).
 
-**Falcon hardware still to add:** DMA sound and the sound crossbar (now in progress; they will mix
-with the YM into HDMI sound), then analogue sound for Sound out Off, then SCSI-2 and IDE, then
-the DSP 56001. YM2149 over HDMI is in YM1.
+**Falcon hardware still to add:** analogue sound for Sound out Off, then record/ADC and 48 kHz
+resampling, then SCSI-2 and IDE, then the DSP 56001. YM2149 over HDMI is in YM1. DMA sound and
+the sound crossbar are in DMA1b.
 
 **Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
@@ -199,10 +217,15 @@ the DSP 56001. YM2149 over HDMI is in YM1.
   time; the Falcon core makes it a run-time setting so one bitstream serves both kinds of screen.
 - *Test plan.* With `off`, the picture must look unchanged on the capture device. With `hdmi`, record
   the capture device's audio while a YM test program plays.
-- *Now: DMA sound and the sound crossbar.* Falcon games, demos and trackers use DMA playback
-  (`$FFFF8900`). The crossbar routes DMA playback (and later the DSP and the sound inputs) to the
-  output, mixed with the YM, over HDMI. Analogue output for Sound out Off comes after that, then
-  the DSP.
+- *DMA sound and the sound crossbar (done, DMA1b, 2 Dec 2026).* Falcon games, demos and trackers
+  use DMA playback (`$FFFF8900`). The crossbar routes DMA playback (and later the DSP and the
+  sound inputs) to the output, mixed with the YM, over HDMI. Board checks: isolation test clean;
+  MODs play at the correct tempo and pitch at 25 kHz; 50 kHz with interpolation overloads the
+  16 MHz 030 (expected); rates match a real Falcon; PSG digi at 8/16 kHz was clean, pitch within
+  about 0.1% of Hatari. Details: [docs/DMA_SOUND_PLAN.md](docs/DMA_SOUND_PLAN.md).
+- *Next: analogue output, record/ADC, 48 kHz resampling, then the DSP.* Analogue output for
+  Sound out Off (the Console's headphone socket / I2S DAC) comes next, then recording and the
+  codec ADC, proper 48 kHz resampling into HDMI, and the DSP.
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`) and
 falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26) are in flash. The F12 menu's

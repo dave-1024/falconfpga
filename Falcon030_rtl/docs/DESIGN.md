@@ -2,6 +2,11 @@
 
 Copyright (C) 2026 FalconFPGA project (dave-1024). SPDX-License-Identifier: GPL-3.0-or-later.
 
+**Status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
+and the keyboard ACIA/IKBD are real, not stubs. YM2149 sound is real (JT49, flashed in YM1). Falcon
+DMA sound and the sound crossbar are real (`hdl/peri/falcon_dmasnd.v`, flashed in DMA1b); see
+[DMA_SOUND_PLAN.md](DMA_SOUND_PLAN.md). The tables below still describe the v1 stubs.
+
 **Goal v1:** Atari TOS 4.04 boots to the desktop with HDMI video, from SRAM, on the Tang Console 138K
 (GW5AST-LV138PG484AC1/I0, version C), with a real floppy drive A:.
 
