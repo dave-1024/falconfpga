@@ -12,7 +12,7 @@
   build guide (switches, defaults, flash map).
 - [TOS_COMPAT.md](TOS_COMPAT.md): which TOS versions work on the retired ST core. The Falcon
   loads TOS 4.04 from the SD card.
-- Current flash: Falcon build **M1f** (2 Dec 2026), with the HDMI picture buffer in DDR3, all standard screen modes and the processor timing fixes; see the top [README](../README.md).
+- Current flash: Falcon build **SD1** (2 Dec 2026), with the SD write fix, the HDMI picture buffer in DDR3, all standard screen modes and the processor timing fixes; helper **falcon1b**; see the top [README](../README.md).
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
   items that still apply to the Falcon are also listed on the root README.
 - [../Falcon030_rtl/README.md](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md):
@@ -43,7 +43,7 @@
 ## Helper (AE350) and debugging
 - [ST_HELPER.md](../Atarist_030_wip/docs/ST_HELPER.md), [../Falcon030_rtl/helper/README.md](../Falcon030_rtl/helper/README.md),
   [notes/SPI_SDC.md](../Atarist_030_wip/docs/notes/SPI_SDC.md).
-- The helper source is `Falcon030_rtl/helper/` (helper "falcon1", 30 Nov 2026). The old ST helper copy in
+- The helper source is `Falcon030_rtl/helper/` (helper "falcon1b", 2 Dec 2026). The old ST helper copy in
   `Atarist_030_wip/helper_fw/` was removed; it is still in the git history (before merge 99d292b).
 - [SD_WRITE_DEBUG.md](../Atarist_030_wip/docs/SD_WRITE_DEBUG.md), [DIAG_OVERLAY.md](../Atarist_030_wip/docs/DIAG_OVERLAY.md), [notes/DEBUG2.md](../Atarist_030_wip/docs/notes/DEBUG2.md).
 

@@ -13,7 +13,21 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 ## Status (2 Dec 2026)
 
-Flash 0 holds **M1f** (modes `95dafea`, 2 Dec 2026): all the standard Falcon screen modes work on the RGB and
+Flash 0 holds **SD1** (falcon `075f0e1`, 2 Dec 2026): M1f plus the ST core's SD write hardening
+(`WRITE_FIX(1)`, `HARDEN(1)` and `DEBUG_LOG(1)` on the `sd_card` instance in `falcon_top.sv`;
+`sd_err` was already wired to the FDC). Helper/MCU writes no longer jam in CMD24 (state 13).
+The helper in flash is **falcon1b** (`784b1ab`; console `mdown`/`mup`; it identifies itself as
+`falcon1b, Dec  2 2026 08:39:00`). Written 2 Dec 2026, 10:02-10:04 UK with op 53 (start
+`0x000000`, end `0x0487700`, `< 0x500000`, no bulk erase), verified with op 66 ("Verify Flash
+successfully"). A cold boot reached the desktop, and a helper upload including sector 739521
+(the one that had failed all morning) succeeded with 0 WERR, give-ups, timeouts or bad tokens.
+The GEM desktop was then used in 320×200 true colour. Bitstream `falcon_SD1.fs`, md5
+`01753cef74b0829b9526f0496453b2df`, Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, no negative
+slack on any clock. clk_cpu030 Fmax **16.556 MHz** (16 MHz floor), clk32_core 35.178 MHz,
+clk_sd80 123.757 MHz, clk_hdmi640_pix 69.104 MHz. CPU cycle counts are unchanged (the CPU sources
+are the same as M1f). Previous flash 0 was M1f.
+
+Earlier status: flash 0 held **M1f** (modes `95dafea`, 2 Dec 2026): all the standard Falcon screen modes work on the RGB and
 the VGA monitor setting (18 RGB and 16 VGA modes in the MODETEST run, see
 [docs/screen_modes_plan.md](docs/screen_modes_plan.md)). M1f is M1e plus the debug readout rows switched off
 (`DBG_HUD = 0` in `falcon_soc.v`; set it to 1 to draw them again). Written 2 Dec 2026, 06:56-06:59 UK with op 53
@@ -26,7 +40,7 @@ byte-identical to M1e, whose speed run matched). M1e (`falcon_M1e.fs` md5 `c9080
 Fmax 17.269 MHz) measured FrontBench **1970** / 1963 from flash; M1f was not re-run (it changes only the debug
 overlay). Previous flash 0 was M1e.
 
-Earlier status: flash 0 held **F1b** (`58945a8`, 1 Dec 2026): the HDMI frame buffer in RGB-monitor mode lives in
+Earlier still: flash 0 held **F1b** (`58945a8`, 1 Dec 2026): the HDMI frame buffer in RGB-monitor mode lives in
 **DDR3** (`falcon_ddr3_fb`) instead of the 640x240x12 block-RAM `u_fb`, and the WF68K30L core has the
 T10/T10b timing fix. Written 1 Dec 2026, 18:20-18:23 UK with op 53 (start `0x000000`, end
 `0x0483900`, `< 0x500000`, no bulk erase) and verified with op 66 ("Verify Flash successfully").
@@ -52,7 +66,7 @@ S8f scored 1954 on the same test.
   64-beat bursts (160-beat bursts time out).
 
 - TOS 4.04 from the SD card (`TOS404.IMG`) boots to the GEM desktop. Default monitor is VGA.
-- DDR3 HDMI frame buffer, the CPU timing fixes and all standard RGB and VGA screen modes are in flash (M1f).
+- DDR3 HDMI frame buffer, the CPU timing fixes, all standard RGB and VGA screen modes, and the SD write fix are in flash (SD1).
 - HDMI output is 640x480@60. The core runs native Falcon VGA 60 Hz or RGB 50 Hz timing (RGB is forced to a
   313-line 50 Hz beam). An occasional torn frame is accepted. Switch from the OSD (Settings > Monitor), or
   with `var V=1` in `falcon.ini`. TOS is mounted only if `falcon.ini` contains `drive4=/sd/TOS404.IMG`
@@ -67,17 +81,20 @@ S8f scored 1954 on the same test.
   **278%**, average **202%** (C5 120/237/169). ROM Access 37.175 s (C5 48.355 s).
 - Working: VIDEL boot modes, blitter, MFP, keyboard ACIA and IKBD, floppy A:, NVRAM/RTC, 14 MB ST-RAM,
   the instruction cache (ROM and ST-RAM) and the full data cache (ROM and ST-RAM) with write-allocate
-  in ST-RAM, SDRAM at 80 MHz.
+  in ST-RAM, SDRAM at 80 MHz, SD card reads and writes (SD1), EmuTOS 1.4 512 KB, FreeMiNT 1.19
+  (MMU memory-protection test passed with zero failures). A 320×200 true-colour GEM desktop has
+  been used on the board.
 - Being checked: S8 once bombed on the first boot after it was written to flash (bus error at
   `$E80000` on the TOS cold path); 5 forced cold boots of S8f from SRAM were clean. With S8 in
   flash 0 the USB debugger once stayed away until FPGA recovery mode was used (unproven lead).
 - Done (1-2 Dec 2026): the other Falcon screen modes through DDR3 and the SDRAM line-fetch port: 8-word bursts into a
   2-bank line buffer with the next line prefetched (about 10 MB/s to over 35 MB/s). A waiting CPU request goes
   ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
-  counts are identical. All standard RGB and VGA modes work (M1f). Open: overscan and custom resolutions
+  counts are identical. All standard RGB and VGA modes work (M1f, still in SD1). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
 - Not yet: DSP 56001, YM2149 / DMA sound and codec (JT49 and STE DMA sound are copied in but not wired),
-  SCSI-2 and IDE, EmuTOS, helper firmware cleanup.
+  SCSI-2, IDE and ACSI, Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
+  the F12 menu's Reset option.
 
 The timing goal is the MC68030 manual's cycle counts against zero-wait-state memory. If a count cannot match
 exactly, slightly faster is better than slower. No Fmax chasing beyond keeping clk_cpu030 at or above 16 MHz.
@@ -90,7 +107,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   `hdl/helper` — local copies of the modules the Falcon build uses
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 and STE DMA sound (copied, not wired yet)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — the AE350 helper firmware source ("falcon1", Falcon-only), plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon1b", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
   See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias).
@@ -142,18 +159,20 @@ type (see `docs/screen_modes_plan.md`).
 **Falcon hardware still to add:** wire the YM2149 (the JT49 copy already in the tree), then the
 Falcon's own DMA sound and codec, then SCSI-2 and IDE, then the DSP 56001.
 
-**Helper cleanup**, when that work is started. The firmware on the board is left as it is until then.
+**Helper cleanup.** falcon1 (F12 menu, Falcon-only options) and falcon1b (`mdown`/`mup`) are in
+flash. The F12 menu's Reset option still does not work.
 
 ## Known issues
 
 See the root README sections [What doesn't work (yet)](../README.md#what-doesnt-work-yet) and
 [Planned](../README.md#planned), and [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md).
 
-Open CPU/helper items still relevant here: SD card writes can corrupt images; helper serial uploads
-can stick until a half-finished transfer is closed; some user-mode prefetch bus-fault frames on the
+Open CPU/helper items still relevant here: some user-mode prefetch bus-fault frames on the
 board lack the FC/FB bits (not reproduced in simulation); turning on instruction tracing (T1) from
 supervisor mode just before a `BSR` can loop forever; a stale bus-fault flag on a chained late BERR
-is an open corner; the serial port can stall after one kind of blitter operation.
+is an open corner; the serial port can stall after one kind of blitter operation. The F12 menu's
+Reset option does not work yet. SD card writes and helper serial uploads, which could jam the card
+in CMD24 (state 13), were fixed in SD1 (`075f0e1`, flashed 2 Dec 2026).
 
 Video caveats still open: a few leftover pixels can appear on HDMI line 0, above the Falcon picture (cosmetic, also
 present on the old block-RAM buffer); the picture size and position still come from the standard mode list rather

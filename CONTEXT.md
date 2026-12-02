@@ -10,7 +10,7 @@ is retired for now.
 
 
 ## Repo layout and key docs
-- `Falcon030_rtl/`: the live Falcon core (branch `falcon`). Build `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. Helper source (falcon1, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
+- `Falcon030_rtl/`: the live Falcon core (branch `falcon`). Build `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. Helper source (falcon1b, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
 - `Atarist_030_wip/`: the ST/STE 68030 core, retired for now. Main build was `build_st_helper.tcl` (cart off, no SD debug);
   `debug_builds/` (e.g. `build_st_helper_hdn.tcl` = main + `SD_WRITE_DEBUG`), `build_legacy/` (retired scripts).
 - Docs: [`handoff/CONTEXT.md`](handoff/CONTEXT.md) (state, next steps) · `Atarist_030_wip/docs/TODO.md` (work order) ·
@@ -48,12 +48,17 @@ is retired for now.
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 
 ## Current state (2 Dec 2026)
-Flash 0 holds **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`, merged to `main`): all the standard Falcon screen
-modes work on RGB and VGA (18 + 16 modes checked on the board), the debug rows are off, clk_cpu030 Fmax 16.318 MHz,
-cycle counts unchanged. Next: sound, IDE and SCSI, then overscan and custom resolutions (register-driven geometry).
-Earlier: **F1b** (md5 `6dce60e91893f949f53170cd5d795961`): the HDMI frame buffer
-is in DDR3 (RGB-monitor mode; BSRAM 64 of 340) and the WF68K30L timing fix gives clk_cpu030 17.35 MHz
-with cycle counts unchanged. The summary below is older history.
+Flash 0 holds **SD1** (md5 `01753cef74b0829b9526f0496453b2df`, falcon `075f0e1`, merged to `main`):
+M1f plus the SD write fix (`WRITE_FIX`/`HARDEN`/`DEBUG_LOG` on in `falcon_top.sv`). Helper
+**falcon1b** is at 0x600000. Helper uploads no longer jam the card. All the standard Falcon screen
+modes work on RGB and VGA, including a 320×200 true-colour GEM desktop; the debug rows are off;
+clk_cpu030 Fmax 16.556 MHz; cycle counts unchanged; bitstream end `0x0487700`. FreeMiNT 1.19 boots
+(MMU test passed). Linux does not (the loader starts, then returns). The F12 menu's Reset option
+does not work yet. Next: sound, IDE and SCSI, then overscan and custom resolutions (register-driven
+geometry). Earlier: **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`); **F1b** (md5
+`6dce60e91893f949f53170cd5d795961`): the HDMI frame buffer is in DDR3 (RGB-monitor mode; BSRAM 64
+of 340) and the WF68K30L timing fix gives clk_cpu030 17.35 MHz with cycle counts unchanged. The
+summary below is older history.
 
 ## Earlier state (summary, 25 Nov 2026)
 Live work is the Falcon core on branch `falcon`. Flash 0 holds **7f0611e**: TOS 4.04 from the SD card

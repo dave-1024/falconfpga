@@ -1,8 +1,9 @@
 # AE350 helper firmware
 
-> **falcon1** (30 Nov 2026) is the Falcon-only helper: build it with `companion/build_companion.sh` and flash
-> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). The previous board image was
-> `osd3` (15 Oct 2026). Step-by-step build and flash, including `FALCON_TC` / `FALCON_SDK`: [BUILD.md](../BUILD.md).
+> **falcon1b** (2 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
+> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It adds console `mdown`/`mup`
+> (hold and release the left mouse button). It was preceded by **falcon1** (30 Nov 2026) and `osd3`
+> (15 Oct 2026). Step-by-step build and flash, including `FALCON_TC` / `FALCON_SDK`: [BUILD.md](../BUILD.md).
 >
 > Older build and boot notes live with the retired ST tree:
 > [`Atarist_030_wip/docs/BUILD.md`](../../Atarist_030_wip/docs/BUILD.md),
@@ -24,6 +25,14 @@ JTAG/serial bridge and is never reflashed.
   Save settings), Reset.
 - Kept: USB keyboard/mouse to IKBD, TOS 4.04 load from the SD card, floppy A:, NVRAM, the status link, and the
   remote console (`key`, `type`, `mouse`, `click`, `mount`, `w`/`c` reset, `osd`).
+
+## falcon1b changes (2 Dec 2026)
+- **`mdown` / `mup`.** Console commands that press and hold, or release, the left mouse button.
+  Mouse moves while the button is down keep it held, so a GEM popup can be opened with `mdown`,
+  the pointer moved over a control, and the choice taken with `mup`. Nothing else in the helper
+  changes. The board prints `FPGA-Companion for the AE350 (falcon1b, <date>)` on its console
+  (the flashed image is `falcon1b, Dec  2 2026 08:39:00`).
+
 ## What is here
 - `fpga-companion/`: **FPGA-Companion** by Till Harbaum / MiSTle-Dev (the MiSTeryNano helper MCU firmware), with an
   AE350 port in `src/ae350/` (`main.c`, `mcu_hw.c`, `console.c`, `usb.c`, the RTOS shim). Menu, config, FatFs, the
@@ -52,7 +61,7 @@ JTAG/serial bridge and is never reflashed.
 
 Both make `Falcon030_rtl/helper/companion/output/helper_companion.bin` and print its SHA-256 and size. If you see
 **"WARNING: no .bootloader section. Do not flash."**, do not flash that file. Every build has a different
-checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon1, <date>)`
+checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon1b, <date>)`
 on its console when it starts.
 
 **3. Flash** (from the Gowin Programmer folder; find `LOC` with `./programmer_cli --scan-cables` first):
@@ -72,7 +81,8 @@ on its console when it starts.
 ## Console
 BL616 USB serial (Linux `/dev/ttyUSB1`), 115200 8N1. `help` lists the commands: boot/reset (`c`, `w`), images
 (`ls`, `mount a <img>`, `eject`, `save`), files (`crc`, `scrc`, `get`, upload with `put`/`h`/`pend`), input
-(`key`, `type`, `mouse`, `click`), SD status (`sd`, `sdlog on`) and, with a `SD_WRITE_DEBUG` core, `sdwlog`,
+(`key`, `type`, `mouse`, `click`, `mdown`, `mup`), SD status (`sd`, `sdlog on`) and, with a
+`DEBUG_LOG` core (SD1 and the older `SD_WRITE_DEBUG` builds), `sdwlog`,
 `sdstate`, `sdrw` ([../docs/SD_WRITE_DEBUG.md](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md)).
 
 The console has no mkdir, rename, move or delete commands. To reorganise the SD card, take it out with the board

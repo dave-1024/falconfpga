@@ -9,9 +9,10 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (2 Dec 2026):** building from `main` makes the **M1f** bitstream (HDMI picture buffer in the
-> board's DDR3, all standard screen modes, CPU timing fixes, clk_cpu030 about 16.3 MHz). Keep the bitstream end
-> below `0x500000`; M1f ends at `0x04AB000` (F1b ended at `0x0483900`).
+> **What you get (2 Dec 2026):** building from `main` makes the **SD1** bitstream (M1f plus the SD write
+> fix, HDMI picture buffer in the board's DDR3, all standard screen modes, CPU timing fixes,
+> clk_cpu030 about 16.6 MHz). Keep the bitstream end below `0x500000`; SD1 ends at `0x0487700`
+> (M1f ended at `0x04AB000`).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
 "This is not a product" in the main [README](../README.md) before you buy anything.
@@ -38,7 +39,7 @@ Project overview: the top [README](../README.md). Technical status:
 2. **Gowin Programmer** (`programmer_cli`), which comes with Gowin EDA.
 3. **git**, to download the code.
 4. Your own **TOS 4.04** image (512 KB). Atari TOS is not in this repository.
-5. To build the **helper** firmware ("falcon1", the Falcon-only helper; needed once if your board
+5. To build the **helper** firmware ("falcon1b", the Falcon-only helper; needed once if your board
    still has an older helper, otherwise optional):
    - The **Andes AST v5.1.1** toolchain (`nds32le-elf-newlib-v5`), from GitHub
      `andestech/Andes-Development-Kit`, release `ast-v5_1_1-release-linux`.
@@ -113,8 +114,9 @@ fails, do not flash the result.
 ## 4. Build the helper (optional)
 
 The helper is a small program that lives on the board. It looks after the SD card, floppy
-images, USB keyboard and mouse, and the F12 on-screen menu. The current helper is **falcon1**
-(30 Nov 2026, Falcon-only). If your board has an older helper, build and flash falcon1 once.
+images, USB keyboard and mouse, and the F12 on-screen menu. The current helper is **falcon1b**
+(2 Dec 2026, Falcon-only; it adds console commands to hold and release the left mouse button).
+If your board has an older helper, build and flash falcon1b once.
 The F12 menu itself needs a core from 30 Nov 2026 or later.
 
 **On Linux:**

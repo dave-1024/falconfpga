@@ -16,16 +16,20 @@ before you buy any hardware because of this repository. Please also read the [Cr
 this work stands on cores and tools written by other people.
 
 **Where it stands (2 Dec 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
-HDMI video work, and the on-screen menu appears when you press **F12**. Usual tests such as
-GEMBENCH and FrontBench run. The processor's caches are on, as on a real Falcon, and the memory chips
-run at 80 MHz. The board's flash now holds core build **M1f** (2 Dec 2026) and the Falcon-only
-helper **falcon1**. **All the standard Falcon screen modes now work**, on both the RGB monitor setting
-and the VGA monitor setting: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual
-widths and heights (including the 400-line interlaced modes), and the ST low / medium / high modes.
+HDMI video work, and the on-screen menu appears when you press **F12** (its Reset option does not
+work yet). Usual tests such as GEMBENCH and FrontBench run. The processor's caches are on, as on a
+real Falcon, and the memory chips run at 80 MHz. The board's flash now holds core build **SD1**
+(2 Dec 2026) and the Falcon-only helper **falcon1b**. **All the standard Falcon screen modes now
+work**, on both the RGB monitor setting and the VGA monitor setting: 2, 4, 16 and 256 colours and
+16-bit true colour, in the usual widths and heights (including the 400-line interlaced modes), and
+the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 The picture buffer lives in the board's **DDR3 memory**, the processor clock comes out above the 16 MHz
 floor, and every instruction takes exactly the same number of clock ticks as before. TOS alert boxes
-(such as "Save Desktop?") work. EmuTOS also boots. Sound, hard disk and the Falcon's DSP chip are
-not ready yet, and overscan and custom (BlowUP-style) resolutions are planned for later.
+(such as "Save Desktop?") work. EmuTOS also boots. Reading and writing the SD card both work (a write
+fault that could jam the card was fixed in this build). FreeMiNT boots, and the processor's memory
+protection works. Sound, hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image
+was tried: the loader starts, then returns to the TOS desktop. Overscan and custom (BlowUP-style)
+resolutions are planned for later.
 
 The live source is on the [`falcon`](https://github.com/dave-1024/falconfpga/tree/falcon) branch.
 A step-by-step guide to building and flashing it is in
@@ -34,7 +38,7 @@ More technical status is in the
 [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
 This GitHub repository's default branch is `main`; clone or check out `falcon` for the live source.
 
-**[Download a ready-to-flash build](falcon_built/)** — the M1f bitstream, the falcon1 helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
+**[Download a ready-to-flash build](falcon_built/)** — the SD1 bitstream, the falcon1b helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
 
 > **Build only with Gowin EDA V1.9.12.03.** A later version (V1.9.12.04) has been seen to give a
 > black screen with no picture, even when the build itself succeeds. Thanks to **Łukasz Jokiel**
@@ -42,6 +46,12 @@ This GitHub repository's default branch is `main`; clone or check out `falcon` f
 > NanoMig cores. Details are in the [build guide](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/BUILD.md).
 
 ## Screenshots
+
+![The Falcon core's GEM desktop in 320x200 true colour, with a window showing a colour grid](docs/img/falcon_truecolour_desktop.png)
+
+The Falcon core's GEM desktop, running in 320×200 true colour (65,536 colours), with a window
+showing a colour grid. The desktop icons and menu bar are visible behind it. Taken from the HDMI
+output on 2 December 2026, on the flashed SD1 build.
 
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
@@ -93,14 +103,15 @@ frames the on-screen settings menu is still open on top of the test pattern. The
 - **EmuTOS** (the free replacement for TOS) 1.4, 512 KB version, boots to the desktop, and its alert
   boxes work too.
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
-  the SD card. The menu needs a core from 30 Nov 2026 or later (build O1b onward).
-- A **new Falcon-only helper** ("falcon1", the small program that looks after the SD card, the
+  the SD card. The menu needs a core from 30 Nov 2026 or later (build O1b onward). The menu's
+  Reset option does not work yet.
+- A **new Falcon-only helper** ("falcon1b", the small program that looks after the SD card, the
   menu and the keyboard). The old ST/STE options are gone: one floppy drive (A:), the TOS image,
   the monitor setting, and a reset.
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. The default is VGA. You can switch to
   RGB from the on-screen menu (Settings > Monitor). An occasional torn frame is accepted.
-- **All the standard Falcon screen modes** (flashed build M1f, 2 Dec 2026). Every mode TOS offers
+- **All the standard Falcon screen modes** (first flashed in M1f, still in SD1, 2 Dec 2026). Every mode TOS offers
   through "Set Video" works on HDMI, in both monitor settings: on the RGB setting 320x200 and 640x200
   in 2, 4, 16 and 256 colours and 16-bit true colour, the 400-line interlaced modes, and ST low /
   medium / high; on the VGA setting 320x240, 640x480, 320x480 and 640x240 in every colour depth, and
@@ -109,6 +120,11 @@ frames the on-screen settings menu is still open on top of the test pattern. The
   SDRAM in bigger bursts, one line ahead, at over 35 MB/s, while the processor always goes first and
   never waits longer than before; two video bugs in the VGA modes were fixed on the way. The debug
   overlay at the bottom of the picture is gone.
+- **Reading and writing the SD card** both work (flashed build SD1, 2 Dec 2026). A write fault that
+  could jam the card, and that stopped helper file uploads, was fixed by turning on the same SD
+  write hardening the earlier ST core already used.
+- **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection (the 68030 MMU)
+  passed its test with no failures.
 - **14 MB** of the Falcon's main memory (ST-RAM). The extra "fast RAM" from the earlier ST test bed
   is not part of this Falcon build.
 - The **blitter** (a chip that draws blocks of graphics), the floppy drive, the keyboard, and the
@@ -148,8 +164,11 @@ Parts of the Falcon that are not finished:
 
 - **Sound.** The old ST sound chip (YM2149 / PSG) is not wired up yet. The Falcon's own DMA sound
   and codec are not wired up either.
-- **Hard disk.** SCSI-2 and IDE are only placeholders. They will be new work.
+- **Hard disk.** SCSI-2, IDE and ACSI are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
+- **The on-screen menu's Reset option** does not work yet (the rest of the F12 menu does).
+- **Linux.** A Linux disk image was tried: the loader starts and shows its banner, then returns to
+  the TOS 4.04 desktop. The kernel does not start. That image was built for the earlier ST core.
 
 **Screen modes.** The standard Falcon modes all work (see [What works now](#what-works-now)). What
 does not work yet is everything outside that standard list: **overscan** (a picture bigger than the
@@ -161,22 +180,21 @@ appear on the very top HDMI line, above the picture, in some modes.
 
 Open problems still carried over from the earlier work:
 
-- **Writing to the SD card can go wrong.** Copying from a floppy image to a hard disk image has
-  failed after about one file, and a floppy image was once found with the wrong data written into
-  it. Reading is fine. Keep backups, and do not trust data written to images yet.
-- **Uploading files** to the SD card over the helper's serial link can fail until a half-finished
-  transfer is closed. That transfer path has been flaky.
 - A few **processor bugs** are still open (rare crash reports, a trace mode that can loop, and a
   serial-port stall after one kind of blitter operation). Details are in the Falcon README.
 - There is **no maths co-processor (FPU)**. A real stock Falcon has none either.
+
+The older notes that writing to the SD card, and uploading files over the helper's serial link,
+could fail were about a write path that could jam the card. That is fixed in the flashed SD1
+build (2 Dec 2026): helper uploads and other SD writes have been checked on the board.
 
 A few small video blemishes are listed in the Falcon README.
 
 ## Work in progress
 
 - **Nothing is half-finished on the screen side right now.** The screen-mode work (started 1 Dec 2026) is
-  done for the standard modes and is in the flashed build **M1f** (2 Dec 2026). The next items are on the
-  [Planned](#planned) list.
+  done for the standard modes and is in the flashed build **SD1** (2 Dec 2026), which also carries the
+  SD write fix. The next items are on the [Planned](#planned) list.
 
   Done (1-2 Dec 2026):
   - **DDR3 frame buffer (F1b).** The GEM desktop, TOS alert boxes and FrontBench all display through
@@ -193,6 +211,10 @@ A few small video blemishes are listed in the Falcon README.
   - **DDR3 write-port workaround:** two dummy words first, about 90 MB/s writes, even while reads
     run at the same time (details in [SOM DDR3 faults](#som-ddr3--faults-that-were-not-published)).
   - **Debug overlay taken off the picture** (M1f).
+  - **SD card writes** (SD1): helper file uploads no longer jam the card. The same write hardening
+    the earlier ST core already used is now on in the Falcon core.
+  - **Helper falcon1b:** console commands to hold and release the left mouse button, used to open
+    GEM popups reliably while making the true-colour desktop screenshot.
 
 ## Planned
 
@@ -213,7 +235,9 @@ This is a map of the work, not a timetable. Next:
    on top of the register-driven geometry. This comes after sound, IDE and SCSI, but it stays on
    the list.
 7. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
-   menu now shows on the screen, and the ST-only drive options are gone. More may follow.
+   menu now shows on the screen, and the ST-only drive options are gone. Helper **falcon1b**
+   (2 Dec 2026) adds a way to hold the mouse button from the console. The menu's Reset option
+   still needs a fix.
 
 Later: more EmuTOS testing, and using NetBSD as another processor test.
 
@@ -392,7 +416,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA (flashed build M1f). Next: sound, then hard disk (IDE/SCSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup. See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop (flashed build SD1). SD card reads and writes work. FreeMiNT boots. Next: sound, then hard disk (IDE/SCSI/ACSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
 
 ### Methods
 

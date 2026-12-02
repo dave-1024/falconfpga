@@ -902,3 +902,20 @@ commit that those sources do not state.
   or faster than C3 on every test. *Lesson:* a buffered fill word can go stale if something else
   writes memory while the CPU is idle; clear it on those writes and after idle, and add a
   directed test for that case before a board build.
+
+- **SD write jam on helper/MCU writes (SD1, 2 Dec 2026).** *Symptom:* from about 07:50 UK, every
+  helper upload hung with "SDC: write timeout on sector 739521" and the card stuck in state 13
+  until a reload. Reads still worked. Directory (file-name) writes went through; the following
+  data write always landed on the same first free sector. Core writes into a floppy image
+  (FreeMiNT) still worked, so the card itself could still take writes. *Cause:* the Falcon core
+  had not enabled the ST core's SD write hardening (`WRITE_FIX` / `HARDEN` in `sd_card` /
+  `sd_rw.v`). Without them, a write command the card did not answer was never retried, and the
+  core sat in CMD24 (state 13). *Fix (`075f0e1`):* `falcon_top.sv` instantiates `sd_card` with
+  `WRITE_FIX(1)`, `HARDEN(1)`, `DEBUG_LOG(1)` (`sd_err` was already wired to the FDC). *Board:*
+  an SRAM test and the flash-0 write of `falcon_SD1.fs` (md5 `01753cef74b0829b9526f0496453b2df`)
+  both uploaded including sector 739521, with 0 WERR, give-ups, timeouts or bad tokens. Fmax
+  clk_cpu030 16.556 MHz, `timing_pairs` rc=0, TNS 0. Flashed 2 Dec 2026, 10:02-10:04 UK, end
+  `0x0487700`, verified with op 66. Helper **falcon1b** (`784b1ab`) is also in flash. *Lesson:*
+  a write fix already proven on the ST core is still off until it is switched on in the Falcon
+  top; a hang that always hits the same sector can be the first free cluster of every new file,
+  not a worn card.
