@@ -75,6 +75,8 @@ module falcon_soc (
     output wire        cpu_halted_n,
     output wire [15:0] ym_sample,        // BLI-35: YM mix, clk_cpu domain, held 256 clk after ym_tog changes
     output wire        ym_tog,
+    output wire [15:0] snd_l, snd_r,     // DMA1: Falcon DAC mix (DMA sound + PSG via the crossbar), clk_32, held 512 clk after snd_tog
+    output wire        snd_tog,
     // raw mount path (clk_32), for the colour-bar debug tray / helper port_status
     input  wire        dbg_mnt,          // sd_card image_mounted[4] pulse
     input  wire [31:0] dbg_mnt_size,
@@ -281,6 +283,7 @@ module falcon_soc (
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
+        .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
         .p_sel_blt(p_sel_blt), .p_uds(p_uds), .p_lds(p_lds), .blt_rdata(blt_rdata), .blt_done(blt_done),
         .blt_br(blt_br), .blt_bg(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
         .p_iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack),
@@ -311,6 +314,7 @@ module falcon_soc (
     wire [255:0] dbg_io_ring, dbg_pc_ring;
 
     // ---- blitter $FF8A00 (falcon_blitter.v wraps the proven stBlitter.sv) ----
+    wire        p_sel_snd;
     wire        p_sel_blt, p_uds, p_lds, blt_done, blt_br, blt_bg, cpu_cyc_tog, blt_irq_n;
     wire [15:0] blt_rdata;
     wire [127:0] blt_dbg;
@@ -343,14 +347,51 @@ module falcon_soc (
     always @(posedge clk_32) dma_cs_d <= dma_cs;
     wire dma_wr_stb = dma_cs && !dma_cs_d && !p_rw;
 
+    // DMA1: the arbiter's DMA port is shared by the floppy DMA and the DMA sound fetch. Owner mux in clk_32,
+    // outputs registered (the controller samples them in clk_sd, keep that a flop-to-flop path). The owner only
+    // changes while the registered request, the current owner's request and the ack are all low; floppy first.
+    wire        fdc_req, fdc_we, snd_mreq;
+    wire [23:1] fdc_a, snd_ma;
+    wire [15:0] fdc_d;
+    reg         own_snd = 1'b0;
+    reg         dma_req_r = 1'b0, dma_we_r = 1'b0;
+    reg  [23:1] dma_a_r = 23'd0;
+    reg  [15:0] dma_d_r = 16'h0000;
+    wire        own_req = own_snd ? snd_mreq : fdc_req;
+    always @(posedge clk_32) begin
+        dma_req_r <= own_req;
+        dma_we_r  <= own_snd ? 1'b0 : fdc_we;
+        dma_a_r   <= own_snd ? snd_ma : fdc_a;
+        dma_d_r   <= fdc_d;
+        if (!dma_req_r && !own_req && !dma_ack) own_snd <= fdc_req ? 1'b0 : snd_mreq ? 1'b1 : own_snd;
+    end
+    assign dma_req = dma_req_r; assign dma_we = dma_we_r; assign dma_a = dma_a_r; assign dma_d = dma_d_r;
+    wire        fdc_ack = dma_ack && !own_snd;
+    wire        snd_mack = dma_ack && own_snd;
+
+    // DMA1: DMA sound + crossbar
+    wire        snd_done, sndint, soundint;
+    wire [15:0] snd_rdata;
+    reg  [15:0] snd_wd32 = 16'h0000;
+    always @(posedge clk_32) snd_wd32 <= p_wdata;
+    falcon_dmasnd dmasnd (
+        .clk(clk_32), .reset(por | user_reset),
+        .sel(p_sel_snd), .a(p_a[6:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(snd_wd32),
+        .rdata(snd_rdata), .done(snd_done),
+        .m_req(snd_mreq), .m_a(snd_ma), .m_ack(snd_mack), .m_q(dma_q),
+        .sndint(sndint), .soundint(soundint),
+        .ym_sample(ym_sample), .ym_tog(ym_tog),
+        .out_l(snd_l), .out_r(snd_r), .out_tog(snd_tog)
+    );
+
     wire fdc_irq;
     falcon_fdc fdc (
         .clk_32(clk_32), .clk8_en(clk8_en), .reset(por | user_reset),
         .sel_dma(dma_cs && p_sel_dma), .sel_addr(dma_cs && p_sel_dmaaddr),
         .a(p_a[3:1]), .rw(p_rw), .wr_stb(dma_wr_stb), .din(p_wdata), .dout(fdc_cpu_d),
         .irq(fdc_irq), .ym_porta(ym_porta),
-        .ram_req(dma_req), .ram_we(dma_we), .ram_a(dma_a), .ram_wdata(dma_d),
-        .ram_ack(dma_ack), .ram_rdata(dma_q),
+        .ram_req(fdc_req), .ram_we(fdc_we), .ram_a(fdc_a), .ram_wdata(fdc_d),
+        .ram_ack(fdc_ack), .ram_rdata(dma_q),
         .img_mounted(fdc_img_mounted), .img_size(fdc_img_size), .img_wp(fdc_img_wp),
         .sd_lba(fdc_sd_lba), .sd_rd(fdc_sd_rd), .sd_wr(fdc_sd_wr), .sd_ack(fdc_sd_ack),
         .sd_err(fdc_sd_err), .sd_buff_addr(fdc_sd_buff_addr), .sd_dout(fdc_sd_dout),
@@ -416,9 +457,9 @@ module falcon_soc (
         .rx(1'b1), .tx()
     );
 
-    // GPIP: Hybrid030 / DESIGN.md. GPIP7 reads 1 (no sound DMA). GPIP5 = !FDC IRQ
+    // GPIP: Hybrid030 / DESIGN.md. DMA1: GPIP7 = SNDINT, timer A input = SOUNDINT (falcon_dmasnd, 1 = idle). GPIP5 = !FDC IRQ
     // (IDE later shares it). GPIP4 = !ACIA IRQ. GPIP3 = blitter INTn (low = done), as atarist.v.
-    wire [7:0] mfp_gpio_in = {1'b1, 1'b1, !fdc_irq, !acia_irq, blt_irq_n, 2'b11, 1'b1};
+    wire [7:0] mfp_gpio_in = {sndint, 1'b1, !fdc_irq, !acia_irq, blt_irq_n, 2'b11, 1'b1};
     wire       mfp_int;
     assign mfp_irq = mfp_int;
     assign mfp_vector = mfp_d;   // during IACK, mfp.v puts the vector on dout
@@ -430,7 +471,7 @@ module falcon_soc (
         .serial_status_out(),
         .serial_data_out_available(), .serial_strobe_out(1'b0), .serial_data_out(),
         .serial_data_in_free(), .serial_strobe_in(1'b0), .serial_data_in(8'd0),
-        .clk_ext(clk_mfp_en), .t_i({tb_de, 1'b0}), .i(mfp_gpio_in)
+        .clk_ext(clk_mfp_en), .t_i({tb_de, soundint}), .i(mfp_gpio_in)
     );
 
     wire        nat_go;     // VID-SPLIT 3: native line start (RGB frame-buffer decode)
