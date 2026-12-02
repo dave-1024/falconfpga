@@ -14,7 +14,8 @@
     ide0_fw=<text>          IDENTIFY firmware revision, up to 8 characters
     ide0_swap=auto|0|1      data byte order: 0 = image holds the bytes as the Falcon sees them in
                             memory (Hatari images, Linux mkfs.fat images), 1 = raw dump of a real
-                            Falcon disk (PC byte order), auto (default) = look at sector 0
+                            Falcon disk (PC byte order). Default 0: raw sectors, no
+                            look inside the image. auto (opt-in) = guess from sector 0
     (ide1... the same for the slave)
 
   Default model when ide0_model is not set: the image file name without the extension (Hybrid030
@@ -39,7 +40,7 @@
 static char ide_model[FALCON_IDE_UNITS][41];
 static char ide_serial[FALCON_IDE_UNITS][21];
 static char ide_fw[FALCON_IDE_UNITS][9];
-static int  ide_swap_cfg[FALCON_IDE_UNITS] = { -1, -1 };   /* -1 auto, 0, 1 */
+static int  ide_swap_cfg[FALCON_IDE_UNITS] = { 0, 0 };     /* -1 auto (opt-in), 0 (default: raw sectors as-is), 1 */
 static int  ide_swap_used[FALCON_IDE_UNITS];
 static char ide_model_used[FALCON_IDE_UNITS][41];
 
@@ -80,14 +81,14 @@ void falcon_ide_ini_write(FIL *file) {
   char str[64];
   int any = 0;
   for(int u = 0; u < FALCON_IDE_UNITS; u++) {
-    if(ide_model[u][0] || ide_serial[u][0] || ide_fw[u][0] || ide_swap_cfg[u] >= 0) {
+    if(ide_model[u][0] || ide_serial[u][0] || ide_fw[u][0] || ide_swap_cfg[u] != 0) {
       if(!any) f_puts("\n; IDE hard disks (the image itself is drive2= / drive3=)\n", file);
       any = 1;
     }
     if(ide_model[u][0])  { snprintf(str, sizeof(str), "ide%d_model=%s\n", u, ide_model[u]);  f_puts(str, file); }
     if(ide_serial[u][0]) { snprintf(str, sizeof(str), "ide%d_serial=%s\n", u, ide_serial[u]); f_puts(str, file); }
     if(ide_fw[u][0])     { snprintf(str, sizeof(str), "ide%d_fw=%s\n", u, ide_fw[u]);         f_puts(str, file); }
-    if(ide_swap_cfg[u] >= 0) { snprintf(str, sizeof(str), "ide%d_swap=%d\n", u, ide_swap_cfg[u]); f_puts(str, file); }
+    if(ide_swap_cfg[u] != 0) { snprintf(str, sizeof(str), "ide%d_swap=%s\n", u, ide_swap_cfg[u] < 0 ? "auto" : "1"); f_puts(str, file); }
   }
 }
 
