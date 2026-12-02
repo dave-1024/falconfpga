@@ -56,8 +56,13 @@ YM1 plus Falcon DMA sound and the sound crossbar, with real Falcon sample rates.
 All the standard Falcon screen modes work on RGB and VGA, including a 320×200 true-colour GEM
 desktop; the debug rows are off; clk_cpu030 Fmax **16.056 MHz**; cycle counts unchanged; bitstream
 end `0x0497A00`. FreeMiNT 1.19 boots (MMU test passed). Linux does not (the loader starts, then
-returns). The F12 menu's Reset option does not work yet. Next: analogue sound, record/ADC, the DSP,
-48 kHz resampling, then IDE and SCSI, then overscan and custom resolutions. Ready-to-flash zip:
+returns). The F12 menu's Reset option does not work yet. Sound playback is done (DMA at
+49170/24585/12292 Hz, YM, and YM sample playback, checked on the board). Analogue out and
+48 kHz resampling are parked (2 Dec 2026): sound is HDMI only; revisit 48 kHz only if a
+display has problems. Next after the TRAKPLAY crash investigation: recording with a built-in
+test tone (500 Hz / 1 kHz, one tone per channel, F12 option to swap left/right); the board
+has no audio input. The DSP is separate, later. Then IDE and SCSI, then overscan and custom
+resolutions. Ready-to-flash zip:
 `falcon_built/falconfpga_tang138k_DMA1b_2026-12-02.zip`. Earlier the same day: **YM1** (md5
 `fca166f2eae47df02d0cca00436db01f`); **SD1** (md5 `01753cef74b0829b9526f0496453b2df`, end
 `0x0487700`, helper falcon1b, Fmax 16.556 MHz); **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`);

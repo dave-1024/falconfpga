@@ -122,6 +122,17 @@ TOS 4.04 never writes $8939 at boot (only XBIOS `soundcmd`), so the PSG runs at 
   of Hatari Falcon: 8 kHz -0.035%, 16 kHz +0.102%). A small second harmonic is from the YM volume
   curve.
 
-## Next
+## Next (decisions, 2 Dec 2026)
 
-Analogue output, record/ADC, DSP SSI connection (when the DSP exists), proper 48 kHz resampling.
+Sound playback is done: DMA at 49170 / 24585 / 12292 Hz, the YM2149, and YM sample playback,
+all checked on the board.
+
+- **Analogue (headphone / line) output:** parked for now. Sound is HDMI only.
+- **48 kHz resampling into HDMI:** parked. Not critical, because current displays and capture
+  devices play the native Falcon rates fine. Revisit only if a display has problems.
+- **Recording:** the Tang Console has no audio input (a real input would need an add-on such
+  as a Pmod). The plan is a built-in test tone on the record path: 500 Hz on one channel and
+  1 kHz on the other, with an F12 menu option to swap left and right, so a record-then-playback
+  check proves recording works and software that uses recording does not hang. Planned next
+  after the TRAKPLAY crash investigation.
+- **DSP:** separate work, for later (including the SSI connection once the DSP exists).

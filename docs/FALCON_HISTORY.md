@@ -190,6 +190,4 @@ screenshot on the front page).
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
 2. The Falcon core, which is what `main` now holds. See the front page for what works and what's
-   next (analogue sound, hard disk, overscan and custom resolutions, the remaining 68030 timing
-   work, the rest of the Falcon chipset, and the helper cleanup, including the F12 menu's Reset
-   option).
+   next.

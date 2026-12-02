@@ -126,11 +126,17 @@ S8f scored 1954 on the same test.
   counts are identical. All standard RGB and VGA modes work (M1f, still in DMA1b). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
 - Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
-- Done (DMA1b): Falcon DMA sound and the sound crossbar (`falcon_dmasnd.v`), mixed with the YM into HDMI.
-  Record/ADC, the DSP port and 48 kHz resampling are still stubs. See [docs/DMA_SOUND_PLAN.md](docs/DMA_SOUND_PLAN.md).
-- Not yet: analogue (I2S/headphone) output, record/ADC, DSP 56001,
-  SCSI-2, IDE and ACSI, Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
-  the F12 menu's Reset option.
+- Done (DMA1b): Falcon DMA sound and the sound crossbar (`falcon_dmasnd.v`), mixed with the YM into HDMI,
+  at the Falcon rates 49170 / 24585 / 12292 Hz; YM sample playback also checked on the board.
+  See [docs/DMA_SOUND_PLAN.md](docs/DMA_SOUND_PLAN.md).
+- Sound decisions (2 Dec 2026): analogue (I2S/headphone) output and 48 kHz resampling are parked
+  (sound is HDMI only; revisit 48 kHz only if a display has problems). Next after the TRAKPLAY
+  crash investigation: recording with a built-in test tone (500 Hz / 1 kHz, one per channel,
+  F12 option to swap left/right); the Tang Console has no audio input. The DSP is later and
+  separate. Record/ADC and the DSP port remain stubs for now.
+- Not yet: recording (planned as above), DSP 56001, SCSI-2, IDE and ACSI, Linux (the Atari
+  bootstrap starts, then returns to the TOS 4.04 desktop), the F12 menu's Reset option.
+  Analogue output is parked.
 
 The timing goal is the MC68030 manual's cycle counts against zero-wait-state memory. If a count cannot match
 exactly, slightly faster is better than slower. No Fmax chasing beyond keeping clk_cpu030 at or above 16 MHz.
@@ -194,16 +200,17 @@ Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster styl
 IDE and SCSI, but stays on the list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
 type (see `docs/screen_modes_plan.md`).
 
-**Falcon hardware still to add:** analogue sound for Sound out Off, then record/ADC and 48 kHz
-resampling, then SCSI-2 and IDE, then the DSP 56001. YM2149 over HDMI is in YM1. DMA sound and
-the sound crossbar are in DMA1b.
+**Falcon hardware still to add:** recording with a built-in test tone (see Sound below), then
+SCSI-2 and IDE, then the DSP 56001. Analogue output and 48 kHz resampling are parked
+(2 Dec 2026). YM2149 over HDMI is in YM1. DMA sound and the sound crossbar are in DMA1b
+(playback done).
 
 **Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
 - *YM2149 first (done).* The stub in `hdl/peri/falcon_ym_stub.v` (registers only, no sound) was replaced by
   José Tejada's JT49 (`hdl/jt49`, the same copy the ST core in `Atarist_030_wip/` uses) at
   `$FFFF8800-$FFFF88FF`, keeping the stub's register mirroring and port A outputs (floppy select,
-  DSP reset). Its output feeds the HDMI audio path; the I2S path is still silent (analogue later).
+  DSP reset). Its output feeds the HDMI audio path; the I2S path is still silent (analogue parked for now).
 - *Output switch (done).* `var A=0|1` in `falcon.ini`, and a "Sound out" item in the F12 Settings menu, sent
   to the core as helper option A. The ready-to-flash `falcon.ini` and the development board default
   to `1` / HDMI. If a monitor or an HDMI-to-DVI adapter or cable shows no picture, use `0` / Off.
@@ -212,7 +219,7 @@ the sound crossbar are in DMA1b.
     current builds.
   - `hdmi`: full HDMI 1.4a (Sameer Puri's encoder, `hdl/hdmi`): AVI/SPD/audio InfoFrames, audio clock
     regeneration and 48 kHz 16-bit stereo sample packets in the data islands.
-  - Later, `off` becomes analogue output on the Console's headphone socket (the I2S DAC).
+  - Analogue output on the Console's headphone socket (the I2S DAC) is parked for now; sound is HDMI only.
 - *Why a switch.* The ST core found that HDMI data islands make a DVI-only sink drop the picture:
   David's Dell monitor on its DVI input showed nothing with `DVI_OUTPUT = 0` (see
   `Atarist_030_wip/README.md`, "Video output: HDMI or DVI"). The ST core chose DVI or HDMI at compile
@@ -225,9 +232,14 @@ the sound crossbar are in DMA1b.
   MODs play at the correct tempo and pitch at 25 kHz; 50 kHz with interpolation overloads the
   16 MHz 030 (expected); rates match a real Falcon; PSG digi at 8/16 kHz was clean, pitch within
   about 0.1% of Hatari. Details: [docs/DMA_SOUND_PLAN.md](docs/DMA_SOUND_PLAN.md).
-- *Next: analogue output, record/ADC, 48 kHz resampling, then the DSP.* Analogue output for
-  Sound out Off (the Console's headphone socket / I2S DAC) comes next, then recording and the
-  codec ADC, proper 48 kHz resampling into HDMI, and the DSP.
+- *Next (decisions, 2 Dec 2026).* Analogue output (headphone / line, I2S DAC) and 48 kHz
+  resampling into HDMI are parked. Sound is HDMI only. 48 kHz is not critical, because current
+  displays and capture devices play the native Falcon rates fine; revisit only if a display
+  has problems. Recording is planned next after the TRAKPLAY crash investigation: a built-in
+  test tone on the record path (500 Hz on one channel, 1 kHz on the other, with an F12 menu
+  option to swap left/right), because the Tang Console has no audio input (a real input would
+  need an add-on such as a Pmod). That lets a record-then-playback check prove the path works,
+  and keeps software that uses recording from hanging. The DSP is separate work, for later.
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`) and
 falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26) are in flash. The F12 menu's

@@ -101,7 +101,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - **Sound out.** A setting in the F12 menu (Settings), or `var A` in `falcon.ini`, chooses
   **HDMI sound** (the default, `var A=1`) or **Off** (`var A=0`: the picture is sent as a plain
   DVI stream, with no sound). See the note at the top if your screen has no picture. Analogue
-  sound from the headphone socket is still to come.
+  sound from the headphone socket is parked for now; sound is HDMI only.
 - **14 MB** of the Falcon's main memory (ST-RAM). The processor's instruction and data caches are
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
@@ -116,11 +116,19 @@ list is in the [Falcon README](Falcon030_rtl/README.md).
 
 This is a map of the work, not a timetable.
 
-- **Analogue sound**, recording, the DSP, and finer 48 kHz resampling into HDMI. YM and DMA sound
-  already play over HDMI. Analogue sound from the headphone socket comes later, for when Sound out
-  is Off.
+- **Sound playback is done.** DMA sound at the Falcon's usual rates (49170, 24585 and 12292 Hz),
+  the YM2149, and YM sample playback all work over HDMI and have been checked on the board.
+  **Analogue** (headphone / line) output is parked for now; sound is HDMI only. **48 kHz
+  conversion** into HDMI is also parked: current displays and capture devices play the Falcon's
+  own rates fine, so this is only worth revisiting if a display has problems.
+- **Recording.** The Tang Console has no audio input (that would need an add-on, such as a Pmod).
+  The plan is a built-in test tone on the record path — 500 Hz on one channel and 1 kHz on the
+  other, with an F12 menu option to swap left and right — so a record-then-playback check proves
+  it works, and programs that record do not hang. This is planned next after the TRAKPLAY crash
+  investigation.
 - **Hard disk.** SCSI-2, IDE and ACSI are only placeholders.
-- **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
+- **The DSP** (the Falcon's digital signal processor). Only a placeholder is there. This is
+  separate work, for later.
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos
   that program the video registers directly) are not supported yet. The standard modes all work.
