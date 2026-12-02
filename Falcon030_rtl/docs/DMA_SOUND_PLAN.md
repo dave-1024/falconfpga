@@ -26,7 +26,7 @@ DMA play ($8900-$8921) -----------> crossbar (dest $8932, clocks $8930/$8934/$89
 | $8909/0B/0D | frame counter (current DMA address, read) | yes |
 | $890F/11/13 | frame end (exclusive) | yes |
 | $8920 | b1:0 play tracks - 1, b5:4 monitored track | yes |
-| $8921 | b7 mono (8-bit only), b6 16-bit, b1:0 STe rate (6258/12517/25033/50066 Hz) | yes, reset $03 |
+| $8921 | b7 mono (8-bit only), b6 16-bit, b1:0 STe-compatible rate: on a real Falcon 12292/24585/49170 Hz (25.175 MHz/256/8,4,2); 6.25 kHz mutes. Hatari still uses 6258/12517/25033/50066 | yes, reset $03 |
 | $8922 / $8924 | STe Microwire: $8922 reads 0, $8924 inverts what was written and flips back | yes |
 | $8930 | crossbar source clocks/handshake (DMA play clock b2:1: 00 25.175 MHz, 01 external, 10 32 MHz) | clock used; rest read-back |
 | $8932 | crossbar destinations (DAC source b14:13: 00 DMA, 01 DSP, 10 external, 11 ADC) | DAC source used; rest read-back |
@@ -52,7 +52,10 @@ DMA play ($8900-$8921) -----------> crossbar (dest $8932, clocks $8930/$8934/$89
   started, as measured on a real Falcon) restarts from the start/end registers as they are *now*;
   without loop, $8901 bit 0 clears and the FIFO plays out. Writing 0 to bit 0 stops at once.
 * **Sample clock:** a 28-bit phase accumulator on clk_32 makes the exact Falcon rates
-  (25.175 MHz/256/(N+1) = 49170, 32780 ... Hz; 32 MHz/256/(N+1) = 62500 ... Hz) and the STe rates.
+  (25.175 MHz/256/(N+1) = 49170, 32780 ... Hz; 32 MHz/256/(N+1) = 62500 ... Hz). With $8935=0 the
+  STe-compatible rates are also taken from 25.175 MHz (49170/24585/12292 Hz for $8921 bits 3/2/1;
+  6.25 kHz mutes), as on a real Falcon and as Paula 2.2 assumes (12.3/24.6/49.2 kHz). Hatari still
+  uses the STE/TT table (50066/25033/12517/6258 Hz) in that mode.
   Each tick consumes one frame: 2 x tracks words (16-bit), 2 x tracks bytes (8-bit stereo, high byte
   left) or 1 byte (8-bit mono). The monitored track goes to the DAC. 8-bit samples are scaled x64, as
   Hatari does.
@@ -74,8 +77,15 @@ TOS 4.04 never writes $8939 at boot (only XBIOS `soundcmd`), so the PSG runs at 
 
 ## Sources
 
-* Hatari `src/falcon/crossbar.c` (register meaning, reset values, measured loop/SNDINT behaviour, rate
-  and volume tables, mute rules) and `src/ioMemTabFalcon.c` (register map).
+* Hatari `src/falcon/crossbar.c` (register meaning, reset values, measured loop/SNDINT behaviour,
+  Falcon rate and volume tables, mute rules) and `src/ioMemTabFalcon.c` (register map). Hatari's
+  `Crossbar_DetectSampleRate` still returns `Ste_SampleRates` (6258/12517/25033/50066 Hz) when the
+  internal divider is 0; a real Falcon clocks that mode from 25.175 MHz, so we do not follow Hatari
+  there.
+* Atari Compendium, "The Falcon030 Sound System" (Devconnect prescaler 0 = STe/TT030 compatible
+  rates; 6.258 kHz is not supported and Soundcmd SETPRESCALE 6.25 kHz mutes the sound system).
+* Paula 2.2 (PAULA_E.TXT / HISTORY.TXT): F030 STE-compatible rates listed as 12.3 / 24.6 / 49.2 kHz
+  versus STE 12.5 / 25 / 50 and TT 12.6 / 25.1 / 50.3, a ~35 cent pitch difference.
 * Hatari `src/dmaSnd.c` and MiSTeryNano `gstmcu.v` / `gstshifter.v` (STe DMA: fetch-address counter,
   word FIFO, high byte = left), reference copy in `reference/misterynano_tc138k/`.
 * TOS 4.04 XBIOS sound code ($E06200-$E06840): word accesses to $8902/$8936/$8938/$893A, which the
@@ -85,7 +95,8 @@ TOS 4.04 never writes $8939 at boot (only XBIOS `soundcmd`), so the PSG runs at 
 ## Tests
 
 * `sim/tb_dmasnd.v` (iverilog): register read-back and reset values, 16-bit stereo at 49170 Hz, end of
-  frame, loop reload with new registers, 8-bit stereo, gain, mic select, attenuation, 6258 Hz mute.
+  frame, loop reload with new registers, 8-bit stereo, gain, mic select, attenuation, 6.25 kHz mute,
+  STe-compatible 25/50 kHz tick counts at the Falcon 24585/49170 Hz rates.
 * `sim/dmasnd/dmatest.s` -> AUTO\DMATEST.PRG: 10 s DMA 16-bit stereo sine (L 1024 Hz, R 2049 Hz,
   -6 dBFS) through DMA play -> DAC, then 5 s YM 440 Hz.
 

@@ -133,9 +133,18 @@ module falcon_dmasnd (
     always @(*) begin
         inc = 20'd0;
         if (div == 4'd0) begin
-            case (r8921[1:0])                       // Hatari Ste_SampleRates 6258/12517/25033/50066
-                2'd0: inc = 20'd52496; 2'd1: inc = 20'd105000;
-                2'd2: inc = 20'd209992; 2'd3: inc = 20'd419984;
+            // Real Falcon STE-compatible rates, clocked from 25.175 MHz (not the STE/TT 8 MHz table).
+            // Atari Compendium (Devconnect / Soundcmd SETPRESCALE): prescale 0 selects the STe/TT030
+            // compatible prescaler; 6.258 kHz is not supported and mutes the sound system (dac_mute).
+            // Paula 2.2: F030 in STE mode is 12.3 / 24.6 / 49.2 kHz vs STE 12.5 / 25 / 50 and TT 12.6 /
+            // 25.1 / 50.3, i.e. 25.175 MHz / 256 / 8, 4, 2. Same inc values as Falcon divider 7, 3, 1.
+            // Hatari Crossbar_DetectSampleRate still returns Ste_SampleRates 6258/12517/25033/50066
+            // when int_freq_divider==0; this is a deliberate difference so Paula pitch matches a Falcon.
+            case (r8921[1:0])
+                2'd0: inc = 20'd51558;   // 6146 Hz = 25.175 MHz / 4096 if it ran; DAC is muted
+                2'd1: inc = 20'd103117;  // 12292 Hz = 25.175 MHz / 256 / 8
+                2'd2: inc = 20'd206234;  // 24585 Hz = 25.175 MHz / 256 / 4
+                2'd3: inc = 20'd412467;  // 49170 Hz = 25.175 MHz / 256 / 2
             endcase
         end else if (pclk == 2'b00) begin           // 25.175 MHz / 256 / (div+1)
             case (div)

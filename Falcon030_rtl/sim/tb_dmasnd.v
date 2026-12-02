@@ -104,9 +104,23 @@ module tb_dmasnd;
         ww(16'h8938, 16'h03FF); ww(16'h8920, 16'h0000); #50000;
         $display("6258 Hz mute: out L=%0d (expect 0)", $signed(out_l));
         if (out_l !== 0) begin $display("FAIL mute"); errs = errs + 1; end
-        // 16-bit full scale through the DAC: frame of $7FFF words saturates cleanly (checked by value)
+        // STe-compatible rate bits, $8935=0: Falcon 25.175 MHz rates, not the STE 25033/50066 table
+        ww(16'h8920, 16'h0002);        // rate 2 = 24585 Hz (unmutes DAC)
+        begin : rate25
+            integer ntk; ntk = 0;
+            repeat (128000) begin @(posedge clk); if (dut.tick) ntk = ntk + 1; end
+            $display("STE-compat 25 kHz ticks in 4 ms: %0d (expect 98 or 99; STE table would be 100)", ntk);
+            if (ntk < 98 || ntk > 99) begin $display("FAIL rate 25k"); errs = errs + 1; end
+        end
+        ww(16'h8920, 16'h0003);        // rate 3 = 49170 Hz
+        begin : rate50
+            integer ntk; ntk = 0;
+            repeat (128000) begin @(posedge clk); if (dut.tick) ntk = ntk + 1; end
+            $display("STE-compat 50 kHz ticks in 4 ms: %0d (expect 196 or 197; STE table would be 200)", ntk);
+            if (ntk < 196 || ntk > 197) begin $display("FAIL rate 50k"); errs = errs + 1; end
+        end
         $display("DONE errs=%0d", errs);
         $finish;
     end
-    initial begin #20000000; $display("TIMEOUT"); $finish; end
+    initial begin #40000000; $display("TIMEOUT"); $finish; end
 endmodule
