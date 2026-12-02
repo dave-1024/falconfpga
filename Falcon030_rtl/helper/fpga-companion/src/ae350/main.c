@@ -37,7 +37,7 @@
 
 void rtos_poll(void);  /* rtos_shim/coop.c */
 
-#define FW_VERSION "falcon1c"
+#define FW_VERSION "falcon2"   /* IDE1: IDE hard-disk images (drive 2/3, ide0=/ide0_model=) */
 
 static void load_config(void) {
   FIL fil;

@@ -11,6 +11,9 @@
 #include "menu.h"     // to access menu variables
 #include "config.h"
 #include "debug.h"
+#ifdef FALCON_IDE
+#include "ae350/falcon_ide.h"
+#endif
 
 static int iswhite(char c) {
   return c == ' ' || c == '\r' || c == '\n' || c == '\t';
@@ -99,6 +102,10 @@ int inifile_read(char *name) {
 	}
       }
       
+#ifdef FALCON_IDE
+      // FalconFPGA IDE1: ide0=, ide0_model=, ide0_serial=, ide0_fw=, ide0_swap= (and ide1...)
+      if(falcon_ide_ini_line(buffer)) continue;
+#endif
       // check for variables 
       if(strncasecmp(buffer, "var ", 4) == 0) {
 	
@@ -228,6 +235,9 @@ void inifile_write(char *name) {
       }      
     }
 
+#ifdef FALCON_IDE
+    falcon_ide_ini_write(&file);
+#endif
     f_puts("\n", &file);
     
     f_close(&file);  

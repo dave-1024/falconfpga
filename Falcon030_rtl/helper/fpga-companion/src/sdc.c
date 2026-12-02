@@ -18,6 +18,9 @@
 #include <task.h>
 #endif
 #include "sdc.h"
+#ifdef FALCON_IDE
+#include "ae350/falcon_ide.h"
+#endif
 #include "menu.h"
 #include "sysctrl.h"
 
@@ -860,6 +863,12 @@ int sdc_image_open(int drive, char *name) {
       }
     }
 
+#ifdef FALCON_IDE
+    // FalconFPGA IDE1: drives 2/3 are the Falcon IDE master/slave. Send the IDENTIFY strings and
+    // the byte order to the core before it is told about the image (ae350/falcon_ide.c).
+    if(drive == FALCON_IDE_DRIVE0 || drive == FALCON_IDE_DRIVE0 + 1)
+      falcon_ide_attach(drive - FALCON_IDE_DRIVE0, &fil[drive], name);
+#endif
     sdc_unlock();
     
     // remember current image name

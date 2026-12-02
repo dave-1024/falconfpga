@@ -97,11 +97,19 @@ module falcon_ide #(
     wire [7:0] b_addr = sd_phase ? sd_buff_addr[8:1] : widx;
     wire       sw_e = sd_phase && sd_dout_strobe && sd_ack && !sd_buff_addr[0];
     wire       sw_o = sd_phase && sd_dout_strobe && sd_ack &&  sd_buff_addr[0];
+    // Write-first (WRITE_MODE 01) single-port BSRAM: Gowin PnR rejects the read-before-write
+    // form (PA2122). Nothing reads the old byte in the cycle it is overwritten.
+    wire we_e = sw_e || (!sd_phase && cw_e);
+    wire we_o = sw_o || (!sd_phase && cw_o);
+    wire [7:0] wd_e = sd_phase ? sd_dout : cd_e;
+    wire [7:0] wd_o = sd_phase ? sd_dout : cd_o;
     always @(posedge clk) begin
-        if (sw_e || (!sd_phase && cw_e)) ram_e[b_addr] <= sd_phase ? sd_dout : cd_e;
-        if (sw_o || (!sd_phase && cw_o)) ram_o[b_addr] <= sd_phase ? sd_dout : cd_o;
-        q_e <= ram_e[b_addr];
-        q_o <= ram_o[b_addr];
+        if (we_e) begin ram_e[b_addr] <= wd_e; q_e <= wd_e; end
+        else q_e <= ram_e[b_addr];
+    end
+    always @(posedge clk) begin
+        if (we_o) begin ram_o[b_addr] <= wd_o; q_o <= wd_o; end
+        else q_o <= ram_o[b_addr];
     end
     reg a0_d;
     always @(posedge clk) a0_d <= sd_buff_addr[0];

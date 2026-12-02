@@ -26,9 +26,11 @@
 #include "../inifile.h"
 #include "../menu.h"
 #include "ae350_hw.h"
+#include "falcon_ide.h"
 
 /* Falcon core: image 0 = floppy A:, image 4 = TOS ROM (read by tos_loader.v) */
-static const char *drive_name[5] = { "A:", "-", "-", "-", "TOS" };
+/* IDE1: images 2/3 = IDE master/slave hard-disk images (falcon_ide.v) */
+static const char *drive_name[5] = { "A:", "-", "IDE0", "IDE1", "TOS" };
 
 
 /* SD_WRITE_DEBUG core ring (sd_card.v SDC cmd 9): last n card writes */
@@ -107,6 +109,9 @@ static void help(void) {
          "  ls [dir]     list an SD directory (default /sd)\r\n"
          "  mount a <file>  insert a floppy image (.st) in A:\r\n"
          "  eject a      remove the floppy image from A:\r\n"
+         "  mount ide0|ide1 <file>  attach a hard-disk image to the IDE master/slave (h0/h1 too)\r\n"
+         "  eject ide0|ide1  detach it;  ide  IDE images, ini strings and byte order\r\n"
+         "  mount tos <file>  load another 512K TOS/EmuTOS image (not saved; falcon.ini drive4= is)\r\n"
          "  sdlog on|off log every core SD request: SDLOG #n R/W drv img-lba -> card-lba, timeouts\r\n"
          "  scrc <f>     CRC32 of every 512 byte sector of /sd/<f> (read-only)\r\n"
          "  get <f> [off] [len]  hex dump of /sd/<f> (read-only, default 512 bytes)\r\n"
@@ -124,6 +129,7 @@ static void help(void) {
          "  mdown / mup  press and hold / release the left button (mouse moves keep it held)\r\n"
          "  put <f> / h <hex> / pend  upload a file to /sd (PC script, hex lines)\r\n"
          "  crc <f>      size and CRC32 of /sd/<f>\r\n"
+         "  zfill <f> <MB>  pad /sd/<f> with zeros to MB megabytes (hard-disk image after a head-only put)\r\n"
          "  ?            this help; other lines are echoed in upper case\r\n");
 }
 
@@ -136,6 +142,9 @@ static int sd_ready(void) {
 static int parse_drive(const char *s) {
   if(!s) return -1;
   if(!strcasecmp(s, "a") || !strcasecmp(s, "a:") || !strcmp(s, "0")) return 0;
+  if(!strcasecmp(s, "ide0") || !strcasecmp(s, "h0")) return 2;   /* IDE1 */
+  if(!strcasecmp(s, "ide1") || !strcasecmp(s, "h1")) return 3;
+  if(!strcasecmp(s, "tos") || !strcmp(s, "4")) return 4;        /* reloads TOS (tos_loader, CPU held) */
   /* BLI-15: no B: or ACSI on the Falcon core (sd_card only serves images 0 and 4) */
   return -1;
 }
@@ -181,7 +190,8 @@ static void sd_status(void) {
          ((st & 0xF0) == 0x80) ? "ready" : "not ready: no card, card not routed to the FPGA, or init failed",
          type[(st >> 2) & 3]);
   printf("FAT: %s\r\n", sdc_get_cwd(0) ? "mounted as /sd" : "not mounted");
-  for(int d = 0; d < 5; d += 4) {               /* A: and TOS */
+  for(int d = 0; d < 5; d++) {                 /* A:, IDE0, IDE1, TOS */
+    if(d == 1) continue;
     char *n = sdc_get_image_name(d);
     printf("  drive %d %-7s %s%s%s\r\n", d, drive_name[d], n ? sdc_get_cwd(d) : "", n ? "/" : "", n ? n : "(empty)");
   }
@@ -201,6 +211,8 @@ static void sd_ls(const char *path) {
     const char *tag = "";
     if(dot && !strcasecmp(dot, ".st")) tag = "  [floppy: mount a]";
     else if(dot && !strcasecmp(dot, ".msa")) tag = "  [MSA: convert to .ST first]";
+    else if(dot && (!strcasecmp(dot, ".img") || !strcasecmp(dot, ".hd") || !strcasecmp(dot, ".hdf")) &&
+            fno.fsize > 4u*1024*1024) tag = "  [hard disk: mount ide0]";
     if(fno.fattrib & AM_DIR) printf("  %-40s  <DIR>\r\n", fno.fname);
     else printf("  %-40s %10lu%s\r\n", fno.fname, (unsigned long)fno.fsize, tag);
     n++;
@@ -472,6 +484,32 @@ static void up_crcfile(const char *name) {
   printf("done %lu bytes crc32 %08lx\r\n", (unsigned long)up_len, (unsigned long)(up_crc ^ 0xFFFFFFFFu));
 }
 
+/* IDE1: zfill <f> <MB> - grow /sd/<f> with zero bytes to MB megabytes (never shrinks, never
+   overwrites data). Lets a hard-disk image whose data sits in its first sectors be uploaded with
+   put (only the head) and then padded on the card: an upload of all the zeros would take hours. */
+static void up_zfill(const char *name, const char *mb) {
+  char path[96]; static uint8_t z[4096]; UINT w; FIL f;
+  if(!sd_ready() || !name || !mb) { printf("usage: zfill <file> <MB>\r\n"); return; }
+  unsigned long target = strtoul(mb, NULL, 10) * 1024ul * 1024ul;
+  if(!target || target > 2047ul * 1024ul * 1024ul) { printf("size 1..2047 MB\r\n"); return; }
+  snprintf(path, sizeof(path), "%s/%s", CARD_MOUNTPOINT, name);
+  memset(z, 0, sizeof(z));
+  sdc_lock();
+  if(f_open(&f, path, FA_WRITE | FA_OPEN_EXISTING) != FR_OK) { sdc_unlock(); printf("e open (file must exist)\r\n"); return; }
+  unsigned long size = f_size(&f);
+  if(size >= target) { f_close(&f); sdc_unlock(); printf("already %lu bytes\r\n", size); return; }
+  f_lseek(&f, size);
+  while(size < target) {
+    UINT n = (target - size) > sizeof(z) ? sizeof(z) : (UINT)(target - size);
+    if(f_write(&f, z, n, &w) != FR_OK || w != n) { printf("e write at %lu\r\n", size); break; }
+    size += n;
+    if(!(size & 0x3FFFFF)) printf("zfill %lu MB\r\n", size >> 20);
+  }
+  f_close(&f);
+  sdc_unlock();
+  printf("done %lu bytes\r\n", size);
+}
+
 static void run_line(const char *line) {
   char *argv[4]; int argc = 0;
   char buf[160];
@@ -494,6 +532,7 @@ static void run_line(const char *line) {
   if(!strcmp(c, "scrc")) { up_scrc(argc > 1 ? argv[1] : NULL); return; }
   if(!strcmp(c, "get")) { up_get(argc > 1 ? argv[1] : NULL, argc > 2 ? strtoul(argv[2], 0, 0) : 0, argc > 3 ? strtoul(argv[3], 0, 0) : 512); return; }
   if(!strcmp(c, "crc")) { up_crcfile(argc > 1 ? argv[1] : NULL); return; }
+  if(!strcmp(c, "zfill")) { up_zfill(argc > 1 ? argv[1] : NULL, argc > 2 ? argv[2] : NULL); return; }
   int link = ae350_link_up();
 
   if(!strcmp(c, "?") || !strcasecmp(c, "help")) { help(); return; }
@@ -533,16 +572,17 @@ static void run_line(const char *line) {
   if(!strcmp(c, "ls")) { sd_ls(argc > 1 ? argv[1] : NULL); return; }
   if(!strcmp(c, "mount")) {
     int d = parse_drive(argc > 1 ? argv[1] : NULL);
-    if(d < 0 || argc < 3) { printf("usage: mount a <file>\r\n"); return; }
+    if(d < 0 || argc < 3) { printf("usage: mount a|ide0|ide1 <file>\r\n"); return; }
     sd_mount(d, argv[2]);
     return;
   }
   if(!strcmp(c, "eject")) {
     int d = parse_drive(argc > 1 ? argv[1] : NULL);
-    if(d < 0) { printf("usage: eject a\r\n"); return; }
+    if(d < 0) { printf("usage: eject a|ide0|ide1\r\n"); return; }
     sd_eject(d);
     return;
   }
+  if(!strcmp(c, "ide")) { falcon_ide_status(); return; }
   if(!strcmp(c, "save")) {
     if(!sd_ready()) return;
     inifile_write("falcon.ini");                 /* BLI-15: never atarist.ini (ST core) */
