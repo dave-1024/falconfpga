@@ -4,7 +4,9 @@ This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Co
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **YM1**, helper **falcon1c**, and a known-working `falcon.ini`. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound works over HDMI** (the F12 **Sound out** setting, or `falcon.ini` `var A`, chooses Off or HDMI sound; the default is Off, which keeps today's DVI picture). FreeMiNT boots. Hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
+This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **YM1**, helper **falcon1c**, and a known-working `falcon.ini`. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound works over HDMI and is on by default** (`falcon.ini` `var A=1`, or the F12 **Sound out** setting). FreeMiNT boots. Hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
+
+> **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
 Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core YM1 is commit `02cf186`; helper falcon1c is commit `72ea3d8`).
 
@@ -16,7 +18,7 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 |---|---|---|---|
 | `falcon_YM1.fs` | The FPGA design (the Falcon core) | 38,148,436 bytes | `fca166f2eae47df02d0cca00436db01f` |
 | `helper_companion_falcon1c.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu) | 180,032 bytes | `6c6159bfbe818a56d480d8b993353a8e` |
-| `falcon.ini` | A known-working helper config, with the Sound out setting documented | 474 bytes | `552d7650b18330c268a837108c997988` |
+| `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) | 634 bytes | `694e15a3b9382d3b0905ff72ec337b81` |
 | `README.md` | These instructions | | |
 
 The helper in this zip is the exact file that was written to the board at address `0x600000` on 2 December 2026 (it identifies itself as `falcon1c, Dec  2 2026 11:38:23`). It keeps the earlier console commands to hold and release the left mouse button, and it includes a fix taken from the FPGA-Companion project so floppy images that are split into many pieces on the SD card still mount reliably. The core is the YM1 bitstream that was written to flash, verified, and checked on the board on 2 December 2026 (SD1 plus YM2149 sound over HDMI and the Sound out Off / HDMI switch). When you flash the core, the programmer should report an end address of `0x048B500`, which is below `0x500000`.
@@ -128,10 +130,11 @@ The `falcon.ini` in this zip is a copy of the file the development board boots w
 These are the lines it contains:
 
 ```
+; Sound defaults ON over HDMI (var A=1). If your monitor or an HDMI-to-DVI adapter/cable shows no picture, set Sound out to Off in F12 or put var A=0 below.
 drive4=/sd/TOS404.IMG   ; TOS image (required, or TOS isn't mounted)
 drive0=/sd/gb608.ST      ; floppy A: to mount at start-up (optional)
 var V=1                 ; Monitor: 0 = VGA 60 Hz (default), 1 = RGB 50 Hz
-var A=0                 ; Sound out: 0 = Off (default, DVI picture with no sound), 1 = HDMI sound
+var A=1                 ; Sound out: 1 = HDMI sound (default). DVI-only monitors: use Off / var A=0.
 option hotkey=69        ; menu hotkey as a USB HID key code, in DECIMAL (69 = F12, the default)
 option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
 ```
@@ -139,7 +142,9 @@ option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
 - **`drive4=`** is required. TOS is only mounted when this line is present. The on-screen menu's default name alone is not enough.
 - **`drive0=`** is optional. On the development board it mounts a floppy image called `gb608.ST` at start-up. That image is not in this zip. If you do not have that file, comment the line out (put a `;` at the start) or change it to one of your own `.st` images. You can also leave it and mount a floppy later from the menu.
 - **`var V=1`** selects the RGB 50 Hz monitor setting (the development board is left on this). If you omit the line, the default is VGA 60 Hz. You can also switch this from the on-screen menu (Settings > Monitor); the change takes effect at the next reset. A menu change is temporary until it is saved — please do not use "Save settings" unless you mean to overwrite `falcon.ini`.
-- **`var A=0`** or **`var A=1`** is the **Sound out** setting. `0` (the default, and used if you omit the line) keeps today's DVI picture and sends no sound, so it works on every screen, including monitors with only a DVI input. `1` sends YM2149 sound with the picture, for TVs, HDMI monitors with speakers, and HDMI capture devices. You can also switch this from the on-screen menu (Settings > Sound out). A menu change is temporary until it is saved — please do not use "Save settings" unless you mean to overwrite `falcon.ini`. HDMI sound can blank the picture on a DVI-only monitor; leave this at Off if you are unsure.
+- **`var A=1`** or **`var A=0`** is the **Sound out** setting. **`1` is the default in this zip** (HDMI sound, for TVs, HDMI monitors with speakers, and HDMI capture devices). `0` sends a plain DVI picture with no sound, which works on every screen, including monitors with only a DVI input. If you omit the line, the helper itself also starts at Off until this file is read — keep `var A=1` in the file if you want sound on at boot. You can also switch this from the on-screen menu (Settings > Sound out). A menu change is temporary until it is saved — please do not use "Save settings" unless you mean to overwrite `falcon.ini`.
+
+  **If your screen has no picture:** some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when HDMI sound is included (this happened on a Dell DVI monitor). Set **Sound out** to **Off** in F12, or put `var A=0` in this file.
 - **`option hotkey=`** must be a **decimal** number. A hex value such as `0x45` is read as 0, and the menu can then no longer be opened. 69 is F12.
 - Everything after a `;` is a comment. A missing line keeps the default.
 
@@ -158,7 +163,7 @@ If the picture is missing after a flash, try a power-cycle, or reload with `--ru
 
 This is not a finished product. In this build:
 
-- **YM2149 sound works over HDMI.** Use the F12 menu (Settings > Sound out) or `var A` in `falcon.ini`: Off is the default (DVI picture, no sound); HDMI sound is for TVs, HDMI monitors with speakers, and capture devices. Analogue sound from the headphone socket, and the Falcon's own DMA sound and codec, are not ready yet.
+- **YM2149 sound works over HDMI and is on by default** (`var A=1`). Use the F12 menu (Settings > Sound out) or `var A` in `falcon.ini`. If your monitor or an HDMI-to-DVI adapter or cable shows no picture, set Sound out to Off or put `var A=0`. Next is the Falcon's own DMA sound and the sound crossbar (so games, demos and trackers that use DMA playback can be heard, mixed with the YM, over HDMI). Analogue sound from the headphone socket comes later, for when Sound out is Off.
 - **Hard disk** (SCSI-2, IDE and ACSI) and the Falcon's **DSP** are only placeholders.
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 - A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.

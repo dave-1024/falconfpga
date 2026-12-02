@@ -15,14 +15,16 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 Flash 0 holds **YM1** (falcon `02cf186`, 2 Dec 2026): SD1 plus YM2149 sound over HDMI (JT49 at
 `$FF8800`, run-time Sound out Off / HDMI switch, helper option A / `falcon.ini` `var A=0|1`,
-default Off). Off keeps the `hdmi_640` DVI stream bit-identical to `DVI_OUTPUT(1)`; HDMI adds
-data islands and 48 kHz YM audio. I2S is left silent (analogue later). The helper in flash is
+default HDMI / `var A=1` in the ready-to-flash `falcon.ini`). Off keeps the `hdmi_640` DVI stream bit-identical to `DVI_OUTPUT(1)`; HDMI adds
+data islands and 48 kHz YM audio. I2S is left silent (analogue later). If a monitor or HDMI-to-DVI
+adapter/cable shows no picture, set Sound out Off or `var A=0`. The helper in flash is
 **falcon1c** (`72ea3d8`; it identifies itself as `falcon1c, Dec  2 2026 11:38:23`). It keeps
 falcon1b's `mdown`/`mup` and takes `sdc_image_open()` from FPGA-Companion (laoo PR #26 /
 MiSTle-Dev `a367ab6`) so fragmented floppy images mount reliably. Written 2 Dec 2026, 12:26-12:28
 UK with op 53 (start `0x000000`, end `0x048B500`, `< 0x500000`, no bulk erase), verified with
-op 66 ("Verify Flash successfully"). A cold boot reached the desktop with Sound out Off (normal
-DVI picture). HDMI sound was checked on the board with `ymtest.st` (C-major scale) and earlier
+op 66 ("Verify Flash successfully"). A cold boot with `var A=1` reaches the desktop with HDMI sound on (picture still fine on the
+capture device; if a DVI-only monitor or HDMI-to-DVI adapter/cable shows no picture, use Off /
+`var A=0`). HDMI sound was checked on the board with `ymtest.st` (C-major scale) and earlier
 with FrontBench. Bitstream `falcon_YM1.fs`, md5 `fca166f2eae47df02d0cca00436db01f`, Gowin
 V1.9.12.03, 0 errors, `timing_pairs` rc=0, no negative slack on any clock. clk_cpu030 Fmax
 **16.811 MHz** (16 MHz floor), clk32_core 35.328 MHz, clk_sd80 103.419 MHz, clk_hdmi640_pix
@@ -172,8 +174,9 @@ Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster styl
 IDE and SCSI, but stays on the list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
 type (see `docs/screen_modes_plan.md`).
 
-**Falcon hardware still to add:** analogue sound for Sound out Off, then the Falcon's own DMA sound
-and codec, then SCSI-2 and IDE, then the DSP 56001. YM2149 over HDMI is in YM1.
+**Falcon hardware still to add:** DMA sound and the sound crossbar (now in progress; they will mix
+with the YM into HDMI sound), then analogue sound for Sound out Off, then SCSI-2 and IDE, then
+the DSP 56001. YM2149 over HDMI is in YM1.
 
 **Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
@@ -182,7 +185,8 @@ and codec, then SCSI-2 and IDE, then the DSP 56001. YM2149 over HDMI is in YM1.
   `$FFFF8800-$FFFF88FF`, keeping the stub's register mirroring and port A outputs (floppy select,
   DSP reset). Its output feeds the HDMI audio path; the I2S path is still silent (analogue later).
 - *Output switch (done).* `var A=0|1` in `falcon.ini`, and a "Sound out" item in the F12 Settings menu, sent
-  to the core as helper option A. `0` / Off is the default.
+  to the core as helper option A. The ready-to-flash `falcon.ini` and the development board default
+  to `1` / HDMI. If a monitor or an HDMI-to-DVI adapter or cable shows no picture, use `0` / Off.
   - `off`: `hdmi_640` runs in its DVI 1.0 mode, exactly as today: video and control periods only, no
     data islands, preambles or guard bands, CTL0-3 = 0. The TMDS stream must be bit-identical to the
     current builds.
@@ -195,7 +199,9 @@ and codec, then SCSI-2 and IDE, then the DSP 56001. YM2149 over HDMI is in YM1.
   time; the Falcon core makes it a run-time setting so one bitstream serves both kinds of screen.
 - *Test plan.* With `off`, the picture must look unchanged on the capture device. With `hdmi`, record
   the capture device's audio while a YM test program plays.
-- Then the Falcon DMA sound (record/playback, `$FFFF8900` block) and the codec/crossbar, and much later
+- *Now: DMA sound and the sound crossbar.* Falcon games, demos and trackers use DMA playback
+  (`$FFFF8900`). The crossbar routes DMA playback (and later the DSP and the sound inputs) to the
+  output, mixed with the YM, over HDMI. Analogue output for Sound out Off comes after that, then
   the DSP.
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`) and
