@@ -124,7 +124,7 @@ static void help(void) {
          "  xml [n]      link test: read the core's gzip'd XML config n times (default 1)\r\n"
          "  key <k> ...  press keys on the Falcon via the core's HID target: a-z 0-9 ret esc\r\n"
          "               space tab bs del up down left right f1-f10 help undo, alt+x ctrl+x shift+x\r\n"
-         "  type <text>  type text on the Falcon (letters, digits, space, '.')\r\n"
+         "  type <text>  type text on the Falcon (letters, digits, space . - / ; : = , < > _ \\ [ ], UK layout)\r\n"
          "  mouse <dx> <dy>  move the mouse;  click [2]  left click (2 = double)\r\n"
          "  mdown / mup  press and hold / release the left button (mouse moves keep it held)\r\n"
          "  put <f> / h <hex> / pend  upload a file to /sd (PC script, hex lines)\r\n"
@@ -272,6 +272,7 @@ static int key_code(const char *k) {
     {"ret",0x28},{"enter",0x28},{"esc",0x29},{"bs",0x2a},{"tab",0x2b},{"space",0x2c},
     {"del",0x4c},{"ins",0x49},{"home",0x4a},{"help",0x4b},{"undo",0x4e},
     {"right",0x4f},{"left",0x50},{"down",0x51},{"up",0x52},{".",0x37},{"-",0x2d},{"/",0x38},
+    {";",0x33},{"=",0x2e},{",",0x36},{"[",0x2f},{"]",0x30},{"'",0x34},{"bslash",0x64},
     {NULL,0}
   };
   if(!k[1] && k[0] >= 'a' && k[0] <= 'z') return 0x04 + k[0] - 'a';
@@ -314,6 +315,13 @@ static void type_text(const char *s) {
     char k[16];
     if(*s >= 'A' && *s <= 'Z') snprintf(k, sizeof(k), "shift+%c", *s - 'A' + 'a');
     else if(*s == ' ') snprintf(k, sizeof(k), "space");
+    /* UK Atari layout (EmuTOS uk, TOS 4.04 UK): shift+; = ':', shift+. = '>', shift+, = '<',
+       '\\' is the ISO key left of Z (HID 0x64 -> Atari $60) */
+    else if(*s == ':') snprintf(k, sizeof(k), "shift+;");
+    else if(*s == '>') snprintf(k, sizeof(k), "shift+.");
+    else if(*s == '<') snprintf(k, sizeof(k), "shift+,");
+    else if(*s == '_') snprintf(k, sizeof(k), "shift+-");
+    else if(*s == '\\') snprintf(k, sizeof(k), "bslash");
     else snprintf(k, sizeof(k), "%c", *s);
     if(key_press(k)) printf("cannot type '%c'\r\n", *s);
   }
