@@ -684,17 +684,32 @@ module falcon_soc (
     wire        crc_ok = (crc_f == 32'h028B561D);
     // flags[7:0] = {hb, vbl, ram_ready, crc_ok, halted, reset_out, tos_err, cpu_reset}
     wire [7:0]  hud_flags = {frame_f[0], vbll_f, rr_f, crc_ok, hl_f, ro_f, terr_f, crst_f};
-    falcon_dbg_hud u_hud (
-        .cx(cx), .cy(cy),
-        .pc(pc_f), .io_a(ioa_f), .io_d(iod_f),
-        .berr_count(bc_f), .berr_addr(ba_f),
-        .vbas(vb_f), .hht(hht_f), .vft(vft_f), .spshift(sp_f), .shmode(sh_f),
-        .tos_crc(crc_f), .flags(hud_flags), .fetch_count(fc_f),
-        .planes(pl_f), .linebytes(lb_f), .height(ht_f), .hdbl(hd_f), .vdbl(vd_f),
-        .frame(frame_f), .cycs(cycs_f), .ncyc(ncyc_f),
-        .io_ring(ioring_f), .pc_ring(pcring_f),
-        .hit(hud_hit), .r(hud_r), .g(hud_g), .b(hud_b)
-    );
+    wire hud_hit_i; wire [7:0] hud_r_i, hud_g_i, hud_b_i;
+    // M1f: the always-on debug readout rows (falcon_dbg_hud) are off in release
+    // builds. Set DBG_HUD to 1 to draw them again over the bottom of the picture.
+    localparam DBG_HUD = 0;
+    generate if (DBG_HUD) begin : g_hud
+        falcon_dbg_hud u_hud (
+            .cx(cx), .cy(cy),
+            .pc(pc_f), .io_a(ioa_f), .io_d(iod_f),
+            .berr_count(bc_f), .berr_addr(ba_f),
+            .vbas(vb_f), .hht(hht_f), .vft(vft_f), .spshift(sp_f), .shmode(sh_f),
+            .tos_crc(crc_f), .flags(hud_flags), .fetch_count(fc_f),
+            .planes(pl_f), .linebytes(lb_f), .height(ht_f), .hdbl(hd_f), .vdbl(vd_f),
+            .frame(frame_f), .cycs(cycs_f), .ncyc(ncyc_f),
+            .io_ring(ioring_f), .pc_ring(pcring_f),
+            .hit(hud_hit_i), .r(hud_r_i), .g(hud_g_i), .b(hud_b_i)
+        );
+    end else begin : g_nohud
+        assign hud_hit_i = 1'b0;
+        assign hud_r_i = 8'h00;
+        assign hud_g_i = 8'h00;
+        assign hud_b_i = 8'h00;
+    end endgenerate
+    assign hud_hit = hud_hit_i;
+    assign hud_r = hud_r_i;
+    assign hud_g = hud_g_i;
+    assign hud_b = hud_b_i;
 
     wire [7:0] pic_r = !show_bar ? scan_r : in_tray ? tray_r : err_s[1] ? 8'hC0 : bar_rgb[23:16];
     wire [7:0] pic_g = !show_bar ? scan_g : in_tray ? tray_g : err_s[1] ? 8'h00 : bar_rgb[15:8];
