@@ -181,8 +181,8 @@ slower. The detailed timing list is in the Falcon README.
 Parts of the Falcon that are not finished:
 
 - **DMA sound, the sound crossbar, and analogue sound.** The YM2149 already plays over HDMI (see
-  [What works now](#what-works-now)). We are now working on the Falcon's own DMA sound and the
-  sound crossbar (see [Work in progress](#work-in-progress)). Analogue sound from the headphone
+  [What works now](#what-works-now)). A first version of the Falcon's own DMA sound and the
+  sound crossbar is working on the board (see [Work in progress](#work-in-progress)). Analogue sound from the headphone
   socket comes later, for when Sound out is Off.
 - **Hard disk.** SCSI-2, IDE and ACSI are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
@@ -215,12 +215,14 @@ A few small video blemishes are listed in the Falcon README.
 - **Sound.** YM2149 sound over HDMI is done (flashed build **YM1**, on by default). The chip the
   Falcon shares with the ST handles beeps, key clicks and most ST-style game and demo music.
 
-  We are now working on the Falcon's own **DMA sound** and the **sound crossbar matrix**. DMA sound
-  is how Falcon games, demos and trackers play samples and music, beyond those ST-style chip-tunes.
-  The crossbar is the Falcon's mixer: it routes DMA playback (and later the DSP and the sound
-  inputs) to the output.
+  A first version of the Falcon's own **DMA sound** and the **sound crossbar matrix** is working on
+  the board (2 Dec 2026). DMA sound is how Falcon games, demos and trackers play samples and music,
+  beyond those ST-style chip-tunes. The crossbar is the Falcon's mixer: it routes DMA playback (and
+  later the DSP and the sound inputs) to the output. A real MOD music player, **Paula 2.4**, plays a
+  four-channel module with good sound quality. It is not in the downloadable build yet: we are
+  checking for gaps in the sound reaching HDMI when DMA sound is used before it goes to main.
 
-  **How it will work.** DMA sound will mix with the YM2149 and go out over HDMI with the picture.
+  **How it works.** DMA sound mixes with the YM2149 and goes out over HDMI with the picture.
   Analogue sound from the headphone socket comes later, when Sound out is Off, so people using a
   DVI monitor can still hear it.
 
