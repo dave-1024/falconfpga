@@ -34,6 +34,12 @@
         <listentry label="VGA 60Hz" value="0"/>
         <listentry label="RGB 50Hz" value="1"/>
       </list>
+      <!-- BLI-35: sound output. Off = plain DVI picture as before (DVI-only monitors);
+           HDMI = HDMI with sound (data islands; DVI-only monitors may show no picture). -->
+      <list label="Sound out:" id="A" default="0">
+        <listentry label="Off" value="0"/>
+        <listentry label="HDMI" value="1"/>
+      </list>
       <button label="Save settings" action="save"/>
     </menu>
     <button label="Reset" action="reset_hide"/>

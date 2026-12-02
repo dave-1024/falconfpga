@@ -43,7 +43,15 @@ add_file $F/hdl/video/falcon_videl_timing.v
 add_file $F/hdl/video/falcon_dbg_hud.v
 add_file $F/hdl/peri/falcon_io.v
 add_file $F/hdl/peri/falcon_nvram.v
-add_file $F/hdl/peri/falcon_ym_stub.v
+add_file $F/hdl/peri/falcon_ym.v
+# BLI-35: JT49 (José Tejada, GPL-3.0-or-later) for the YM2149 sound
+add_file $F/hdl/jt49/jt49.v
+add_file $F/hdl/jt49/jt49_cen.v
+add_file $F/hdl/jt49/jt49_div.v
+add_file $F/hdl/jt49/jt49_eg.v
+add_file $F/hdl/jt49/jt49_exp.v
+add_file $F/hdl/jt49/jt49_noise.v
+add_file $F/hdl/jt49/filter/jt49_dcrm2.v
 add_file $F/hdl/peri/falcon_fdc.v
 add_file $F/hdl/peri/falcon_blitter.v
 add_file $F/osd/falcon_xml.hex

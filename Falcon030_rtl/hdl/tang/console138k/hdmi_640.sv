@@ -18,6 +18,12 @@
 //    DVI_OUTPUT option (removed in MiSTeryNano's copy): only video periods
 //    and control periods, no data islands, no preambles, no guard bands,
 //    CTL0..CTL3 = 0, hsync/vsync on channel 0. For DVI-only sinks.
+//  - BLI-35 (FalconFPGA): with DVI_OUTPUT = 0 the audio_en input picks the
+//    stream at run time, latched at the first pixel of each frame (and during
+//    reset): audio_en = 0 drives mode/video_data/control_data exactly as the
+//    DVI_OUTPUT = 1 branch does (same registers, same values, same timing), so
+//    the TMDS stream is the plain DVI one; audio_en = 1 is the full HDMI
+//    stream with data islands and audio. DVI_OUTPUT = 1 still forces DVI.
 //  - rgb is delayed by one clock so the pixel data lines up with the video
 //    period (mode) in tmds_channel: pixel x=0 is the first video symbol.
 
@@ -42,6 +48,7 @@ module hdmi_640
     input logic                       vsync,
     input logic [23:0]                rgb,     // {r,g,b}
     input logic [AUDIO_BIT_WIDTH-1:0] audio_sample_word [1:0],
+    input logic                       audio_en,   // DVI_OUTPUT = 0 only: 0 = DVI stream, 1 = HDMI with audio
 
     output logic [2:0]                tmds,
     output logic                      tmds_clock
@@ -112,6 +119,14 @@ generate
     end
     else
     begin: true_hdmi_output
+        // BLI-35: run-time DVI/HDMI choice, changed only at the start of a frame
+        logic hdmi_on = 1'b0;
+        always_ff @(posedge clk_pixel)
+        begin
+            if (reset || (cx == 10'd0 && cy == 10'd0))
+                hdmi_on <= audio_en;
+        end
+
         logic video_guard = 1;
         logic video_preamble = 0;
         always_ff @(posedge clk_pixel)
@@ -180,11 +195,27 @@ generate
 
         always_ff @(posedge clk_pixel)
         begin
-            if (reset)
+            if (reset && !hdmi_on)
+            begin
+                // identical to the DVI_OUTPUT = 1 branch
+                mode <= 3'd0;
+                video_data <= 24'd0;
+                control_data <= 6'b000011;
+                data_island_data <= 12'd0;
+            end
+            else if (reset)
             begin
                 mode <= 3'd2;
                 video_data <= 24'd0;
                 control_data <= 6'd0;
+                data_island_data <= 12'd0;
+            end
+            else if (!hdmi_on)
+            begin
+                // identical to the DVI_OUTPUT = 1 branch
+                mode <= video_data_period ? 3'd1 : 3'd0;
+                video_data <= active_d ? rgb_d : 24'h000000;
+                control_data <= {4'b0000, vsync_d, hsync_d};
                 data_island_data <= 12'd0;
             end
             else
