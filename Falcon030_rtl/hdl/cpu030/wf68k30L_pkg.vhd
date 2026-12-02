@@ -294,6 +294,7 @@ component WF68K30L_BUS_INTERFACE
         DATA_RDY            : out bit;
         DATA_VALID          : out std_logic;
         WR_EARLY            : out bit;
+        WR_EARLY_L          : out bit; -- [M1e]
         WR_TAKE             : in bit;
         OPCODE_REQ          : in bit;
         OPCODE_RDY          : out bit;
@@ -515,6 +516,7 @@ component WF68K30L_CONTROL
         ALU_REQ             : in bit;
         ALU_ACK             : out bit;
         WR_EARLY            : in bit;
+        WR_EARLY_L          : in bit; -- [M1e]
         WR_TAKE             : out bit;
         F3_BYP              : out bit;
         ADR_FAST            : out bit;
