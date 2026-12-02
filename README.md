@@ -34,6 +34,8 @@ More technical status is in the
 [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
 This GitHub repository's default branch is `main`; clone or check out `falcon` for the live source.
 
+**[Download a ready-to-flash build](falcon_built/)** — the M1f bitstream, the falcon1 helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
+
 > **Build only with Gowin EDA V1.9.12.03.** A later version (V1.9.12.04) has been seen to give a
 > black screen with no picture, even when the build itself succeeds. Thanks to **Łukasz Jokiel**
 > for finding and reporting this. The same problem was also reported for the stock MiSTeryNano and
@@ -218,9 +220,11 @@ Later: more EmuTOS testing, and using NetBSD as another processor test.
 ## What you need, and how to build it
 
 You need a Sipeed Tang Console with the 138K module, one Tang SDRAM module in slot J9, a microSD
-card, an HDMI screen, and a USB keyboard and mouse. You also need your own TOS 4.04 image, and
-Gowin EDA version V1.9.12.03 to build the design. There are no ready-made board files in this
-repository.
+card, an HDMI screen, and a USB keyboard and mouse. You also need your own TOS 4.04 image.
+
+If you want to try the core without building it yourself, a [ready-to-flash build](falcon_built/)
+is in this repository (bitstream, helper, a known-working config file, and instructions). To build
+from source, use Gowin EDA version V1.9.12.03.
 
 The step-by-step guide — what to install, how to build the FPGA design, how to build the helper,
 how to flash the board, and how to set up the SD card — is:
@@ -288,7 +292,8 @@ the header in each file wins.
 
 | Path | What it is |
 |---|---|
-| [`Falcon030_rtl/`](https://github.com/dave-1024/falconfpga/tree/falcon/Falcon030_rtl) | **The live Falcon core** (branch `falcon`). See its [README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md) and [BUILD.md](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/BUILD.md). On `main` this folder is only a placeholder. |
+| [`Falcon030_rtl/`](https://github.com/dave-1024/falconfpga/tree/falcon/Falcon030_rtl) | **The live Falcon core** (branch `falcon`). See its [README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md) and [BUILD.md](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/BUILD.md). |
+| [`falcon_built/`](falcon_built/) | A [ready-to-flash build](falcon_built/) of the core, helper and a known-working config, with flashing and SD card instructions. |
 | [`Atarist_030_wip/`](Atarist_030_wip/) | The ST/STE 68030 core. **Retired for now.** Status in its [README](Atarist_030_wip/README.md). Old front page: [archive](docs/README_ST_core_archive.md). |
 | [`docs/`](docs/) | Project-wide docs ([index](docs/README.md)), images, and the [ST front-page archive](docs/README_ST_core_archive.md). |
 | [`reference/`](reference/) | Older trees kept for comparison ([what each is for](reference/README.md)). |

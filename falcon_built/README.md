@@ -1,0 +1,197 @@
+# FalconFPGA ready-to-flash build (M1f)
+
+This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
+
+It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
+
+This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **M1f**, helper **falcon1**, and the `falcon.ini` the board actually boots with. TOS 4.04 boots to the GEM desktop, the usual screen modes work on HDMI, and the on-screen menu opens with **F12**. Sound, hard disk and the Falcon's DSP chip are not ready yet.
+
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core M1f is commit `95dafea`).
+
+## Contents
+
+Check the files with `md5sum` (or an equivalent) before you flash them. These are the expected checksums:
+
+| File | What it is | Size | MD5 |
+|---|---|---|---|
+| `falcon_M1f.fs` | The FPGA design (the Falcon core) | 39,188,391 bytes | `210dea44eb359bbc767f3733b6c82ef8` |
+| `helper_companion_falcon1.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu) | 179,552 bytes | `3597e98fe511f01147a255e46676d0ed` |
+| `falcon.ini` | A known-working helper config, copied from the development board | 375 bytes | `f287ed29b36b516b921d1c2f30c02f38` |
+| `README.md` | These instructions | | |
+
+The helper in this zip is the exact file that was written to the board at address `0x600000` on 30 November 2026 (it identifies itself as `falcon1, Nov 30 2026 19:07:35`). The core is the M1f bitstream that was written to flash, verified, and checked on the board on 2 December 2026 (debug overlay off; all the standard screen modes working). When you flash the core, the programmer should report an end address of `0x04AB000`, which is below `0x500000`.
+
+This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
+
+## What you need
+
+- A **Sipeed Tang Console** with the **138K** module (device name `GW5AST-138C`)
+- A **Tang SDRAM module** plugged into slot **J9** (the plug-in board, not the DDR3 soldered on the module)
+- A **microSD card** formatted as **FAT**
+- An **HDMI** screen, and a **USB keyboard and mouse**
+- Your own **TOS 4.04** image, 512 KB, named exactly `TOS404.IMG`
+- The **Gowin Programmer** (the Education edition is fine). Use the one from **Gowin EDA V1.9.12.03**. Later Gowin versions have been seen to build a picture-less bitstream from source; for flashing this already-built file, using the V1.9.12.03 programmer is still the safe choice.
+
+**Two safety rules, please take these seriously:**
+
+1. **Never reflash or update the BL616.** That is the board's own USB chip (the USB JTAG and serial bridge). This kit never needs it. Do not open any BL616 / USB-chip update tool against this board.
+2. **Never use "bulk erase"** (and never Programmer operations 10, 14, 47, 52 or 64). A bulk erase wipes the whole flash chip. You only need to write two areas: the core at the start of flash, and the helper at `0x600000`.
+
+## Where things go in flash
+
+| Address | What goes there |
+|---|---|
+| `0x000000` | the FPGA design (`falcon_M1f.fs`). It must end **below** `0x500000`. This build ends at `0x04AB000`. |
+| `0x600000` | the helper (`helper_companion_falcon1.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
+| *(do not use `0x500000`)* | The old ST core kept a TOS image here. The Falcon core does **not**. TOS 4.04 goes on the SD card, not in flash. Leave that area alone. |
+
+## Flashing with Gowin Programmer
+
+Flash from a **fresh power-cycle**. Once the core has been running, it can leave the flash chip in a mode the programmer cannot talk to, and you may see "can't find SPI flash". If that happens, power-cycle the board and try again. Never bulk-erase to "fix" it.
+
+Close the Gowin Programmer graphical window first, because it holds the cable. Plug the board's USB-C debug port into the PC and power the board on. Check that no other `programmer_cli` is already running.
+
+On Windows the command is `programmer_cli.exe` in:
+
+`C:\Gowin\Gowin_V1.9.12.03_x64\Programmer\bin`
+
+On Linux it is `./programmer_cli` in the Programmer `bin` folder (often `/opt/gowin/Programmer/bin`). On Linux you typically need `sudo`, and you may need udev rules for the cable.
+
+### 1. Find the board
+
+Do this every time. The location number changes from one PC and USB port to another:
+
+```
+programmer_cli --scan-cables
+```
+
+Note the "location" number it prints. If you see two, use the first (lower) one. In the commands below, replace `LOC` with that number.
+
+### 2. Flash the helper (only if you need to)
+
+Skip this step if the board already has the Falcon helper **falcon1** and it is working (on-screen menu, SD card, keyboard and mouse). Do it on a new board, or if the menu / SD / keyboard is not working.
+
+```
+programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon1.bin --spiaddr 0x600000
+```
+
+Wait for it to say the program and verify succeeded. The helper belongs only at `0x600000`.
+
+### 3. Flash the Falcon core
+
+This takes a few minutes (often around two or three):
+
+```
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_M1f.fs
+```
+
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x04AB000`).
+
+You can optionally check the core was written correctly:
+
+```
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_M1f.fs
+```
+
+That should report "Verify Flash successfully".
+
+### 4. Start from flash
+
+If you wrote the helper after the core, flash the core once more (step 3) so the FPGA comes up cleanly. Then either power-cycle the board, or reload from flash:
+
+```
+programmer_cli -d GW5AST-138C --location LOC --run 1
+```
+
+The helper starts after the core has loaded.
+
+**Linux only:** the programmer can disconnect the helper's console port. Bring it back with:
+
+```
+sudo modprobe ftdi_sio
+```
+
+If the USB cable vanishes after a hang, unplug and replug it, then scan for cables again.
+
+A more detailed build-and-flash guide, including how to build these files from source, is in [Falcon030_rtl/BUILD.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/BUILD.md).
+
+## SD card setup
+
+Format the card as **FAT**. Put these files in the **root** of the card (not in a subfolder):
+
+1. **`TOS404.IMG`** — your own 512 KB TOS 4.04 image, with exactly that file name.
+2. **`falcon.ini`** — the config file from this zip.
+3. Optional **floppy images** (`.st` files). You can mount them from the on-screen menu (Disk A:) or from the helper's text console.
+
+The `falcon.ini` in this zip is a copy of the file the development board boots with. It was taken from the card, not created with the on-screen "Save settings" item (please do not use "Save settings" or the console `save` command unless you intend to overwrite this file).
+
+These are the lines it contains:
+
+```
+drive4=/sd/TOS404.IMG   ; TOS image (required, or TOS isn't mounted)
+drive0=/sd/gb608.ST      ; floppy A: to mount at start-up (optional)
+var V=1                 ; Monitor: 0 = VGA 60 Hz (default), 1 = RGB 50 Hz
+option hotkey=69        ; menu hotkey as a USB HID key code, in DECIMAL (69 = F12, the default)
+option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
+```
+
+- **`drive4=`** is required. TOS is only mounted when this line is present. The on-screen menu's default name alone is not enough.
+- **`drive0=`** is optional. On the development board it mounts a floppy image called `gb608.ST` at start-up. That image is not in this zip. If you do not have that file, comment the line out (put a `;` at the start) or change it to one of your own `.st` images. You can also leave it and mount a floppy later from the menu.
+- **`var V=1`** selects the RGB 50 Hz monitor setting (the development board is left on this). If you omit the line, the default is VGA 60 Hz. You can also switch this from the on-screen menu (Settings > Monitor); the change takes effect at the next reset. A menu change is temporary until it is saved — please do not use "Save settings" unless you mean to overwrite `falcon.ini`.
+- **`option hotkey=`** must be a **decimal** number. A hex value such as `0x45` is read as 0, and the menu can then no longer be opened. 69 is F12.
+- Everything after a `;` is a comment. A missing line keeps the default.
+
+Do not put an `atarist.ini` on this card; that file belongs to the retired ST core. Do not delete or overwrite other images already on the card. The helper console has no mkdir, rename, move or delete commands: to reorganise the card, take it out with the board off and do it on a PC. Do not remove the SD card while the board is powered.
+
+## First boot
+
+1. Put the SD card in the board, connect HDMI, keyboard and mouse, and power on.
+2. You should get a picture at 640×480. After TOS has been copied from the card, the GEM desktop should appear. The first boot can take a little while.
+3. Press **F12** for the on-screen menu (Disk A:, TOS ROM, Settings, Reset).
+4. The helper also has a text console on the USB serial port (Linux often `/dev/ttyUSB1`, 115200 8N1). Type `help` for the list of commands.
+
+If the picture is missing after a flash, try a power-cycle, or reload with `--run 1`. If you just flashed, a second reload sometimes brings HDMI up. If TOS never starts, check that `TOS404.IMG` is in the root of the SD card and that `falcon.ini` contains `drive4=/sd/TOS404.IMG`.
+
+## Known limitations
+
+This is not a finished product. In this build:
+
+- **Sound** is not wired up yet (the old ST YM2149 sound chip, or the Falcon's DMA sound and codec).
+- **Hard disk** (SCSI-2 and IDE) and the Falcon's **DSP** are only placeholders.
+- **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes.
+- A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.
+- **Writing to the SD card can go wrong.** Reading is fine. Keep backups, and do not trust data written to images yet.
+- Uploading files to the SD card over the helper's serial link can be flaky.
+- A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
+- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz, stays above that floor, and the instruction timings are the same as the previous flashed build.
+
+More status, including what works and what is planned, is on the [project front page](https://github.com/dave-1024/falconfpga).
+
+## Credits
+
+**Please take a moment to read this section.** None of this would exist without the people below. They wrote the cores, designs and tools that this bench is built from, and they deserve full credit for that work. Licences stay in `NOTICE.md` in the repository and in their files. Nothing here assigns their work to David.
+
+- **David Dunne**: FalconFPGA, the Falcon core on the Tang Console 138K, and the earlier Hybrid030 reference
+- **Wolfgang Foerster** (Inventronik): wf68k30L, the 68030 core this project started from
+- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him.
+- **Karl Stenerud**: Musashi, the hybrid guest CPU
+- **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
+- **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
+- **György Szombathelyi** (gyurco) and the MiSTery authors: the STE FPGA core the Nano ports come from
+- **José Tejada** (jotego): JT49, the YM2149 sound chip
+- **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder
+- **The EmuTOS developers**: the optional GPL TOS image
+- **The Hatari developers**: the hybrid debug method (state saves and disassembly)
+- **Aeon & Chris of AURA**: "Atari Falcon Hardware Registers" (version 0.4, 11 April 1993), used as a cross-check for the video chip
+- **Individual Computers**: the ACA1230-55N used as the real-030 instruction oracle
+- **exxos**: GEMBENCH and the ST536 TOS 2.06 images used as test references
+- **agranlund**: `tftools` (fastram, maprom, blitfix) referenced for the ST536/TF536 TOS notes
+- **Łukasz Jokiel**: bug testing on his own Tang Console 138K, finding that Gowin V1.9.12.04 builds give no HDMI sync, finding the bug where the TOS 2.06 menu bar text was squashed up (stacked), and finding that unpacking the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`)
+
+If a name is missing or something is credited wrongly, please say so and it will be fixed.
+
+## Licence
+
+Original work is GPL-3.0-or-later. Third-party parts keep their own licences (CERN OHL v1.2, GPL-2, MIT-style and others). The map is in [`NOTICE.md`](https://github.com/dave-1024/falconfpga/blob/main/NOTICE.md) in the repository, and the header in each source file wins.
+
+TOS 4.04 is not included and is not covered by those licences. You must use a copy you are entitled to use.

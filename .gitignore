@@ -30,3 +30,5 @@ __pycache__/
 #   Atarist_030_wip/hdl/**/*.hex, reference/**/*.hex
 # Add exceptions for wanted binaries here with a leading "!", e.g.
 # !path/to/needed.bin
+# Ready-to-flash kit on main (otherwise *.zip is ignored):
+!falcon_built/*.zip
