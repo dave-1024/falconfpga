@@ -408,6 +408,7 @@ entity WF68K30L_CONTROL is
         ALU_REQ             : in bit;
         ALU_ACK             : out bit;
         WR_EARLY            : in bit; -- [F3]
+        WR_EARLY_L          : in bit; -- [M1e] Equal to WR_EARLY while CLK is low (T10b latch input only).
         WR_TAKE             : out bit; -- [F3]
         F3_BYP              : out bit; -- [F3]
         ADR_FAST            : out bit; -- [F3]
@@ -488,6 +489,8 @@ signal WR_LAST              : boolean; -- [FLT2] The running write is its instru
 signal F3_EARLY             : bit; -- [F3] Next MOVEM register taken in the S3 clock of the running write.
 signal F3_BYP_I             : bit := '0';
 signal ALU_BSY_M            : bit := '0'; -- Option A: ALU busy as seen by MOVEM register-to-memory.
+signal ALU_BSY_M_L          : bit := '0'; -- [M1e] ALU_BSY_M with WR_EARLY_L (equal while CLK is low): T10b latch input.
+signal F3_EARLY_L           : bit; -- [M1e] F3_EARLY with WR_EARLY_L.
 signal ALU_BSY_M_F          : bit := '0'; -- [T10b] low-phase latch of ALU_BSY_M for ALU_TRIG / NEXT_FETCH_STATE / ADR_MARK_USED
 signal ALU_TRIG             : bit := '0';  -- [F54] measured warm-boot value
 signal ALU_INIT_C2          : bit := '0';  -- [T7] ALU_INIT_I for CHK2/CMP2 without the [F3] MOVEM term
@@ -627,12 +630,27 @@ begin
     -- F3 release already captured, so those consumers still see ALU_BSY_M = '0' in
     -- the S3 clock (cycle counts). MOVEM_PVAR and ADDRESS_OFFSET keep the live
     -- ALU_BSY_M on their rising-edge CE so the pointer and offset still update in S3.
-    P_T10B_LATCH: process(CLK, ALU_BSY_M)
+    -- [M1e] The latch is fed by ALU_BSY_M_L: ALU_BSY_M with F3_EARLY_L (WR_EARLY_L from the bus interface, equal to
+    -- WR_EARLY while CLK is low). The latch is only open while CLK is low, so ALU_BSY_M_F is unchanged, but the
+    -- RETRY/WP_NEG -> WP_GO levels leave the half-cycle path through the open latch (M1d Fmax 15.942 MHz).
+    ALU_BSY_M_L <= '0' when ALU_BSY = '0' else
+                   '0' when OP = MOVEM and OP_WB_I = MOVEM and BIW_0(10) = '0' and BIW_0_WB(10) = '0' and
+                            EXEC_WB_STATE = WRITE_DEST and WR_RDY = '1' and DATA_VALID = '1' else
+                   '0' when F3_EARLY_L = '1' else
+                   '0' when WR_OLAP = '1' else '1';
+    P_T10B_LATCH: process(CLK, ALU_BSY_M_L)
     begin
         if CLK = '0' then
-            ALU_BSY_M_F <= ALU_BSY_M;
+            ALU_BSY_M_F <= ALU_BSY_M_L;
         end if;
     end process P_T10B_LATCH;
+    -- synthesis translate_off
+    P_M1E_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert ALU_BSY_M_L = ALU_BSY_M report "M1e: ALU_BSY_M_L differs from ALU_BSY_M in the low phase" severity failure;
+    end process P_M1E_CHK;
+    -- synthesis translate_on
     -- [F165] Write acknowledged without a fault (posted S3 or S5): the next operation may load now.
     -- [F166] Registered operation qualifier: OP/BIW_0 (waiting operation) and OP_WB_I (write in WRITE_DEST) are
     -- flip flops that do not change while the operation waits in INIT_EXEC_WB and its predecessor is in WRITE_DEST
@@ -673,6 +691,9 @@ begin
     F3_EARLY <= '1' when WR_EARLY = '1' and EXEC_WB_STATE = WRITE_DEST and OP_WB_I = MOVEM and BIW_0_WB(10) = '0' and
                          OP = MOVEM and BIW_0(10) = '0' and FETCH_STATE = INIT_EXEC_WB and MOVEM_COND = true and
                          WRITE_CYCLE = '1' and WFLT = '0' and ALU_BSY = '1' else '0';
+    F3_EARLY_L <= '1' when WR_EARLY_L = '1' and EXEC_WB_STATE = WRITE_DEST and OP_WB_I = MOVEM and BIW_0_WB(10) = '0' and
+                           OP = MOVEM and BIW_0(10) = '0' and FETCH_STATE = INIT_EXEC_WB and MOVEM_COND = true and
+                           WRITE_CYCLE = '1' and WFLT = '0' and ALU_BSY = '1' else '0'; -- [M1e]
     WR_TAKE <= F3_EARLY and ALU_INIT_I;
     -- [F171] MOVE <ea>,(An)/(An)+ (no PHASE2): the destination address is final in INIT_EXEC_WB (F166_MV_AMODE),
     -- so ADR_WB loads in the ADR_MARK_USED clock itself (registered terms only; the address unit ANDs ADR_MARK_USED).

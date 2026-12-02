@@ -23,7 +23,11 @@
 // is the correct bank/line for TOS 640x480 (vdbl=0). The earlier trigger
 // (H_TOT-8, current nline into the next-row bank) was an off-by-one.
 //
-// Guard: linebytes == 0 or > 640 yields black (Hybrid030 M11d / v6 header).
+// M0 (Dec 2026): the 1-2 word scanout requests are gone. Each native line is read in one go by
+// falcon_sdram_fast's line-fetch port (8-word bursts) into a 2-bank raw line buffer, and the next line is
+// prefetched into the other bank while this one is decoded. The decoder loads the next 16-pixel group's
+// words from the raw buffer while it emits the current group. True colour is 16 words per group.
+// Guard: linebytes == 0 or > 1536 yields black (was 640).
 // v1 needs the TOS boot modes (640x480 4-plane VGA, ST modes doubled).
 module falcon_scanout (
     input  wire        clk_32,
@@ -49,12 +53,20 @@ module falcon_scanout (
     input  wire [7:0]  fpal_wa,
     input  wire [17:0] fpal_wd,
     // SDRAM arbiter word port (clk_32)
-    output reg         ram_req,
-    output reg         ram_rd2,         // request a burst-2 word pair
-    output reg  [23:1] ram_a,
+    output wire        ram_req,         // M0: unused (tied 0), the line-fetch port below replaces it
+    output wire        ram_rd2,
+    output wire [23:1] ram_a,
     input  wire        ram_ack,
     input  wire [15:0] ram_q,
     input  wire [15:0] ram_q2,
+    // M0 line fetch (falcon_sdram_fast lf_*): whole native line into raw bank lf_bank
+    output reg         lf_tgl = 1'b0,
+    output reg  [23:4] lf_a = 20'd0,
+    output reg  [6:0]  lf_n = 7'd0,
+    output reg         lf_bank = 1'b0,
+    input  wire        lf_done_tgl,
+    output reg  [10:0] lf_ra = 11'd0,
+    input  wire [15:0] lf_q,
     // HDMI 640x480 (clk_pixel)
     output reg  [9:0]  cx, cy,
     output wire        hsync, vsync, de,
@@ -70,7 +82,7 @@ module falcon_scanout (
     // F1: pixel stream for the DDR3 RGB-monitor buffer (clk_32); HDMI flag
     output wire        fb_we_o,
     output wire [9:0]  fb_x_o,
-    output wire [11:0] fb_d_o,
+    output wire [23:0] fb_d_o,          // F2: finished RGB888
     output wire [9:0]  fb_line_o,
     output wire        fb_on_o,         // fbm32 (clk_32)
     output wire        fb_hdmi_o,       // fbm, clk_pixel (2-stage)
@@ -137,7 +149,7 @@ module falcon_scanout (
         if (reset) fetch_tgl <= 1'b0;
         else if (cx == 10'd0 && nfetch) begin
             fetch_line <= nnline;
-            fetch_odd  <= ndrow[0];
+            fetch_odd  <= nnline[0];   // [M1d] bank = native line parity (vdbl: rows 2n/2n+1 share bank n&1)
             fetch_tgl  <= ~fetch_tgl;
         end
     end
@@ -169,21 +181,30 @@ module falcon_scanout (
         assign dbg_pal[gp*12 +: 12] = pal[gp];
     end endgenerate
 
-    // Falcon palette: SDP BSRAM, both ports on clk_32, registered read
+    // Falcon palette: SDP BSRAM, both ports on clk_32, registered read.
+    // F2 fix: the read address is the live idx8 of the compute column (dcol), so the stage-A edge
+    // registers that column's entry and stage B (S_PIX) writes it. With raddr = fpal_ra (idx8
+    // registered at stage A) the entry arrived one clock late: every Falcon-palette pixel showed its
+    // left neighbour's colour (8-plane and SPSHIFT 1/4-plane modes, VGA and RGB; tb_scanout_fb.v).
+    // fpal_ra is kept for the HUD probe only.
     wire [17:0] fpal_q;
     reg  [7:0]  fpal_ra;
+    wire [7:0]  idx8;
     falcon_sdp_ram #(.DEPTH(256), .AW(8), .DW(18)) u_fpal (
         .wclk(clk_32), .we(fpal_we_r), .waddr(fpal_wa_r), .wdata(fpal_wd_r),
-        .rclk(clk_32), .raddr(fpal_ra), .rdata(fpal_q)
+        .rclk(clk_32), .raddr(idx8), .rdata(fpal_q)
     );
 
-    // Ping-pong RGB line buffer: 1024x24 SDP, bank in addr[9], dual clock
+    // Ping-pong RGB line buffer: 2048x24 SDP, bank in addr[10], dual clock.
+    // M0b: was 1024 deep with the bank in addr[9]; {bank, 10-bit column} was cut to the column, so the two banks
+    // were one buffer and the VGA decode of row n+1 overwrote row n while HDMI was still reading it (tb_scanout_fb
+    // VGA: row 0 showed line 1 from x~108 on; the README "single-buffer artefact on VGA").
     reg         rgb_we;
-    reg  [9:0]  rgb_wa;
+    reg  [10:0] rgb_wa;
     reg  [23:0] rgb_wd;
-    wire [9:0]  rgb_ra;
+    wire [10:0] rgb_ra;
     wire [23:0] rgb_rd;
-    falcon_sdp_ram #(.DEPTH(1024), .AW(10), .DW(24)) u_rgb (
+    falcon_sdp_ram #(.DEPTH(2048), .AW(11), .DW(24)) u_rgb (
         .wclk(clk_32), .we(rgb_we && !fbm_l), .waddr(rgb_wa), .wdata(rgb_wd),
         .rclk(clk_pixel), .raddr(rgb_ra), .rdata(rgb_rd)
     );
@@ -212,35 +233,52 @@ module falcon_scanout (
     reg [11:0] lb_l;
     reg [9:0]  nline_l;
     wire [11:0] lb_now = linebytes;
-    wire        lb_ok  = (lb_now != 12'd0) && (lb_now <= 12'd640);
+    wire        lb_ok  = (lb_now != 12'd0) && (lb_now <= 12'd1536);
 
-    localparam S_IDLE=3'd0, S_START=3'd1, S_WAIT=3'd2, S_PRIME=3'd3, S_PIX=3'd4, S_FILL=3'd5;
+    localparam S_IDLE=3'd0, S_LFW=3'd1, S_GW=3'd2, S_PRIME=3'd3, S_PIX=3'd4, S_FILL=3'd5;
     reg [2:0]  st;
     reg [9:0]  dcol, dcol_w;
     // F1: u_fb (640x240x12 BSRAM) is gone. Decoder still runs at native time
     // and exposes the 12-bit pixels; ddr3_f1 writes them to DDR3.
     assign fb_we_o   = rgb_we && fbm_l;
-    assign fb_x_o    = (st == S_FILL) ? dcol : dcol_w;
-    assign fb_d_o    = {rgb_wd[23:20], rgb_wd[15:12], rgb_wd[7:4]};
+    // F2 fix: the column that goes with rgb_we/rgb_wd is the REGISTERED write address. The old
+    // combinational (st == S_FILL ? dcol : dcol_w) was one clock ahead: every column got its left
+    // neighbour and the first column of each group was never written (F2 board: stripe every 32 px;
+    // F1's 2-pixel packing hid it on flat colours). sim/video/tb_scanout_fb.v.
+    assign fb_x_o    = rgb_wa[9:0];
+    assign fb_d_o    = rgb_wd;          // F2: full 24 bits (F1 sent the top nibbles)
     assign fb_line_o = nline_l;
     assign fb_on_o   = fbm32;
+    assign ram_req = 1'b0;
+    assign ram_rd2 = 1'b0;
+    assign ram_a   = 23'd0;
     reg [23:1] line_a;
     reg        wrbuf;
     reg        busy_line;
-    reg [3:0]  wneed, wgot;
-    reg [15:0] pw [0:7];
+    reg [15:0] pw   [0:15];         // words of the group being emitted
+    reg [15:0] pw_n [0:15];         // words of the next group (loaded from the raw buffer meanwhile)
     reg [23:0] rgb_np;
+    integer    wi;
 
-    // words in one 16-pixel native group (TC is one word per native pixel)
-    wire [3:0] words_per_grp = (planes_l == 4'd0) ? 4'd1 :
-                               planes_l[3]        ? 4'd8 :
-                               planes_l[2]        ? 4'd4 :
-                               (planes_l == 4'd2) ? 4'd2 : 4'd1;
+    // words in one 16-pixel native group (true colour: one word per pixel, 16 words)
+    function [4:0] wpg_f(input [3:0] pl);
+        wpg_f = (pl == 4'd0) ? 5'd16 : pl[3] ? 5'd8 : pl[2] ? 5'd4 : (pl == 4'd2) ? 5'd2 : 5'd1;
+    endfunction
+    // bytes to fetch for one line: linebytes, or what 640 display columns decode if that is more (as the old
+    // word-by-word fetch, which read on past linebytes)
+    function [11:0] nb_f(input [3:0] pl, input hd, input [11:0] lb);
+        reg [11:0] need;
+        begin
+            need = (hd ? 12'd40 : 12'd80) * {7'd0, wpg_f(pl)};
+            nb_f = (lb > need) ? lb : need;
+        end
+    endfunction
+    wire [4:0] words_per_grp = wpg_f(planes_l);
 
     // decode of the CURRENT compute column (dcol) from the latched plane words
     wire [9:0] nat_x  = hdbl_l ? {1'b0, dcol[9:1]} : dcol;
     wire [3:0] pk     = nat_x[3:0];
-    wire [7:0] idx8   = { (planes_l>4'd7) ? pw[7][15-pk] : 1'b0,
+    assign     idx8   = { (planes_l>4'd7) ? pw[7][15-pk] : 1'b0,
                           (planes_l>4'd6) ? pw[6][15-pk] : 1'b0,
                           (planes_l>4'd5) ? pw[5][15-pk] : 1'b0,
                           (planes_l>4'd4) ? pw[4][15-pk] : 1'b0,
@@ -248,7 +286,7 @@ module falcon_scanout (
                           (planes_l>4'd2) ? pw[2][15-pk] : 1'b0,
                           (planes_l>4'd1) ? pw[1][15-pk] : 1'b0,
                           (planes_l>4'd0) ? pw[0][15-pk] : 1'b0 };
-    wire [15:0] tcw   = pw[0];
+    wire [15:0] tcw   = pw[pk];
     wire [23:0] c565  = { tcw[15:11], tcw[15:13], tcw[10:5], tcw[10:9], tcw[4:0], tcw[4:2] };
     // ST palette at $FF8240 is STe-encoded (....rRRR gGGG bBBB, bit 3 = LSB).
     // Hybrid030 falcon_m28.c strot12 linearises it before the mailbox; the
@@ -269,17 +307,60 @@ module falcon_scanout (
                           fpal_q[5:0],   fpal_q[5:4] };
     wire [23:0] rgb_final = fpal_l ? f_rgb : rgb_np;
 
-    // last display column of this group (the column being written, dcol_w)
-    wire last_in_grp = (planes_l == 4'd0) ? (hdbl_l ? dcol_w[0] : 1'b1) :
-                       (hdbl_l ? (dcol_w[4:0] == 5'd31) : (dcol_w[3:0] == 4'd15));
+    // last display column of this group (the column being written, dcol_w); 16 native pixels for every depth
+    wire last_in_grp = hdbl_l ? (dcol_w[4:0] == 5'd31) : (dcol_w[3:0] == 4'd15);
+
+    // ---- M0 line fetch bookkeeping ----
+    // One prefetch tag: the line (start byte address + fetch length) last requested, its bank and pf_v. A line is
+    // used once: taking it clears the tag and requests the next line (start + linebytes) into the other bank.
+    wire        lf_busy = (lf_done_tgl != lf_tgl);
+    reg         pf_v = 1'b0, pf_bank = 1'b0, dec_bank = 1'b0;
+    reg  [35:0] pf_key = 36'd0;
+    reg  [35:0] key_l;              // {line start byte address, fetch bytes} of the line being decoded
+    reg  [12:0] lf_wd = 13'd0;      // watchdog: a fetch lost to a controller reset must not block forever
+    reg  [2:0]  vsf_s = 3'b000;
+    always @(posedge clk_32) vsf_s <= {vsf_s[1:0], vs_l};
+    wire        vbl_rise = vsf_s[1] && !vsf_s[2];
+    wire [23:0] st_now = fb_base + go_line * lb_now;
+    wire [11:0] nb_now = nb_f(planes, hdbl, lb_now);
+    wire [23:0] nxt_st = key_l[35:12] + {12'd0, lb_l};
+    // group loader: raw word index rix_c + 0..wpg-1 of bank dec_bank into pw_n; read data is 2 clk_32 after lf_ra
+    reg         ld_on = 1'b0, pwn_full = 1'b0, c1_v = 1'b0, c2_v = 1'b0;
+    reg  [4:0]  ld_j;
+    reg  [3:0]  c1_j, c2_j;
+    reg  [9:0]  rix, rix_c;
+    reg  [5:0]  g_left;             // groups still to start loading in this line
 
     always @(posedge clk_32) begin
         if (reset) begin
-            st <= S_IDLE; ram_req <= 1'b0; ram_rd2 <= 1'b0;
+            st <= S_IDLE;
             underrun <= 1'b0; busy_line <= 1'b0;
             rgb_we <= 1'b0; fpal_ra <= 8'd0;
+            pf_v <= 1'b0; ld_on <= 1'b0; pwn_full <= 1'b0; c1_v <= 1'b0; c2_v <= 1'b0;
+            lf_tgl <= lf_done_tgl;      // forget a fetch in flight (watchdog covers one that completes later)
+            lf_wd <= 13'd0;
         end else begin
             rgb_we <= 1'b0;
+            // watchdog
+            if (lf_busy) lf_wd <= lf_wd + 13'd1; else lf_wd <= 13'd0;
+            if (lf_wd == 13'h1FFF) begin lf_tgl <= lf_done_tgl; pf_v <= 1'b0; end
+            // group loader
+            c2_v <= c1_v; c2_j <= c1_j;
+            if (ld_on && ld_j < words_per_grp) begin
+                lf_ra <= {dec_bank, rix_c + {5'd0, ld_j}};
+                c1_v  <= 1'b1; c1_j <= ld_j[3:0];
+                ld_j  <= ld_j + 5'd1;
+            end else c1_v <= 1'b0;
+            if (c2_v) begin
+                pw_n[c2_j] <= lf_q;
+                if ({1'b0, c2_j} == words_per_grp - 5'd1) begin ld_on <= 1'b0; pwn_full <= 1'b1; end
+            end
+            // VGA: request line 0 of the next frame at VBL (it is needed one HDMI row before the picture)
+            if (vbl_rise && !fbm32 && st == S_IDLE && !lf_busy && lb_ok) begin
+                lf_a <= fb_base[23:4]; lf_n <= ({8'd0, fb_base[3:0]} + {1'b0, nb_now} + 13'd15) >> 4;
+                lf_bank <= ~dec_bank; lf_tgl <= ~lf_tgl;
+                pf_v <= 1'b1; pf_key <= {fb_base, nb_now}; pf_bank <= ~dec_bank;
+            end
             case (st)
                 S_IDLE: if (fetch_go) begin
                     if (busy_line) underrun <= 1'b1;
@@ -297,52 +378,54 @@ module falcon_scanout (
                     wrbuf    <= go_odd;
                     fbm_l    <= fbm32;
                     dcol     <= 10'd0;
-                    if (!lb_ok) begin
-                        busy_line <= 1'b1;
-                        st <= S_FILL;
-                    end else begin
-                        line_a    <= fb_base[23:1] + (go_line * lb_now[11:1]);
-                        ram_a     <= fb_base[23:1] + (go_line * lb_now[11:1]);
-                        busy_line <= 1'b1;
-                        wgot      <= 4'd0;
-                        st        <= S_START;
+                    busy_line <= 1'b1;
+                    if (!lb_ok) st <= S_FILL;
+                    else begin
+                        key_l  <= {st_now, nb_now};
+                        line_a <= st_now[23:1];
+                        st     <= S_LFW;
                     end
                 end
-                S_START: begin
-                    if (nline_l == 10'd100 && dcol == 10'd320) dbg_probe_a <= line_a;
-                    wneed   <= words_per_grp;
-                    wgot    <= 4'd0;
-                    ram_a   <= line_a;
-                    ram_rd2 <= (words_per_grp >= 4'd2) && ((line_a & 23'h1FF) != 23'h1FF);
-                    ram_req <= 1'b1;
-                    st      <= S_WAIT;
-                end
-                S_WAIT: if (ram_req && ram_ack) begin
-                    pw[wgot] <= ram_q;
-                    if (ram_rd2) pw[wgot + 4'd1] <= ram_q2;
-                    ram_req <= 1'b0;
-                    ram_rd2 <= 1'b0;
-                    begin : nxt
-                        reg [3:0] ni;
-                        ni = wgot + (ram_rd2 ? 4'd2 : 4'd1);
-                        line_a <= line_a + (ram_rd2 ? 23'd2 : 23'd1);
-                        if (ni >= wneed) begin
-                            wgot <= ni;
-                            st   <= S_PRIME;        // pw settles this edge; use next cycle
-                        end else begin
-                            // next word(s) of the group: req stays LOW here; it is raised below only
-                            // after the arbiter has dropped ack (4-phase). falcon_sdram_arb holds
-                            // vid_ack until vid_req falls, so re-raising req on this edge kept req
-                            // high, the stale ack was taken again next clock and words 2..7 of every
-                            // group were copies of words 0/1 (BLI-9: pixel 7 grey showed as 15 black,
-                            // the teal desktop pixel 14 as 10 green, 8-plane colours wrong).
-                            wgot    <= ni;
-                            ram_a   <= line_a + (ram_rd2 ? 23'd2 : 23'd1);
-                            ram_rd2 <= ((wneed - ni) >= 4'd2) &&
-                                       (((line_a + (ram_rd2 ? 23'd2 : 23'd1)) & 23'h1FF) != 23'h1FF);
+                // wait until the line is in a raw bank (prefetched, or fetched now)
+                S_LFW: begin
+                    if (pf_v && pf_key == key_l) begin
+                        if (!lf_busy) begin
+                            dec_bank <= pf_bank;
+                            // prefetch the next native line into the other bank
+                            lf_a    <= nxt_st[23:4];
+                            lf_n    <= ({9'd0, nxt_st[3:0]} + {1'b0, key_l[11:0]} + 13'd15) >> 4;
+                            lf_bank <= ~pf_bank; lf_tgl <= ~lf_tgl;
+                            pf_key  <= {nxt_st, key_l[11:0]};
+                            pf_bank <= ~pf_bank;
+                            rix      <= {7'd0, key_l[15:13]};
+                            g_left   <= hdbl_l ? 6'd20 : 6'd40;
+                            pwn_full <= 1'b0; ld_on <= 1'b0;
+                            st       <= S_GW;
                         end
+                    end else if (!lf_busy) begin
+                        lf_a <= key_l[35:16];
+                        lf_n <= ({9'd0, key_l[15:12]} + {1'b0, key_l[11:0]} + 13'd15) >> 4;
+                        lf_bank <= ~dec_bank; lf_tgl <= ~lf_tgl;
+                        pf_v <= 1'b1; pf_key <= key_l; pf_bank <= ~dec_bank;
                     end
-                end else if (!ram_req && !ram_ack) ram_req <= 1'b1;
+                end
+                // next group: start its load if nothing is loaded or loading, take it when complete
+                S_GW: begin
+                    if (nline_l == 10'd100 && dcol == 10'd320) dbg_probe_a <= line_a;
+                    if (pwn_full) begin
+                        for (wi = 0; wi < 16; wi = wi + 1) pw[wi] <= pw_n[wi];
+                        pwn_full <= 1'b0;
+                        line_a   <= line_a + {18'd0, words_per_grp};
+                        if (g_left != 6'd0) begin
+                            ld_on <= 1'b1; ld_j <= 5'd0; rix_c <= rix; rix <= rix + {5'd0, words_per_grp};
+                            g_left <= g_left - 6'd1;
+                        end
+                        st <= S_PRIME;
+                    end else if (!ld_on && g_left != 6'd0) begin
+                        ld_on <= 1'b1; ld_j <= 5'd0; rix_c <= rix; rix <= rix + {5'd0, words_per_grp};
+                        g_left <= g_left - 6'd1;
+                    end
+                end
                 // stage A for dcol: latch ST/TC colour, issue Falcon palette read
                 S_PRIME: begin
                     rgb_np  <= (planes_l == 4'd0) ? c565 : cpal;
@@ -362,7 +445,7 @@ module falcon_scanout (
                         st        <= S_IDLE;
                     end else if (last_in_grp) begin
                         // dcol already points at the first column of the next group
-                        st <= S_START;
+                        st <= S_GW;
                     end else begin
                         rgb_np  <= (planes_l == 4'd0) ? c565 : cpal;
                         fpal_ra <= idx8;
@@ -407,7 +490,10 @@ module falcon_scanout (
     wire [9:0] hfetch = (cx >= H_TOT-10'd2) ? (cx - (H_TOT-10'd2)) : (cx + 10'd2);
     wire [9:0] yfetch = (cx >= H_TOT-10'd2) ? ((cy == V_TOT-10'd1) ? 10'd0 : cy + 10'd1) : cy;
     wire [9:0] drow_f = (yfetch >= vtop) && (yfetch < vbot) ? (yfetch - vtop) : 10'd0;
-    wire       rsel   = drow_f[0];
+    // [M1d] VGA line-doubled modes (vdbl: 640x240, 320x240, ST low/medium on VGA): both HDMI rows of native line n
+    // read bank n&1, the bank the decode wrote. drow_f[0] sent every odd row to the other, unwritten bank (board M1c:
+    // alternate rows white / garbage; tb_scanout_fb -DVGAM -DVDB: 1920 errors = the 3 odd rows of 6).
+    wire       rsel   = vdbl ? drow_f[1] : drow_f[0];
     assign     rgb_ra = {rsel, hfetch};
     // Address is +2 ahead; rdata is registered in the SDP, q2 is the second
     // stage, so q2 at cx is the pixel for this cx (Hybrid / hdmi_640 contract:

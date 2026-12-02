@@ -140,11 +140,19 @@ module videl_regs (
         if (spshift[8])       planes = 4'd0;        // true colour
         else if (spshift[4])  planes = 4'd8;
         else if (spshift[10]) planes = 4'd1;
+        // M1b: Hatari VIDEL_getScreenBpp - the ST shift mode only counts when $8260 was written last
+        // (bUseSTShifter); after an SPSHIFT write with no mode bits it is 4 planes. A 640x200 16c mode set
+        // after ST-medium 4c left shmode=1 and was shown as 2 planes.
+        else if (!st_shifter) planes = 4'd4;
         else case (shmode[1:0])
             2'd0: planes = 4'd4; 2'd1: planes = 4'd2; default: planes = 4'd1;
         endcase
-        hdbl   = (linebytes <= 12'd320) && (planes != 4'd0) ? (linebytes < (planes * 12'd80)) : 1'b0;
-        height = (vde > vdb) ? ((vde - vdb) >> (vmode[0] ? 1 : 0)) >> 1 : 10'd480;  // half-lines on VGA
+        // M0: true colour 320 wide (640 B) is doubled; 640 wide (1280 B) is not
+        hdbl   = (planes == 4'd0) ? (linebytes < 12'd1024) :
+                 (linebytes <= 12'd320) ? (linebytes < (planes * 12'd80)) : 1'b0;
+        // M1a: Hybrid030 / EmuTOS get_videl_height: VDE-VDB is in half-lines unless VMODE bit 1 (interlace) is set,
+        // and VMODE bit 0 (line doubling) halves it again. Interlaced RGB 400-line modes were shown as 200 lines.
+        height = (vde > vdb) ? ((vde - vdb) >> (vmode[1] ? 0 : 1)) >> (vmode[0] ? 1 : 0) : 10'd480;
         // HDMI doubling: VMODE bit 0 (VGA double-scan), or a <= 240-line picture (RGB monitor ST/Falcon
         // modes are not double-scanned natively but are shown line-doubled on the 640x480 HDMI output).
         vdbl   = vmode[0] || ((height != 10'd0) && (height <= 10'd240));

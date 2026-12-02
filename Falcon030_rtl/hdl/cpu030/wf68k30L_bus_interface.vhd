@@ -176,6 +176,7 @@ entity WF68K30L_BUS_INTERFACE is
         DATA_RDY            : out bit; -- Indicates 'new data available' (this is a strobe).
         DATA_VALID          : out std_logic; -- The data buffer contains valid data when '1'.
         WR_EARLY            : out bit; -- [F3] S3 of a posted write's last portion: its outcome is final (WP_GO).
+        WR_EARLY_L          : out bit; -- [M1e] WR_EARLY for the control unit's T10b latch (equal to WR_EARLY while CLK is low).
         WR_TAKE             : in bit; -- [F3] The control unit took WR_EARLY for the next MOVEM register: no DATA_RDY.
         OPCODE_REQ          : in bit; -- Read opcode.
         OPCODE_RDY          : out bit; -- Indicates 'new opcode available' (this is a strobe).
@@ -350,6 +351,7 @@ signal SIZE_N               : std_logic_vector(2 downto 0) := "000";
 signal SIZE_DEC             : std_logic_vector(2 downto 0); -- [PH2-WP] SIZE_N after this portion.
 signal WP_NEG               : bit := '0'; -- [T9] CLK_F part of WP_GO.
 signal WP_GO                : bit; -- [PH2-WP] Post the write on this S3 edge.
+signal WPG_F                : bit := '0'; -- [M1e] CLK_F flip flop: WP_GO's CLK_F and CLK-registered terms, see WR_EARLY_L.
 signal WP_DONE              : bit := '0'; -- [PH2-WP] The running write was posted.
 signal DOB_HOLD             : bit := '0'; -- [PH2-WP] Keep the faulted write's data for the frame.
 signal WP_LAST              : bit := '0'; -- [PH2-WP] The bus is idle since a posted write ended.
@@ -482,6 +484,7 @@ attribute syn_preserve of PF_CI1 : signal is 1;
 begin
 
     P_SYNC_N: process(CLK_F)
+    variable WPN_V, RTY_V : bit; -- [M1e] next WP_NEG / RETRY (for WPG_F).
     -- [F58] The negative-edge half of P_SYNC, clocked by CLK_F (rising edge = falling edge
     -- of CLK). BUS_FLT_VAR is now the signal BUS_FLT_N (written here, read in P_SYNC).
     -- These flip flops synchronize the bus termination signal on the negative clock edge. 
@@ -505,15 +508,27 @@ begin
             -- [F172_SP] Also a synchronous (STERM) write: its outcome is final in this clock (STERM and BERR recognised
             -- at the edge that ended S1, held through S2 as P_SYNC/SLICES already require).
             if SLICE_CNT_P = "001" and ((DSACKn /= "11" and STERMn = '1') or (F172_SP and STERMn = '0')) and (not BERRn) = '0' and To_Bit(HALTn) = '1' then
-                WP_NEG <= '1';
+                WPN_V := '1';
             else
-                WP_NEG <= '0';
+                WPN_V := '0';
             end if;
+            WP_NEG <= WPN_V;
             --
+            RTY_V := RETRY;
             if BERRn = '0' and HALTn = '0' and BUS_CTRL_STATE = DATA_C1C4 and SIZE_N /= "000" then
-                RETRY <= '1';
+                RTY_V := '1';
             elsif T_SLICE = IDLE and (BERRn = '1' or HALTn = '1') then
-                RETRY <= '0';
+                RTY_V := '0';
+            end if;
+            RETRY <= RTY_V;
+            -- [M1e] WP_GO's terms that only change on this edge (WP_NEG, RETRY) or on the CLK edge (WRITE_ACCESS,
+            -- BUS_CTRL_STATE, SLICE_CNT_P, BUS_FLT, RESET_OUT_I: CLK flip flops, constant until the next CLK edge),
+            -- with their values for the coming low phase. See WR_EARLY_L.
+            if WPN_V = '1' and RTY_V = '0' and WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
+               BUS_FLT = '0' and RESET_OUT_I = '0' then
+                WPG_F <= '1';
+            else
+                WPG_F <= '0';
             end if;
         end if;
     end process P_SYNC_N;
@@ -1337,6 +1352,20 @@ begin
                       and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
                       and RETRY = '0' and BUS_FLT = '0' and RESET_CPU_I = '0' else '0';
     WR_EARLY <= WP_GO;
+    -- [M1e] WR_EARLY for the T10b low-phase latch in the control unit (ALU_BSY_M_F): while CLK is low, WPG_F equals
+    -- WP_GO's CLK_F and CLK-registered terms (all set on the falling edge or constant since the rising edge), so
+    -- WR_EARLY_L = WP_GO during the whole low phase, the only time the latch is open; the latch therefore holds the
+    -- same value as before. RMC, RESET_CPU_I and SIZE_DEC stay live. This takes RETRY/WP_NEG -> WP_GO (3 LUT levels)
+    -- out of the time-borrowing path CLK_F -> ALU_BSY_M -> latch -> NEXT_FETCH_STATE -> ADR_EFF_I that set the
+    -- M1c/M1d Fmax (15.942 MHz = 2 x 31.36 ns half cycle). Same function, same clocks.
+    WR_EARLY_L <= '1' when WPG_F = '1' and RMC = '0' and RESET_CPU_I = '0' and SIZE_DEC = "000" else '0';
+    -- synthesis translate_off
+    P_M1E_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event; -- End of the low phase (latch closing): values before this edge.
+        assert WR_EARLY_L = WP_GO report "M1e: WR_EARLY_L differs from WP_GO in the low phase" severity failure;
+    end process P_M1E_CHK;
+    -- synthesis translate_on
 
     -- [PH2-WP] The control unit sees a posted write's DATA_RDY in the S4/S5 clock and presents its
     -- next operand request in the clock after S5 (IDLE). That request starts here without the

@@ -295,6 +295,7 @@ signal ADR_MARK_USED            : bit;
 signal AERR                     : bit;
 signal ALU_ACK                  : bit;
 signal WR_EARLY                 : bit; -- [F3]
+signal WR_EARLY_L               : bit; -- [M1e]
 signal WR_TAKE                  : bit;
 signal F3_BYP                   : bit;
 signal ADR_FAST                 : bit;
@@ -1564,6 +1565,7 @@ begin
             DATA_RDY            => BUS_DATA_RDY,
             DATA_VALID          => DATA_VALID,
             WR_EARLY            => WR_EARLY,
+            WR_EARLY_L          => WR_EARLY_L,
             WR_TAKE             => WR_TAKE,
             OPCODE_REQ          => IC_BUS_REQ,
             OPCODE_RDY          => BUS_OPCODE_RDY,
@@ -1790,6 +1792,7 @@ begin
             ALU_REQ                 => ALU_REQ,
             ALU_ACK                 => ALU_ACK,
             WR_EARLY                => WR_EARLY,
+            WR_EARLY_L              => WR_EARLY_L,
             WR_TAKE                 => WR_TAKE,
             F3_BYP                  => F3_BYP,
             ADR_FAST                => ADR_FAST,

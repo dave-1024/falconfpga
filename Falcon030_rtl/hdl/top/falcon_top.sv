@@ -868,7 +868,7 @@ wire [7:0]  hdmi_r, hdmi_g, hdmi_b;
 wire [7:0]  soc_r, soc_g, soc_b;      // BLI-24: scanout picture before the helper OSD
 wire        fb_we, fb_on, fb_hdmi, fb_vdbl;
 wire [9:0]  fb_x, fb_line, fb_vtop, fb_vbot;
-wire [11:0] fb_d;
+wire [23:0] fb_d;
 wire [7:0]  fbo_r, fbo_g, fbo_b;      // picture after the DDR3 frame buffer (before the helper OSD)
 falcon_ddr3_fb u_ddr3fb (
     .clk(DDR3_RW_CLK), .start_a(fb3_start),
