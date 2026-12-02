@@ -257,6 +257,14 @@ is an open corner; the serial port can stall after one kind of blitter operation
 Reset option does not work yet. SD card writes and helper serial uploads, which could jam the card
 in CMD24 (state 13), were fixed in SD1 (`075f0e1`, flashed 2 Dec 2026).
 
+**TRAKPLAY** (TCB's module player) crashes or hangs with the 030 CPU caches on. It copies its
+own replay code and runs it without flushing the cache. It plays fine with the caches off
+(tested on the board, 2 Dec 2026). It was previously only tested in Hatari, which mostly ignores
+the 030 caches, so a real Falcon would likely behave the same. Marked for possible further
+investigation. One small difference from a real 030 is also worth checking later: our instruction
+cache stores only half a 4-byte block when a run of code starts mid-block, whereas a real 030
+fills the whole block.
+
 Video caveats still open: a few leftover pixels can appear on HDMI line 0, above the Falcon picture (cosmetic, also
 present on the old block-RAM buffer); the picture size and position still come from the standard mode list rather
 than from every Videl timing register, so overscan and custom resolutions are not done (planned after sound, IDE

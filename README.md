@@ -124,8 +124,13 @@ This is a map of the work, not a timetable.
 - **Recording.** The Tang Console has no audio input (that would need an add-on, such as a Pmod).
   The plan is a built-in test tone on the record path — 500 Hz on one channel and 1 kHz on the
   other, with an F12 menu option to swap left and right — so a record-then-playback check proves
-  it works, and programs that record do not hang. This is planned next after the TRAKPLAY crash
-  investigation.
+  it works, and programs that record do not hang. This is planned next after TRAKPLAY
+  (noted below).
+- **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches
+  are on. It copies its own replay code and then runs that copy without flushing the cache.
+  With the caches off, it plays fine (checked on the board, 2 December 2026). It had only
+  been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would
+  likely do the same. This is marked for possible further investigation.
 - **Hard disk.** SCSI-2, IDE and ACSI are only placeholders.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there. This is
   separate work, for later.

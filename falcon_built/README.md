@@ -169,6 +169,7 @@ This is not a finished product. In this build:
 - A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.
 - **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1 and is still in DMA1b). Helper falcon1c also lets floppy images that are split into many pieces on the card mount reliably (a fix taken from the FPGA-Companion project). Helper file uploads have been checked on the board.
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
+- **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
 - The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz, stays above that floor, and the instruction timings are the same as the previous flashed build.
