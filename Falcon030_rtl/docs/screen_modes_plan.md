@@ -1,5 +1,10 @@
 # Falcon screen modes: inventory and plan (modes branch, 1 Dec 2026)
 
+**Status (2 Dec 2026):** done and in **DMA1b** on `main` (board results from M1f, below). All the
+standard Falcon screen modes work on RGB and VGA, including a 320×200 true-colour GEM desktop; the
+debug rows are off. The heading and plan list below are the original 1–2 Dec 2026 notes from the
+modes work and are kept as a record.
+
 Starting point: F1b (origin/falcon 58945a8). The RGB-monitor modes with at most 240 lines go through the DDR3 frame buffer
 (`falcon_ddr3_fb.v`); everything else uses the direct, genlocked HDMI-row path in `falcon_scanout.v`.
 
@@ -122,7 +127,7 @@ direct genlocked path (zero latency, already raster-correct). The limit for the 
 
 ## Plan (smallest first; one build and board test each)
 
-1. **F2 (done in sim, building):** full colour in the DDR3 buffer.
+1. **F2 (done, in DMA1b):** full colour in the DDR3 buffer.
    - 24-bit RGB, one pixel per 32-bit word: the 18-bit Falcon palette and RGB565 reach HDMI unrounded.
    - FIFO tagged by native line, so a doubled line is read once.
    - Triple buffering: no tearing between the 50 Hz native and 60 Hz HDMI frames.

@@ -1,3 +1,8 @@
+> **Historical (28 Oct 2026, ST core).** This note is about the retired ST/STE 68030 core in
+> `Atarist_030_wip/`, not the current Falcon core. Falcon TOS is loaded from the SD card, not
+> from flash at 0x500000. For current Falcon build and flash steps, see
+> [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md) on `main`.
+
 # Note for main users: black screen / silent serial after reflashing (28 Oct 2026)
 
 **Symptoms (seen on main and on pmmu):** after flashing or reloading the FPGA without unplugging the board you get a black screen, LEDs

@@ -1,8 +1,14 @@
-> **Update 1 Dec 2026:** this file is historic. Flash 0 now holds the Falcon build **F1b** (DDR3 HDMI frame buffer, CPU timing fix, clk_cpu030 17.35 MHz); see the root `README.md` and `Falcon030_rtl/README.md`.
+> **Historic (last body update 11 Nov 2026; banner 2 Dec 2026).** This file is a record of the
+> ST-era agent context. It is not the current project state. Flash 0 now holds the Falcon build
+> **DMA1b** (helper **falcon1c**, clk_cpu030 16.056 MHz). Current state: the root
+> [`CONTEXT.md`](../CONTEXT.md) and the front [`README.md`](../README.md); technical Falcon
+> status: [`Falcon030_rtl/README.md`](../Falcon030_rtl/README.md). The sections below still
+> describe the ST core as it stood in October–November 2026 (F157x and earlier) and should be
+> read as history.
 
-# Agent context: FalconFPGA (read this first; update at each milestone)
+# Agent context: FalconFPGA (historic record)
 
-Last update: 2026-10-31 (main 8972091; board on f121a). Owner: David Dunne (dave-1024).
+Last body update: 2026-10-31 (main 8972091; board on f121a), with a later "Current state" block dated 2026-11-11. Owner: David Dunne (dave-1024).
 
 ## Goal
 A 68030 Atari ST/STE on the Tang Console 138K (GW5AST-138), heading towards a Falcon-like machine.

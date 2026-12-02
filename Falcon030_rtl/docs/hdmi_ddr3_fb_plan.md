@@ -1,6 +1,8 @@
 # HDMI frame buffer in DDR3: scoping and staged plan
 
-Status: scoping only (1 Dec 2026, from tip d144ce7 / AX2b build reports). Nothing here is built yet.
+**Status (2 Dec 2026):** done and in **DMA1b** on `main` (first in flash as F1b). The HDMI frame
+buffer lives in DDR3. The text below is the original scoping plan from 1 Dec 2026 (from tip
+d144ce7 / AX2b build reports) and is kept as a record.
 
 ## 1. How video works now
 

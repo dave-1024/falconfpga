@@ -1,9 +1,11 @@
 # AE350 helper firmware
 
-> **falcon1b** (2 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
-> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It adds console `mdown`/`mup`
-> (hold and release the left mouse button). It was preceded by **falcon1** (30 Nov 2026) and `osd3`
-> (15 Oct 2026). Step-by-step build and flash, including `FALCON_TC` / `FALCON_SDK`: [BUILD.md](../BUILD.md).
+> **falcon1c** (2 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
+> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It keeps the console `mdown`/`mup`
+> commands from **falcon1b** (hold and release the left mouse button) and adds a fix taken from the FPGA-Companion
+> project so floppy images that are split into many pieces on the SD card still mount reliably. It was preceded by
+> **falcon1b** (2 Dec 2026, 08:39:00), **falcon1** (30 Nov 2026) and `osd3` (15 Oct 2026). Step-by-step build and
+> flash, including `FALCON_TC` / `FALCON_SDK`: [BUILD.md](../BUILD.md).
 >
 > Older build and boot notes live with the retired ST tree:
 > [`Atarist_030_wip/docs/BUILD.md`](../../Atarist_030_wip/docs/BUILD.md),
@@ -33,6 +35,13 @@ JTAG/serial bridge and is never reflashed.
   changes. The board prints `FPGA-Companion for the AE350 (falcon1b, <date>)` on its console
   (the flashed image is `falcon1b, Dec  2 2026 08:39:00`).
 
+## falcon1c changes (2 Dec 2026)
+- **Fragmented floppy images.** A fix taken from the FPGA-Companion project (with help from laoo) so floppy
+  images that are split into many pieces on the SD card still mount reliably.
+- Keeps **falcon1b**'s `mdown` / `mup` console commands.
+- The board prints `FPGA-Companion for the AE350 (falcon1c, <date>)` on its console
+  (the flashed image is `falcon1c, Dec  2 2026 11:38:23`).
+
 ## What is here
 - `fpga-companion/`: **FPGA-Companion** by Till Harbaum / MiSTle-Dev (the MiSTeryNano helper MCU firmware), with an
   AE350 port in `src/ae350/` (`main.c`, `mcu_hw.c`, `console.c`, `usb.c`, the RTOS shim). Menu, config, FatFs, the
@@ -61,7 +70,7 @@ JTAG/serial bridge and is never reflashed.
 
 Both make `Falcon030_rtl/helper/companion/output/helper_companion.bin` and print its SHA-256 and size. If you see
 **"WARNING: no .bootloader section. Do not flash."**, do not flash that file. Every build has a different
-checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon1b, <date>)`
+checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon1c, <date>)`
 on its console when it starts.
 
 **3. Flash** (from the Gowin Programmer folder; find `LOC` with `./programmer_cli --scan-cables` first):

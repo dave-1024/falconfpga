@@ -1,6 +1,9 @@
 > **Retired for now (25 Nov 2026).** This ST/STE 68030 core is archived and left untouched.
-> The live work is the Falcon core on branch [`falcon`](https://github.com/dave-1024/falconfpga/tree/falcon),
-> in [`Falcon030_rtl/`](https://github.com/dave-1024/falconfpga/tree/falcon/Falcon030_rtl).
+> The live work is the Falcon core on [`main`](https://github.com/dave-1024/falconfpga/tree/main),
+> in [`Falcon030_rtl/`](https://github.com/dave-1024/falconfpga/tree/main/Falcon030_rtl).
+> To build and flash it, clone **main** and follow the root [`README.md`](../README.md) and
+> [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md). Other branches are in-flight development
+> and are not for building.
 > If the Falcon needs another module from here, that module is copied into `Falcon030_rtl/`.
 > The status sections below are a historical record. The old project front page, including the
 > ST screenshots, is at [`docs/README_ST_core_archive.md`](../docs/README_ST_core_archive.md).

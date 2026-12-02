@@ -1,3 +1,7 @@
+> **Historical (ST core).** TT-RAM was part of the retired ST/STE 68030 core in `Atarist_030_wip/`.
+> The Falcon core has no TT-RAM. The board-build line below is the ST status as of 22 October 2026,
+> not the current Falcon board. Current Falcon status: the root [`README.md`](../../README.md).
+
 # TT-RAM notes
 
 TT-RAM = 16 MB of 68030-side fast RAM at `$01000000-$01FFFFFF`, cachable (everything on the ST side is
@@ -6,7 +10,7 @@ purpose (most people have only one). The SDRAM is 16 bits wide, so each 32-bit T
 
 ## Status (22 Oct 2026; history)
 
-> Current status: [Atarist_030_wip/README.md](../../Atarist_030_wip/README.md) (tt26 is the current board build). Bring-up logs moved to [docs/history/investigations/ttram/](../history/investigations/ttram/).
+> ST-era status (22 Oct 2026): [Atarist_030_wip/README.md](../../Atarist_030_wip/README.md) (tt26 was the board build then). Bring-up logs moved to [docs/history/investigations/ttram/](../history/investigations/ttram/).
 
 - Built in by default: `TTRAM` is set in `build_st_helper.tcl` / `build_st_helper_hdn.tcl`; there is no switch to set.
   The I and D caches are on by default too. An on/off option for TT-RAM will be added to the helper later (the HDL

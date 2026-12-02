@@ -5,7 +5,7 @@
 
 # handoff/
 
-**Agents: read [`CONTEXT.md`](CONTEXT.md) first** (goals, rules, access, board state, build, next fixes). Update it at each milestone.
+**Agents: read the root [`CONTEXT.md`](../CONTEXT.md) first** (current goals, rules, access, board state). The [`CONTEXT.md`](CONTEXT.md) in this folder is a historic ST-era record.
 
 Grok chat drops code changes here for Grok Bot. Full rules (retired flow, history): `docs/history/agent/AGENT_PROTOCOL.md`, section
 "Patch handoff (from 2026-10-02)".
@@ -30,7 +30,7 @@ Never in git: `.fs`, `impl/`, ROMs, disk images. Credit contributors. No compati
 - Build, switches, flash map and rules: [`Atarist_030_wip/docs/BUILD.md`](../Atarist_030_wip/docs/BUILD.md).
   Core = `gw_sh build_st_helper.tcl` (cart off, no SD debug; variants in `debug_builds/`, old ones in
   `build_legacy/`), flashed with op 53. TOS (0x500000) and the helper (0x600000) are written separately with op 56
-  `--mcuFile`. Bulk erase and other flash areas: check with David first. Current state: [`CONTEXT.md`](CONTEXT.md).
+  `--mcuFile`. Bulk erase and other flash areas: check with David first. Current state: the root [`CONTEXT.md`](../CONTEXT.md). The [`CONTEXT.md`](CONTEXT.md) in this folder is historic.
 - New behaviour goes behind a `define in `build_st_helper.tcl` (off until proven on the board).
 - Open work and its order: [`docs/TODO.md`](../Atarist_030_wip/docs/TODO.md). Past bugs and lessons:
   [`docs/FALCON_LESSONS.md`](../Atarist_030_wip/docs/FALCON_LESSONS.md). SD path: [`docs/SD_WRITE_DEBUG.md`](../Atarist_030_wip/docs/SD_WRITE_DEBUG.md).

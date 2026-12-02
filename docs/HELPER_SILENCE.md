@@ -1,3 +1,7 @@
+> **Historical (28 Oct 2026, ST core).** This analysis is about the retired ST/STE 68030 core in
+> `Atarist_030_wip/`, not the current Falcon core. For current Falcon build and flash steps, see
+> [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md) on `main`.
+
 # Helper silent after an FPGA reconfigure (analysis, 28 Oct 2026, no board)
 
 ## What we know

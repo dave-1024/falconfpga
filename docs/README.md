@@ -9,8 +9,8 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 [FALCON_HISTORY.md](FALCON_HISTORY.md).
 
 ## Using and building
-- [HOWTO_BUILD.md](HOWTO_BUILD.md): points at the Falcon build guide on `main`. The rest of that
-  file is still the retired ST core, kept as a record.
+- [HOWTO_BUILD.md](HOWTO_BUILD.md): short pointer to the Falcon build guide on `main`. The retired
+  ST step-by-step guide is [history/HOWTO_BUILD_ST_retired.md](history/HOWTO_BUILD_ST_retired.md).
 - [../Atarist_030_wip/docs/BUILD.md](../Atarist_030_wip/docs/BUILD.md): engineer's ST-era
   build guide (switches, defaults, flash map).
 - [TOS_COMPAT.md](TOS_COMPAT.md): which TOS versions work on the retired ST core. The Falcon
@@ -29,11 +29,12 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 - Current Falcon work and what's next: top [README](../README.md).
 - [../Atarist_030_wip/docs/TODO.md](../Atarist_030_wip/docs/TODO.md): ST-era open work, in order
   (historical; the ST core is retired for now).
-- [../handoff/CONTEXT.md](../handoff/CONTEXT.md): engineering state and next steps.
+- [../CONTEXT.md](../CONTEXT.md): current engineering state. The older [../handoff/CONTEXT.md](../handoff/CONTEXT.md) is a historic ST-era record.
 - PMMU (done 31 Oct 2026, on the ST test bed): [PMMU_DESIGN.md](PMMU_DESIGN.md), [PMMU_TESTING.md](PMMU_TESTING.md), [PMMU_PROGRESS.md](PMMU_PROGRESS.md).
-- [FALCON_LESSONS.md](FALCON_LESSONS.md): lessons from the PMMU/FreeMiNT work (F70, F102-F104, F112, F116, F121).
+- [../Falcon030_rtl/docs/FALCON_LESSONS.md](../Falcon030_rtl/docs/FALCON_LESSONS.md): living Falcon lessons and bugs found.
+- [FALCON_LESSONS.md](FALCON_LESSONS.md): short historical file of pad-timing lessons from the PMMU/FreeMiNT work (F70, F102-F104, F112, F116, F121).
 - [../Atarist_030_wip/docs/HISTORY.md](../Atarist_030_wip/docs/HISTORY.md): change-by-change history of the 030 core.
-- [../Atarist_030_wip/docs/FALCON_LESSONS.md](../Atarist_030_wip/docs/FALCON_LESSONS.md): lessons learnt and every bug found.
+- [../Atarist_030_wip/docs/FALCON_LESSONS.md](../Atarist_030_wip/docs/FALCON_LESSONS.md): ST-era lessons and bugs found (historical record).
 
 ## Design notes (68030 core)
 - Bus and bridge: [PHASE2_DESIGN.md](../Atarist_030_wip/docs/PHASE2_DESIGN.md), [EXACT_HANDOFF.md](../Atarist_030_wip/docs/EXACT_HANDOFF.md),

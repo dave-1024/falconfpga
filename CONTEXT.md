@@ -1,6 +1,6 @@
 # CONTEXT: external memory for catching up after a context reset
 
-**Update this file whenever the project state changes.** Detailed state and next steps: [`handoff/CONTEXT.md`](handoff/CONTEXT.md).
+**Update this file whenever the project state changes.** Current state is in this file and the front [`README.md`](README.md). The older agent handoff at [`handoff/CONTEXT.md`](handoff/CONTEXT.md) is historic.
 
 ## Goal
 A cycle-exact 68030 (WF68K30L, Wolfgang Foerster) as a full Atari Falcon on the Tang Console 138K
@@ -28,8 +28,9 @@ is retired for now.
   (SHA256SUMS); tools `~/fpga_tools` (`grab.sh` HDMI grab). sudo password in env `LINSERVER_PASSWORD`.
 - **Flashing:** `pgrep programmer_cli` first (a hung one holds the cable); `programmer_cli --scan-cables`, use the
   single reported location; wrap in `timeout -k 10`. Then `--run 1` to reload.
-- **Flash map:** core at 0 (op 53 `--fsFile`), TOS at 0x500000 (op 56 `--mcuFile`), helper firmware at 0x600000
-  (op 56 `--mcuFile --spiaddr 0x600000`).
+- **Flash map (Falcon):** core at 0 (op 53 `--fsFile`); helper firmware at 0x600000 (op 56 `--mcuFile --spiaddr 0x600000`).
+  TOS 4.04 is loaded from the SD card (default `TOS404.IMG`), not from flash. The 0x500000 slot is the unused ST TOS
+  area; the core image must end below 0x500000, and that slot must not be overwritten. Never bulk-erase; never touch the BL616.
 - **USB quirks:** after a reload ttyUSB can vanish: `sudo modprobe ftdi_sio`. The helper port can come back as
   ttyUSB0 instead of ttyUSB1 (hc.py/up2.py still hard-code ttyUSB1). Helper serial: 115200 baud.
 - **Box quirks:** userspace tailscaled can get stuck (ping works, TCP 22 times out at the SOCKS proxy): restart it with

@@ -1,3 +1,7 @@
+> **Mostly historical (ST core).** This list is for the retired ST/STE 68030 core, with a few later
+> Falcon fixes mixed in (for example AX2b and T10/F1b). It is not the live Falcon bug list. Current
+> Falcon status and known issues: the root [`README.md`](../README.md).
+
 # Bugs: fixed and still open
 
 Plain-English list for the 68030 ST core (`Atarist_030_wip`). Sources: `Atarist_030_wip/docs/FALCON_LESSONS.md`,

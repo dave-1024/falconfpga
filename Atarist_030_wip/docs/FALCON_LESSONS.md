@@ -1,4 +1,4 @@
-> A living copy of this file, including later Falcon-core findings, is kept in [`Falcon030_rtl/docs/FALCON_LESSONS.md`](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/docs/FALCON_LESSONS.md) on branch `falcon`. This original is left in place as the ST-era record.
+> A living copy of this file, including later Falcon-core findings, is kept in [`Falcon030_rtl/docs/FALCON_LESSONS.md`](../../Falcon030_rtl/docs/FALCON_LESSONS.md) on `main`. This original is left in place as the ST-era record.
 
 # Lessons for the Falcon core
 

@@ -1,4 +1,4 @@
-> **Archive.** This is a copy of the repository front page as it stood on 25 Nov 2026, when the live work moved to the Falcon core. The body is unchanged except that relative links have been adjusted for this folder. The current front page is the root [`README.md`](../README.md).
+> **Archive.** This is a copy of the repository front page as it stood on 25 Nov 2026, when the live work moved to the Falcon core. The body is unchanged except that relative links have been adjusted for this folder. Do not follow the branch or build instructions in the text below (they still mention branch `falcon`); to build and flash, clone **main** and use the current front page ([`README.md`](../README.md)) and [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md).
 
 # FalconFPGA
 

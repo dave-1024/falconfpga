@@ -1,3 +1,7 @@
+> **Historical (ST core, last status 18 Nov 2026).** This is the open-work list for the retired
+> ST/STE 68030 core, not the current Falcon core. "Next: F164" and the board-build lines below are
+> the ST status as of that date. Current Falcon status: the root [`README.md`](../../README.md).
+
 # TODO (in priority order)
 
 ## Status 18 Nov 2026
