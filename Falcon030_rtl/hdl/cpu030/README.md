@@ -121,7 +121,7 @@ pass with the I-cache on, against 8 in MC68030UM Section 11 (board ~15). The ext
 vs 2), the Bcc condition going through the ALU handshake, a late refill after the flush, and a 2-clock I-cache hit
 delivery. Plan (Monday 16 Nov 2026): fix Phase A, then those taken-branch / refill paths; never faster than the
 manual. The same refill path also affects bra.s, DBcc, JMP, JSR, RTS and BSR. Notes:
-[`docs/BOGOMIPS_LOOP.md`](../../docs/BOGOMIPS_LOOP.md). GHDL differential tests against F156: `sim/rtl/difftest/`.
+[`Atarist_030_wip/docs/BOGOMIPS_LOOP.md`](../../../Atarist_030_wip/docs/BOGOMIPS_LOOP.md). GHDL differential tests against F156: `sim/rtl/difftest/`.
 Details: front [`README.md`](../../../README.md#what-works-now-11-nov-2026), [`docs/BUGS.md`](../../../docs/BUGS.md).
 
 ## Known limitations of this first version

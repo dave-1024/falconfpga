@@ -116,24 +116,31 @@ list is in the [Falcon README](Falcon030_rtl/README.md).
 
 This is a map of the work, not a timetable.
 
-- **Sound playback is done.** DMA sound at the Falcon's usual rates (49170, 24585 and 12292 Hz),
-  the YM2149, and YM sample playback all work over HDMI and have been checked on the board.
-  **Analogue** (headphone / line) output is parked for now; sound is HDMI only. **48 kHz
-  conversion** into HDMI is also parked: current displays and capture devices play the Falcon's
-  own rates fine, so this is only worth revisiting if a display has problems.
-- **Recording.** The Tang Console has no audio input (that would need an add-on, such as a Pmod).
-  The plan is a built-in test tone on the record path — 500 Hz on one channel and 1 kHz on the
-  other, with an F12 menu option to swap left and right — so a record-then-playback check proves
-  it works, and programs that record do not hang. This is planned next after TRAKPLAY
-  (noted below).
-- **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches
-  are on. It copies its own replay code and then runs that copy without flushing the cache.
-  With the caches off, it plays fine (checked on the board, 2 December 2026). It had only
-  been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would
-  likely do the same. This is marked for possible further investigation.
-- **Hard disk.** SCSI-2, IDE and ACSI are only placeholders.
-- **The DSP** (the Falcon's digital signal processor). Only a placeholder is there. This is
-  separate work, for later.
+### Working on now
+
+- **Paula 2.5** (MOD player) shows "Playing" but stays silent on our core. It plays fine in the
+  Hatari emulator, so we are checking the end-of-sound-frame interrupt.
+- **IDE hard disk interface**, using the earlier hybrid Falcon's IDE as a guide. The drive name
+  string will be settable in `falcon.ini`, because some original Atari tools like HDX expect
+  particular drive names. The aim is for legacy Atari hard disk tools to work properly. First
+  tests use EmuTOS with a FAT-formatted hard disk image.
+- **Helper update**, so a hard disk image file on the SD card can be mounted, like floppy images.
+- **Recording test tone.** The Tang Console has no audio input (that would need an add-on, such
+  as a Pmod). The plan is a built-in test tone on the record path — 500 Hz on one channel and
+  1 kHz on the other, with an F12 menu option to swap left and right — so a record-then-playback
+  check proves it works, and programs that record do not hang.
+- **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
+  on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
+  code, so this may or may not be a core bug; it needs testing on a real Falcon.
+
+**Parked:** analogue (headphone / line) output, and 48 kHz conversion into HDMI. Sound is HDMI
+only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
+worth revisiting if a display has problems.
+
+**The DSP** (the Falcon's digital signal processor) is later. Only a placeholder is there.
+
+**SCSI-2** and **ACSI** hard disk interfaces are still only placeholders.
+
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos
   that program the video registers directly) are not supported yet. The standard modes all work.

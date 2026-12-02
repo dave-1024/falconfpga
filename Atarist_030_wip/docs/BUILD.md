@@ -32,7 +32,7 @@ Details, reasons and the rules are below. What went wrong before and why is in
 - `hdl/`: all HDL. `hdl/cpu030` (WF68K30L 68030 and the ST bus bridge), `hdl/atarist`, `hdl/gstmcu`, `hdl/ikbd`,
   `hdl/jt49`, `hdl/fdc1772`, `hdl/hdmi`, `hdl/misc` (ST core parts from MiSTeryNano, incl. `sd_card.v`/`sd_rw.v`),
   `hdl/helper` (AE350 SoC glue, PLLs), `hdl/tang/console138k` (top, pins `.cst`, timing `.sdc`).
-- `helper_fw/`: AE350 helper firmware ([helper_fw/README.md](../helper_fw/README.md)).
+- AE350 helper firmware: the current helper README is [Falcon030_rtl/helper/README.md](../../Falcon030_rtl/helper/README.md).
 - Build scripts: `build_st_helper.tcl` (**the main build**), `debug_builds/build_st_helper_hdn.tcl` (same + `SD_WRITE_DEBUG`,
   place 3: the build on the board), `debug_builds/build_st_68000*.tcl` (68000 comparison builds), `debug_builds/build_tc138k.tcl` (old desktop
   build without the helper), `build_legacy/build_st_helper_{sdlog,mch,dmaw,excw,gdt,hiwatch,hiv6,wrw,nocart}.tcl` (debug/test

@@ -185,7 +185,7 @@ Other leftover CPU timing: a `DBF` loop of 8 passes is 59.5 against 54; some mem
 forms still have idle clocks inside the sequence.
 
 **Faster memory** (this also matters for the heavier Videl modes; see the root
-README, [What doesn't work (yet)](../README.md#what-doesnt-work-yet)):
+README, [What doesn't work (yet)](../README.md#what-doesnt-work-yet-and-whats-next)):
 
 - Done (SDR-1): the SDRAM controller runs at 80 MHz (`hdl/bus/falcon_sdram_fast.v`, sim
   `sim/tb_sdram_fast.v`); an idle CPU word or long read is 2 clk_cpu faster than at 32 MHz.
@@ -247,8 +247,8 @@ Reset option still does not work.
 
 ## Known issues
 
-See the root README sections [What doesn't work (yet)](../README.md#what-doesnt-work-yet) and
-[Planned](../README.md#planned), and [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md).
+See the root README section [What doesn't work yet, and what's next](../README.md#what-doesnt-work-yet-and-whats-next),
+and [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md).
 
 Open CPU/helper items still relevant here: some user-mode prefetch bus-fault frames on the
 board lack the FC/FB bits (not reproduced in simulation); turning on instruction tracing (T1) from
