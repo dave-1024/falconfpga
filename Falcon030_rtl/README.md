@@ -5,7 +5,9 @@ CPU, reused ST peripherals, board support, helper HDL, and a copy of the helper 
 The ST core in [`Atarist_030_wip/`](../Atarist_030_wip/) is retired for now and is left untouched; if something
 else is needed from it later, the module is copied in.
 
-Live branch: `falcon`. Project overview and credits: the root [`README.md`](../README.md).
+Build and flash from **main**. Project overview and credits: the root [`README.md`](../README.md).
+Other branches are in-flight development and are not for building. How the core got here:
+[`docs/FALCON_HISTORY.md`](../docs/FALCON_HISTORY.md).
 
 **To build and flash it, follow [BUILD.md](BUILD.md)** (what you need, the FPGA build, the helper build,
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
@@ -97,7 +99,7 @@ S8f scored 1954 on the same test.
   64-beat bursts (160-beat bursts time out).
 
 - TOS 4.04 from the SD card (`TOS404.IMG`) boots to the GEM desktop. Default monitor is VGA.
-- DDR3 HDMI frame buffer, the CPU timing fixes, all standard RGB and VGA screen modes, and the SD write fix are in flash (SD1).
+- DDR3 HDMI frame buffer, the CPU timing fixes, all standard RGB and VGA screen modes, the SD write fix, YM2149 and DMA sound are in flash (DMA1b).
 - HDMI output is 640x480@60. The core runs native Falcon VGA 60 Hz or RGB 50 Hz timing (RGB is forced to a
   313-line 50 Hz beam). An occasional torn frame is accepted. Switch from the OSD (Settings > Monitor), or
   with `var V=1` in `falcon.ini`. TOS is mounted only if `falcon.ini` contains `drive4=/sd/TOS404.IMG`
@@ -121,7 +123,7 @@ S8f scored 1954 on the same test.
 - Done (1-2 Dec 2026): the other Falcon screen modes through DDR3 and the SDRAM line-fetch port: 8-word bursts into a
   2-bank line buffer with the next line prefetched (about 10 MB/s to over 35 MB/s). A waiting CPU request goes
   ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
-  counts are identical. All standard RGB and VGA modes work (M1f, still in SD1). Open: overscan and custom resolutions
+  counts are identical. All standard RGB and VGA modes work (M1f, still in DMA1b). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
 - Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
 - Done (DMA1b): Falcon DMA sound and the sound crossbar (`falcon_dmasnd.v`), mixed with the YM into HDMI.

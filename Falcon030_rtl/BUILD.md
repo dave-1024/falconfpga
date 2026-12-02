@@ -9,10 +9,11 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (2 Dec 2026):** building from `main` makes the **SD1** bitstream (M1f plus the SD write
-> fix, HDMI picture buffer in the board's DDR3, all standard screen modes, CPU timing fixes,
-> clk_cpu030 about 16.6 MHz). Keep the bitstream end below `0x500000`; SD1 ends at `0x0487700`
-> (M1f ended at `0x04AB000`).
+> **What you get (2 Dec 2026):** building from `main` makes the **DMA1b** bitstream (YM2149 and
+> Falcon DMA sound over HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all
+> standard screen modes, SD write fix, CPU timing fixes, clk_cpu030 **16.056 MHz**). Keep the
+> bitstream end below `0x500000`; DMA1b ends at `0x0497A00`. A ready-to-flash copy is in
+> [`falcon_built/`](../falcon_built/).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
 "This is not a product" in the main [README](../README.md) before you buy anything.
@@ -39,7 +40,7 @@ Project overview: the top [README](../README.md). Technical status:
 2. **Gowin Programmer** (`programmer_cli`), which comes with Gowin EDA.
 3. **git**, to download the code.
 4. Your own **TOS 4.04** image (512 KB). Atari TOS is not in this repository.
-5. To build the **helper** firmware ("falcon1b", the Falcon-only helper; needed once if your board
+5. To build the **helper** firmware ("falcon1c", the Falcon-only helper; needed once if your board
    still has an older helper, otherwise optional):
    - The **Andes AST v5.1.1** toolchain (`nds32le-elf-newlib-v5`), from GitHub
      `andestech/Andes-Development-Kit`, release `ast-v5_1_1-release-linux`.
@@ -82,9 +83,12 @@ You can also put an `env.bat` next to `build_companion.bat` to set those variabl
 ## 2. Get the code
 
 ```
-git clone -b falcon https://github.com/dave-1024/falconfpga.git
+git clone https://github.com/dave-1024/falconfpga.git
 cd falconfpga
 ```
+
+That clones **main**, which is the mostly verified, semi-stable source. Other branches are
+in-flight development and are not for building.
 
 All the commands below start from this `falconfpga` folder unless it says otherwise.
 
@@ -114,10 +118,11 @@ fails, do not flash the result.
 ## 4. Build the helper (optional)
 
 The helper is a small program that lives on the board. It looks after the SD card, floppy
-images, USB keyboard and mouse, and the F12 on-screen menu. The current helper is **falcon1b**
-(2 Dec 2026, Falcon-only; it adds console commands to hold and release the left mouse button).
-If your board has an older helper, build and flash falcon1b once.
-The F12 menu itself needs a core from 30 Nov 2026 or later.
+images, USB keyboard and mouse, and the F12 on-screen menu. The current helper is **falcon1c**
+(2 Dec 2026, Falcon-only; it keeps the console commands to hold and release the left mouse
+button, and it includes a fix from the FPGA-Companion project so floppy images that are split
+into many pieces on the card still mount reliably). If your board has an older helper, build
+and flash falcon1c once. The F12 menu itself needs a core from 30 Nov 2026 or later.
 
 **On Linux:**
 
@@ -224,20 +229,25 @@ Format the card as **FAT**. Put these files in the **root** of the card (not in 
    The on-screen menu's default name alone is not enough: TOS is only mounted when this
    `drive4=` line is present.
 
-   All the lines `falcon.ini` understands (one per line; everything after a `;` is a comment):
+   All the lines `falcon.ini` understands (one per line; everything after a `;` is a comment).
+   The ready-to-flash zip uses this file (sound on over HDMI by default):
 
    ```
-   ; Falcon core settings
+   ; Sound defaults ON over HDMI (var A=1). If your monitor or an HDMI-to-DVI adapter/cable
+   ; shows no picture, set Sound out to Off in F12 or put var A=0 below.
    drive4=/sd/TOS404.IMG   ; TOS image (required, or TOS is not mounted)
    drive0=/sd/games.st     ; floppy A: image mounted at power-on (optional)
-   var V=0                 ; monitor: 0 = VGA 60 Hz (default), 1 = RGB 50 Hz
+   var V=1                 ; monitor: 0 = VGA 60 Hz, 1 = RGB 50 Hz
+   var A=1                 ; Sound out: 1 = HDMI sound (default). DVI-only monitors: use Off / var A=0.
    option hotkey=69        ; OSD menu key, DECIMAL USB HID key code (69 = F12)
    option led=0            ; board LED: 0 = blink, 1 = on, 2 = off
    ```
 
    - `option hotkey=` must be a **decimal** number. A hex value such as `0x45` is read as 0
      and the menu can then no longer be opened.
-   - A missing line keeps the default (no TOS for `drive4=`, VGA, F12, blink).
+   - A missing `drive4=` line means TOS is not mounted. A missing `var V` is VGA 60 Hz. A
+     missing `var A` follows the helper's own default; put `var A=1` to match the ready-to-flash
+     zip, or `var A=0` if your monitor or an HDMI-to-DVI adapter/cable shows no picture.
 
    Only write `falcon.ini` when you mean to. Do not use the on-screen "Save settings" item
    unless you intend to overwrite this file.
@@ -261,7 +271,9 @@ overwrite other images already on the card.
    8N1). Type `help` for the list of commands.
 
 If the picture is missing after a flash, try a power-cycle, or reload with `--run 1`. If you
-just flashed, a second reload sometimes brings HDMI up.
+just flashed, a second reload sometimes brings HDMI up. Sound is on over HDMI by default; if
+your monitor or an HDMI-to-DVI adapter or cable shows no picture, set **Sound out** to **Off**
+in the F12 menu, or put `var A=0` in `falcon.ini`.
 
 ---
 

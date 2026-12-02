@@ -11,14 +11,16 @@ This guide is for anyone who wants to build this project themselves. It tries to
 You only need to type the commands shown in the grey boxes.
 
 
-> **The live core is the Falcon, on branch `falcon`.** Check out that branch and follow
-> [`Falcon030_rtl/BUILD.md`](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/BUILD.md) and the
-> [`Falcon030_rtl/README.md`](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
+> **The verified Falcon core is on `main`.** Clone `main` and follow
+> [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md) and the
+> [`Falcon030_rtl/README.md`](../Falcon030_rtl/README.md). Other branches are in-flight development
+> and are not for building.
 > Build with `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only.
 > TOS 4.04 is loaded from the SD card (default `TOS404.IMG`), not from the 0x500000 flash slot.
-> Flash the core bitstream at address 0 (op 53) and the helper ("falcon1") at 0x600000 (op 56).
+> Flash the core bitstream at address 0 (op 53) and the helper ("falcon1c") at 0x600000 (op 56).
 > Never touch the BL616, and do not use a bulk erase.
-> Overview and status: the top [README](../README.md).
+> Overview and status: the top [README](../README.md). A ready-to-flash DMA1b build is in
+> [`falcon_built/`](../falcon_built/).
 
 The rest of this guide describes the retired ST/STE 68030 core in `Atarist_030_wip/`
 (TOS 2.06 or EmuTOS written to flash at 0x500000). It is left here as a record. Some later

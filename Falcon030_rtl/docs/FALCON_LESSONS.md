@@ -1,7 +1,7 @@
 # Lessons for the Falcon core
 
 This is a copy of [`Atarist_030_wip/docs/FALCON_LESSONS.md`](../../Atarist_030_wip/docs/FALCON_LESSONS.md),
-updated with findings from the Falcon core (branch `falcon`). The original is left in place.
+updated with findings from the Falcon core. The original is left in place.
 The ST-era "Bugs found" list below is unchanged: it is the record of 68030 core bugs found
 on the ST test bed, each with symptom, cause, fix and commit. New Falcon-era items are in
 [Bugs found (Falcon core)](#bugs-found-falcon-core).
@@ -748,7 +748,7 @@ Process lessons from the F172 MOVEM work, the SYNC test bench, and the vC1 verif
 
 ## Bugs found (Falcon core)
 
-Findings from the Falcon build on branch `falcon`, in the same format. Sources: the
+Findings from the Falcon build, in the same format. Sources: the
 `falcon` git log and the 24–25 Nov 2026 NOTES. No item below invents a cause or a
 commit that those sources do not state.
 

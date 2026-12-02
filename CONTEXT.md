@@ -10,14 +10,14 @@ is retired for now.
 
 
 ## Repo layout and key docs
-- `Falcon030_rtl/`: the live Falcon core (branch `falcon`). Build `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. Helper source (falcon1b, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
+- `Falcon030_rtl/`: the Falcon core. Build and flash from **main** (`gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only). Other branches are in-flight development and are not for building. Helper source (falcon1c, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
 - `Atarist_030_wip/`: the ST/STE 68030 core, retired for now. Main build was `build_st_helper.tcl` (cart off, no SD debug);
   `debug_builds/` (e.g. `build_st_helper_hdn.tcl` = main + `SD_WRITE_DEBUG`), `build_legacy/` (retired scripts).
 - Docs: [`handoff/CONTEXT.md`](handoff/CONTEXT.md) (state, next steps) · `Atarist_030_wip/docs/TODO.md` (work order) ·
   `Atarist_030_wip/docs/HISTORY.md` · `Atarist_030_wip/docs/FALCON_LESSONS.md` (lessons, bugs found) · `docs/TOS_COMPAT.md` (top-level `docs/`) ·
   `Atarist_030_wip/docs/BUILD.md` (switches, defaults, flash map).
-- Docs index: `docs/README.md`; beginner guide `docs/HOWTO_BUILD.md`; history (retired agent files, dated handoffs,
-  patches, investigations such as float_panic/prefetch_cof) in `docs/history/`.
+- Docs index: `docs/README.md`; Falcon build guide `Falcon030_rtl/BUILD.md`; how the core got here `docs/FALCON_HISTORY.md`;
+  history (retired agent files, dated handoffs, patches, investigations such as float_panic/prefetch_cof) in `docs/history/`.
 - Reference trees under `reference/` (see `reference/README.md`): `rigsdram/` (030 + SDRAM oracle, do not rebuild),
   `misterynano_tc138k/` (stock fx68k ST), `Hybrid030/` (frozen history).
 - `tools/` (hc.sh, up2.py); root `LICENSE` (GPL-3.0 for original work) + `NOTICE.md`.
@@ -48,23 +48,27 @@ is retired for now.
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 
 ## Current state (2 Dec 2026)
-Flash 0 holds **SD1** (md5 `01753cef74b0829b9526f0496453b2df`, falcon `075f0e1`, merged to `main`):
-M1f plus the SD write fix (`WRITE_FIX`/`HARDEN`/`DEBUG_LOG` on in `falcon_top.sv`). Helper
-**falcon1b** is at 0x600000. Helper uploads no longer jam the card. All the standard Falcon screen
-modes work on RGB and VGA, including a 320×200 true-colour GEM desktop; the debug rows are off;
-clk_cpu030 Fmax 16.556 MHz; cycle counts unchanged; bitstream end `0x0487700`. FreeMiNT 1.19 boots
-(MMU test passed). Linux does not (the loader starts, then returns). The F12 menu's Reset option
-does not work yet. Next: sound, IDE and SCSI, then overscan and custom resolutions (register-driven
-geometry). Earlier: **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`); **F1b** (md5
-`6dce60e91893f949f53170cd5d795961`): the HDMI frame buffer is in DDR3 (RGB-monitor mode; BSRAM 64
-of 340) and the WF68K30L timing fix gives clk_cpu030 17.35 MHz with cycle counts unchanged. The
-summary below is older history.
+Flash 0 holds **DMA1b** (md5 `b5dec0914827cabbc52c3103f3b66763`, `b675cab`, merged to `main`):
+YM1 plus Falcon DMA sound and the sound crossbar, with real Falcon sample rates. Helper
+**falcon1c** is at 0x600000. YM2149 and DMA sound play over HDMI (Sound out defaults to HDMI,
+`var A=1`). Helper uploads no longer jam the card, and fragmented floppy images mount reliably.
+All the standard Falcon screen modes work on RGB and VGA, including a 320×200 true-colour GEM
+desktop; the debug rows are off; clk_cpu030 Fmax **16.056 MHz**; cycle counts unchanged; bitstream
+end `0x0497A00`. FreeMiNT 1.19 boots (MMU test passed). Linux does not (the loader starts, then
+returns). The F12 menu's Reset option does not work yet. Next: analogue sound, record/ADC, the DSP,
+48 kHz resampling, then IDE and SCSI, then overscan and custom resolutions. Ready-to-flash zip:
+`falcon_built/falconfpga_tang138k_DMA1b_2026-12-02.zip`. Earlier the same day: **YM1** (md5
+`fca166f2eae47df02d0cca00436db01f`); **SD1** (md5 `01753cef74b0829b9526f0496453b2df`, end
+`0x0487700`, helper falcon1b, Fmax 16.556 MHz); **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`);
+**F1b** (md5 `6dce60e91893f949f53170cd5d795961`): the HDMI frame buffer is in DDR3 (RGB-monitor
+mode; BSRAM 64 of 340) and the WF68K30L timing fix gives clk_cpu030 17.35 MHz with cycle counts
+unchanged. The summary below is older history.
 
 ## Earlier state (summary, 25 Nov 2026)
-Live work is the Falcon core on branch `falcon`. Flash 0 holds **7f0611e**: TOS 4.04 from the SD card
-reaches the GEM desktop; clk_cpu030 Fmax 17.548 MHz; HDMI 640x480@60 with native VGA 60 / RGB 50
-timing; FrontBench lastcount 1079 (VGA) / 1319 (RGB 50). The tree is self-contained as of `ce97945`
-(not flashed; same timing as 7f0611e). Data cache work is in progress. The ST core is retired for now.
+At that time live work was the Falcon core on branch `falcon`. Flash 0 held **7f0611e**: TOS 4.04 from the SD card
+reached the GEM desktop; clk_cpu030 Fmax 17.548 MHz; HDMI 640x480@60 with native VGA 60 / RGB 50
+timing; FrontBench lastcount 1079 (VGA) / 1319 (RGB 50). The tree was self-contained as of `ce97945`
+(not flashed; same timing as 7f0611e). Data cache work was in progress. The ST core was retired for now.
 Details: front [`README.md`](README.md).
 
 
@@ -77,8 +81,9 @@ Rule: timing_pairs must pass before any board load. Next: 64 MHz SDRAM / TT-RAM 
 Details: [`handoff/CONTEXT.md`](handoff/CONTEXT.md); fixes: [`docs/BUGS.md`](docs/BUGS.md).
 
 ## Still-true background (from the Sept 2026 file)
-- Locked SOM DDR3 faults: write lane 4 dead; 64-bit read upper half dead; extended AHB HWDATA upper 32 dead. Unmapped
-  Falcon IO must bus error.
+- SOM DDR3 faults (see `docs/FALCON_HISTORY.md` and `reference/Hybrid030/AE350_ERRATA.md`): 64-bit
+  read upper half dead; extended AHB HWDATA upper 32 dead; write lane 4 was thought dead, then
+  re-measured 1 Dec 2026 — it works if two dummy beats are sent first. Unmapped Falcon IO must bus error.
 - PnR: Replicate Resources = TRUE, device version C. Git holds source only (no `.fs`, `impl/`, ROMs or images).
 
 History: until 28 Sep 2026 this file was a base64 block for the retired watcher flow (MiSTeryNano bring-up, Nano HDMI,
