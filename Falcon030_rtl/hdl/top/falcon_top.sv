@@ -1130,7 +1130,11 @@ hid hid (
 
 // Image 4 = TOS ROM (read-only); image 0 = floppy A:. TOS wins if both request.
 wire        sd_tos_busy = tos_sd_rd;
-sd_card #(.CLK_DIV(3'd0)) sd_card (
+// SD1: same SD hardening as the ST core (ST_SD_WRITE_FIX + ST_SD_HARDEN, see hdl/misc/sd_rw.v):
+// wait for DAT0 idle before CMD17/CMD24, bounded CMD24 retries, 1 s write-busy wait, data-response
+// token check, card re-init + retry, give-up completes the request and raises sd_err (-> FDC CRC error).
+// DEBUG_LOG: SD write ring + sd_rw state/counters for console sdrw / sdwlog.
+sd_card #(.CLK_DIV(3'd0), .WRITE_FIX(1), .HARDEN(1), .DEBUG_LOG(1)) sd_card (
     .rstn(!por32), .clk(clk32),
     .sdclk(sd_clk), .sdcmd(sd_cmd), .sddat(sd_dat),
     .data_strobe(mcu_sdc_strobe), .data_start(mcu_start),
