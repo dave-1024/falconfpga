@@ -92,7 +92,8 @@ S8f scored 1954 on the same test.
   ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
   counts are identical. All standard RGB and VGA modes work (M1f, still in SD1). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
-- Not yet: DSP 56001, YM2149 / DMA sound and codec (JT49 and STE DMA sound are copied in but not wired),
+- In progress: YM2149 sound with an HDMI sound / off switch (see [Planned](#planned)).
+- Not yet: DSP 56001, DMA sound and codec (STE DMA sound is copied in but not wired),
   SCSI-2, IDE and ACSI, Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
   the F12 menu's Reset option.
 
@@ -105,7 +106,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 - `hdl/cpu030` — WF68K30L (local copy)
 - `hdl/atarist`, `hdl/fdc1772`, `hdl/ikbd`, `hdl/hdmi`, `hdl/misc`, `hdl/tang`,
   `hdl/helper` — local copies of the modules the Falcon build uses
-- `hdl/jt49`, `hdl/gstmcu` — YM2149 and STE DMA sound (copied, not wired yet)
+- `hdl/jt49`, `hdl/gstmcu` — YM2149 (being wired in, BLI-35) and STE DMA sound (copied, not wired yet)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
 - `helper/` — the AE350 helper firmware source ("falcon1b", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
@@ -156,8 +157,31 @@ Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster styl
 IDE and SCSI, but stays on the list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
 type (see `docs/screen_modes_plan.md`).
 
-**Falcon hardware still to add:** wire the YM2149 (the JT49 copy already in the tree), then the
-Falcon's own DMA sound and codec, then SCSI-2 and IDE, then the DSP 56001.
+**Falcon hardware still to add:** the YM2149 (in progress, below), then the Falcon's own DMA sound
+and codec, then SCSI-2 and IDE, then the DSP 56001.
+
+**Sound (in progress, started 2 Dec 2026, task BLI-35).** Work happens on the `falcon` branch.
+
+- *YM2149 first.* The stub in `hdl/peri/falcon_ym_stub.v` (registers only, no sound) is replaced by
+  José Tejada's JT49 (`hdl/jt49`, the same copy the ST core in `Atarist_030_wip/` uses) at
+  `$FFFF8800-$FFFF88FF`, keeping the stub's register mirroring and port A outputs (floppy select,
+  DSP reset). Its output feeds both the HDMI audio path and the existing I2S path.
+- *Output switch.* `audio=off|hdmi` in `falcon.ini`, and a "Sound output" item in the F12 menu, sent
+  to the core as a helper config bit. `off` is the default.
+  - `off`: `hdmi_640` runs in its DVI 1.0 mode, exactly as today: video and control periods only, no
+    data islands, preambles or guard bands, CTL0-3 = 0. The TMDS stream must be bit-identical to the
+    current builds.
+  - `hdmi`: full HDMI 1.4a (Sameer Puri's encoder, `hdl/hdmi`): AVI/SPD/audio InfoFrames, audio clock
+    regeneration and 48 kHz 16-bit stereo sample packets in the data islands.
+  - Later, `off` becomes analogue output on the Console's headphone socket (the I2S DAC).
+- *Why a switch.* The ST core found that HDMI data islands make a DVI-only sink drop the picture:
+  David's Dell monitor on its DVI input showed nothing with `DVI_OUTPUT = 0` (see
+  `Atarist_030_wip/README.md`, "Video output: HDMI or DVI"). The ST core chose DVI or HDMI at compile
+  time; the Falcon core makes it a run-time setting so one bitstream serves both kinds of screen.
+- *Test plan.* With `off`, the picture must look unchanged on the capture device. With `hdmi`, record
+  the capture device's audio while a YM test program plays.
+- Then the Falcon DMA sound (record/playback, `$FFFF8900` block) and the codec/crossbar, and much later
+  the DSP.
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options) and falcon1b (`mdown`/`mup`) are in
 flash. The F12 menu's Reset option still does not work.

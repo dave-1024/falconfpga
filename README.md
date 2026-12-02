@@ -162,8 +162,9 @@ slower. The detailed timing list is in the Falcon README.
 
 Parts of the Falcon that are not finished:
 
-- **Sound.** The old ST sound chip (YM2149 / PSG) is not wired up yet. The Falcon's own DMA sound
-  and codec are not wired up either.
+- **Sound.** Not working yet, but this is what we are working on now (see
+  [Work in progress](#work-in-progress)). The old ST sound chip (YM2149 / PSG) comes first, then the
+  Falcon's own DMA sound and codec.
 - **Hard disk.** SCSI-2, IDE and ACSI are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
 - **The on-screen menu's Reset option** does not work yet (the rest of the F12 menu does).
@@ -191,6 +192,26 @@ build (2 Dec 2026): helper uploads and other SD writes have been checked on the 
 A few small video blemishes are listed in the Falcon README.
 
 ## Work in progress
+
+- **Sound (started 2 Dec 2026).** We are working on sound now, starting with the Falcon's YM2149,
+  the sound chip it shares with the ST (beeps, key clicks and most game and demo music). The Falcon's
+  own DMA sound comes after that, and the DSP much later.
+
+  **How it will work.** Sound goes out through the HDMI socket, along with the picture. A new
+  **Sound output** setting, in the F12 menu and in `falcon.ini`, chooses between two options:
+  - **Off** (the default): the picture is sent exactly as it is today, with no sound. This works on
+    every screen, including monitors with only a DVI input.
+  - **HDMI sound:** the sound travels with the picture, for TVs, HDMI monitors with speakers, and
+    HDMI capture devices.
+
+  Later, "Off" will become **analogue sound**, from the board's headphone socket, so DVI monitor
+  users can still hear it.
+
+  **Why it is a setting and not always on.** To carry sound, HDMI adds extra data in the gaps
+  between the lines of the picture. A monitor with only a DVI input does not expect that data: when
+  we tried it on David's Dell DVI monitor, it showed no picture at all. Keeping sound off by default
+  means the picture still works everywhere, and anyone with an HDMI TV or capture device can switch
+  sound on.
 
 - **Nothing is half-finished on the screen side right now.** The screen-mode work (started 1 Dec 2026) is
   done for the standard modes and is in the flashed build **SD1** (2 Dec 2026), which also carries the
@@ -220,7 +241,8 @@ A few small video blemishes are listed in the Falcon README.
 
 This is a map of the work, not a timetable. Next:
 
-1. **Sound next** (the YM2149 sound chip, then DMA sound and the codec). An S8 bomb seen once on the first boot after
+1. **Sound, now in progress** (the YM2149 sound chip first, then DMA sound and the codec; see
+   [Work in progress](#work-in-progress) for the HDMI sound / off setting). An S8 bomb seen once on the first boot after
    writing it to flash is still being checked.
 2. **Make the processor as fast as a real 68030.** A long list of instruction timings is still a
    little slower than Motorola's manual. The list, and the order of work, is in the
@@ -416,7 +438,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop (flashed build SD1). SD card reads and writes work. FreeMiNT boots. Next: sound, then hard disk (IDE/SCSI/ACSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop (flashed build SD1). SD card reads and writes work. FreeMiNT boots. Now: sound (YM2149 first, with an HDMI sound / off setting). Then hard disk (IDE/SCSI/ACSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
 
 ### Methods
 
