@@ -129,7 +129,7 @@ static void help(void) {
          "  mdown / mup  press and hold / release the left button (mouse moves keep it held)\r\n"
          "  put <f> / h <hex> / pend  upload a file to /sd (PC script, hex lines)\r\n"
          "  crc <f>      size and CRC32 of /sd/<f>\r\n"
-         "  zfill <f> <MB>  pad /sd/<f> with zeros to MB megabytes (hard-disk image after a head-only put)\r\n"
+         "  zfill <f> <bytes>|<n>M  pad /sd/<f> with zeros to that size (hard-disk image after a head-only put)\r\n"
          "  ?            this help; other lines are echoed in upper case\r\n");
 }
 
@@ -484,14 +484,16 @@ static void up_crcfile(const char *name) {
   printf("done %lu bytes crc32 %08lx\r\n", (unsigned long)up_len, (unsigned long)(up_crc ^ 0xFFFFFFFFu));
 }
 
-/* IDE1: zfill <f> <MB> - grow /sd/<f> with zero bytes to MB megabytes (never shrinks, never
+/* IDE1: zfill <f> <size> - grow /sd/<f> with zero bytes to <size> bytes, or MB with an M suffix
+   (never shrinks, never
    overwrites data). Lets a hard-disk image whose data sits in its first sectors be uploaded with
    put (only the head) and then padded on the card: an upload of all the zeros would take hours. */
 static void up_zfill(const char *name, const char *mb) {
   char path[96]; static uint8_t z[4096]; UINT w; FIL f;
-  if(!sd_ready() || !name || !mb) { printf("usage: zfill <file> <MB>\r\n"); return; }
-  unsigned long target = strtoul(mb, NULL, 10) * 1024ul * 1024ul;
-  if(!target || target > 2047ul * 1024ul * 1024ul) { printf("size 1..2047 MB\r\n"); return; }
+  if(!sd_ready() || !name || !mb) { printf("usage: zfill <file> <bytes>|<MB>M\r\n"); return; }
+  char *e; unsigned long target = strtoul(mb, &e, 10);
+  if(*e == 'M' || *e == 'm') target *= 1024ul * 1024ul;
+  if(!target || (target & 511) || target > 2047ul * 1024ul * 1024ul) { printf("size: bytes (multiple of 512) or <n>M, max 2047M\r\n"); return; }
   snprintf(path, sizeof(path), "%s/%s", CARD_MOUNTPOINT, name);
   memset(z, 0, sizeof(z));
   sdc_lock();

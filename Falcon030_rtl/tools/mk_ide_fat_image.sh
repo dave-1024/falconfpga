@@ -16,7 +16,8 @@ IMG=${1:-hd0.img}; MB=${2:-64}; shift 2 2>/dev/null || shift $#
 [ -e "$IMG" ] && { echo "$IMG exists, not overwriting"; exit 1; }
 [ "$MB" -ge 16 ] && [ "$MB" -le 2047 ] || { echo "size must be 16..2047 MB for FAT16"; exit 1; }
 START=${START:-2048}                      # first partition sector (1 MiB aligned; START=63 keeps all data in the first ~64 KB for a head-only upload + zfill)
-TOTAL=$((MB * 2048))                         # 512-byte sectors
+TOTAL=$(( (MB * 2048) / 1008 * 1008 ))         # 512-byte sectors, whole cylinders of 16 heads x 63 sectors
+                                             # (the core reports C = size/1008, H 16, S 63)
 PSEC=$((TOTAL - START))
 truncate -s $((TOTAL * 512)) "$IMG"
 python3 - "$IMG" "$START" "$PSEC" << 'PY'
@@ -45,5 +46,7 @@ echo "IDE1 FAT16 test disk: EmuTOS on a FalconFPGA IDE disk" > /tmp/README_IDE.T
 mcopy -i "$IMG@@$((START * 512))" /tmp/README_IDE.TXT ::README.TXT
 for f in "$@"; do mcopy -i "$IMG@@$((START * 512))" "$f" ::; done
 mdir -i "$IMG@@$((START * 512))" ::
-echo "$IMG: $MB MB, $TOTAL sectors, partition at LBA $START, $PSEC sectors"
+echo "$IMG: $TOTAL sectors ($((TOTAL * 512)) bytes) = CHS $((TOTAL / 1008))/16/63, partition at LBA $START, $PSEC sectors"
+last=$(python3 -c "import sys;d=open(sys.argv[1],'rb').read();print(max(i//512 for i in range(0,len(d),512) if d[i:i+512].strip(b'\\0'))+1)" "$IMG")
+echo "data ends at sector $last: head-only upload = first $((last * 512)) bytes, then console zfill <name> $((TOTAL * 512))"
 md5sum "$IMG"

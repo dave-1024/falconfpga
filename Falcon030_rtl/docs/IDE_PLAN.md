@@ -96,7 +96,7 @@ looks at partitions or filesystems. `ideN_swap=0|1|auto`. `0` (default) hands th
   command 11 **before** the image is reported mounted (so IDENTIFY is right from the first command).
 - `sdc.c`: drives 2/3 call `falcon_ide_attach()`. `inifile.c`: reads/writes the keys below.
 - `console.c`: `mount ide0|ide1 <file>`, `eject ide0|ide1`, `ide` (status), `mount tos <file>`
-  (load another 512K TOS/EmuTOS, not saved), `zfill <file> <MB>` (pad an uploaded image head with
+  (load another 512K TOS/EmuTOS, not saved), `zfill <file> <bytes>|<n>M` (pad an uploaded image head with
   zeros on the card; a serial upload of a whole image would take hours).
 
 ### Protocol: sysctrl command 11
