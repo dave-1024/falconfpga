@@ -18,16 +18,19 @@ this work stands on cores and tools written by other people.
 **Where it stands (2 Dec 2026).** TOS 4.04 boots to the desktop. Keyboard, mouse, floppy images and
 HDMI video work, and the on-screen menu appears when you press **F12** (its Reset option does not
 work yet). Usual tests such as GEMBENCH and FrontBench run. The processor's caches are on, as on a
-real Falcon, and the memory chips run at 80 MHz. The board's flash now holds core build **SD1**
-(2 Dec 2026) and the Falcon-only helper **falcon1b**. **All the standard Falcon screen modes now
+real Falcon, and the memory chips run at 80 MHz. The board's flash now holds core build **YM1**
+(2 Dec 2026) and the Falcon-only helper **falcon1c**. **All the standard Falcon screen modes now
 work**, on both the RGB monitor setting and the VGA monitor setting: 2, 4, 16 and 256 colours and
 16-bit true colour, in the usual widths and heights (including the 400-line interlaced modes), and
 the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 The picture buffer lives in the board's **DDR3 memory**, the processor clock comes out above the 16 MHz
 floor, and every instruction takes exactly the same number of clock ticks as before. TOS alert boxes
 (such as "Save Desktop?") work. EmuTOS also boots. Reading and writing the SD card both work (a write
-fault that could jam the card was fixed in this build). FreeMiNT boots, and the processor's memory
-protection works. Sound, hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image
+fault that could jam the card was fixed earlier; a later fix, taken from the FPGA-Companion project,
+also lets floppy images that are split into many pieces on the card mount reliably). FreeMiNT boots, and the processor's memory
+protection works. **YM2149 sound works over HDMI.** The F12 menu's **Sound out** setting (and
+`falcon.ini` `var A`) chooses Off (the default: the same DVI picture as before, with no sound) or
+HDMI sound. Hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image
 was tried: the loader starts, then returns to the TOS desktop. Overscan and custom (BlowUP-style)
 resolutions are planned for later.
 
@@ -38,7 +41,7 @@ More technical status is in the
 [Falcon README](https://github.com/dave-1024/falconfpga/blob/falcon/Falcon030_rtl/README.md).
 This GitHub repository's default branch is `main`; clone or check out `falcon` for the live source.
 
-**[Download a ready-to-flash build](falcon_built/)** — the SD1 bitstream, the falcon1b helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
+**[Download a ready-to-flash build](falcon_built/)** — the YM1 bitstream, the falcon1c helper, a known-working config file, and a README with flashing instructions, SD card setup and credits. You still need to supply your own TOS 4.04 image.
 
 > **Build only with Gowin EDA V1.9.12.03.** A later version (V1.9.12.04) has been seen to give a
 > black screen with no picture, even when the build itself succeeds. Thanks to **Łukasz Jokiel**
@@ -105,9 +108,12 @@ frames the on-screen settings menu is still open on top of the test pattern. The
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu needs a core from 30 Nov 2026 or later (build O1b onward). The menu's
   Reset option does not work yet.
-- A **new Falcon-only helper** ("falcon1b", the small program that looks after the SD card, the
+- A **new Falcon-only helper** ("falcon1c", the small program that looks after the SD card, the
   menu and the keyboard). The old ST/STE options are gone: one floppy drive (A:), the TOS image,
-  the monitor setting, and a reset.
+  the monitor setting, a sound-output setting, and a reset. Helper falcon1c also keeps the
+  earlier console commands to hold and release the left mouse button, and it includes a fix
+  taken from the FPGA-Companion project so floppy images that are split into many pieces on
+  the SD card still mount reliably.
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. The default is VGA. You can switch to
   RGB from the on-screen menu (Settings > Monitor). An occasional torn frame is accepted.
@@ -120,11 +126,21 @@ frames the on-screen settings menu is still open on top of the test pattern. The
   SDRAM in bigger bursts, one line ahead, at over 35 MB/s, while the processor always goes first and
   never waits longer than before; two video bugs in the VGA modes were fixed on the way. The debug
   overlay at the bottom of the picture is gone.
-- **Reading and writing the SD card** both work (flashed build SD1, 2 Dec 2026). A write fault that
+- **Reading and writing the SD card** both work (the write fix was first flashed in SD1, 2 Dec 2026, and is still in YM1). A write fault that
   could jam the card, and that stopped helper file uploads, was fixed by turning on the same SD
-  write hardening the earlier ST core already used.
+  write hardening the earlier ST core already used. Helper **falcon1c** also fixes a bug that
+  could break floppy images split into many pieces on the card (the change was taken from the
+  FPGA-Companion project).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection (the 68030 MMU)
   passed its test with no failures.
+- **YM2149 sound over HDMI** (flashed build YM1, 2 Dec 2026). The sound chip the Falcon shares
+  with the ST (beeps, key clicks and most game and demo music) plays through the HDMI socket.
+  A **Sound out** setting in the F12 menu (Settings), or `var A` in `falcon.ini`, chooses
+  **Off** (the default, `var A=0`: the picture is sent exactly as before, which works on every
+  screen including DVI monitors) or **HDMI sound** (`var A=1`: for TVs, HDMI monitors with
+  speakers, and HDMI capture devices). This was checked on the development board with a test
+  tune and with FrontBench. Analogue sound from the headphone socket, and the Falcon's own
+  DMA sound, are still to come.
 - **14 MB** of the Falcon's main memory (ST-RAM). The extra "fast RAM" from the earlier ST test bed
   is not part of this Falcon build.
 - The **blitter** (a chip that draws blocks of graphics), the floppy drive, the keyboard, and the
@@ -162,9 +178,10 @@ slower. The detailed timing list is in the Falcon README.
 
 Parts of the Falcon that are not finished:
 
-- **Sound.** Not working yet, but this is what we are working on now (see
-  [Work in progress](#work-in-progress)). The old ST sound chip (YM2149 / PSG) comes first, then the
-  Falcon's own DMA sound and codec.
+- **Analogue sound and DMA sound.** The YM2149 already plays over HDMI (see
+  [What works now](#what-works-now) and [Work in progress](#work-in-progress)). Next is analogue
+  sound from the board's headphone socket, so DVI monitor users can still hear it when Sound out
+  is Off, then the Falcon's own DMA sound and codec.
 - **Hard disk.** SCSI-2, IDE and ACSI are only placeholders. They will be new work.
 - **The DSP** (the Falcon's digital signal processor). Only a placeholder is there.
 - **The on-screen menu's Reset option** does not work yet (the rest of the F12 menu does).
@@ -193,19 +210,20 @@ A few small video blemishes are listed in the Falcon README.
 
 ## Work in progress
 
-- **Sound (started 2 Dec 2026).** We are working on sound now, starting with the Falcon's YM2149,
-  the sound chip it shares with the ST (beeps, key clicks and most game and demo music). The Falcon's
-  own DMA sound comes after that, and the DSP much later.
+- **Sound (YM2149 over HDMI works, 2 Dec 2026).** The Falcon's YM2149 (the sound chip it shares
+  with the ST: beeps, key clicks and most game and demo music) now plays through the HDMI socket,
+  in flashed build **YM1**. The Falcon's own DMA sound comes after that, and the DSP much later.
 
-  **How it will work.** Sound goes out through the HDMI socket, along with the picture. A new
-  **Sound output** setting, in the F12 menu and in `falcon.ini`, chooses between two options:
-  - **Off** (the default): the picture is sent exactly as it is today, with no sound. This works on
-    every screen, including monitors with only a DVI input.
-  - **HDMI sound:** the sound travels with the picture, for TVs, HDMI monitors with speakers, and
-    HDMI capture devices.
+  **How it works.** Sound goes out through the HDMI socket, along with the picture. A **Sound
+  output** setting, in the F12 menu and in `falcon.ini` (`var A=0` or `var A=1`), chooses between
+  two options:
+  - **Off** (the default, `var A=0`): the picture is sent exactly as it is today, with no sound.
+    This works on every screen, including monitors with only a DVI input.
+  - **HDMI sound** (`var A=1`): the sound travels with the picture, for TVs, HDMI monitors with
+    speakers, and HDMI capture devices.
 
-  Later, "Off" will become **analogue sound**, from the board's headphone socket, so DVI monitor
-  users can still hear it.
+  Next, "Off" will become **analogue sound**, from the board's headphone socket, so DVI monitor
+  users can still hear it. DMA sound follows that.
 
   **Why it is a setting and not always on.** To carry sound, HDMI adds extra data in the gaps
   between the lines of the picture. A monitor with only a DVI input does not expect that data: when
@@ -236,13 +254,19 @@ A few small video blemishes are listed in the Falcon README.
     the earlier ST core already used is now on in the Falcon core.
   - **Helper falcon1b:** console commands to hold and release the left mouse button, used to open
     GEM popups reliably while making the true-colour desktop screenshot.
+  - **YM2149 sound over HDMI** (YM1): JT49 at the usual $FF8800 ports, with the Sound out
+    Off / HDMI switch described above. Checked on the board with a test tune and with FrontBench
+    (Sound out Off still gives a normal DVI picture).
+  - **Helper falcon1c:** a fix taken from the FPGA-Companion project so floppy images that are
+    split into many pieces on the SD card still mount reliably.
 
 ## Planned
 
 This is a map of the work, not a timetable. Next:
 
-1. **Sound, now in progress** (the YM2149 sound chip first, then DMA sound and the codec; see
-   [Work in progress](#work-in-progress) for the HDMI sound / off setting). An S8 bomb seen once on the first boot after
+1. **Sound, next steps.** YM2149 over HDMI is in the flashed YM1 build. Next is analogue output
+   for Sound out Off (the board's headphone socket), then DMA sound and the codec (see
+   [Work in progress](#work-in-progress)). An S8 bomb seen once on the first boot after
    writing it to flash is still being checked.
 2. **Make the processor as fast as a real 68030.** A long list of instruction timings is still a
    little slower than Motorola's manual. The list, and the order of work, is in the
@@ -252,14 +276,15 @@ This is a map of the work, not a timetable. Next:
    picture size and position will come from the Falcon's own video timing registers, not from a
    fixed list of modes, so overscan and the custom resolutions used by games, demos and tools such
    as BlowUP can work later. The groundwork is the next screen step; the standard modes already work from a mode list.
-5. **The rest of the Falcon chipset:** sound (above), then SCSI-2 and IDE, then the DSP.
+5. **The rest of the Falcon chipset:** DMA sound (above), then SCSI-2 and IDE, then the DSP.
 6. **Overscan and custom-resolution tuning** (games, demos, BlowUP / ScreenBlaster style modes),
    on top of the register-driven geometry. This comes after sound, IDE and SCSI, but it stays on
    the list.
 7. **More helper tidy-up.** The first cleanup (helper "falcon1", 30 Nov 2026) is done: the F12
    menu now shows on the screen, and the ST-only drive options are gone. Helper **falcon1b**
-   (2 Dec 2026) adds a way to hold the mouse button from the console. The menu's Reset option
-   still needs a fix.
+   (2 Dec 2026) adds a way to hold the mouse button from the console. Helper **falcon1c**
+   (2 Dec 2026) includes a fix from the FPGA-Companion project for fragmented floppy images.
+   The menu's Reset option still needs a fix.
 
 Later: more EmuTOS testing, and using NetBSD as another processor test.
 
@@ -438,7 +463,7 @@ Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano
 ### Where it is headed
 
 1. ~~An ST/STE test bed with a 68030, caches, TT-RAM and the PMMU~~ (done, October 2026).
-2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop (flashed build SD1). SD card reads and writes work. FreeMiNT boots. Now: sound (YM2149 first, with an HDMI sound / off setting). Then hard disk (IDE/SCSI/ACSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
+2. **Now:** the Falcon core (TOS 4.04 desktop is up). The instruction cache and the full data cache (ROM and main memory, with write-allocate) are on. The memory now runs at 80 MHz. The HDMI picture buffer works from DDR3 and all the standard screen modes work on RGB and VGA, including a true-colour GEM desktop. SD card reads and writes work. FreeMiNT boots. YM2149 sound works over HDMI (flashed build YM1, with an HDMI sound / off setting). Next: analogue sound, then DMA sound, then hard disk (IDE/SCSI/ACSI), then overscan and custom resolutions; other next steps are the remaining 68030 timing work, the rest of the Falcon chipset and the helper cleanup (including the F12 menu's Reset option). See [Planned](#planned).
 
 ### Methods
 

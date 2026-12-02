@@ -1,12 +1,12 @@
-# FalconFPGA ready-to-flash build (SD1)
+# FalconFPGA ready-to-flash build (YM1)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **SD1**, helper **falcon1b**, and the `falcon.ini` the board actually boots with. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). FreeMiNT boots. Sound, hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
+This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **YM1**, helper **falcon1c**, and a known-working `falcon.ini`. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound works over HDMI** (the F12 **Sound out** setting, or `falcon.ini` `var A`, chooses Off or HDMI sound; the default is Off, which keeps today's DVI picture). FreeMiNT boots. Hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core SD1 is commit `075f0e1`; helper falcon1b is commit `784b1ab`).
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core YM1 is commit `02cf186`; helper falcon1c is commit `72ea3d8`).
 
 ## Contents
 
@@ -14,12 +14,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_SD1.fs` | The FPGA design (the Falcon core) | 38,021,204 bytes | `01753cef74b0829b9526f0496453b2df` |
-| `helper_companion_falcon1b.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu) | 179,808 bytes | `21f06ed96bb23d4193291ae3f1af4cf2` |
-| `falcon.ini` | A known-working helper config, copied from the development board | 375 bytes | `f287ed29b36b516b921d1c2f30c02f38` |
+| `falcon_YM1.fs` | The FPGA design (the Falcon core) | 38,148,436 bytes | `fca166f2eae47df02d0cca00436db01f` |
+| `helper_companion_falcon1c.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu) | 180,032 bytes | `6c6159bfbe818a56d480d8b993353a8e` |
+| `falcon.ini` | A known-working helper config, with the Sound out setting documented | 474 bytes | `552d7650b18330c268a837108c997988` |
 | `README.md` | These instructions | | |
 
-The helper in this zip is the exact file that was written to the board at address `0x600000` on 2 December 2026 (it identifies itself as `falcon1b, Dec  2 2026 08:39:00`, and adds console commands to hold and release the left mouse button). The core is the SD1 bitstream that was written to flash, verified, and checked on the board on 2 December 2026 (M1f plus the SD write fix: helper uploads no longer jam the card; debug overlay off; all the standard screen modes working, including a true-colour GEM desktop). When you flash the core, the programmer should report an end address of `0x0487700`, which is below `0x500000`.
+The helper in this zip is the exact file that was written to the board at address `0x600000` on 2 December 2026 (it identifies itself as `falcon1c, Dec  2 2026 11:38:23`). It keeps the earlier console commands to hold and release the left mouse button, and it includes a fix taken from the FPGA-Companion project so floppy images that are split into many pieces on the SD card still mount reliably. The core is the YM1 bitstream that was written to flash, verified, and checked on the board on 2 December 2026 (SD1 plus YM2149 sound over HDMI and the Sound out Off / HDMI switch). When you flash the core, the programmer should report an end address of `0x048B500`, which is below `0x500000`.
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -41,8 +41,8 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_SD1.fs`). It must end **below** `0x500000`. This build ends at `0x0487700`. |
-| `0x600000` | the helper (`helper_companion_falcon1b.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
+| `0x000000` | the FPGA design (`falcon_YM1.fs`). It must end **below** `0x500000`. This build ends at `0x048B500`. |
+| `0x600000` | the helper (`helper_companion_falcon1c.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(do not use `0x500000`)* | The old ST core kept a TOS image here. The Falcon core does **not**. TOS 4.04 goes on the SD card, not in flash. Leave that area alone. |
 
 ## Flashing with Gowin Programmer
@@ -69,10 +69,10 @@ Note the "location" number it prints. If you see two, use the first (lower) one.
 
 ### 2. Flash the helper (only if you need to)
 
-Skip this step if the board already has the Falcon helper **falcon1b** and it is working (on-screen menu, SD card, keyboard and mouse). Do it on a new board, or if the menu / SD / keyboard is not working, or if you still have the older **falcon1** helper.
+Skip this step if the board already has the Falcon helper **falcon1c** and it is working (on-screen menu, SD card, keyboard and mouse). Do it on a new board, or if the menu / SD / keyboard is not working, or if you still have an older **falcon1** or **falcon1b** helper.
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon1b.bin --spiaddr 0x600000
+programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon1c.bin --spiaddr 0x600000
 ```
 
 Wait for it to say the program and verify succeeded. The helper belongs only at `0x600000`.
@@ -82,15 +82,15 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_SD1.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_YM1.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x0487700`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x048B500`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_SD1.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_YM1.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -131,6 +131,7 @@ These are the lines it contains:
 drive4=/sd/TOS404.IMG   ; TOS image (required, or TOS isn't mounted)
 drive0=/sd/gb608.ST      ; floppy A: to mount at start-up (optional)
 var V=1                 ; Monitor: 0 = VGA 60 Hz (default), 1 = RGB 50 Hz
+var A=0                 ; Sound out: 0 = Off (default, DVI picture with no sound), 1 = HDMI sound
 option hotkey=69        ; menu hotkey as a USB HID key code, in DECIMAL (69 = F12, the default)
 option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
 ```
@@ -138,6 +139,7 @@ option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
 - **`drive4=`** is required. TOS is only mounted when this line is present. The on-screen menu's default name alone is not enough.
 - **`drive0=`** is optional. On the development board it mounts a floppy image called `gb608.ST` at start-up. That image is not in this zip. If you do not have that file, comment the line out (put a `;` at the start) or change it to one of your own `.st` images. You can also leave it and mount a floppy later from the menu.
 - **`var V=1`** selects the RGB 50 Hz monitor setting (the development board is left on this). If you omit the line, the default is VGA 60 Hz. You can also switch this from the on-screen menu (Settings > Monitor); the change takes effect at the next reset. A menu change is temporary until it is saved — please do not use "Save settings" unless you mean to overwrite `falcon.ini`.
+- **`var A=0`** or **`var A=1`** is the **Sound out** setting. `0` (the default, and used if you omit the line) keeps today's DVI picture and sends no sound, so it works on every screen, including monitors with only a DVI input. `1` sends YM2149 sound with the picture, for TVs, HDMI monitors with speakers, and HDMI capture devices. You can also switch this from the on-screen menu (Settings > Sound out). A menu change is temporary until it is saved — please do not use "Save settings" unless you mean to overwrite `falcon.ini`. HDMI sound can blank the picture on a DVI-only monitor; leave this at Off if you are unsure.
 - **`option hotkey=`** must be a **decimal** number. A hex value such as `0x45` is read as 0, and the menu can then no longer be opened. 69 is F12.
 - Everything after a `;` is a comment. A missing line keeps the default.
 
@@ -156,11 +158,11 @@ If the picture is missing after a flash, try a power-cycle, or reload with `--ru
 
 This is not a finished product. In this build:
 
-- **Sound** is not wired up yet (the old ST YM2149 sound chip, or the Falcon's DMA sound and codec).
+- **YM2149 sound works over HDMI.** Use the F12 menu (Settings > Sound out) or `var A` in `falcon.ini`: Off is the default (DVI picture, no sound); HDMI sound is for TVs, HDMI monitors with speakers, and capture devices. Analogue sound from the headphone socket, and the Falcon's own DMA sound and codec, are not ready yet.
 - **Hard disk** (SCSI-2, IDE and ACSI) and the Falcon's **DSP** are only placeholders.
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 - A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.
-- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1). Helper file uploads have been checked on the board.
+- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1 and is still in YM1). Helper falcon1c also lets floppy images that are split into many pieces on the card mount reliably (a fix taken from the FPGA-Companion project). Helper file uploads have been checked on the board.
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.

@@ -13,11 +13,26 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 ## Status (2 Dec 2026)
 
-Flash 0 holds **SD1** (falcon `075f0e1`, 2 Dec 2026): M1f plus the ST core's SD write hardening
+Flash 0 holds **YM1** (falcon `02cf186`, 2 Dec 2026): SD1 plus YM2149 sound over HDMI (JT49 at
+`$FF8800`, run-time Sound out Off / HDMI switch, helper option A / `falcon.ini` `var A=0|1`,
+default Off). Off keeps the `hdmi_640` DVI stream bit-identical to `DVI_OUTPUT(1)`; HDMI adds
+data islands and 48 kHz YM audio. I2S is left silent (analogue later). The helper in flash is
+**falcon1c** (`72ea3d8`; it identifies itself as `falcon1c, Dec  2 2026 11:38:23`). It keeps
+falcon1b's `mdown`/`mup` and takes `sdc_image_open()` from FPGA-Companion (laoo PR #26 /
+MiSTle-Dev `a367ab6`) so fragmented floppy images mount reliably. Written 2 Dec 2026, 12:26-12:28
+UK with op 53 (start `0x000000`, end `0x048B500`, `< 0x500000`, no bulk erase), verified with
+op 66 ("Verify Flash successfully"). A cold boot reached the desktop with Sound out Off (normal
+DVI picture). HDMI sound was checked on the board with `ymtest.st` (C-major scale) and earlier
+with FrontBench. Bitstream `falcon_YM1.fs`, md5 `fca166f2eae47df02d0cca00436db01f`, Gowin
+V1.9.12.03, 0 errors, `timing_pairs` rc=0, no negative slack on any clock. clk_cpu030 Fmax
+**16.811 MHz** (16 MHz floor), clk32_core 35.328 MHz, clk_sd80 103.419 MHz, clk_hdmi640_pix
+76.572 MHz. CPU cycle counts are unchanged. Previous flash 0 was SD1.
+
+Earlier status: flash 0 held **SD1** (falcon `075f0e1`, 2 Dec 2026): M1f plus the ST core's SD write hardening
 (`WRITE_FIX(1)`, `HARDEN(1)` and `DEBUG_LOG(1)` on the `sd_card` instance in `falcon_top.sv`;
 `sd_err` was already wired to the FDC). Helper/MCU writes no longer jam in CMD24 (state 13).
-The helper in flash is **falcon1b** (`784b1ab`; console `mdown`/`mup`; it identifies itself as
-`falcon1b, Dec  2 2026 08:39:00`). Written 2 Dec 2026, 10:02-10:04 UK with op 53 (start
+The helper then was **falcon1b** (`784b1ab`; console `mdown`/`mup`; `falcon1b, Dec  2 2026 08:39:00`).
+Written 2 Dec 2026, 10:02-10:04 UK with op 53 (start
 `0x000000`, end `0x0487700`, `< 0x500000`, no bulk erase), verified with op 66 ("Verify Flash
 successfully"). A cold boot reached the desktop, and a helper upload including sector 739521
 (the one that had failed all morning) succeeded with 0 WERR, give-ups, timeouts or bad tokens.
@@ -92,8 +107,8 @@ S8f scored 1954 on the same test.
   ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
   counts are identical. All standard RGB and VGA modes work (M1f, still in SD1). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
-- In progress: YM2149 sound with an HDMI sound / off switch (see [Planned](#planned)).
-- Not yet: DSP 56001, DMA sound and codec (STE DMA sound is copied in but not wired),
+- Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
+- Not yet: analogue (I2S/headphone) output, DMA sound and codec (STE DMA sound is copied in but not wired), DSP 56001,
   SCSI-2, IDE and ACSI, Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
   the F12 menu's Reset option.
 
@@ -106,9 +121,9 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 - `hdl/cpu030` — WF68K30L (local copy)
 - `hdl/atarist`, `hdl/fdc1772`, `hdl/ikbd`, `hdl/hdmi`, `hdl/misc`, `hdl/tang`,
   `hdl/helper` — local copies of the modules the Falcon build uses
-- `hdl/jt49`, `hdl/gstmcu` — YM2149 (being wired in, BLI-35) and STE DMA sound (copied, not wired yet)
+- `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and STE DMA sound (copied, not wired yet)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — the AE350 helper firmware source ("falcon1b", Falcon-only), plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon1c", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
   See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias).
@@ -157,17 +172,17 @@ Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster styl
 IDE and SCSI, but stays on the list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
 type (see `docs/screen_modes_plan.md`).
 
-**Falcon hardware still to add:** the YM2149 (in progress, below), then the Falcon's own DMA sound
-and codec, then SCSI-2 and IDE, then the DSP 56001.
+**Falcon hardware still to add:** analogue sound for Sound out Off, then the Falcon's own DMA sound
+and codec, then SCSI-2 and IDE, then the DSP 56001. YM2149 over HDMI is in YM1.
 
-**Sound (in progress, started 2 Dec 2026, task BLI-35).** Work happens on the `falcon` branch.
+**Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
-- *YM2149 first.* The stub in `hdl/peri/falcon_ym_stub.v` (registers only, no sound) is replaced by
+- *YM2149 first (done).* The stub in `hdl/peri/falcon_ym_stub.v` (registers only, no sound) was replaced by
   José Tejada's JT49 (`hdl/jt49`, the same copy the ST core in `Atarist_030_wip/` uses) at
   `$FFFF8800-$FFFF88FF`, keeping the stub's register mirroring and port A outputs (floppy select,
-  DSP reset). Its output feeds both the HDMI audio path and the existing I2S path.
-- *Output switch.* `audio=off|hdmi` in `falcon.ini`, and a "Sound output" item in the F12 menu, sent
-  to the core as a helper config bit. `off` is the default.
+  DSP reset). Its output feeds the HDMI audio path; the I2S path is still silent (analogue later).
+- *Output switch (done).* `var A=0|1` in `falcon.ini`, and a "Sound out" item in the F12 Settings menu, sent
+  to the core as helper option A. `0` / Off is the default.
   - `off`: `hdmi_640` runs in its DVI 1.0 mode, exactly as today: video and control periods only, no
     data islands, preambles or guard bands, CTL0-3 = 0. The TMDS stream must be bit-identical to the
     current builds.
@@ -183,8 +198,9 @@ and codec, then SCSI-2 and IDE, then the DSP 56001.
 - Then the Falcon DMA sound (record/playback, `$FFFF8900` block) and the codec/crossbar, and much later
   the DSP.
 
-**Helper cleanup.** falcon1 (F12 menu, Falcon-only options) and falcon1b (`mdown`/`mup`) are in
-flash. The F12 menu's Reset option still does not work.
+**Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`) and
+falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26) are in flash. The F12 menu's
+Reset option still does not work.
 
 ## Known issues
 
