@@ -1,12 +1,12 @@
-# FalconFPGA ready-to-flash build (M1f)
+# FalconFPGA ready-to-flash build (SD1)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **M1f**, helper **falcon1**, and the `falcon.ini` the board actually boots with. TOS 4.04 boots to the GEM desktop, the usual screen modes work on HDMI, and the on-screen menu opens with **F12**. Sound, hard disk and the Falcon's DSP chip are not ready yet.
+This zip is the same combination that was written to the development board and checked there on **2 December 2026**: core build **SD1**, helper **falcon1b**, and the `falcon.ini` the board actually boots with. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). FreeMiNT boots. Sound, hard disk and the Falcon's DSP chip are not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core M1f is commit `95dafea`).
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core SD1 is commit `075f0e1`; helper falcon1b is commit `784b1ab`).
 
 ## Contents
 
@@ -14,12 +14,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_M1f.fs` | The FPGA design (the Falcon core) | 39,188,391 bytes | `210dea44eb359bbc767f3733b6c82ef8` |
-| `helper_companion_falcon1.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu) | 179,552 bytes | `3597e98fe511f01147a255e46676d0ed` |
+| `falcon_SD1.fs` | The FPGA design (the Falcon core) | 38,021,204 bytes | `01753cef74b0829b9526f0496453b2df` |
+| `helper_companion_falcon1b.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu) | 179,808 bytes | `21f06ed96bb23d4193291ae3f1af4cf2` |
 | `falcon.ini` | A known-working helper config, copied from the development board | 375 bytes | `f287ed29b36b516b921d1c2f30c02f38` |
 | `README.md` | These instructions | | |
 
-The helper in this zip is the exact file that was written to the board at address `0x600000` on 30 November 2026 (it identifies itself as `falcon1, Nov 30 2026 19:07:35`). The core is the M1f bitstream that was written to flash, verified, and checked on the board on 2 December 2026 (debug overlay off; all the standard screen modes working). When you flash the core, the programmer should report an end address of `0x04AB000`, which is below `0x500000`.
+The helper in this zip is the exact file that was written to the board at address `0x600000` on 2 December 2026 (it identifies itself as `falcon1b, Dec  2 2026 08:39:00`, and adds console commands to hold and release the left mouse button). The core is the SD1 bitstream that was written to flash, verified, and checked on the board on 2 December 2026 (M1f plus the SD write fix: helper uploads no longer jam the card; debug overlay off; all the standard screen modes working, including a true-colour GEM desktop). When you flash the core, the programmer should report an end address of `0x0487700`, which is below `0x500000`.
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -41,8 +41,8 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_M1f.fs`). It must end **below** `0x500000`. This build ends at `0x04AB000`. |
-| `0x600000` | the helper (`helper_companion_falcon1.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
+| `0x000000` | the FPGA design (`falcon_SD1.fs`). It must end **below** `0x500000`. This build ends at `0x0487700`. |
+| `0x600000` | the helper (`helper_companion_falcon1b.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(do not use `0x500000`)* | The old ST core kept a TOS image here. The Falcon core does **not**. TOS 4.04 goes on the SD card, not in flash. Leave that area alone. |
 
 ## Flashing with Gowin Programmer
@@ -69,10 +69,10 @@ Note the "location" number it prints. If you see two, use the first (lower) one.
 
 ### 2. Flash the helper (only if you need to)
 
-Skip this step if the board already has the Falcon helper **falcon1** and it is working (on-screen menu, SD card, keyboard and mouse). Do it on a new board, or if the menu / SD / keyboard is not working.
+Skip this step if the board already has the Falcon helper **falcon1b** and it is working (on-screen menu, SD card, keyboard and mouse). Do it on a new board, or if the menu / SD / keyboard is not working, or if you still have the older **falcon1** helper.
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon1.bin --spiaddr 0x600000
+programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon1b.bin --spiaddr 0x600000
 ```
 
 Wait for it to say the program and verify succeeded. The helper belongs only at `0x600000`.
@@ -82,15 +82,15 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_M1f.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_SD1.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x04AB000`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x0487700`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_M1f.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_SD1.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -157,11 +157,12 @@ If the picture is missing after a flash, try a power-cycle, or reload with `--ru
 This is not a finished product. In this build:
 
 - **Sound** is not wired up yet (the old ST YM2149 sound chip, or the Falcon's DMA sound and codec).
-- **Hard disk** (SCSI-2 and IDE) and the Falcon's **DSP** are only placeholders.
-- **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes.
+- **Hard disk** (SCSI-2, IDE and ACSI) and the Falcon's **DSP** are only placeholders.
+- **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 - A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.
-- **Writing to the SD card can go wrong.** Reading is fine. Keep backups, and do not trust data written to images yet.
-- Uploading files to the SD card over the helper's serial link can be flaky.
+- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1). Helper file uploads have been checked on the board.
+- The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
+- **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
 - The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz, stays above that floor, and the instruction timings are the same as the previous flashed build.
 
