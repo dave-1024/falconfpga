@@ -69,6 +69,11 @@ Falcon core, all working.
 Real capture from the board's HDMI output, 3 Dec 2026: all 19 VGA modes EmuTOS offers on the
 Falcon core, all working.
 
+![TeraDesk running under FreeMiNT and XaAES on the Falcon core](docs/img/freemint_teradesk.png)
+
+Real capture from the board's HDMI output, 3 Dec 2026: FreeMiNT with XaAES and the TeraDesk
+desktop, booted from a hard-disk image on the IDE port, with memory protection on. Tested working.
+
 ![FrontBench's end-of-run result screen: 1963 Frames, 1963 lastcount](docs/img/frontbench_result_YM1.png)
 
 FrontBench's result screen at the end of a full run: **1963 Frames / 1963 lastcount**. Taken from
@@ -118,6 +123,9 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection works.
+- **FreeMiNT with XaAES and the TeraDesk desktop** boots from a hard-disk image on the IDE port,
+  with memory protection on, and has been tested working (menus, windows and the hard disk,
+  including writing to it). Checked on the board, 3 December 2026.
 - **YM2149 sound over HDMI.** The sound chip the Falcon shares with the ST (beeps, key clicks and
   most game and demo music) plays through the HDMI socket. Digital audio played through the YM2149
   volume registers (PSG digi) also works, at the right pitch.
