@@ -25,7 +25,7 @@ module falcon_bus #(
     // CPU
     input  wire [31:0] cpu_a,
     input  wire [31:0] cpu_dout,
-    output reg  [31:0] cpu_din,
+    output wire [31:0] cpu_din,       // TT6: din_r, or the burst beat register bdin during S_B1..S_B4
     input  wire        cpu_as_n,
     input  wire        cpu_ds_n,
     input  wire        cpu_rw,
@@ -34,6 +34,9 @@ module falcon_bus #(
     output reg  [1:0]  cpu_dsack_n,
     output reg         cpu_berr_n,
     output reg         cpu_avec_n,
+    output reg         cpu_sterm_n,   // TT6: synchronous termination (TT-RAM burst line fill only; TT off: never)
+    output reg         cpu_cback_n,   // TT6: cache burst acknowledge (with STERM on the first long)
+    input  wire        cpu_cbreq_n,   // TT6: cache burst request from the WF68K30L (CACR IBE/DBE, valid with AS)
     output reg         cpu_ciin_n,    // BUS-1: cache inhibit, registered with the cycle start, held to the next
     // SDRAM word port (RAM and ROM copy), 16-bit, byte enables
     output reg         mem_req,
@@ -48,6 +51,10 @@ module falcon_bus #(
     output reg         mem_w2,        // TT2: 32-bit TT-RAM write, second word (A+2) in the same SDRAM slot
     output reg  [15:0] mem_wdata2,    // TT2: D15:0 -> word A+2
     output reg  [1:0]  mem_be2,       // TT2: {LMD, LLD}
+    output reg         mem_rd4,       // TT6: TT burst line read (8 words, critical long first, wrap in the 16-byte line)
+    input  wire [31:0] mem_bq1,       // TT6: beat longs 1..3 of that line (clk_sd regs, held until the next burst slot)
+    input  wire [31:0] mem_bq2,
+    input  wire [31:0] mem_bq3,
     input  wire        mem_eack,      // TT5b: TT read early ack (clk_sd): cpu_q/cpu_q2 are written >= 1 clk_sd before the NEXT clk_cpu edge
     input  wire        ext_wr_tog,    // BLI-11h: clk32 toggle per arbiter DMA/loader write slot (invalidates buf2)
     // IO byte/word port to the peripherals (falcon_io.v)
@@ -145,7 +152,22 @@ module falcon_bus #(
     assign io_cyc    = (state == S_IO) || io_wr;
 
     localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
-               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8;
+               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8,
+               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12;
+    // TT6 (3 Dec 2026, EXPERIMENTAL, TT-RAM only, MC68030 UM 7.3.7 / 12.3 burst operation): a TT-RAM read with CBREQ that fits
+    // one long is answered as a synchronous burst line fill. The controller reads the whole 16-byte line in one slot (8 READs,
+    // critical long first, wrapping), mem_eack as in TT5b; then S_TTD drives long0 with STERM + CBACK (the clock TT5b loads
+    // its data, so the first long is still a 5-clock cycle), S_B1..S_B3 one more long per clock (the wrap order A3:2+1..+3,
+    // STERM still low), S_B4 negates STERM/CBACK. Line fill 5-1-1-1 = 8 clocks (was 4 x 5-clock cycles plus gaps). Other TT
+    // reads keep the TT5b async DSACK 00; writes are unchanged; TT off (is_tt = 0) never asserts STERM or CBACK.
+    // The beat longs go through bdin (its own register, one-hot state select) and a flop-selected output mux, so the
+    // timed mem_rdata -> din_r path (clk_sd -> clk_cpu, 1.5 ns slack on TT5b) is untouched.
+    reg [31:0] din_r, bdin;
+    reg        bsel, cyc_bst;
+    assign cpu_din = bsel ? bdin : din_r;
+    // fits one 32-bit beat (no second portion): byte any, word A1:0 != 3, 3-byte A1:0 <= 1, long A1:0 = 0
+    wire tt_fit1 = s_byte || (cpu_siz == 2'b10 && a10 != 2'b11) || (s_3b && !a10[1]) || (s_long && a10 == 2'b00);
+    wire bst_c   = is_tt && cpu_rw && !cpu_cbreq_n && tt_fit1;
     // TT5b (3 Dec 2026, EXPERIMENTAL, TT-RAM only): early DSACK for TT-RAM reads, as the MC68030 async bus allows (UM 7.3.1,
     // 7.2.4: DSACKx is recognised at the falling edge of S2, the data is latched at the falling edge of S4, one clock later;
     // spec #31 DSACKx asserted to data valid). The controller raises mem_eack 5 clk_sd (one clk_cpu) before it writes the
@@ -210,6 +232,7 @@ module falcon_bus #(
             io_a <= 15'd0; io_uds <= 1'b0; io_lds <= 1'b0; io_rw <= 1'b1; io_wdata <= 16'd0;
             cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1;
             cpu_ciin_n <= 1'b0; mem_rd2 <= 1'b0; buf2_v <= 1'b0; rd2_pend <= 1'b0;
+            cpu_sterm_n <= 1'b1; cpu_cback_n <= 1'b1; mem_rd4 <= 1'b0; cyc_bst <= 1'b0; bsel <= 1'b0;
             mem_w2 <= 1'b0; mem_wdata2 <= 16'd0; mem_be2 <= 2'b00; cyc_tt <= 1'b0;
             wpend <= 1'b0;
             buf2_lng <= 1'b0; rd2_lng <= 1'b0; a_eq <= 1'b0; b_idle <= 3'd0;
@@ -229,7 +252,7 @@ module falcon_bus #(
                 cpu_ciin_n <= cachable;
                 if (iack) state <= S_IACK;
                 else if (buf_hit) begin
-                    cpu_din <= {buf2, buf2}; cpu_dsack_n <= 2'b01; state <= S_END;
+                    din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; state <= S_END;
                 end
                 else if (is_ram || is_rom || is_vec || is_tt) begin
                     if (!cpu_rw && !is_ram && !is_tt) begin cpu_dsack_n <= 2'b01; state <= S_WEND; end  // ROM write: dropped
@@ -237,7 +260,7 @@ module falcon_bus #(
                         mem_a <= mem_a_c; mem_we <= mem_we_c;
                         mem_be <= mem_be_c; mem_wdata <= mem_wdata_c;
                         mem_w2 <= is_tt && !cpu_rw; mem_wdata2 <= cpu_dout[15:0]; mem_be2 <= {l_lmd, l_lld}; cyc_tt <= is_tt;
-                        mem_rd2 <= is_tt ? cpu_rw : (long_rd || wb_rd2); rd2_pend <= !is_tt && (long_rd || wb_rd2); buf2_a <= {is_tt, a24[23:2], 1'b1}; // A1=0 -> A+2
+                        mem_rd2 <= is_tt ? cpu_rw : (long_rd || wb_rd2); mem_rd4 <= bst_c; cyc_bst <= bst_c; rd2_pend <= !is_tt && (long_rd || wb_rd2); buf2_a <= {is_tt, a24[23:2], 1'b1}; // A1=0 -> A+2
                         rd2_lng <= long_rd;
                         a_eq <= {is_tt, a24[23:1]} == buf2_a;
                         // 4-phase: do not raise req while a leftover ack is still high
@@ -248,7 +271,7 @@ module falcon_bus #(
                         end
                         else begin mem_req <= 1'b1; state <= S_MEM; end
                     end
-                end else if (is_cart) begin cpu_din <= 32'hFFFFFFFF; cpu_dsack_n <= 2'b01; state <= S_END; end
+                end else if (is_cart) begin din_r <= 32'hFFFFFFFF; cpu_dsack_n <= 2'b01; state <= S_END; end
                 else if (io_ok) begin
                     io_a <= r[15:1]; io_uds <= uds; io_lds <= lds;
                     io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16];
@@ -257,30 +280,40 @@ module falcon_bus #(
                 else begin cpu_berr_n <= 1'b0; state <= S_END; end
             end
             S_CHK: if (a_eq) begin   // byte/word buffer hit: the 030 fill for A+2, no SDRAM slot
-                cpu_din <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; mem_rd2 <= 1'b0; state <= S_END;
+                din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; mem_rd2 <= 1'b0; state <= S_END;
             end else if (mem_ack_s) state <= S_WAITACK;
             else begin mem_req <= 1'b1; state <= S_MEM; end
             S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; state <= S_MEM; end
             S_MEM: if (cyc_tt) begin
                 // TT5b: TT-RAM read (TT writes are posted, never here): DSACK 00 on mem_eack, the long one clock later
-                if (mem_eack) begin cpu_dsack_n <= 2'b00; state <= S_TTD; end
+                if (mem_eack) begin if (!cyc_bst) cpu_dsack_n <= 2'b00; state <= S_TTD; end   // TT6 burst: STERM in S_TTD instead
             end else if (mem_ack_s) begin
                 mem_req <= 1'b0; state <= S_END;
-                cpu_din <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01;
+                din_r <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01;
             end
             S_TTD: begin   // TT5b: mem_ack and both words are in (by construction of mem_eack): 32-bit port data
-                cpu_din <= {mem_rdata_s, mem_rdata2}; mem_req <= 1'b0; state <= S_END;
+                din_r <= {mem_rdata_s, mem_rdata2}; mem_req <= 1'b0;
+                if (cyc_bst) begin cpu_sterm_n <= 1'b0; cpu_cback_n <= 1'b0; state <= S_B1; end   // TT6: long0 + STERM + CBACK
+                else state <= S_END;
+            end
+            // TT6 beats: the core samples one long per rising edge while STERM is low (beat k is in bdin from edge E+1+k)
+            S_B1: begin bdin <= mem_bq1; bsel <= 1'b1; state <= S_B2; end
+            S_B2: begin bdin <= mem_bq2; state <= S_B3; end
+            S_B3: begin bdin <= mem_bq3; state <= S_B4; end
+            S_B4: begin   // the 4th long was sampled on this edge: end of the burst
+                cpu_sterm_n <= 1'b1; cpu_cback_n <= 1'b1; bsel <= 1'b0; cyc_bst <= 1'b0; mem_rd4 <= 1'b0;
+                state <= cpu_as_n ? S_IDLE : S_END;   // the core may still hold AS of this cycle
             end
             S_IO: begin
                 io_wdata <= cpu_dout[31:16];
                 wcnt <= wcnt + 4'd1;
                 if (io_ext ? io_done : (wcnt == IO_WAIT - 1)) begin
-                    cpu_din <= {io_rdata, io_rdata}; io_wr <= !cpu_rw; cpu_dsack_n <= 2'b01; state <= S_END;
+                    din_r <= {io_rdata, io_rdata}; io_wr <= !cpu_rw; cpu_dsack_n <= 2'b01; state <= S_END;
                 end
             end
             S_IACK: begin
                 if (cpu_a[3:1] == 3'd6) begin
-                    if (mfp_dtack) begin cpu_din <= {4{mfp_vector}}; cpu_dsack_n <= 2'b01; state <= S_END; end
+                    if (mfp_dtack) begin din_r <= {4{mfp_vector}}; cpu_dsack_n <= 2'b01; state <= S_END; end
                 end else begin cpu_avec_n <= 1'b0; state <= S_END; end
             end
             S_END, S_WEND: begin

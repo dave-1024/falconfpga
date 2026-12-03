@@ -134,6 +134,8 @@ module falcon_soc (
     wire [15:0] mem_wdata2;
     wire [1:0]  mem_be2;
     wire        mem_eack;             // TT5b: TT read early ack
+    wire        mem_rd4;              // TT6: TT burst line read (EXPERIMENTAL)
+    wire [31:0] mem_bq1, mem_bq2, mem_bq3;   // TT6: burst beat longs 1..3
     wire        ext_wr_tog;   // BLI-11h: arbiter DMA/loader write slot toggle -> falcon_bus buf2 invalidate
 
     wire        ld_req, ld_ack;
@@ -254,6 +256,7 @@ module falcon_soc (
         .cpu_rd2(!blt_g_c && cpu_run && mem_rd2),
         .cpu_w2(!blt_g_c && mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
         .cpu_eack(mem_eack),
+        .cpu_rd4(!blt_g_c && cpu_run && mem_rd4), .cpu_bq1(mem_bq1), .cpu_bq2(mem_bq2), .cpu_bq3(mem_bq3),   // TT6
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q)
@@ -334,6 +337,7 @@ module falcon_soc (
         .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_eack(mem_eack),
+        .mem_rd4(mem_rd4), .mem_bq1(mem_bq1), .mem_bq2(mem_bq2), .mem_bq3(mem_bq3),   // TT6
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),

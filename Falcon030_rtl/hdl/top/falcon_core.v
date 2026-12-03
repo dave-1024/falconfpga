@@ -26,6 +26,8 @@ module falcon_core (
     output wire [15:0] mem_wdata2,
     output wire [1:0]  mem_be2,
     input  wire        mem_eack,        // TT5b: TT read early ack
+    output wire        mem_rd4,         // TT6: TT burst line read (EXPERIMENTAL)
+    input  wire [31:0] mem_bq1, mem_bq2, mem_bq3,   // TT6: burst beat longs 1..3
     input  wire        ext_wr_tog,      // BLI-11h: clk32 toggle per DMA/loader SDRAM write slot
     // clk_32 peripheral sub-bus (MFP, ACIAs, floppy DMA/FDC)
     output wire        p_sel_mfp, p_sel_acia, p_sel_dma, p_sel_dmaaddr,
@@ -102,6 +104,7 @@ module falcon_core (
     wire [31:0] cpu_a, cpu_dout, cpu_din;
     wire        cpu_as_n, cpu_ds_n, cpu_rw, cpu_rmc_n, cpu_reset_out;
     wire [1:0]  cpu_siz, cpu_dsack_n;
+    wire        cpu_sterm_n, cpu_cback_n, cpu_cbreq_n;   // TT6 burst fill (TT-RAM only)
     wire [2:0]  cpu_fc;
     wire        cpu_berr_n, cpu_avec_n;
     reg  [2:0]  ipl_r;
@@ -266,8 +269,8 @@ module falcon_core (
         .BERRn(cpu_berr_n), .RESET_INn(!reset), .RESET_OUT(cpu_reset_out), .HALT_INn(!reset), .HALT_OUTn(cpu_halted_n),
         .FC_OUT(cpu_fc), .AVECn(cpu_avec_n), .IPLn(ipl_r), .IPENDn(), .DSACKn(cpu_dsack_n), .SIZE(cpu_siz),
         .ASn(cpu_as_n), .RWn(cpu_rw), .RMCn(cpu_rmc_n), .DSn(cpu_ds_n), .ECSn(), .OCSn(), .DBENn(), .BUS_EN(),
-        .STERMn(1'b1), .BRn(1'b1), .BGn(), .BGACKn(1'b1),
-        .CIINn(cpu_ciin_n), .MMU_ON(), .CDISn(1'b1), .CBACKn(1'b1), .CBREQn(), .CIOUTn());
+        .STERMn(cpu_sterm_n), .BRn(1'b1), .BGn(), .BGACKn(1'b1),   // TT6: STERM/CBACK only on TT-RAM burst fills (falcon_bus)
+        .CIINn(cpu_ciin_n), .MMU_ON(), .CDISn(1'b1), .CBACKn(cpu_cback_n), .CBREQn(cpu_cbreq_n), .CIOUTn());
 
     wire sel_videl, sel_nv_a, sel_nv_d, sel_ym, sel_mfp, sel_acia, sel_dma;
     // io_a is [15:1] (A15..A1): $FF8A00-$FF8A3F is A15:A6 = $228. The old io_a[15:5] == $450
@@ -287,6 +290,8 @@ module falcon_core (
         .cpu_rw(cpu_rw), .cpu_siz(cpu_siz), .cpu_fc(cpu_fc), .cpu_dsack_n(cpu_dsack_n), .cpu_berr_n(cpu_berr_n),
         .cpu_avec_n(cpu_avec_n), .cpu_ciin_n(cpu_ciin_n), .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_eack(mem_eack),
+        .mem_rd4(mem_rd4), .mem_bq1(mem_bq1), .mem_bq2(mem_bq2), .mem_bq3(mem_bq3),
+        .cpu_sterm_n(cpu_sterm_n), .cpu_cback_n(cpu_cback_n), .cpu_cbreq_n(cpu_cbreq_n),   // TT6
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be), .mem_wdata(mem_wdata),
         .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .io_cyc(io_cyc), .io_a(io_a), .io_uds(io_uds), .io_lds(io_lds), .io_rw(io_rw), .io_wr(io_wr), .io_wdata(io_wdata),

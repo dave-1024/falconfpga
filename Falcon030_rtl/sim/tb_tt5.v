@@ -82,7 +82,7 @@ module tb_tt5;
         .vid_req(vid_req), .vid_a(vid_a), .vid_ack(vid_ack), .vid_q(vid_q), .vid_q2(vid_q2),
         .dma_req(x_dma_req), .dma_we(x_dma_we), .dma_a(x_dma_a), .dma_d(x_dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(ld_req), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
-        .cpu_req(mem_req), .cpu_a(mem_a), .cpu_we(mem_we), .cpu_be(mem_be), .cpu_d(mem_wdata), .cpu_rd2(mem_rd2), .cpu_eack(mem_eack), .cpu_w2(mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
+        .cpu_req(mem_req), .cpu_a(mem_a), .cpu_we(mem_we), .cpu_be(mem_be), .cpu_d(mem_wdata), .cpu_rd2(mem_rd2), .cpu_eack(mem_eack), .cpu_rd4(1'b0), .cpu_bq1(), .cpu_bq2(), .cpu_bq3(), .cpu_w2(mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2), .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q));
 
@@ -97,7 +97,7 @@ module tb_tt5;
     localparam TTEN = 1'b1;
 `endif
     falcon_bus #(.IO_WAIT(2)) u_bus (.clk(clk_cpu), .reset(reset_cpu), .ttram_en(TTEN),
-        .mem_eack(mem_eack), .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2),
+        .mem_eack(mem_eack), .cpu_cbreq_n(1'b1), .cpu_sterm_n(), .cpu_cback_n(), .mem_rd4(), .mem_bq1(32'h0), .mem_bq2(32'h0), .mem_bq3(32'h0), .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2),
         .cpu_a(cpu_a), .cpu_dout(cpu_dout), .cpu_din(cpu_din), .cpu_as_n(cpu_as_n), .cpu_ds_n(cpu_ds_n), .cpu_rw(cpu_rw),
         .cpu_siz(cpu_siz), .cpu_fc(3'b101), .cpu_dsack_n(cpu_dsack_n), .cpu_berr_n(cpu_berr_n), .cpu_avec_n(cpu_avec_n),
         .cpu_ciin_n(cpu_ciin_n), .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be), .mem_wdata(mem_wdata),
