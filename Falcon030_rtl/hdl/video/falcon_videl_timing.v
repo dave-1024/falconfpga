@@ -45,13 +45,24 @@ module falcon_videl_timing (
     output reg  [9:0]  vl_o,            // native monitor line (debug/sim)
     output reg  [11:0] hc_o
 );
+    // IDE1 timing: the Videl registers are written on clk_cpu030 (videl_regs vt[] LUT RAM). One clk_32
+    // register stage here makes the RAM read the whole crossing path (it failed setup by 0.77 ns into
+    // off/line_base through the de_n compare chain). Quasi-static values; one clk_32 of latency is invisible.
+    reg [15:0] vft_q;
+    reg [15:0] vdb_q;
+    reg        vdbl_q;
+    reg [9:0]  height_q;
+    reg [23:0] fb_base_q;
+    reg [11:0] linebytes_q;
+    always @(posedge clk_32) begin vft_q <= vft; vdb_q <= vdb; vdbl_q <= vdbl; height_q <= height; fb_base_q <= fb_base; linebytes_q <= linebytes; end
+
     // ---- per-monitor constants ----
     // RGB is FORCED to 50 Hz (David 25 Nov 16:20 UK): 313 x 2048 whatever VFT TOS writes.
     // TOS 4 picks PAL/NTSC Videl values from the NVRAM mode word (VsetMode bit 5), not from
     // the monitor sense, so it may still program NTSC VFT/VDB; the Videl registers read back
     // exactly what TOS wrote, only the beam is PAL. With NTSC values (VFT < 576 half-lines)
     // the picture start is moved down by PAL_VOFS lines (ST: 60 Hz first line 34, 50 Hz 63).
-    wire        vft_ntsc = (vft != 16'd0) && (vft < 16'd576);
+    wire        vft_ntsc = (vft_q != 16'd0) && (vft_q < 16'd576);
     wire        rgb50   = 1'b1;
     localparam [9:0] PAL_VOFS = 10'd29;
     wire [11:0] htot    = !mon_rgb ? 12'd1016 : (rgb50 ? 12'd2048 : 12'd2032);
@@ -62,11 +73,11 @@ module falcon_videl_timing (
     wire [9:0]  vs0     = !mon_rgb ? 10'd491  : 10'd0;     // VBL line (VGA: = HDMI vsync rows 490/491)
     localparam [11:0] LOCK_HC = 12'd6;                     // HDMI cx 0 -> clk_32 after the 3-flop sync
 
-    wire [9:0]  nlines  = (height == 10'd0) ? 10'd200 : height;
-    wire [9:0]  vdb_l   = vdb[10:1] + (vft_ntsc ? PAL_VOFS : 10'd0);
+    wire [9:0]  nlines  = (height_q == 10'd0) ? 10'd200 : height_q;
+    wire [9:0]  vdb_l   = vdb_q[10:1] + (vft_ntsc ? PAL_VOFS : 10'd0);
     wire [9:0]  vst_rgb = (vdb_l + nlines + 10'd4 > vtot) ? 10'd16 : vdb_l;
     wire [9:0]  vstart  = !mon_rgb ? hdmi_vtop : vst_rgb;
-    wire [10:0] span    = vdbl ? {nlines, 1'b0} : {1'b0, nlines};
+    wire [10:0] span    = vdbl_q ? {nlines, 1'b0} : {1'b0, nlines};
 
     reg  [11:0] hc;
     reg  [9:0]  vl;
@@ -86,11 +97,11 @@ module falcon_videl_timing (
     // picture line index of this monitor line
     wire [10:0] prow    = {1'b0, vl} - {1'b0, vstart};
     wire        in_pic  = (vl >= vstart) && (prow < span);
-    wire        first   = !vdbl || !prow[0];
-    wire [9:0]  pline   = vdbl ? prow[10:1] : prow[9:0];
+    wire        first   = !vdbl_q || !prow[0];
+    wire [9:0]  pline   = vdbl_q ? prow[10:1] : prow[9:0];
     wire        de_n    = in_pic && first && (hc < hde_end);
 
-    // video counter: base + pline*linebytes + bytes fetched so far in this line
+    // video counter: base + pline*linebytes_q + bytes fetched so far in this line
     reg [23:0] line_base;
     reg [11:0] acc;
     reg [11:0] off;
@@ -106,14 +117,14 @@ module falcon_videl_timing (
         // counter is reloaded at VBL; a base written during the frame shows from the next frame. The scanout gets the
         // same latched value, so a double-buffered game (Frontier/FrontBench) no longer shows its new buffer with
         // the old VBL palette for one frame. vcount ($FF8205/07/09) stays the live counter. RGB: vs0 = 0 (as before).
-        if (vl == vs0 && hc == 12'd0) begin line_base <= fb_base; fb_base_l <= fb_base; end
+        if (vl == vs0 && hc == 12'd0) begin line_base <= fb_base_q; fb_base_l <= fb_base_q; end
         if (hc == 12'd0 || (de && !de_n)) begin acc <= 12'd0; off <= 12'd0; end
         else if (de_n) begin
-            // off advances linebytes per hde_end clocks (<= 1 byte/clk)
-            if (acc + linebytes >= hde_end) begin acc <= acc + linebytes - hde_end; off <= off + 12'd1; end
-            else acc <= acc + linebytes;
+            // off advances linebytes_q per hde_end clocks (<= 1 byte/clk)
+            if (acc + linebytes_q >= hde_end) begin acc <= acc + linebytes_q - hde_end; off <= off + 12'd1; end
+            else acc <= acc + linebytes_q;
         end
-        if (de && !de_n) line_base <= line_base + {12'd0, linebytes};  // end of a native line
+        if (de && !de_n) line_base <= line_base + {12'd0, linebytes_q};  // end of a native line
         vcount <= line_base + {12'd0, off[11:1], 1'b0};
     end
 endmodule

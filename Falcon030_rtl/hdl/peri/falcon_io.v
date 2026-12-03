@@ -82,7 +82,7 @@ module falcon_io #(
         else if (is_scsi)  dout = {8'hFF, r[3:1] == 3'd1 ? ((scsi[1] & 8'h9F) | (scsi[2][0] ? 8'h40 : 8'h00)) :
                                           r[3:1] == 3'd2 ? scsi[2] : 8'h00};
         else if (is_joy)   dout = 16'hFFFF;
-        else if (cyc && r < 16'h0040) dout = 16'h0000;   // IDE $F00000-$F0003F: no device (status 0)
+        // IDE $F00000-$F0003F: falcon_ide.v (IDE1), an io_ext cycle in falcon_core; never read here
         else if (is_dsp)   dout = (r == 16'hA202) ? 16'h0606 : 16'hFFFF;
     end
 endmodule
