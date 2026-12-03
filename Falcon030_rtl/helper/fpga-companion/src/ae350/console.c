@@ -27,10 +27,13 @@
 #include "../menu.h"
 #include "ae350_hw.h"
 #include "falcon_ide.h"
+#include "falcon_scsi.h"
 
 /* Falcon core: image 0 = floppy A:, image 4 = TOS ROM (read by tos_loader.v) */
 /* IDE1: images 2/3 = IDE master/slave hard-disk images (falcon_ide.v) */
-static const char *drive_name[5] = { "A:", "-", "IDE0", "IDE1", "TOS" };
+/* SCSI1: images 5/6/7/1/8/9/10 = Falcon SCSI units 0-6 (falcon_scsi.v); the SCSI ID comes from falcon_scsi.c */
+static const char *drive_name[11] = { "A:", "SCSI unit 3", "IDE0", "IDE1", "TOS", "SCSI unit 0", "SCSI unit 1", "SCSI unit 2",
+                                      "SCSI unit 4", "SCSI unit 5", "SCSI unit 6" };
 
 
 /* SD_WRITE_DEBUG core ring (sd_card.v SDC cmd 9): last n card writes */
@@ -111,6 +114,8 @@ static void help(void) {
          "  eject a      remove the floppy image from A:\r\n"
          "  mount ide0|ide1 <file>  attach a hard-disk image to the IDE master/slave (h0/h1 too)\r\n"
          "  eject ide0|ide1  detach it;  ide  IDE images, ini strings and byte order\r\n"
+         "  mount scsi0..scsi6 <file>  attach a disk image as that SCSI ID (unit N, or a free one of the 7)\r\n"
+         "  eject scsi0..scsi6  detach it;  scsi  SCSI units, IDs and INQUIRY strings\r\n"
          "  mount tos <file>  load another 512K TOS/EmuTOS image (not saved; falcon.ini drive4= is)\r\n"
          "  sdlog on|off log every core SD request: SDLOG #n R/W drv img-lba -> card-lba, timeouts\r\n"
          "  scrc <f>     CRC32 of every 512 byte sector of /sd/<f> (read-only)\r\n"
@@ -190,10 +195,9 @@ static void sd_status(void) {
          ((st & 0xF0) == 0x80) ? "ready" : "not ready: no card, card not routed to the FPGA, or init failed",
          type[(st >> 2) & 3]);
   printf("FAT: %s\r\n", sdc_get_cwd(0) ? "mounted as /sd" : "not mounted");
-  for(int d = 0; d < 5; d++) {                 /* A:, IDE0, IDE1, TOS */
-    if(d == 1) continue;
+  for(int d = 0; d < 11; d++) {                /* A:, SCSI u3, IDE0, IDE1, TOS, SCSI u0-u2, SCSI u4-u6 */
     char *n = sdc_get_image_name(d);
-    printf("  drive %d %-7s %s%s%s\r\n", d, drive_name[d], n ? sdc_get_cwd(d) : "", n ? "/" : "", n ? n : "(empty)");
+    printf("  drive %d %-11s %s%s%s\r\n", d, drive_name[d], n ? sdc_get_cwd(d) : "", n ? "/" : "", n ? n : "(empty)");
   }
 }
 
@@ -212,7 +216,7 @@ static void sd_ls(const char *path) {
     if(dot && !strcasecmp(dot, ".st")) tag = "  [floppy: mount a]";
     else if(dot && !strcasecmp(dot, ".msa")) tag = "  [MSA: convert to .ST first]";
     else if(dot && (!strcasecmp(dot, ".img") || !strcasecmp(dot, ".hd") || !strcasecmp(dot, ".hdf")) &&
-            fno.fsize > 4u*1024*1024) tag = "  [hard disk: mount ide0]";
+            fno.fsize > 4u*1024*1024) tag = "  [hard disk: mount ide0 / scsi0]";
     if(fno.fattrib & AM_DIR) printf("  %-40s  <DIR>\r\n", fno.fname);
     else printf("  %-40s %10lu%s\r\n", fno.fname, (unsigned long)fno.fsize, tag);
     n++;
@@ -581,19 +585,39 @@ static void run_line(const char *line) {
     return;
   }
   if(!strcmp(c, "ls")) { sd_ls(argc > 1 ? argv[1] : NULL); return; }
+  /* SCSI1: mount/eject scsiN (N = SCSI ID 0..6) */
+  if((!strcmp(c, "mount") || !strcmp(c, "eject")) && argc > 1 && !strncasecmp(argv[1], "scsi", 4)) {
+    const char *a = argv[1] + 4;
+    if(a[0] < '0' || a[0] > '6' || a[1]) { printf("SCSI ID must be 0..6 (scsi0..scsi6)\r\n"); return; }
+    int id = a[0] - '0';
+    if(!strcmp(c, "mount")) {
+      if(argc < 3) { printf("usage: mount scsi0..scsi6 <file>\r\n"); return; }
+      int u = falcon_scsi_unit_for_id(id, 1);
+      if(u < 0) { printf("all 7 SCSI units are in use (eject one first)\r\n"); return; }
+      printf("SCSI ID %d -> unit %d\r\n", id, u);
+      sd_mount(falcon_scsi_drive(u), argv[2]);
+    } else {
+      int u = falcon_scsi_unit_for_id(id, 0);
+      if(u < 0) { printf("no disk on SCSI ID %d\r\n", id); return; }
+      sd_eject(falcon_scsi_drive(u));
+      falcon_scsi_release(u);
+    }
+    return;
+  }
   if(!strcmp(c, "mount")) {
     int d = parse_drive(argc > 1 ? argv[1] : NULL);
-    if(d < 0 || argc < 3) { printf("usage: mount a|ide0|ide1 <file>\r\n"); return; }
+    if(d < 0 || argc < 3) { printf("usage: mount a|ide0|ide1|scsi0..6 <file>\r\n"); return; }
     sd_mount(d, argv[2]);
     return;
   }
   if(!strcmp(c, "eject")) {
     int d = parse_drive(argc > 1 ? argv[1] : NULL);
-    if(d < 0) { printf("usage: eject a|ide0|ide1\r\n"); return; }
+    if(d < 0) { printf("usage: eject a|ide0|ide1|scsi0..6\r\n"); return; }
     sd_eject(d);
     return;
   }
   if(!strcmp(c, "ide")) { falcon_ide_status(); return; }
+  if(!strcmp(c, "scsi")) { falcon_scsi_status(); return; }
   if(!strcmp(c, "save")) {
     if(!sd_ready()) return;
     inifile_write("falcon.ini");                 /* BLI-15: never atarist.ini (ST core) */

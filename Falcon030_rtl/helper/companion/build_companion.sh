@@ -1,5 +1,5 @@
 #!/bin/bash
-# build_companion.sh - builds the Falcon030 helper firmware "falcon2" (IDE1) on Linux
+# build_companion.sh - builds the Falcon030 helper firmware "falcon3" (SCSI1 + IDE1) on Linux
 # (FPGA-Companion on the AE350 RISC-V helper inside the SOM). Mirror of build_companion.bat.
 # Toolchain: Andes AST v5.1.1 Linux nds32le-elf-newlib-v5 (gcc 10.3.0), from
 # github.com/andestech/Andes-Development-Kit release ast-v5_1_1-release-linux (unpack with tar xf).
@@ -22,14 +22,14 @@ COMMON="-DREF_TEST_CLK -DFALCON_IDE -O2 -mcmodel=medium -g3 -Wall -Wno-unused-fu
 LDFLAGS="-mcpu=a25 -O2 -nostartfiles -static -T$BSP/sag/ae350-ddr.ld -Wl,--gc-sections -Wl,-Map=$OUT/helper_companion.map"
 cd "$OUT/obj"
 $GCC $COMMON $BSPINC -c $BSP/ae350/{start.S,ae350.c,cache.c,initfini.c,interrupt.c,loader.c,reset.c,trap.c}
-$GCC $COMMON $APPINC -c $S/ae350/{main.c,mcu_hw.c,console.c,stubs.c,tinyprintf.c,usb.c,falcon_ide.c,rtos_shim/coop.c} \
+$GCC $COMMON $APPINC -c $S/ae350/{main.c,mcu_hw.c,console.c,stubs.c,tinyprintf.c,usb.c,falcon_ide.c,falcon_scsi.c,rtos_shim/coop.c} \
   $S/{sdc.c,sysctrl.c,inifile.c,config.c,xml.c,puff.c,hid.c,ps2helper.c,menu.c,osd_u8g2.c} $S/fatfs/source/{ff.c,ffunicode.c}
 cd u8g2
 for f in $S/u8g2/csrc/*.c $S/u8g2/sys/bitmap/common/u8x8_d_bitmap.c; do $GCC $COMMON $APPINC -c "$f"; done
 cd ..
 # NTFS lists the .o case-insensitively sorted; keep that link order
 U8OBJ=$(ls u8g2/*.o | LC_ALL=C sort -f)
-$GCC $LDFLAGS start.o ae350.o cache.o initfini.o interrupt.o loader.o reset.o trap.o main.o mcu_hw.o console.o falcon_ide.o stubs.o tinyprintf.o usb.o hid.o ps2helper.o coop.o menu.o osd_u8g2.o $U8OBJ sdc.o sysctrl.o inifile.o config.o xml.o puff.o ff.o ffunicode.o -o $OUT/helper_companion.adx -lc -lgcc
+$GCC $LDFLAGS start.o ae350.o cache.o initfini.o interrupt.o loader.o reset.o trap.o main.o mcu_hw.o console.o falcon_ide.o falcon_scsi.o stubs.o tinyprintf.o usb.o hid.o ps2helper.o coop.o menu.o osd_u8g2.o $U8OBJ sdc.o sysctrl.o inifile.o config.o xml.o puff.o ff.o ffunicode.o -o $OUT/helper_companion.adx -lc -lgcc
 $OBJCOPY -S -O binary $OUT/helper_companion.adx $OUT/helper_companion.bin
 $OBJDUMP -h $OUT/helper_companion.adx | grep -qi '\.bootloader' || echo "WARNING: no .bootloader section. Do not flash."
 $OBJDUMP -h $OUT/helper_companion.adx | grep -Ei '\.(text|data|bss|bootloader|loader)'

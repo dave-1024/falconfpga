@@ -89,7 +89,20 @@ module dma (
 	output 			  rdy_o,
 	input [15:0] 	  ram_din,
 
-    output [1:0]      hdd_leds
+    output [1:0]      hdd_leds,
+
+    // FalconFPGA SCSI1: Falcon NCR 5380 behind the DMA chip ($FF8606 bit 3 = 1: $FF8604 reaches
+    // 5380 register bits 2:0; bit 7 = 0: the HDC/SCSI DRQ feeds the DMA FIFO). falcon_scsi.v.
+    output reg        scsi_reg_wr,       // one-clock strobes
+    output reg        scsi_reg_rd,
+    output [2:0]      scsi_reg_a,
+    output reg [7:0]  scsi_reg_wdata,
+    input  [7:0]      scsi_reg_rdata,
+    input             scsi_drq,
+    output            scsi_dack,         // one-clock strobe: a DMA byte moved
+    output [7:0]      scsi_dack_wdata,
+    input  [7:0]      scsi_dack_rdata,
+    output            scsi_dma_busy
 );
 
 // some games access right after writing the sector count
@@ -112,7 +125,19 @@ reg [15:0] dma_mode;
 
 // ============= FDC submodule ============   
 
-assign  fdc_sel = fdc_dma_sel | (cpu_sel && !cpu_a1 && (dma_mode[4:3] == 2'b00));
+// SCSI1: $FF8606 bit 7 gates the DRQ (EmuTOS dma.h DMA_DRQ_FLOPPY: 1 = floppy, 0 = ACSI/SCSI). The
+// floppy byte path below serves either source; hd_dma remembers which one raised the request.
+reg        hd_dma;
+reg        fdc_drqD;
+reg        fdc_state;
+wire [3:0] fifo_fill_w;
+wire       scsi_drq_g = scsi_drq && (dma_direction_out ? (fifo_fill_w != 4'd0) : (fifo_fill_w < 4'd12));
+wire       drq_m = dma_mode[7] ? fdc_drq : scsi_drq_g;
+assign  scsi_reg_a = dma_mode[2:0];
+assign  scsi_dack = fdc_state && clk_en && hd_dma;
+assign  scsi_dack_wdata = fdc_bs ? fifo_data_out[7:0] : fifo_data_out[15:8];
+
+assign  fdc_sel = (fdc_dma_sel && !hd_dma) | (cpu_sel && !cpu_a1 && (dma_mode[4:3] == 2'b00));
 assign  fdc_din = fdc_dma_sel ? (fdc_bs ? fifo_data_out[7:0] : fifo_data_out[15:8]) : cpu_din[7:0];
 assign  fdc_rw  = fdc_dma_sel ? fdc_dma_rw : cpu_rw;
 assign  fdc_addr = fdc_dma_sel ? 2'b11 : dma_mode[2:1];
@@ -122,33 +147,33 @@ reg        fdc_fifo_strobe;
 reg        fdc_dma_sel;
 wire       fdc_dma_rw = ~dma_direction_out;
 reg        fdc_bs;
+wire [7:0] dma_byte_in = hd_dma ? scsi_dack_rdata : fdc_dout;
 
 always @(posedge clk) begin
-	reg fdc_drqD;
-	reg fdc_state;
-
 	if (reset | fifo_reset) begin
 		fdc_fifo_strobe <= 1'b0;
 		fdc_state <= 1'b0;
 		fdc_bs <= 1'b0;
 		fdc_dma_sel <= 1'b0;
+		hd_dma <= 1'b0;
 	end else begin
-		fdc_drqD <= fdc_drq;
+		fdc_drqD <= drq_m;
 		fdc_fifo_strobe <= 1'b0;
 
 		case (fdc_state)
-		0: if (~fdc_drqD & fdc_drq) begin
+		0: if (~fdc_drqD & drq_m) begin
 			fdc_dma_sel <= 1'b1;
+			hd_dma <= !dma_mode[7];
 			fdc_state <= 1'b1;
 		   end
 		1: if (clk_en) begin
 			fdc_dma_sel <= 1'b0;
 			fdc_bs <= ~fdc_bs;
 			if (fdc_bs) begin
-				fdc_fifo_in[7:0] <= fdc_dout;
+				fdc_fifo_in[7:0] <= dma_byte_in;
 				fdc_fifo_strobe <= 1'b1;
 			end else
-				fdc_fifo_in[15:8] <= fdc_dout;
+				fdc_fifo_in[15:8] <= dma_byte_in;
 			fdc_state <= 1'b0;
 		   end
 		endcase
@@ -225,7 +250,8 @@ localparam [2:0] IDLE            = 3'd0,
 wire acsi_is_reading = acsi_io_state >= READ_WAIT4SD && acsi_io_state <= READ_CHECK_NEXT;
 wire acsi_is_writing = acsi_io_state >= WRITING && acsi_io_state <= WRITE_WAIT4SD; 
 
-wire [3:0] fifo_fill = fifo_wptr - fifo_rptr;   
+wire [3:0] fifo_fill = fifo_wptr - fifo_rptr;
+assign fifo_fill_w = fifo_fill;
 wire fifo_is_full = (fifo_fill == 15);  
 
 // ACSI DMA state machine, reveiving data from SD card and writing it via DMA    
@@ -361,46 +387,23 @@ always @(posedge clk) begin
    end // else: !if(reset)
 end
 
-acsi acsi(
-	 .clk         ( clk                   ),
-	 .clk_en      ( clk_en                ),
-	 .reset       ( reset                 ),
-
-	 .dma_done    ( acsi_dma_done         ),
-	 .irq         ( acsi_irq              ),
-
-	  // acsi target enable
-	 .enable      ( acsi_enable           ),
-     .img_size    ( acsi_image_size       ),
-
-	 // SD card interface
-	 .data_rd_req ( acsi_rd_req           ),
-	 .data_wr_req ( acsi_wr_req_int       ),
-	 .data_lba    ( acsi_lba              ),
-	 .data_length ( acsi_length           ),
-	 .data_busy   ( sd_busy               ),
-	 .data_done   ( sd_done               ),
-	 .data_next   ( acsi_request_next     ),
-
-     // ACSI command reply output to be written into DMA FIFO
-	 .reply_data  ( acsi_reply_data       ),
-	 .reply_req   ( acsi_reply_req        ),
-	 .reply_ack   ( acsi_reply_ack        ),
-
-	 // cpu interface, passed through dma in st
-	 .cpu_sel     ( acsi_reg_sel          ),
-	 .cpu_a1      ( dma_mode[1]           ),
-	 .cpu_rw      ( cpu_rw                ),
-	 .cpu_din     ( cpu_din[7:0]          ),
-	 .cpu_dout    ( acsi_dout             ),
-
-     .leds        ( hdd_leds              )
-);
+// SCSI1 (3 Dec 2026): the Falcon has no ACSI port (David). The MiSTeryNano ACSI target that lived here
+// was never enabled in the Falcon core (img_mounted tied to 0); it is now tied off so the HDC side of
+// the DMA chip serves only the Falcon NCR 5380 (falcon_scsi.v).
+assign acsi_irq = 1'b0;
+assign acsi_rd_req = 2'b00;
+assign acsi_wr_req_int = 2'b00;
+assign acsi_lba = 32'd0;
+assign acsi_length = 16'd0;
+assign acsi_reply_data = 16'd0;
+assign acsi_reply_req = 1'b0;
+assign hdd_leds = 2'b00;
+wire   unused_acsi = acsi_dma_done | acsi_request_next | acsi_reg_sel;
 
 wire [15:0] ram_dout;
 
 // ============= CPU read interface ============
-always @(cpu_sel, cpu_rw, cpu_a1, dma_mode, dma_scnt, fdc_dout, acsi_dout, ram_dout) begin
+always @(*) begin
    cpu_dout = ram_dout;
 
    if(cpu_sel && cpu_rw) begin
@@ -412,7 +415,7 @@ always @(cpu_sel, cpu_rw, cpu_a1, dma_mode, dma_scnt, fdc_dout, acsi_dout, ram_d
             if(dma_mode[3] == 1'b0)
 					cpu_dout = { 8'h00, fdc_dout };
 				else
-					cpu_dout = { 8'h00, acsi_dout };   // DMA status as being sent by IO controller
+					cpu_dout = { 8'h00, scsi_reg_rdata };   // SCSI1: Falcon NCR 5380 register dma_mode[2:0]
          end else
            cpu_dout = { 8'h00, dma_scnt };  // sector count register
       end
@@ -433,9 +436,19 @@ always @(posedge clk) begin
    if(reset) begin
       cpu_scnt_write_strobe <= 1'b0;      
       cpu_dma_mode_direction_toggle <= 1'b0;
+      scsi_reg_wr <= 1'b0;
+      scsi_reg_rd <= 1'b0;
    end else begin
 		cpu_scnt_write_strobe <= 1'b0;      
 		cpu_dma_mode_direction_toggle <= 1'b0;
+		scsi_reg_wr <= 1'b0;
+		scsi_reg_rd <= 1'b0;
+
+		// SCSI1: 5380 register access ($FF8604 with mode bits 4:3 = 01)
+		if(clk_en && cpu_req && !cpu_a1 && (dma_mode[4:3] == 2'b01)) begin
+			if(cpu_rw) scsi_reg_rd <= 1'b1;
+			else begin scsi_reg_wr <= 1'b1; scsi_reg_wdata <= cpu_din[7:0]; end
+		end
 
 		// cpu writes ...
 		if(clk_en && cpu_req && !cpu_rw) begin
@@ -470,6 +483,7 @@ wire fifo_reset = cpu_dma_mode_direction_toggle;
 
 reg fifo_read_in_progress, fifo_write_in_progress;
 wire ram_br = fifo_read_in_progress || fifo_write_in_progress;
+assign scsi_dma_busy = (fifo_fill != 4'd0) || fifo_read_in_progress;
 
 wire ram_access_strobe = ~rdy_iD & rdy_i;
 reg rdy_iD;

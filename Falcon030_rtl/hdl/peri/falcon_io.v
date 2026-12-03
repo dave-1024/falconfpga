@@ -9,7 +9,7 @@
 // core). Stub behaviour follows falcon_m28.c (Hybrid030 booted TOS 4.04 with it):
 //   $FF8006   monitor type b7:6 + RAM size code (MONITOR, MEMCODE), b7:0 of $FF8007 latch
 //   $FF860E   floppy density latch (bits 1:0, 11 = HD) -> fdc_hd
-//   $FF8780   NCR5380: reg 1 ICR (AIP follows mode bit 0), reg 2 mode reads back, rest 0
+//   ($FF8780 NCR5380 stub removed in SCSI1: bus error as on a real Falcon, see falcon_bus.v)
 //   $FF8900-$FF897F, $FF8C80, $FF8000-$FF800F (except $8006): byte latches
 //   $FF9200   joypads/DIP: $FF
 //   $FFA200   DSP host: ISR ($A202) reads $06 (TXDE|TRDY), others $FF
@@ -43,12 +43,11 @@ module falcon_io #(
     assign sel_dma     = cyc && r >= 16'h8604 && r <= 16'h860C;
     wire   is_dens     = cyc && r == 16'h860E;
     // byte latch stubs: 128 bytes sound/xbar ($8900-$897F), 16 config ($8000), 8 SCC
-    reg [7:0] snd [0:127]; reg [7:0] cfg [0:15]; reg [7:0] scc [0:7]; reg [7:0] scsi [0:7];
+    reg [7:0] snd [0:127]; reg [7:0] cfg [0:15]; reg [7:0] scc [0:7];
     wire is_snd = cyc && r[15:7] == 9'h112 && !(r == 16'h8960 || r == 16'h8962);
     // $FF8A00-$FF8A3F: real blitter, falcon_blitter.v (clk_32 io_ext cycle in falcon_core)
     wire is_cfg = cyc && r[15:4] == 12'h800;
     wire is_scc = cyc && r[15:3] == 13'h1190;
-    wire is_scsi= cyc && r[15:4] == 12'h878;
     wire is_joy = cyc && r[15:5] == 11'h490;
     wire is_dsp = cyc && r[15:3] == 13'h1440;
     integer i;
@@ -61,7 +60,6 @@ module falcon_io #(
             if (is_snd) begin if (uds) snd[{r[6:1], 1'b0}] <= din[15:8]; if (lds) snd[{r[6:1], 1'b1}] <= din[7:0]; end
             if (is_cfg) begin if (uds) cfg[{r[3:1], 1'b0}] <= din[15:8]; if (lds) cfg[{r[3:1], 1'b1}] <= din[7:0]; end
             if (is_scc) begin if (uds) scc[{r[2:1], 1'b0}] <= din[15:8]; if (lds) scc[{r[2:1], 1'b1}] <= din[7:0]; end
-            if (is_scsi && lds) scsi[r[3:1]] <= din[7:0];
         end
     end
     always @(*) begin
@@ -79,8 +77,6 @@ module falcon_io #(
         else if (is_cfg)   dout = {cfg[{r[3:1], 1'b0}], cfg[{r[3:1], 1'b1}]};
         else if (is_snd)   dout = {snd[{r[6:1], 1'b0}], snd[{r[6:1], 1'b1}]};
         else if (is_scc)   dout = {scc[{r[2:1], 1'b0}], scc[{r[2:1], 1'b1}]};
-        else if (is_scsi)  dout = {8'hFF, r[3:1] == 3'd1 ? ((scsi[1] & 8'h9F) | (scsi[2][0] ? 8'h40 : 8'h00)) :
-                                          r[3:1] == 3'd2 ? scsi[2] : 8'h00};
         else if (is_joy)   dout = 16'hFFFF;
         // IDE $F00000-$F0003F: falcon_ide.v (IDE1), an io_ext cycle in falcon_core; never read here
         else if (is_dsp)   dout = (r == 16'hA202) ? 16'h0606 : 16'hFFFF;

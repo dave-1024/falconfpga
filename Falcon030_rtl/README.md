@@ -108,8 +108,11 @@ S8f scored 1954 on the same test.
   counts are identical. All standard RGB and VGA modes work (M1f, still in SD1). Open: overscan and custom resolutions
   (register-driven geometry, planned after sound, IDE and SCSI).
 - Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
+- IDE1: Falcon IDE port, hard-disk images on the SD card ([docs/IDE_PLAN.md](docs/IDE_PLAN.md)); EmuTOS tested.
+- SCSI1b: Falcon SCSI-2 port (NCR 5380 behind the DMA chip), up to seven disk images,
+  SCSI IDs 0-6 ([docs/SCSI_PLAN.md](docs/SCSI_PLAN.md)); EmuTOS tested (HDX pending). The Falcon has no ACSI port, so the core has none.
 - Not yet: analogue (I2S/headphone) output, DMA sound and codec (STE DMA sound is copied in but not wired), DSP 56001,
-  SCSI-2, IDE and ACSI, Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
+  Linux (the Atari bootstrap starts, then returns to the TOS 4.04 desktop),
   the F12 menu's Reset option.
 
 The timing goal is the MC68030 manual's cycle counts against zero-wait-state memory. If a count cannot match
@@ -123,7 +126,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   `hdl/helper` — local copies of the modules the Falcon build uses
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and STE DMA sound (copied, not wired yet)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — the AE350 helper firmware source ("falcon1c", Falcon-only), plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon3", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
   See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias).

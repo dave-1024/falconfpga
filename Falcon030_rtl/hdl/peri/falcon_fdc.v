@@ -1,5 +1,6 @@
 // falcon_fdc.v - FAL_01: Falcon030 floppy, drive A: only: ST dma.v + fdc1772.v + the DMA address
-//                counter and RAM master the GSTMCU provided in the ST core
+//                counter and RAM master the GSTMCU provided in the ST core. SCSI1: dma.v also carries
+//                the Falcon NCR 5380 register port and DMA byte channel out to falcon_scsi.v
 //
 // FalconFPGA, Falcon030_rtl. Copyright (C) 2026 FalconFPGA project (dave-1024).
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -47,7 +48,18 @@ module falcon_fdc (
     input  wire [8:0]  sd_buff_addr,
     input  wire [7:0]  sd_dout,
     output wire [7:0]  sd_din,
-    input  wire        sd_dout_strobe
+    input  wire        sd_dout_strobe,
+    // SCSI1: NCR 5380 behind the same DMA chip (falcon_scsi.v; dma.v decodes $FF8606 bits 3/7)
+    output wire        scsi_reg_wr,
+    output wire        scsi_reg_rd,
+    output wire [2:0]  scsi_reg_a,
+    output wire [7:0]  scsi_reg_wdata,
+    input  wire [7:0]  scsi_reg_rdata,
+    input  wire        scsi_drq,
+    output wire        scsi_dack,
+    output wire [7:0]  scsi_dack_wdata,
+    input  wire [7:0]  scsi_dack_rdata,
+    output wire        scsi_dma_busy
 );
     wire fdc_drq, fdc_sel, fdc_rw; wire [1:0] fdc_addr; wire [7:0] fdc_din, fdc_dout;
     wire rdy_o; wire rdy_i;
@@ -67,7 +79,10 @@ module falcon_fdc (
         .sd_byte_addr(9'd0), .acsi_irq(),
         .fdc_drq(fdc_drq), .fdc_addr(fdc_addr), .fdc_sel(fdc_sel), .fdc_rw(fdc_rw),
         .fdc_din(fdc_din), .fdc_dout(fdc_dout),
-        .rdy_i(rdy_i), .rdy_o(rdy_o), .ram_din(ram_q), .hdd_leds());
+        .rdy_i(rdy_i), .rdy_o(rdy_o), .ram_din(ram_q), .hdd_leds(),
+        .scsi_reg_wr(scsi_reg_wr), .scsi_reg_rd(scsi_reg_rd), .scsi_reg_a(scsi_reg_a), .scsi_reg_wdata(scsi_reg_wdata),
+        .scsi_reg_rdata(scsi_reg_rdata), .scsi_drq(scsi_drq), .scsi_dack(scsi_dack), .scsi_dack_wdata(scsi_dack_wdata),
+        .scsi_dack_rdata(scsi_dack_rdata), .scsi_dma_busy(scsi_dma_busy));
     // DMA address counter $FF8609 (hi) / $860B (mid) / $860D (lo), word aligned
     always @(posedge clk_32) begin
         if (reset) dma_a <= 23'd0;

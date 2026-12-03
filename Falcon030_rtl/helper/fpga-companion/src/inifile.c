@@ -13,6 +13,7 @@
 #include "debug.h"
 #ifdef FALCON_IDE
 #include "ae350/falcon_ide.h"
+#include "ae350/falcon_scsi.h"
 #endif
 
 static int iswhite(char c) {
@@ -79,6 +80,9 @@ int inifile_read(char *name) {
 	while(*p && iswhite(*p)) p++;
 	if(*p) {
 	  int drive = *p-'0';
+	  // FalconFPGA SCSI1b: two-digit drive numbers (drive8= ... drive10=)
+	  if(p[1] >= '0' && p[1] <= '9') drive = drive*10 + (p[1]-'0');
+	  if(drive < 0 || drive >= (is_drive ? MAX_DRIVES : MAX_IMAGES)) continue;
 	  // skip after '='
 	  while(*p && *p != '=') p++;
 	  p++;
@@ -105,6 +109,8 @@ int inifile_read(char *name) {
 #ifdef FALCON_IDE
       // FalconFPGA IDE1: ide0=, ide0_model=, ide0_serial=, ide0_fw=, ide0_swap= (and ide1...)
       if(falcon_ide_ini_line(buffer)) continue;
+      // SCSI1: scsiN=, scsiN_vendor=, scsiN_product=, scsiN_rev=, scsiN_wp=, scsiN_unit= (N = SCSI ID)
+      if(falcon_scsi_ini_line(buffer)) continue;
 #endif
       // check for variables 
       if(strncasecmp(buffer, "var ", 4) == 0) {
@@ -237,6 +243,7 @@ void inifile_write(char *name) {
 
 #ifdef FALCON_IDE
     falcon_ide_ini_write(&file);
+    falcon_scsi_ini_write(&file);
 #endif
     f_puts("\n", &file);
     

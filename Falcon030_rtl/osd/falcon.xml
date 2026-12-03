@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Falcon030 v1 configuration. TOS 4.04 comes from the SD card, not flash.
-     Do not save atarist.ini (that file belongs to the ST core). -->
+     Do not save atarist.ini (that file belongs to the ST core).
+     The gzipped menu must fit 1024 bytes (sysctrl.v): keep comments short.
+     Drives: 0 = A:, 4 = TOS, 2/3 = IDE 0/1, 5/6/7/1/8/9/10 = SCSI units 0-6
+     (SCSI ID = unit unless falcon.ini scsiN_unit= says otherwise). -->
 <config name="Falcon030" version="0">
   <actions>
     <action name="init">
-      <!-- optional Falcon-only ini; never atarist.ini -->
       <load file="falcon.ini"/>
     </action>
     <action name="ready">
@@ -23,22 +25,24 @@
     </action>
   </actions>
   <menu label="Falcon030">
-    <!-- BLI-15: one entry per image (the old Storage submenu repeated both). Picking a TOS
-         image reloads it into the ROM area with the CPU held in reset (tos_loader). -->
     <fileselector label="Disk A:" ext="st" index="0" default="disk_a.st"/>
     <fileselector label="TOS ROM" ext="img;rom;bin" index="4" default="TOS404.IMG"/>
-    <!-- IDE1: IDE master/slave hard-disk images (raw sectors; sd_card slots 2/3, ini drive2=/drive3=) -->
     <fileselector label="IDE 0:" ext="img;hd;hdf;raw" index="2"/>
     <fileselector label="IDE 1:" ext="img;hd;hdf;raw" index="3"/>
+    <menu label="SCSI">
+      <fileselector label="SCSI 0:" ext="img;hd;hdf;raw" index="5"/>
+      <fileselector label="SCSI 1:" ext="img;hd;hdf;raw" index="6"/>
+      <fileselector label="SCSI 2:" ext="img;hd;hdf;raw" index="7"/>
+      <fileselector label="SCSI 3:" ext="img;hd;hdf;raw" index="1"/>
+      <fileselector label="SCSI 4:" ext="img;hd;hdf;raw" index="8"/>
+      <fileselector label="SCSI 5:" ext="img;hd;hdf;raw" index="9"/>
+      <fileselector label="SCSI 6:" ext="img;hd;hdf;raw" index="10"/>
+    </menu>
     <menu label="Settings">
-      <!-- VID-SPLIT: monitor sense ($FF8006 b7:6) and native Videl timing; HDMI stays 640x480@60.
-           Takes effect at the next reset (TOS reads the monitor type at boot). -->
       <list label="Monitor:" id="V" default="0">
         <listentry label="VGA 60Hz" value="0"/>
         <listentry label="RGB 50Hz" value="1"/>
       </list>
-      <!-- BLI-35: sound output. Off = plain DVI picture as before (DVI-only monitors);
-           HDMI = HDMI with sound (data islands; DVI-only monitors may show no picture). -->
       <list label="Sound out:" id="A" default="0">
         <listentry label="Off" value="0"/>
         <listentry label="HDMI" value="1"/>
