@@ -20,6 +20,7 @@ module falcon_soc (
     input  wire        loader_reset,     // por32 only: do not hold the loader with helper_hold
     input  wire        user_reset,       // helper OSD reset (CPU/chipset only; TOS stays in SDRAM)
     input  wire        mon_rgb,          // VID-SPLIT: helper option V (sysctrl system_video): 0 VGA 60, 1 RGB 50/60
+    input  wire        ttram_on,         // TT1: helper option T (clk32 level), EXPERIMENTAL 16 MB TT-RAM at $01000000
     // sdram.v chip pins (16-bit)
     output wire        sd_clk, sd_cke, sd_cs, sd_we, sd_ras, sd_cas,
     inout  wire [31:0] sd_data,
@@ -123,7 +124,7 @@ module falcon_soc (
     output wire [31:0] loader_status     // flags[31:16], sect[9:0]
 );
     wire        mem_req, mem_we, mem_ack;
-    wire [23:1] mem_a;
+    wire [24:1] mem_a;            // TT1: A24 = TT-RAM (SDRAM banks 2-3), only from the CPU
     wire [1:0]  mem_be;
     wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
     wire        mem_ack32;            // SDR-1: clk_32 copies of the CPU-port ack / data (blitter, write watch)
@@ -169,6 +170,14 @@ module falcon_soc (
         end else
             core_reset <= 1'b0;
     end
+    // TT1: option T is sampled only while the CPU is held in reset, so the memory map never changes under a
+    // running TOS (change it in F12, then cold boot / reload TOS). 2-flop sync from clk32.
+    (* syn_preserve = 1 *) reg [1:0] tt_sync = 2'b00;
+    reg       tt_en = 1'b0;
+    always @(posedge clk_cpu) begin
+        tt_sync <= {tt_sync[0], ttram_on};
+        if (core_reset) tt_en <= tt_sync[1];
+    end
 
     // loader and CPU share the lowest arbiter port: loader only while cpu_reset.
     // Register the reset gate so cpu_reset (clk32) is not combinational on the
@@ -201,7 +210,7 @@ module falcon_soc (
     reg  [15:0] m_rdata_c = 16'h0000;
     always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
     wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
-    wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : mem_a;
+    wire [24:1] a_cpu_a   = blt_g_c ? {1'b0, blt_ma_c} : mem_a;   // blitter: 24-bit, ST-RAM only
     wire        a_cpu_we  = blt_g_c ? blt_mwe_c : mem_we;
     wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : mem_be;
     wire [15:0] a_cpu_d   = blt_g_c ? blt_mwd_c : mem_wdata;
@@ -215,7 +224,7 @@ module falcon_soc (
     reg [15:0]  w_nblt = 16'd0;
     always @(posedge clk_32) begin
         w_ack_q <= m_ack_c;
-        if (a_cpu_req && a_cpu_we && m_ack_c && !w_ack_q && a_cpu_a[23:3] == scan_probe_a[23:3]) begin
+        if (a_cpu_req && a_cpu_we && m_ack_c && !w_ack_q && !a_cpu_a[24] && a_cpu_a[23:3] == scan_probe_a[23:3]) begin
             w_ring <= {blt_g_c, a_cpu_a[2:1], a_cpu_be, w_seq, a_cpu_d, w_ring[255:32]};
             w_seq  <= w_seq + 11'd1;
             if (blt_g_c) w_nblt <= w_nblt + 16'd1;
@@ -314,7 +323,7 @@ module falcon_soc (
     always @(posedge clk_32) blt_wd32 <= p_wdata;
 
     falcon_core core (
-        .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset),
+        .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset), .ttram_en(tt_en),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
         .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),

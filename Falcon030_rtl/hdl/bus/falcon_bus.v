@@ -21,6 +21,7 @@ module falcon_bus #(
 ) (
     input  wire        clk,
     input  wire        reset,
+    input  wire        ttram_en,      // TT1: EXPERIMENTAL 16 MB TT-RAM on (latched at CPU reset in falcon_soc)
     // CPU
     input  wire [31:0] cpu_a,
     input  wire [31:0] cpu_dout,
@@ -36,7 +37,7 @@ module falcon_bus #(
     output reg         cpu_ciin_n,    // BUS-1: cache inhibit, registered with the cycle start, held to the next
     // SDRAM word port (RAM and ROM copy), 16-bit, byte enables
     output reg         mem_req,
-    output reg  [23:1] mem_a,
+    output reg  [24:1] mem_a,         // TT1: A24 = TT-RAM (SDRAM banks 2-3)
     output reg         mem_we,
     output reg  [1:0]  mem_be,        // {UDS, LDS}
     output reg  [15:0] mem_wdata,
@@ -64,7 +65,14 @@ module falcon_bus #(
     output reg         cyc_tog        // toggles at each CPU cycle start (blitter shared-mode count)
 );
     wire [23:0] a24 = cpu_a[23:0];
-    wire top_ok = 1'b1;   // 24-bit bus (Hybrid030 BUS=24, the mode that matched Hatari and the bench for TOS)
+    // TT1 (3 Dec 2026, EXPERIMENTAL): TT-RAM off = 24-bit bus, A31:24 not decoded (Hybrid030 BUS=24, the mode that
+    // matched Hatari and the bench for TOS); exactly the decode before TT1. TT-RAM on = 32-bit decode as on a Falcon
+    // with a 32-bit accelerator: $00xxxxxx and $FFxxxxxx = the 24-bit Falcon space (TOS uses $FFFF8xxx short IO),
+    // $01000000-$01FFFFFF = 16 MB TT-RAM in SDRAM banks 2-3, everything else bus-errors (that is how TOS / EmuTOS /
+    // Maddalt tools find the end of TT-RAM). TT-RAM is the same 16-bit SDRAM port as ST-RAM (same cycle as ST-RAM).
+    wire [7:0] a_hi = cpu_a[31:24];
+    wire top_ok = !ttram_en || a_hi == 8'h00 || a_hi == 8'hFF;
+    wire is_tt  = ttram_en && a_hi == 8'h01;
     wire iack   = (cpu_fc == 3'b111);
     wire is_vec = top_ok && cpu_rw && (a24[23:3] == 21'd0);
     wire is_ram = top_ok && !is_vec && (a24 < 24'hE00000);
@@ -102,8 +110,8 @@ module falcon_bus #(
     // (ST-RAM, zeros) instead of the TOS copy. That loaded PC=0, the 030
     // prefetched $000000/$00000002, and HALTed. Same prefix as tos_loader:
     // {5'b11100, ...} = $E00000.
-    wire [23:1] mem_a_c     = is_vec ? {5'b11100, 16'd0, a24[2:1]} : a24[23:1];
-    wire        mem_we_c    = !cpu_rw && is_ram;
+    wire [24:1] mem_a_c     = is_vec ? {1'b0, 5'b11100, 16'd0, a24[2:1]} : {is_tt, a24[23:1]};
+    wire        mem_we_c    = !cpu_rw && (is_ram || is_tt);
     wire [1:0]  mem_be_c    = {uds, lds};
     wire [15:0] mem_wdata_c = cpu_dout[31:16];        // the core drives a 16-bit port on D31:16
     // io_a/uds/lds/rw are latched on the S_IDLE -> S_IO edge so the clk32
@@ -148,7 +156,7 @@ module falcon_bus #(
     // S_CHK one clock later against a_eq, registered from a24 in S_IDLE (keeps the 23-bit compare out of the
     // S_IDLE decode; C4 clk_cpu030 16.3 vs C3 17.0 MHz); mem_* are set up in S_IDLE and mem_req only rises in
     // S_CHK on a miss (+1 clock). The long-read continuation (buf2_lng=1) keeps the S_IDLE A3:1 fast hit.
-    reg [23:1] buf2_a;
+    reg [24:1] buf2_a;
     reg        buf2_v, rd2_pend, buf2_lng, rd2_lng, a_eq;
     reg [2:0]  ewt_s;
     reg [2:0]  b_idle;
@@ -159,10 +167,10 @@ module falcon_bus #(
     // BLI-11 (25 Nov 2026): instruction fetches from ROM and ST-RAM cachable (bisect4: boots, GEMBENCH
     // CPU 234% vs 218% ROM-I only). Data reads stay inhibited: ROM data caching (bisect3) halts TOS at
     // $E1C3B8, under investigation (WF68K30L D-cache fill path). Full target: (is_rom && !is_vec) || is_ram.
-    wire       cachable = (is_rom && !is_vec) || is_ram; // BLI-11g BUILD C3: ROM and ST-RAM I+D (with CACR WA in ST-RAM, falcon_core)
+    wire       cachable = (is_rom && !is_vec) || is_ram || is_tt; // BLI-11g BUILD C3: ROM and ST-RAM I+D (with CACR WA in ST-RAM, falcon_core)
     wire       wb_rd2  = cpu_rw && (cpu_siz == 2'b10 || cpu_siz == 2'b01) && !a24[1] && cachable;
     wire       sz_wb   = cpu_siz == 2'b10 || cpu_siz == 2'b01;
-    wire       buf_hit = buf2_v && buf2_lng && cpu_rw && cpu_siz == 2'b10 && a24[3:1] == buf2_a[3:1];  // long continuation
+    wire       buf_hit = buf2_v && buf2_lng && cpu_rw && cpu_siz == 2'b10 && a24[3:1] == buf2_a[3:1] && buf2_a[24] == is_tt;  // long continuation
     wire       buf_chk = buf2_v && !buf2_lng && cpu_rw && sz_wb;                                       // byte/word: S_CHK
     reg [2:0] state;
     reg [3:0] wcnt;
@@ -173,7 +181,7 @@ module falcon_bus #(
         if (reset) begin
             bus_grant <= 1'b0; cyc_tog <= 1'b0;
             state <= S_IDLE; mem_req <= 1'b0;
-            mem_a <= 23'd0; mem_we <= 1'b0; mem_be <= 2'b00; mem_wdata <= 16'd0;
+            mem_a <= 24'd0; mem_we <= 1'b0; mem_be <= 2'b00; mem_wdata <= 16'd0;
             io_a <= 15'd0; io_uds <= 1'b0; io_lds <= 1'b0; io_rw <= 1'b1; io_wdata <= 16'd0;
             cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1;
             cpu_ciin_n <= 1'b0; mem_rd2 <= 1'b0; buf2_v <= 1'b0; rd2_pend <= 1'b0;
@@ -194,14 +202,14 @@ module falcon_bus #(
                 else if (buf_hit) begin
                     cpu_din <= {buf2, buf2}; cpu_dsack_n <= 2'b01; state <= S_END;
                 end
-                else if (is_ram || is_rom || is_vec) begin
-                    if (!cpu_rw && !is_ram) begin cpu_dsack_n <= 2'b01; state <= S_WEND; end  // ROM write: dropped
+                else if (is_ram || is_rom || is_vec || is_tt) begin
+                    if (!cpu_rw && !is_ram && !is_tt) begin cpu_dsack_n <= 2'b01; state <= S_WEND; end  // ROM write: dropped
                     else begin
                         mem_a <= mem_a_c; mem_we <= mem_we_c;
                         mem_be <= mem_be_c; mem_wdata <= mem_wdata_c;
-                        mem_rd2 <= long_rd || wb_rd2; rd2_pend <= long_rd || wb_rd2; buf2_a <= {a24[23:2], 1'b1}; // A1=0 -> A+2
+                        mem_rd2 <= long_rd || wb_rd2; rd2_pend <= long_rd || wb_rd2; buf2_a <= {is_tt, a24[23:2], 1'b1}; // A1=0 -> A+2
                         rd2_lng <= long_rd;
-                        a_eq <= a24[23:1] == buf2_a;
+                        a_eq <= {is_tt, a24[23:1]} == buf2_a;
                         // 4-phase: do not raise req while a leftover ack is still high
                         if (buf_chk) state <= S_CHK;
                         else if (mem_ack_s) state <= S_WAITACK;

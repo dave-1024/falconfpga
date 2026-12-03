@@ -73,7 +73,7 @@ module falcon_sdram_fast #(
     output reg         ld_ack,
     // CPU port (falcon_bus on clk_cpu, or the blitter on clk32)
     input  wire        cpu_req,
-    input  wire [23:1] cpu_a,
+    input  wire [24:1] cpu_a,           // TT1: A24 = TT-RAM, SDRAM banks 2-3
     input  wire        cpu_we,
     input  wire [1:0]  cpu_be,          // {UDS,LDS} active high
     input  wire [15:0] cpu_d,
@@ -157,7 +157,8 @@ module falcon_sdram_fast #(
     wire       lf_start = lft_s[2] != lft_s[1];
     // ---- input registers (one clk_sd stage, no logic in front) ----
     reg        vreq_r = 1'b0, dreq_r = 1'b0, dwe_r = 1'b0, lreq_r = 1'b0, creq_r = 1'b0, cwe_r = 1'b0, crd2_r = 1'b0;
-    reg [23:1] va_r, da_r, la_r, ca_r;
+    reg [23:1] va_r, da_r, la_r;
+    reg [24:1] ca_r;
     reg [15:0] dd_r, ld_r, cd_r;
     reg [1:0]  cbe_r;
     always @(posedge clk_sd) begin
@@ -327,8 +328,8 @@ module falcon_sdram_fast #(
                 end else if (take_cpu) begin
                     busy <= 1'b1; win <= W_CPU; s_we <= cwe_r; s_rd2 <= crd2_r && !cwe_r && (ca_r[9:1] != 9'h1FF);
                     s_be <= cbe_r; s_d <= cd_r;
-                    cmd_f <= CMD_ACT; sa <= rowof(ca_r); sb <= bankof(ca_r);
-                    s_col <= colof(ca_r); s_ba <= bankof(ca_r);
+                    cmd_f <= CMD_ACT; sa <= rowof(ca_r[23:1]); sb <= ca_r[24:23];   // TT1: bank = {A24, A23}
+                    s_col <= colof(ca_r[23:1]); s_ba <= ca_r[24:23];
                     if (cwe_r) cpu_ack <= 1'b1;   // posted write
                 end
             end

@@ -988,6 +988,7 @@ wire [7:0]  hid_joy [4];
 wire [7:0] gate_kbd_in; wire [5:0] gate_mouse; wire [4:0] gate_joy1;
 wire       gate_user_reset, gate_video;
 wire       system_video_h;   // sysctrl option V (VID-SPLIT), before the HG-1 gate
+wire       system_ttram_h;   // TT1: sysctrl option T, EXPERIMENTAL 16 MB TT-RAM (falcon_soc latches it at CPU reset)
 `ifdef FALCON_HELPER_GATE
 reg [26:0] hg_cnt = 27'd0;
 reg [5:0]  hg_mouse = 6'd0;
@@ -1031,6 +1032,7 @@ falcon_soc u_soc (
     .loader_reset    ( por32        ),
     .user_reset      ( gate_user_reset ),
     .mon_rgb         ( gate_video ),
+    .ttram_on        ( system_ttram_h ),
     .sd_clk          ( sd_clk_unused ),
     .sd_cke          ( sd_cke_unused ),
     .sd_cs           ( O_sdram_cs_n ),
@@ -1172,7 +1174,7 @@ sysctrl sysctrl (
     .port_status(loader_status), .port_out_available(8'd0), .port_out_strobe(),
     .port_out_data(8'd0), .port_in_available(8'd0), .port_in_strobe(), .port_in_data(),
     .rtc(),
-    .system_chipset(), .system_memory(), .system_video(system_video_h), .system_reset(system_reset),
+    .system_chipset(), .system_memory(system_ttram_h), .system_video(system_video_h), .system_reset(system_reset),
     .system_scanlines(), .system_volume(system_audio_h), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
     .system_port_mouse(), .system_port_joy(), .system_tos_slot(),

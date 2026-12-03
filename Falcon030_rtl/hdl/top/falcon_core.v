@@ -13,7 +13,8 @@ module falcon_core (
     input  wire        reset,           // held by the TOS loader until the ROM copy is in SDRAM
     // SDRAM CPU word port (to the arbiter)
     output wire        mem_req,
-    output wire [23:1] mem_a,
+    input  wire        ttram_en,        // TT1: EXPERIMENTAL 16 MB TT-RAM, 32-bit decode (falcon_bus.v)
+    output wire [24:1] mem_a,
     output wire        mem_we,
     output wire [1:0]  mem_be,
     output wire [15:0] mem_wdata,
@@ -277,7 +278,7 @@ module falcon_core (
     wire io_ext = sel_mfp || sel_acia || sel_dma || sel_blt || sel_snd || sel_ide;
     wire io_cyc, io_uds, io_lds, io_wr, io_rw; wire [15:1] io_a; wire [15:0] io_wdata, io_rdata;
     falcon_bus bus (
-        .clk(clk_cpu), .reset(reset),
+        .clk(clk_cpu), .reset(reset), .ttram_en(ttram_en),
         .cpu_a(cpu_a), .cpu_dout(cpu_dout), .cpu_din(cpu_din), .cpu_as_n(cpu_as_n), .cpu_ds_n(cpu_ds_n),
         .cpu_rw(cpu_rw), .cpu_siz(cpu_siz), .cpu_fc(cpu_fc), .cpu_dsack_n(cpu_dsack_n), .cpu_berr_n(cpu_berr_n),
         .cpu_avec_n(cpu_avec_n), .cpu_ciin_n(cpu_ciin_n), .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),

@@ -47,6 +47,11 @@
         <listentry label="Off" value="0"/>
         <listentry label="HDMI" value="1"/>
       </list>
+      <!-- TT1 EXPERIMENTAL: 16 MB TT-RAM at $01000000; Off = 24-bit bus. Reload TOS after. -->
+      <list label="TT-RAM (exp):" id="T" default="0">
+        <listentry label="Off" value="0"/>
+        <listentry label="16MB EXPERIMENTAL" value="1"/>
+      </list>
       <button label="Save settings" action="save"/>
     </menu>
     <button label="Reset" action="reset_hide"/>
