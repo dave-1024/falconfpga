@@ -1400,11 +1400,21 @@ reg  [1:0]  hdmi_aen_sync = 2'b00;
 reg  [2:0]  hdmi_ymt_sync = 3'b000;
 // DMA1: the sample is now the Falcon DAC mix from falcon_dmasnd (DMA sound + PSG through the crossbar),
 // stereo, clk32 domain, held 512 clk32 (16 us) after each snd_tog change; same 3-flop capture.
+// HDMI audio handoff (3 Dec 2026): hdmi_snd_l/r feed packet_picker, which samples them on the RISING edge of
+// hdmi_clk_audio, a fabric clock made by a clk_hdmi flop (not a constrained generated clock). Before,
+// hdmi_snd_l/r changed on whatever clk_hdmi edge the synchronised snd_tog fired, so about one sample update
+// in 525 landed on the very clk_hdmi edge that also launches the hdmi_clk_audio rise: an unanalysed race
+// whose outcome depends only on placement. Some bits came from the old sample and some from the new one:
+// single-sample spikes, L and R independently. Now the new sample is held in hdmi_snd_n* and copied to
+// hdmi_snd_l/r only at hdmi_aclk_cnt == 262, the clk_audio FALLING edge, 262 clk_hdmi (10.4 us) away from
+// either rise.
 reg  [15:0] hdmi_snd_l = 16'd0, hdmi_snd_r = 16'd0;
+reg  [15:0] hdmi_snd_nl = 16'd0, hdmi_snd_nr = 16'd0;
 always @(posedge clk_hdmi) begin
     hdmi_aen_sync <= { hdmi_aen_sync[0], system_audio_h[0] };
     hdmi_ymt_sync <= { hdmi_ymt_sync[1:0], snd_tog };
-    if (hdmi_ymt_sync[2] ^ hdmi_ymt_sync[1]) begin hdmi_snd_l <= snd_l; hdmi_snd_r <= snd_r; end
+    if (hdmi_ymt_sync[2] ^ hdmi_ymt_sync[1]) begin hdmi_snd_nl <= snd_l; hdmi_snd_nr <= snd_r; end
+    if (hdmi_aclk_cnt == 10'd262) begin hdmi_snd_l <= hdmi_snd_nl; hdmi_snd_r <= hdmi_snd_nr; end
 end
 wire hdmi_audio_en = hdmi_aen_sync[1];
 wire [15:0] hdmi_audio [1:0];
