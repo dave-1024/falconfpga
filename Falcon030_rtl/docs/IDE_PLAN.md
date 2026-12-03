@@ -148,7 +148,7 @@ ide0_swap=0               ; 0 (default) | 1 | auto
   FAT16 partition (type 06) at LBA 63, label FALCONIDE, README.TXT. Made with
   `START=63 tools/mk_ide_fat_image.sh hd0_120m.img 120`; uploaded as the first 294,400 bytes with
   `up3.py`, then `zfill hd0_120m.img 125411328` on the card; card CRC32 `bf5087d0` = local.
-  (zfill of 120 MB took ~15-20 min, crc of it ~24 min: the helper writes one sector at a time.)
+  (zfill of 120 MB finished in under ~40 min and the crc of it took ~24 min: the helper moves one sector at a time.)
 - EmuTOS 1.3 UK (`etos512uk.img`): DISK C appears; C:\ lists README.TXT; README shows the right
   text; GB608B31.PRG (107,586 bytes) copied A: -> C: from the desktop; read back from the SD
   image byte-exact (CRC32 `aeb1463d`); the PRG starts from C:; files still there after the core
