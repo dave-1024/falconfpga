@@ -236,6 +236,11 @@ DSP 56001. The Falcon has no ACSI port. Analogue output and 48 kHz resampling ar
 (playback done). IDE is in IDE1 and SCSI-2 is in SCSI1b (EmuTOS tested; TOS 4.04 + HDX /
 HDDRIVER not yet).
 
+**Serial port and Wi-Fi modem (planned):** bring the Falcon's serial port out to spare pins on the
+board's header, so an ESP32 running WiModem firmware can be wired straight on as a Wi-Fi "modem" for
+terminal programs and BBSes. Both sides use 3.3 V, so the wires go straight across (TX to RX, RX to TX,
+ground to ground) with no RS-232 level-shifter chip, such as a MAX232, which would damage both boards.
+
 **Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
 - *YM2149 first (done).* The stub in `hdl/peri/falcon_ym_stub.v` (registers only, no sound) was replaced by
