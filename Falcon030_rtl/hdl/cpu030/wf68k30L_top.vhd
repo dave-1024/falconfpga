@@ -259,8 +259,8 @@ entity WF68K30L_TOP is
         -- does not drive them uncached: CIINn asserted, CDISn negated, no burst.
         CIINn           : in std_logic := '0'; -- Cache inhibit in, sampled with the data.
         CDISn           : in std_logic := '1'; -- Cache disable (emulator / jumper).
-        CBACKn          : in std_logic := '1'; -- Cache burst acknowledge (no burst yet: unused).
-        CBREQn          : out std_logic; -- Cache burst request (no burst yet: always negated).
+        CBACKn          : in std_logic := '1'; -- Cache burst acknowledge ([TT6] burst fill, MC68030UM 7.3.7).
+        CBREQn          : out std_logic; -- Cache burst request ([TT6] CACR IBE/DBE, see the bus interface).
         CIOUTn          : out std_logic; -- Cache inhibit out (no PMMU: always negated).
         MMU_ON          : out std_logic; -- [F66] TC.E (registered): the pins are translated; see cpu030_st_bridge.v.
 
@@ -660,6 +660,8 @@ signal EXH_RR_FC                : std_logic_vector(2 downto 0);
 signal MMU_AN_DATA              : std_logic_vector(31 downto 0);
 signal AR_WR_1_REG              : bit;
 signal CIINn_EFF                : std_logic;
+signal CBREQ_I                  : std_logic; -- [TT6]
+signal BST_IEN, BST_DEN         : std_logic; -- [TT6]
 signal DC_WR_TTCI               : std_logic;
 signal DC_WR_GO_EFF             : std_logic;
 signal DC_WA_EFF                : std_logic; -- [F132]
@@ -1403,7 +1405,12 @@ begin
             FL_BE1    => DC_FL_BE1
         );
 
-    CBREQn <= '1'; -- [IC] No burst fill until a burst-capable fast RAM exists (CACR IBE has no effect).
+    -- [TT6] Burst fill (EXPERIMENTAL): CACR IBE (4) / DBE (12) enable it for the instruction / data cache with the
+    -- cache on and not frozen. CIOUT (TT/page CI) negates CBREQ (MC68030UM 7.3.7). Only a burst-capable slave
+    -- answers CBACK; every other cycle ends as before.
+    BST_IEN <= CACR(0) and not CACR(1) and CACR(4) and not CDIS_I;
+    BST_DEN <= DC_FILL_EN and CACR(12);
+    CBREQn <= not (CBREQ_I and not (TT_CI or ATC_CI));
     CIOUTn <= not (TT_CI or ATC_CI); -- [PMMU1] TT0/TT1 CI (MC68030UM 9.3); page descriptor CI comes with the ATC.
 
     -- The core talks to the bus interface for data; the bus interface serves read hits from the data cache.
@@ -1656,6 +1663,10 @@ begin
             DBENn               => C_DBENn,
 
             STERMn              => C_STERMn,
+            CBACKn              => CBACKn, -- [TT6]
+            BST_IEN             => BST_IEN,
+            BST_DEN             => BST_DEN,
+            CBREQ_O             => CBREQ_I,
 
             BRn                 => BRn,
             BGACKn              => BGACKn,

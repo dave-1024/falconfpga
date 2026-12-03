@@ -269,6 +269,11 @@ entity WF68K30L_BUS_INTERFACE is
 
         -- Synchronous bus control:
         STERMn              : in std_logic; -- Synchronous bus cycle termination (top level entity).
+        -- [TT6] MC68030 burst fill (UM 7.3.7, 6.1.3.2). EXPERIMENTAL: only a burst-capable slave (TT-RAM) answers CBACK.
+        CBACKn              : in std_logic := '1'; -- [TT6] Cache burst acknowledge (with STERMn on the first long).
+        BST_IEN             : in std_logic := '0'; -- [TT6] CACR EI and IBE set, FI clear, CDIS negated.
+        BST_DEN             : in std_logic := '0'; -- [TT6] CACR ED and DBE set, FD clear, CDIS negated.
+        CBREQ_O             : out std_logic; -- [TT6] Cache burst request (before the CIOUT gate in the top level).
 
         -- Bus arbitration:
         BRn                 : in std_logic; -- Bus request (top level entity).
@@ -481,6 +486,23 @@ attribute syn_preserve of FB_OK1 : signal is 1;
 attribute syn_preserve of FILL_ACC : signal is 1;
 attribute syn_preserve of PF_CI0 : signal is 1;
 attribute syn_preserve of PF_CI1 : signal is 1;
+-- [TT6] Burst fill and waited synchronous cycles (EXPERIMENTAL). Every control below is a flip flop or a
+-- function of flip flops only; nothing is added to the ALU / effective address cone.
+signal STZ_F                : std_logic := '0'; -- [TT6] CLK_F: STERM recognised at this edge ends the last portion (SIZE_DEC = 0).
+signal SIZE_Z               : std_logic; -- [TT6] SIZE_N = 0, or the S3 edge of a synchronous cycle that ends the operand.
+signal CBREQ_C              : std_logic; -- [TT6] Burst request of the running portion.
+signal BST_ACC_F            : std_logic := '0'; -- [TT6] CLK_F: CBACK and STERM with CBREQ: the slave takes the burst.
+signal BST_ACT              : std_logic := '0'; -- [TT6] Burst in progress: 3 more longs.
+signal BST_N                : std_logic_vector(1 downto 0) := "00"; -- [TT6] Longs taken after the first.
+signal BST_PF               : std_logic := '0'; -- [TT6] '1': instruction cache, '0': data cache.
+signal BST_CI               : std_logic := '0'; -- [TT6] CIINn of the first long ('1' = cachable).
+signal BST_A0               : std_logic_vector(31 downto 2) := (others => '0'); -- [TT6] Long address of the first long.
+signal BST_FCR              : std_logic_vector(2 downto 0) := "000"; -- [TT6] Function code of the burst.
+signal BST_D                : std_logic_vector(31 downto 0) := (others => '0'); -- [TT6] Captured long.
+signal BST_WA               : std_logic_vector(31 downto 2) := (others => '0'); -- [TT6] Its address (wrap order).
+signal BST_IW               : std_logic := '0'; -- [TT6] Write BST_D into the instruction cache in this clock.
+signal BST_DW               : std_logic := '0'; -- [TT6] Write BST_D into the data cache in this clock.
+signal BST_HOLD             : std_logic; -- [TT6] Bus controller held in IDLE (burst, then the last cache write).
 begin
 
     P_SYNC_N: process(CLK_F)
@@ -501,6 +523,21 @@ begin
             HALT_In <= To_Bit(HALTn);
             BUS_FLT_N <= not BERRn;
             STERM_In <= STERMn; -- Delayed.
+            -- [TT6] Waited synchronous cycles: the edge that sees STERM (S3, SLICE_CNT_P = "001") ends the portion
+            -- on the next rising edge, the same edge that decrements SIZE_N. STZ_F tells the end-of-cycle terms that
+            -- the operand is complete there (SIZE_DEC = 0), as SIZE_N = 0 already does for a zero wait STERM cycle.
+            if STERMn = '0' and SLICE_CNT_P = "001" and BUS_CTRL_STATE = DATA_C1C4 and SIZE_DEC = "000" then
+                STZ_F <= '1';
+            else
+                STZ_F <= '0';
+            end if;
+            -- [TT6] Burst acknowledge: CBACK with STERM for a portion that requested a burst (UM 7.3.7).
+            if CBACKn = '0' and STERMn = '0' and BERRn = '1' and CBREQ_C = '1' and SLICE_CNT_P = "001" and
+               BUS_CTRL_STATE = DATA_C1C4 then
+                BST_ACC_F <= '1';
+            else
+                BST_ACC_F <= '0';
+            end if;
             BR_In <= BRn;
             BGACK_In <= BGACKn;
             AVEC_In <= AVECn;
@@ -592,7 +629,7 @@ begin
             WRITE_ACCESS <= '0';
             OPCODE_ACCESS <= '0';
             PF_ACC <= '0';
-        elsif BUS_CTRL_STATE = DATA_C1C4 and NEXT_BUS_CTRL_STATE = IDLE and SIZE_N = "000" then
+        elsif BUS_CTRL_STATE = DATA_C1C4 and NEXT_BUS_CTRL_STATE = IDLE and SIZE_Z = '1' then -- [TT6] SIZE_Z
             FILL_ACC <= '0';
             READ_ACCESS <= '0';
             WRITE_ACCESS <= '0';
@@ -852,7 +889,7 @@ begin
 
     BUS_CTRL_DEC: process(ADR_IN_P, ADR_OUT_I, ARB_STATE, BGACK_In, BR_In, BUS_CTRL_STATE, BUS_CYC_RDY, BUS_FLT, HALT_In, 
                           OPCODE_ACCESS, OPCODE_REQ, RD_REQ, READ_ACCESS, RESET_CPU_I, RMC_PIN, SIZE_N, WR_REQ, WRITE_ACCESS,
-                          OPC_LEGACY, PF_REQ, CHAIN_GO, PW_GO, RA_IGO, FILL_REQ, FILL_START, FILL_ACC, DC_FL_GO_I, OPC_ADR) -- OPC_ADR: sensitivity audit
+                          OPC_LEGACY, PF_REQ, CHAIN_GO, PW_GO, RA_IGO, FILL_REQ, FILL_START, FILL_ACC, DC_FL_GO_I, OPC_ADR, BST_HOLD, SIZE_Z) -- OPC_ADR: sensitivity audit
     -- This is the bus controller's state machine decoder.  A SIZE_N count of "000" means that all bytes
     -- to be transfered. After a bus transfer a value of x"0" indicates that no further bytes are required
     -- for a bus transfer.
@@ -861,6 +898,8 @@ begin
             when IDLE =>
                 if RESET_CPU_I = '1' then
                     NEXT_BUS_CTRL_STATE <= IDLE;  -- Reset condition (bus cycle terminated).
+                elsif BST_HOLD = '1' then
+                    NEXT_BUS_CTRL_STATE <= IDLE;  -- [TT6] Burst fill in progress (the bus is the slave's until the last long).
                 elsif HALT_In = '0' then
                     NEXT_BUS_CTRL_STATE <= IDLE;  -- This is the 'HALT' condition.
                 elsif (BR_In = '0' and RMC_PIN = '0') or ARB_STATE /= IDLE or BGACK_In = '0' then
@@ -906,7 +945,7 @@ begin
                 -- and the SIZE/offset/width/OCS updates use the same signal.
                 if CHAIN_GO = '1' then -- [PH2] or a waiting operand cycle.
                     NEXT_BUS_CTRL_STATE <= DATA_C1C4;
-                elsif BUS_CYC_RDY = '1' and SIZE_N = "000" then
+                elsif BUS_CYC_RDY = '1' and SIZE_Z = '1' then -- [TT6] SIZE_Z
                     NEXT_BUS_CTRL_STATE <= IDLE;
                 else
                     NEXT_BUS_CTRL_STATE <= DATA_C1C4;
@@ -1039,7 +1078,7 @@ begin
         elsif AERR = '1' then
             PF_N := '0';
             FILL_N := '0';
-        elsif BUS_CTRL_STATE = DATA_C1C4 and NEXT_BUS_CTRL_STATE = IDLE and SIZE_N = "000" then
+        elsif BUS_CTRL_STATE = DATA_C1C4 and NEXT_BUS_CTRL_STATE = IDLE and SIZE_Z = '1' then -- [TT6] SIZE_Z
             PF_N := '0';
             FILL_N := '0';
         end if;
@@ -1215,19 +1254,21 @@ begin
     -- portion" (MC68030UM 5.7.1, 6.1.3.1 single entry mode). The cache fills aligned longs whose two words are
     -- OK, assembles the longs of a misaligned stream (4n+2 start) from consecutive fetches, and checks EI, FI
     -- and CDIS. Word 0 is the portion at offset 0 (ADR_OFFSET(1) = 0); the last portion always carries word 1.
-    IC_FILL <= '1' when PF_DONE = '1' and RESET_CPU_I = '0' else '0';
-    IC_FILL_MIS <= F_CUR(1);
-    IC_FILL_OK(1) <= '1' when PF_FLT0 = '0' and PF_FLT1 = '0' and BUS_FLT = '0' and PF_CI0 = '0'
+    IC_FILL <= '1' when (PF_DONE = '1' and RESET_CPU_I = '0') or BST_IW = '1' else '0'; -- [TT6] or a burst long
+    IC_FILL_MIS <= F_CUR(1) and not BST_IW;
+    IC_FILL_OK(1) <= '1' when BST_IW = '1' else
+                     '1' when PF_FLT0 = '0' and PF_FLT1 = '0' and BUS_FLT = '0' and PF_CI0 = '0'
                              and PF_CI1 = '0' and CIIN_LAT = '1' else '0';
-    IC_FILL_OK(0) <= '1' when PF_FLT0 = '0' and not (BUS_FLT = '1' and ADR_OFFSET(1) = '0') and PF_CI0 = '0'
+    IC_FILL_OK(0) <= '1' when BST_IW = '1' else
+                     '1' when PF_FLT0 = '0' and not (BUS_FLT = '1' and ADR_OFFSET(1) = '0') and PF_CI0 = '0'
                              and not (CIIN_LAT = '0' and ADR_OFFSET(1) = '0') else '0';
     IC_BREAK <= To_StdULogic(Q_MISS);
-    IC_FILL_ADR <= F_CUR(31 downto 2);
-    IC_FILL_FC2 <= F_FC(2);
-    IC_FILL_DATA <= DATA_INMUX;
+    IC_FILL_ADR <= BST_WA when BST_IW = '1' else F_CUR(31 downto 2); -- [TT6] registered select (BST_IW)
+    IC_FILL_FC2 <= BST_FCR(2) when BST_IW = '1' else F_FC(2);
+    IC_FILL_DATA <= BST_D when BST_IW = '1' else DATA_INMUX;
     PF_START <= '1' when BUS_CTRL_STATE = START_CYCLE and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and
                          RD_REQ = '0' and WR_REQ = '0' and OPC_LEGACY = '0' and PF_REQ = '1' and FILL_START = '0' else '0';
-    PF_DONE <= '1' when PF_ACC = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_N = "000" else '0';
+    PF_DONE <= '1' when PF_ACC = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' else '0'; -- [TT6] SIZE_Z
 
     -- [F65] Arm the direct handoff one clock before the S5 edge. PF_REQ cannot
     -- be used here: it is held off while INFL = 1, and INFL clears on this
@@ -1389,6 +1430,7 @@ begin
                       and RMC = '0' and (BUSY_EXH = '0' or EXH_STK = '1') and SIZE_N = "000" -- [XT2]
                       and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0'
                       and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
+                      and BST_HOLD = '0' -- [TT6]
                       and RETRY = '0' and RESET_CPU_I = '0' else '0';
     CH_WR <= OP_WR and not OP_RD; -- Read has priority, as in START_CYCLE.
     DP_CHAIN_RAW <= '1' when DP_CHAIN = '1' and (READ_ACCESS = '1' or WRITE_ACCESS = '1') and BUS_CYC_RDY = '1'
@@ -1426,13 +1468,14 @@ begin
     -- this edge (RA_GO): the control unit waits for it in FETCH_OPERAND (RA_MORE) or asks for it now (RA_MORE2).
     RA_DLV <= '1' when RA_DROP = '0' and RESET_CPU_I = '0' and BUSY_EXH = '0' and
                        ((RA_TAKE = '1' and RA_MORE2 = '1') or
-                        (READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_N = "000" and BUS_FLT = '0'
+                        (READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' and BUS_FLT = '0' -- [TT6]
                          and RA_GO = '0' and OP_RD = '1' and ADR_NXT = ADR_LAT and (RA_MORE = '1' or RA_MORE2 = '1'))) else '0';
     RA_IGO <= '1' when F172_RA_IGO and RA_LP = '1' and BUS_CTRL_STATE = IDLE and OP_RD = '0' and OP_WR = '0' and RA_HELD = '0'
                        and RMC = '0' and BUSY_EXH = '0' and SIZE_N = "000"
                        and (DC_ON = '0' or CIIN_LAT = '0') and FILL_PEND = '0' and FILL_REQ = '0' and DC_FL_GO_I = '0' -- DC_DECIDE: no fill unless FILL_REQ
                        and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0'
                        and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
+                       and BST_HOLD = '0' -- [TT6]
                        and RETRY = '0' and RESET_CPU_I = '0' else '0';
     RA_ILD <= RA_IGO;
     RA_IADR <= RA_NADR;
@@ -1498,7 +1541,7 @@ begin
     P_DCP: process
     begin
         wait until CLK = '1' and CLK' event;
-        DC_PH <= DC_HIT and not DC_WR_GO_I and not DC_FL_GO_I;
+        DC_PH <= DC_HIT and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [TT6] a burst long written in this clock
         DC_PD <= DC_HIT_DATA;
         DC_PV <= To_StdULogic(OP_RD and not DATA_RDY_I);
     end process P_DCP;
@@ -1570,16 +1613,85 @@ begin
                            (FB_OK0 /= "00" or FB_OK1 /= "00" or FB_BE0 = '1' or FB_BE1 = '1') else '0';
     DC_DPBLK <= '1' when READ_ACCESS = '1' and DC_TRK = '1' and DC_FILL_EN = '1' and FB_CA = '1' and CIIN_LAT = '1' and
                          DC_ORMC = '0' and DC_OFC /= "111" else '0';
-    DC_FL_GO <= DC_FL_GO_I;
-    DC_FL_A0 <= DC_OA(31 downto 2);
-    DC_FL_FC <= DC_OFC;
-    DC_FL_U1 <= DC_OX;
-    DC_FL_D0 <= FB_D0;
+    -- [TT6] The burst longs use the same fill port, selected by the BST_DW flip flop (one long entry, OK = "11").
+    -- The operand's own entry is filled by DC_FL_GO_I in the clock after DC_DECIDE, before the first burst long.
+    DC_FL_GO <= DC_FL_GO_I or BST_DW;
+    DC_FL_A0 <= BST_WA when BST_DW = '1' else DC_OA(31 downto 2);
+    DC_FL_FC <= BST_FCR when BST_DW = '1' else DC_OFC;
+    DC_FL_U1 <= DC_OX and not BST_DW;
+    DC_FL_D0 <= BST_D when BST_DW = '1' else FB_D0;
     DC_FL_D1 <= FB_D1;
-    DC_FL_OK0 <= FB_OK0;
-    DC_FL_OK1 <= FB_OK1;
-    DC_FL_BE0 <= FB_BE0;
-    DC_FL_BE1 <= FB_BE1;
+    DC_FL_OK0 <= "11" when BST_DW = '1' else FB_OK0;
+    DC_FL_OK1 <= "00" when BST_DW = '1' else FB_OK1;
+    DC_FL_BE0 <= FB_BE0 and not BST_DW;
+    DC_FL_BE1 <= FB_BE1 and not BST_DW;
+    -- synthesis translate_off
+    P_TT6_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (BST_DW = '1' and (DC_FL_GO_I = '1' or DC_WR_GO_I = '1'))
+            report "TT6: burst long and a data cache fill/write in the same clock" severity failure;
+        assert not (BST_IW = '1' and PF_DONE = '1') report "TT6: burst long and a prefetch fill in the same clock" severity failure;
+    end process P_TT6_CHK;
+    -- synthesis translate_on
+
+    -- [TT6] Waited synchronous termination (see STZ_F). With STERM never asserted SIZE_Z = (SIZE_N = "000").
+    SIZE_Z <= '1' when SIZE_N = "000" or STZ_F = '1' else '0';
+
+    -- [TT6] CBREQ (MC68030UM 7.3.7, 6.1.3.2): the first portion of a queue prefetch with EI/IBE (the prefetch
+    -- only runs on an instruction cache miss), or of a tracked data read (DC_TRK: a data cache miss) with ED/DBE,
+    -- not RMC, not CPU space, that the first 32-bit beat completes (operand inside one aligned long). Flip flops
+    -- only. Deviation from the 68030: a misaligned operand never requests a burst. The top level gates it with CIOUT.
+    CBREQ_C <= '1' when BUS_CTRL_STATE = DATA_C1C4 and ADR_OFFSET = "000000" and RESET_CPU_I = '0' and
+                        ((PF_ACC = '1' and BST_IEN = '1') or
+                         (READ_ACCESS = '1' and DC_TRK = '1' and RA_ACC = '0' and BST_DEN = '1' and DC_ORMC = '0' and DC_OFC /= "111")) and
+                        ((SIZE_N = "100" and ADR_OUT_Q(1 downto 0) = "00") or (SIZE_N = "010" and ADR_OUT_Q(1 downto 0) /= "11") or
+                         SIZE_N = "001") else '0';
+    CBREQ_O <= CBREQ_C;
+    BST_HOLD <= BST_ACT or BST_IW or BST_DW;
+
+    -- [TT6] Burst engine. The first long ends like any synchronous read (data to the EU and the queue, the
+    -- normal single entry fill). With CBACK (BST_ACC_F) the bus controller goes to IDLE and stays there
+    -- (BST_HOLD) while the slave drives 3 more longs, one per clock with STERM, in wrap order A3:2 + 1, + 2, + 3
+    -- (UM 7.3.7). Each long is sampled on the rising edge that sees STERM and written into the cache in the
+    -- next clock (CIIN of the first long negated); the clock after the last write the next lookup sees it.
+    -- A bus error on a long, or STERM and CBACK both negated, ends the burst (that long is not filled, no
+    -- exception: UM 7.5.1).
+    P_BST: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        BST_IW <= '0';
+        BST_DW <= '0';
+        if RESET_CPU_I = '1' then
+            BST_ACT <= '0';
+        elsif BST_ACT = '0' then
+            if BST_ACC_F = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and BUS_FLT = '0' then
+                BST_ACT <= '1';
+                BST_N <= "00";
+                BST_PF <= To_StdULogic(PF_ACC);
+                BST_CI <= CIINn;
+                BST_A0 <= ADR_OUT_I(31 downto 2);
+                if PF_ACC = '1' then
+                    BST_FCR <= F_FC;
+                else
+                    BST_FCR <= DC_OFC;
+                end if;
+            end if;
+        elsif STERMn = '0' and BERRn = '1' then
+            BST_D <= DATA_PORT_IN;
+            BST_WA <= BST_A0(31 downto 4) & (BST_A0(3 downto 2) + BST_N + "01");
+            if BST_CI = '1' then
+                BST_IW <= BST_PF;
+                BST_DW <= not BST_PF;
+            end if;
+            BST_N <= BST_N + "01";
+            if BST_N = "10" then
+                BST_ACT <= '0';
+            end if;
+        elsif STERMn = '0' or CBACKn = '1' then
+            BST_ACT <= '0';
+        end if;
+    end process P_BST;
 
     P_DCF: process
         variable E1 : boolean;
@@ -1642,7 +1754,7 @@ begin
                         end if;
                     end if;
                 end if;
-                if READ_ACCESS = '1' and SIZE_N = "000" then
+                if READ_ACCESS = '1' and SIZE_Z = '1' then -- [TT6] SIZE_Z
                     DC_TRK <= '0';
                     DC_DECIDE <= '1'; -- The operand is complete (or faulted).
                 end if;
@@ -2005,14 +2117,14 @@ begin
         elsif READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' then
             case OP_SIZE is
                 when LONG =>
-                    if SIZE_N = "000" then
+                    if SIZE_Z = '1' then -- [TT6] SIZE_Z
                         DBUFFER <= DATA_INMUX;
                         if RA_ACC = '0' or RA_MATCH = '1' then -- [F2] A read-ahead nobody asked for yet is held.
                             DATA_RDY_I <= RDY_VAR;
                         end if;
                     end if;
                 when WORD =>
-                    if SIZE_N = "000" then
+                    if SIZE_Z = '1' then -- [TT6] SIZE_Z
                         DBUFFER <= x"0000" & DATA_INMUX(15 downto 0);
                         if RA_ACC = '0' or RA_MATCH = '1' then -- [F2]
                             DATA_RDY_I <= RDY_VAR;

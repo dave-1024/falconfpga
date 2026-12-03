@@ -383,6 +383,10 @@ component WF68K30L_BUS_INTERFACE
         OCSn                : out std_logic;
         DBENn               : out std_logic;
         STERMn              : in std_logic;
+        CBACKn              : in std_logic := '1'; -- [TT6] Cache burst acknowledge.
+        BST_IEN             : in std_logic := '0'; -- [TT6]
+        BST_DEN             : in std_logic := '0'; -- [TT6]
+        CBREQ_O             : out std_logic; -- [TT6]
         BRn                 : in std_logic;
         BGACKn              : in std_logic;
         BGn                 : out std_logic;
