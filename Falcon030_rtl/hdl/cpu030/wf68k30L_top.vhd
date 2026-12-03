@@ -206,6 +206,7 @@ entity WF68K30L_TOP is
         FAST_HANDOFF    : integer := 0;
         WA_ADR_HI       : integer := -1; -- [F132] >= 0: CACR WA only allocates on writes with A31:24 = this value (board fast RAM); -1 = MC68030 (CIIN ignored on writes)
         WA_ADR_LIM      : integer := -1; -- [BLI-11g] >= 0 (with WA_ADR_HI >= 0): and only with A23:0 below this (Falcon: ST-RAM, as TOS 4.04's page CI)
+        WA_ADR_HI2      : integer := -1; -- [BLI-51] >= 0 (with WA_ADR_HI >= 0): CACR WA also allocates on writes with A31:24 = this value while WA_HI2_EN is high (Falcon: TT-RAM $01xxxxxx, only when switched on)
         NOCACHE         : integer := 0); -- [F90] debug: bit 0 forces the I-cache off, bit 1 the D-cache (as CDISn for that cache)
 
     port (
@@ -259,6 +260,7 @@ entity WF68K30L_TOP is
         -- does not drive them uncached: CIINn asserted, CDISn negated, no burst.
         CIINn           : in std_logic := '0'; -- Cache inhibit in, sampled with the data.
         CDISn           : in std_logic := '1'; -- Cache disable (emulator / jumper).
+        WA_HI2_EN       : in std_logic := '0'; -- [BLI-51] enables the WA_ADR_HI2 range (static, e.g. the board's TT-RAM switch).
         CBACKn          : in std_logic := '1'; -- Cache burst acknowledge ([TT6] burst fill, MC68030UM 7.3.7).
         CBREQn          : out std_logic; -- Cache burst request ([TT6] CACR IBE/DBE, see the bus interface).
         CIOUTn          : out std_logic; -- Cache inhibit out (no PMMU: always negated).
@@ -954,9 +956,14 @@ begin
     -- RAM leaves the stale line hitting (board: EmuTOS Floprd read back old sector data 40/40 with WA set,
     -- 0/40 with WA clear). The ST side is never meant to be cached (CIIN rule), so on this board a write
     -- miss only allocates in the fast-RAM range; hits on existing entries are still updated.
+    -- [BLI-51] TT-RAM (fast RAM, no DMA master can write it) behaves as on a real 68030: CACR WA allocates there too.
+    -- Without it a supervisor (FC=5) write to a user stack in TT-RAM, as GEMDOS does (EmuTOS rwa.S enter_2/x20_usr),
+    -- missed the user-tagged line and left it stale, and user (FC=1) pushes left the supervisor-tagged lines stale for
+    -- the next trap (MC68030UM 6.1.2: write allocation is what keeps FC-aliased data coherent). MiNT/TT8C crash.
     DC_WA_EFF <= CACR(13) when WA_ADR_HI < 0 else
                  CACR(13) when conv_integer(DC_WR_ADR(31 downto 24)) = WA_ADR_HI and
-                               (WA_ADR_LIM < 0 or conv_integer(DC_WR_ADR(23 downto 0)) < WA_ADR_LIM) else '0';
+                               (WA_ADR_LIM < 0 or conv_integer(DC_WR_ADR(23 downto 0)) < WA_ADR_LIM) else
+                 CACR(13) when WA_ADR_HI2 >= 0 and WA_HI2_EN = '1' and conv_integer(DC_WR_ADR(31 downto 24)) = WA_ADR_HI2 else '0';
     -- [PMMU2b] The MMU sits between the bus interface and the pins. With TC.E = 0 it is a wire.
     TT_HIT_ANY <= TT0_HIT or TT1_HIT;
     MMU_RESET <= '1' when RESET_CPU = '1' else '0';

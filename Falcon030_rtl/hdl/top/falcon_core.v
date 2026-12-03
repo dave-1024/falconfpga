@@ -264,13 +264,13 @@ module falcon_core (
                        outpc, prevpc,
                        walk_a, walk_d, 8'h00};
 
-    WF68K30L_TOP #(.CLK_N_EXT(1), .CACHES(0), .WA_ADR_HI(0), .WA_ADR_LIM(14680064), .FAST_HANDOFF(1)) cpu (
+    WF68K30L_TOP #(.CLK_N_EXT(1), .CACHES(0), .WA_ADR_HI(0), .WA_ADR_LIM(14680064), .WA_ADR_HI2(1), .FAST_HANDOFF(1)) cpu (   // BLI-51: CACR WA also in TT-RAM when on
         .CLK(clk_cpu), .CLK_N(clk_cpu_n), .ADR_OUT(cpu_a), .DATA_IN(cpu_din), .DATA_OUT(cpu_dout), .DATA_EN(),
         .BERRn(cpu_berr_n), .RESET_INn(!reset), .RESET_OUT(cpu_reset_out), .HALT_INn(!reset), .HALT_OUTn(cpu_halted_n),
         .FC_OUT(cpu_fc), .AVECn(cpu_avec_n), .IPLn(ipl_r), .IPENDn(), .DSACKn(cpu_dsack_n), .SIZE(cpu_siz),
         .ASn(cpu_as_n), .RWn(cpu_rw), .RMCn(cpu_rmc_n), .DSn(cpu_ds_n), .ECSn(), .OCSn(), .DBENn(), .BUS_EN(),
         .STERMn(cpu_sterm_n), .BRn(1'b1), .BGn(), .BGACKn(1'b1),   // TT6: STERM/CBACK only on TT-RAM burst fills (falcon_bus)
-        .CIINn(cpu_ciin_n), .MMU_ON(), .CDISn(1'b1), .CBACKn(cpu_cback_n), .CBREQn(cpu_cbreq_n), .CIOUTn());
+        .CIINn(cpu_ciin_n), .MMU_ON(), .CDISn(1'b1), .WA_HI2_EN(ttram_en), .CBACKn(cpu_cback_n), .CBREQn(cpu_cbreq_n), .CIOUTn());
 
     wire sel_videl, sel_nv_a, sel_nv_d, sel_ym, sel_mfp, sel_acia, sel_dma;
     // io_a is [15:1] (A15..A1): $FF8A00-$FF8A3F is A15:A6 = $228. The old io_a[15:5] == $450

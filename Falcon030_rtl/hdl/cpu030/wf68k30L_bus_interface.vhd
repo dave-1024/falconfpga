@@ -1482,7 +1482,7 @@ begin
     RA_IFC <= RA_NFC;
     -- The read-ahead ends (data or bus error). The control unit asked for it (OP_RD at the matching address):
     -- DATA_RDY as for any read. Not asked yet: held. Asked for something else: dropped (never expected).
-    RA_END <= '1' when RA_ACC = '1' and READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_N = "000" else '0';
+    RA_END <= '1' when RA_ACC = '1' and READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' else '0'; -- [BLI-51] SIZE_Z
     RA_MATCH <= '1' when OP_RD = '1' and ADR_NXT = ADR_LAT else '0';
     RA_TAKE <= '1' when RA_HELD = '1' and OP_RD = '1' and ADR_NXT = RA_HADR and DATA_RDY_I = '0' and RESET_CPU_I = '0' else '0';
     RA_DROP <= '1' when (RA_HELD = '1' and ((OP_RD = '1' and ADR_NXT /= RA_HADR) or BUSY_EXH = '1')) or
@@ -2096,7 +2096,7 @@ begin
                 OPCODE_VALID_2_I <= not To_StdULogic(Q_F(1));
                 OPCODE_RDY_2_I <= Q_HIT2;
             end if;
-        elsif OPCODE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_N = "000" then
+        elsif OPCODE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' then -- [BLI-51] SIZE_Z (waited STERM)
             -- Instruction prefetches are always long and on word boundaries.
             -- The word is available after the first word read.
             OBUFFER <= DATA_INMUX(15 downto 0);
@@ -2110,7 +2110,7 @@ begin
             DATA_RDY_I <= '1';
         elsif WP_GO = '1' then
             DATA_RDY_I <= RDY_VAR and not WR_TAKE; -- [PH2-WP] Posted: the outcome of the last portion is final here. [F3] Taken early.
-        elsif WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_N = "000" then
+        elsif WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' then -- [BLI-51] SIZE_Z: a write ended by waited STERM got no DATA_RDY and re-ran forever
             if WP_DONE = '0' then
                 DATA_RDY_I <= RDY_VAR;
             end if;
