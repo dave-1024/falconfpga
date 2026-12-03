@@ -137,3 +137,30 @@ ide0_swap=0               ; 0 (default) | 1 | auto
   David can try names from a real Falcon drive list.
 - **Hot eject during a transfer** aborts the command with an error; Atari drivers may not recover.
 - **LBA48 / >128 GB** not supported (TOS cannot use it anyway).
+
+## Results (3 Dec 2026, overnight)
+
+- Build `falcon_IDE1.fs` (commit 8e1708e hardware; c475201 incl. helper): 0 errors, timing pairs
+  pass, clk_cpu030 Fmax 16.302 MHz (>= 16), clk32_core 33.466, clk_sd80 108.919. md5
+  `fd5bf70dc94ec76ca021549bd7b9d0f9`. Flashed at 0 (ends 0x0488200, verified). Helper `falcon2`
+  md5 `bceae4867df15e411aebd7f6aed6aabe` at 0x600000.
+- Test image `/sd/hd0_120m.img`: 125,411,328 bytes = CHS 243/16/63 (244,944 sectors), MBR + one
+  FAT16 partition (type 06) at LBA 63, label FALCONIDE, README.TXT. Made with
+  `START=63 tools/mk_ide_fat_image.sh hd0_120m.img 120`; uploaded as the first 294,400 bytes with
+  `up3.py`, then `zfill hd0_120m.img 125411328` on the card; card CRC32 `bf5087d0` = local.
+  (zfill of 120 MB took ~15-20 min, crc of it ~24 min: the helper writes one sector at a time.)
+- EmuTOS 1.3 UK (`etos512uk.img`): DISK C appears; C:\ lists README.TXT; README shows the right
+  text; GB608B31.PRG (107,586 bytes) copied A: -> C: from the desktop; read back from the SD
+  image byte-exact (CRC32 `aeb1463d`); the PRG starts from C:; files still there after the core
+  was re-flashed. Screenshots: NOTES board/IDE1/.
+- TOS 4.04: boots as before with the IDE present (no driver yet, so no C:).
+
+## Testing TOS 4.04 + HDX (next)
+
+1. Put HDX/AHDI (e.g. AHDI 6.061 floppy image) on the card as a new `.st` and mount it in A:.
+2. Make a blank image (any size up to 2047 MB; e.g. `truncate -s 125411328 blank.img`, a multiple
+   of 516,096 bytes keeps whole cylinders) and attach it as ide0. Optionally
+   `ide0_model=` in falcon.ini with a name HDX accepts (the default is the file name).
+3. Boot TOS 4.04, run HDX.PRG: it should list the IDE unit with the model name. Partition +
+   format, run HINSTALL to install the driver, reboot: C: should appear.
+4. Report the IDENTIFY name HDX wants if it refuses the drive.
