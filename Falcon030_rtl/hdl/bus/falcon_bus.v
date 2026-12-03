@@ -45,6 +45,11 @@ module falcon_bus #(
     input  wire [15:0] mem_rdata,
     output reg         mem_rd2,       // BUS-1: aligned long read, the arbiter also fetches A+2 (burst-2)
     input  wire [15:0] mem_rdata2,    // BUS-1: that second word
+    output reg         mem_w2,        // TT2: 32-bit TT-RAM write, second word (A+2) in the same SDRAM slot
+    output reg  [15:0] mem_wdata2,    // TT2: D15:0 -> word A+2
+    output reg  [1:0]  mem_be2,       // TT2: {LMD, LLD}
+    input  wire [127:0] mem_lb,       // TT2: TT-RAM line buffer (16-byte line of the last TT read, clk_sd regs)
+    input  wire        mem_lb_ok,     // TT2: ... all 8 words are in
     input  wire        ext_wr_tog,    // BLI-11h: clk32 toggle per arbiter DMA/loader write slot (invalidates buf2)
     // IO byte/word port to the peripherals (falcon_io.v)
     output wire        io_cyc,        // valid IO cycle in progress (whitelisted)
@@ -69,7 +74,7 @@ module falcon_bus #(
     // matched Hatari and the bench for TOS); exactly the decode before TT1. TT-RAM on = 32-bit decode as on a Falcon
     // with a 32-bit accelerator: $00xxxxxx and $FFxxxxxx = the 24-bit Falcon space (TOS uses $FFFF8xxx short IO),
     // $01000000-$01FFFFFF = 16 MB TT-RAM in SDRAM banks 2-3, everything else bus-errors (that is how TOS / EmuTOS /
-    // Maddalt tools find the end of TT-RAM). TT-RAM is the same 16-bit SDRAM port as ST-RAM (same cycle as ST-RAM).
+    // Maddalt tools find the end of TT-RAM). TT2: TT-RAM is a 32-bit port (see mem_a_c below).
     wire [7:0] a_hi = cpu_a[31:24];
     wire top_ok = !ttram_en || a_hi == 8'h00 || a_hi == 8'hFF;
     wire is_tt  = ttram_en && a_hi == 8'h01;
@@ -110,9 +115,19 @@ module falcon_bus #(
     // (ST-RAM, zeros) instead of the TOS copy. That loaded PC=0, the 030
     // prefetched $000000/$00000002, and HALTed. Same prefix as tos_loader:
     // {5'b11100, ...} = $E00000.
-    wire [24:1] mem_a_c     = is_vec ? {1'b0, 5'b11100, 16'd0, a24[2:1]} : {is_tt, a24[23:1]};
+    // TT2 (3 Dec 2026, EXPERIMENTAL): TT-RAM is a 32-bit port (DSACK1+DSACK0, MC68030 UM 7.2.1 / table 7-4), like the
+    // 32-bit fast RAM on a TT or an accelerated Falcon. Every TT-RAM cycle moves the whole aligned long A[23:2] in ONE
+    // SDRAM slot (read: burst-2 READ col, col+1; write: WRITE col, WRITE col+1 with per-word DQM), so a long, a cache
+    // fill or a MOVEM long is one 030 bus cycle instead of two 16-bit ones. Byte lanes for a 32-bit port:
+    wire [1:0] a10 = a24[1:0];
+    wire s_byte = cpu_siz == 2'b01, s_long = cpu_siz == 2'b00, s_3b = cpu_siz == 2'b11;
+    wire l_uud = a10 == 2'b00;
+    wire l_umd = a10 == 2'b01 || (a10 == 2'b00 && !s_byte);
+    wire l_lmd = a10 == 2'b10 || (a10 == 2'b00 && (s_long || s_3b)) || (a10 == 2'b01 && !s_byte);
+    wire l_lld = a10 == 2'b11 || (a10 == 2'b10 && !s_byte) || (a10 == 2'b01 && (s_long || s_3b)) || (a10 == 2'b00 && s_long);
+    wire [24:1] mem_a_c     = is_tt ? {1'b1, a24[23:2], 1'b0} : is_vec ? {1'b0, 5'b11100, 16'd0, a24[2:1]} : {is_tt, a24[23:1]};
     wire        mem_we_c    = !cpu_rw && (is_ram || is_tt);
-    wire [1:0]  mem_be_c    = {uds, lds};
+    wire [1:0]  mem_be_c    = is_tt ? {l_uud, l_umd} : {uds, lds};
     wire [15:0] mem_wdata_c = cpu_dout[31:16];        // the core drives a 16-bit port on D31:16
     // io_a/uds/lds/rw are latched on the S_IDLE -> S_IO edge so the clk32
     // peripheral sub-bus (pbus, MFP, ACIAs, falcon_fdc -> arbiter dma_d) sees a
@@ -130,8 +145,8 @@ module falcon_bus #(
     // last IO shows $8266 but SPSHIFT is the reset default).
     assign io_cyc    = (state == S_IO) || io_wr;
 
-    localparam S_IDLE = 3'd0, S_MEM = 3'd1, S_IO = 3'd2, S_IACK = 3'd3,
-               S_END = 3'd4, S_WEND = 3'd5, S_WAITACK = 3'd6, S_CHK = 3'd7;
+    localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
+               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTCHK = 4'd8;
     // BUS-1 (25 Nov 2026): mem_ack and mem_rdata are clk32 registers (the arbiter ack and sdram.v dout,
     // written on the same phase-4 edge) and clk_cpu rises on a clk32 edge, so they are sampled directly
     // (timed clk32 -> clk_cpu path, one clk32 = 31.25 ns) without the old extra mem_ack_s stage.
@@ -158,6 +173,7 @@ module falcon_bus #(
     // S_CHK on a miss (+1 clock). The long-read continuation (buf2_lng=1) keeps the S_IDLE A3:1 fast hit.
     reg [24:1] buf2_a;
     reg        buf2_v, rd2_pend, buf2_lng, rd2_lng, a_eq;
+    reg        cyc_tt;     // TT2: this memory cycle is a 32-bit TT-RAM cycle (DSACK 00, both words)
     reg [2:0]  ewt_s;
     reg [2:0]  b_idle;
     localparam [2:0] BUF_IDLE = 3'd4;
@@ -172,7 +188,16 @@ module falcon_bus #(
     wire       sz_wb   = cpu_siz == 2'b10 || cpu_siz == 2'b01;
     wire       buf_hit = buf2_v && buf2_lng && cpu_rw && cpu_siz == 2'b10 && a24[3:1] == buf2_a[3:1] && buf2_a[24] == is_tt;  // long continuation
     wire       buf_chk = buf2_v && !buf2_lng && cpu_rw && sz_wb;                                       // byte/word: S_CHK
-    reg [2:0] state;
+    reg [3:0] state;
+    // TT2 line buffer: lb_a = line {A23:4} of the last TT-RAM read (the controller holds its 8 words in mem_lb). A TT read
+    // registers the line compare in S_IDLE (lb_eq, like a_eq) and is answered one clock later in S_TTCHK from mem_lb with no
+    // SDRAM slot; a miss raises mem_req from S_TTCHK (+1 clock). Any CPU write to that line drops it (lb_v).
+    reg [23:4] lb_a;
+    reg        lb_v, lb_eq;
+    // TT2 posted write: a TT-RAM write is acked (DSACK 00) on the clock that sees AS, with mem_req raised on the same edge;
+    // wpend holds off the next CPU cycle (and a blitter grant) until the controller has taken the write (its posted ack).
+    reg        wpend;
+    reg [1:0]  lb_sel;
     reg [3:0] wcnt;
     reg [1:0] br_s;
     always @(posedge clk) br_s <= reset ? 2'b00 : {br_s[0], br_want};
@@ -185,9 +210,13 @@ module falcon_bus #(
             io_a <= 15'd0; io_uds <= 1'b0; io_lds <= 1'b0; io_rw <= 1'b1; io_wdata <= 16'd0;
             cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1;
             cpu_ciin_n <= 1'b0; mem_rd2 <= 1'b0; buf2_v <= 1'b0; rd2_pend <= 1'b0;
+            mem_w2 <= 1'b0; mem_wdata2 <= 16'd0; mem_be2 <= 2'b00; cyc_tt <= 1'b0;
+            lb_v <= 1'b0; lb_eq <= 1'b0; lb_sel <= 2'd0; lb_a <= 20'd0; wpend <= 1'b0;
             buf2_lng <= 1'b0; rd2_lng <= 1'b0; a_eq <= 1'b0; b_idle <= 3'd0;
         end else case (state)
-            S_IDLE: if (bus_grant || br_s[1]) begin
+            S_IDLE: if (wpend) begin
+                // TT2: posted write still waiting for the controller; no new cycle, no grant
+            end else if (bus_grant || br_s[1]) begin
                 bus_grant <= br_s[1];             // grant only between cycles; release when BR drops
                 buf2_v <= 1'b0;
             end else if (!cpu_as_n) begin
@@ -207,12 +236,20 @@ module falcon_bus #(
                     else begin
                         mem_a <= mem_a_c; mem_we <= mem_we_c;
                         mem_be <= mem_be_c; mem_wdata <= mem_wdata_c;
-                        mem_rd2 <= long_rd || wb_rd2; rd2_pend <= long_rd || wb_rd2; buf2_a <= {is_tt, a24[23:2], 1'b1}; // A1=0 -> A+2
+                        mem_w2 <= is_tt && !cpu_rw; mem_wdata2 <= cpu_dout[15:0]; mem_be2 <= {l_lmd, l_lld}; cyc_tt <= is_tt;
+                        mem_rd2 <= is_tt ? cpu_rw : (long_rd || wb_rd2); rd2_pend <= !is_tt && (long_rd || wb_rd2); buf2_a <= {is_tt, a24[23:2], 1'b1}; // A1=0 -> A+2
                         rd2_lng <= long_rd;
                         a_eq <= {is_tt, a24[23:1]} == buf2_a;
                         // 4-phase: do not raise req while a leftover ack is still high
-                        if (buf_chk) state <= S_CHK;
+                        lb_eq <= a24[23:4] == lb_a; lb_sel <= a24[3:2];
+                        if (is_tt && cpu_rw) begin lb_a <= a24[23:4]; lb_v <= 1'b1; end
+                        if (is_tt && !cpu_rw && a24[23:4] == lb_a) lb_v <= 1'b0;
+                        if (is_tt && cpu_rw && lb_v) state <= S_TTCHK;
+                        else if (buf_chk && !is_tt) state <= S_CHK;
                         else if (mem_ack_s) state <= S_WAITACK;
+                        else if (is_tt && !cpu_rw) begin   // TT2 posted write: zero wait states
+                            mem_req <= 1'b1; wpend <= 1'b1; cpu_dsack_n <= 2'b00; state <= S_WEND;
+                        end
                         else begin mem_req <= 1'b1; state <= S_MEM; end
                     end
                 end else if (is_cart) begin cpu_din <= 32'hFFFFFFFF; cpu_dsack_n <= 2'b01; state <= S_END; end
@@ -227,9 +264,15 @@ module falcon_bus #(
                 cpu_din <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; mem_rd2 <= 1'b0; state <= S_END;
             end else if (mem_ack_s) state <= S_WAITACK;
             else begin mem_req <= 1'b1; state <= S_MEM; end
+            S_TTCHK: if (lb_eq && mem_lb_ok) begin   // TT2 line buffer hit: 32-bit, no SDRAM slot
+                cpu_din <= mem_lb[127 - 32 * lb_sel -: 32]; cpu_dsack_n <= 2'b00; mem_rd2 <= 1'b0; state <= S_END;
+            end else if (mem_ack_s) state <= S_WAITACK;
+            else begin mem_req <= 1'b1; state <= S_MEM; end
             S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; state <= S_MEM; end
             S_MEM: if (mem_ack_s) begin
-                mem_req <= 1'b0; cpu_din <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01; state <= S_END;
+                mem_req <= 1'b0; state <= S_END;
+                if (cyc_tt) begin cpu_din <= {mem_rdata_s, mem_rdata2}; cpu_dsack_n <= 2'b00; end   // TT2: 32-bit port
+                else begin cpu_din <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01; end
             end
             S_IO: begin
                 io_wdata <= cpu_dout[31:16];
@@ -252,6 +295,7 @@ module falcon_bus #(
             end
             default: state <= S_IDLE;
         endcase
+        if (!reset && wpend && mem_ack_s) begin mem_req <= 1'b0; wpend <= 1'b0; end   // TT2: posted write taken
         // BLI-11h C5: buf2 lifetime (after the case so it wins over the S_END capture)
         if (!reset) begin
             b_idle <= (state == S_IDLE && cpu_as_n) ? (b_idle == BUF_IDLE ? b_idle : b_idle + 3'd1) : 3'd0;

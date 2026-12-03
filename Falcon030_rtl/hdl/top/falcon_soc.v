@@ -130,6 +130,11 @@ module falcon_soc (
     wire        mem_ack32;            // SDR-1: clk_32 copies of the CPU-port ack / data (blitter, write watch)
     wire [15:0] mem_rdata32;
     wire        mem_rd2;
+    wire        mem_w2;               // TT2: 32-bit TT-RAM write (second word)
+    wire [15:0] mem_wdata2;
+    wire [1:0]  mem_be2;
+    wire [127:0] mem_lb;              // TT2: TT-RAM line buffer
+    wire        mem_lb_ok;
     wire        ext_wr_tog;   // BLI-11h: arbiter DMA/loader write slot toggle -> falcon_bus buf2 invalidate
 
     wire        ld_req, ld_ack;
@@ -248,6 +253,8 @@ module falcon_soc (
         .ld_req(use_ld), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
         .cpu_rd2(!blt_g_c && cpu_run && mem_rd2),
+        .cpu_w2(!blt_g_c && mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
+        .cpu_lb(mem_lb), .cpu_lb_ok(mem_lb_ok),
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q)
@@ -327,6 +334,7 @@ module falcon_soc (
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
         .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
+        .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_lb(mem_lb), .mem_lb_ok(mem_lb_ok),
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
