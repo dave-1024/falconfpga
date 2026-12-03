@@ -20,7 +20,7 @@ Flash 0 holds **SCSI1b** (falcon `ce60a66`, 3 Dec 2026): IDE1 plus the Falcon SC
 disk images, SCSI IDs 0-6 (the Falcon itself is ID 7). INQUIRY vendor/product/revision
 come from `falcon.ini` (`scsi0_vendor=` and friends). The register-level behaviour was
 checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c`. `$FF8780` (the TT 5380)
-bus-errors, as on a real Falcon. EmuTOS 1.3 UK, with SCSI ID 0 (`/sd/scsi0_48m.img`) and
+bus-errors, as on a real Falcon. EmuTOS 1.4 UK, with SCSI ID 0 (`/sd/scsi0_48m.img`) and
 IDE0 both mounted, listed D: next to C:, read README.TXT, and copied a file from C: to D:
 (byte-exact when read back from the image; still there after a cold boot from flash).
 TOS 4.04 boots with SCSI present; HDX / HDDRIVER has not been tried yet. User guides:
@@ -34,7 +34,7 @@ Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, TNS=0. clk_cpu030 Fmax **16.801
 (16 MHz floor). CPU cycle counts are unchanged. Previous flash 0 was IDE1.
 
 Earlier status: flash 0 held **IDE1** (falcon `d70111a`, 3 Dec 2026): DMA1b plus the Falcon IDE
-interface at `$FFF00000` (`hdl/peri/falcon_ide.v`). EmuTOS 1.3 UK listed C:, read README.TXT,
+interface at `$FFF00000` (`hdl/peri/falcon_ide.v`). EmuTOS 1.4 UK listed C:, read README.TXT,
 and copied a file to C:. Helper **falcon2** (`falcon2, Dec  2 2026 23:15:10`). Written 3 Dec
 2026, 00:11-00:14 UK with op 53 (end `0x0488200`), verified with op 66. Bitstream
 `falcon_IDE1.fs`, md5 `fd5bf70dc94ec76ca021549bd7b9d0f9`, clk_cpu030 Fmax **16.302 MHz**.

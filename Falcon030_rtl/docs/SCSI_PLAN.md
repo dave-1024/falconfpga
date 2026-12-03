@@ -124,7 +124,7 @@ An image picked in F12 `SCSI N:` answers on ID N unless a `scsiN_unit=` line mov
 - Test image `/sd/scsi0_48m.img`: 50,061,312 bytes, MBR + FAT16 at LBA 63, label FALCONSCSI,
   README.TXT (63 bytes). Made with the IDE image script at 48 MB. Nothing on the card was
   overwritten; `falcon.ini` was not edited.
-- EmuTOS 1.3 UK (`etos512uk.img`), SCSI ID 0 + IDE0 both mounted: DISK D appears next to DISK C.
+- EmuTOS 1.4 UK (`etos512uk.img`), SCSI ID 0 + IDE0 both mounted: DISK D appears next to DISK C.
   D:\ lists README.TXT and the text shows correctly; GB608B31.PRG (107,586 bytes) copied C: -> D:
   from the desktop; read back from the SD image byte-exact (CRC32 `aeb1463d`). After the core was
   written to flash 0 and cold-booted, D: still shows both files (107,649 bytes used in 2 items).

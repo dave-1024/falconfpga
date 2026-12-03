@@ -52,7 +52,7 @@ is retired for now.
 Flash 0 holds **IDE1** (md5 `fd5bf70dc94ec76ca021549bd7b9d0f9`, falcon `d70111a`, merged to `main`):
 DMA1b plus the Falcon IDE at `$F00000`. Helper **falcon2** is at 0x600000 (md5
 `bceae4867df15e411aebd7f6aed6aabe`). YM2149 and DMA sound play over HDMI (Sound out defaults to HDMI,
-`var A=1`). EmuTOS 1.3 UK, with a FAT16 image on the SD card, listed C:, read and wrote a file
+`var A=1`). EmuTOS 1.4 UK, with a FAT16 image on the SD card, listed C:, read and wrote a file
 (checked on the board, 3 Dec 2026). TOS 4.04 + HDX has not been tried yet. Helper uploads no longer
 jam the card, and fragmented floppy images mount reliably. All the standard Falcon screen modes
 work on RGB and VGA, including a 320×200 true-colour GEM desktop; the debug rows are off;
