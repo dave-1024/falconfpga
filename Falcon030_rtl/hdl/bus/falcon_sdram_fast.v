@@ -81,6 +81,7 @@ module falcon_sdram_fast #(
     input  wire        cpu_w2,          // TT2: 32-bit TT-RAM write: also write cpu_d2/cpu_be2 to A+2 in the same slot
     input  wire [15:0] cpu_d2,
     input  wire [1:0]  cpu_be2,
+    output reg         cpu_eack,        // TT5b: TT read early ack, 5 clk_sd before cpu_q2/cpu_ack (falcon_bus early DSACK)
     output reg         cpu_ack,         // clk_sd (falcon_bus)
     output reg  [15:0] cpu_q,           // clk_sd, valid with cpu_ack
     output reg  [15:0] cpu_q2,          // clk_sd, valid one clk_sd after cpu_ack (TT-RAM read: valid with cpu_ack)
@@ -180,7 +181,9 @@ module falcon_sdram_fast #(
     wire take_vid = vreq_r && !vack;
     wire take_dma = dreq_r && !dack;
     wire take_ld  = lreq_r && !lack;
-    wire take_cpu = creq_r && !cpu_ack;
+    // TT5b: early DSACK lets the CPU start the next request before this slot's cpu_ack, so block a second TT slot.
+    reg  tt_inslot = 1'b0;
+    wire take_cpu = creq_r && !cpu_ack && !tt_inslot;
 
     // ---- init / refresh / slot state ----
     reg [14:0] icnt = 15'd0;
@@ -254,13 +257,14 @@ module falcon_sdram_fast #(
         if (dack && !dreq_r) dack <= 1'b0;
         if (lack && !lreq_r) lack <= 1'b0;
         if (cpu_ack && !creq_r) cpu_ack <= 1'b0;
+        if (cpu_eack && !creq_r) cpu_eack <= 1'b0;
 
         if (rst) begin
             icnt <= 15'd0; istep <= 4'd0; ready <= 1'b0; busy <= 1'b0; sc <= 3'd0;
             reftmr <= 9'd0; ref_pend <= 1'b0; win <= W_NONE; rp0 <= 5'd0; rp1 <= 5'd0;
             lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wo <= 3'd0; lf_pdone <= 1'b0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
             vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; ext_wr_tog <= 1'b0;
-            ttp <= 5'd0; s_ttr <= 1'b0; tt_n <= 1'b0;
+            ttp <= 5'd0; s_ttr <= 1'b0; tt_n <= 1'b0; tt_inslot <= 1'b0; cpu_eack <= 1'b0;
         end else if (!ready) begin
             // power-up: NOP wait, PRECHARGE ALL, 2 x AUTO REFRESH, LOAD MODE
             icnt <= icnt + 15'd1;
@@ -316,6 +320,7 @@ module falcon_sdram_fast #(
                 if (sc == 4'd3 && win != W_NONE && s_ttr) begin
                     cmd_f <= CMD_RD; sa <= {4'b0000, s_col + 9'd1}; sb <= s_ba;
                     ttp[0] <= 1'b1;
+                    cpu_eack <= 1'b1;   // TT5b: cpu_q2/cpu_ack follow 5 clk_sd later (ttp[4] of this READ)
                 end
                 if (sc == 4'd3 && win != W_NONE && s_we && s_w2) begin
                     cmd_f <= CMD_WR; sa <= {4'b0000, s_col + 9'd1}; sb <= s_ba;
@@ -360,6 +365,7 @@ module falcon_sdram_fast #(
                     s_be <= cbe_r; s_d <= cd_r;
                     s_w2 <= cwe_r && cw2_r && ca_r[24]; s_d2 <= cd2_r; s_be2 <= cbe2_r;   // TT2: TT-RAM only
                     s_ttr <= !cwe_r && ca_r[24];
+                    tt_inslot <= !cwe_r && ca_r[24];
                     tt_n <= 1'b0;
                     cmd_f <= CMD_ACT; sa <= rowof(ca_r[23:1]); sb <= ca_r[24:23];   // TT1: bank = {A24, A23}
                     s_col <= colof(ca_r[23:1]); s_ba <= ca_r[24:23];
@@ -380,7 +386,7 @@ module falcon_sdram_fast #(
             if (ttp[4]) begin
                 tt_n <= ~tt_n;
                 if (!tt_n) cpu_q <= dq_in;
-                else begin cpu_q2 <= dq_in; cpu_ack <= 1'b1; end
+                else begin cpu_q2 <= dq_in; cpu_ack <= 1'b1; tt_inslot <= 1'b0; end
             end
             // read data hand-off (pin READ+4; dq_in was sampled on pin READ+3)
             if (rp0[4]) begin

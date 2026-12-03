@@ -48,6 +48,7 @@ module falcon_bus #(
     output reg         mem_w2,        // TT2: 32-bit TT-RAM write, second word (A+2) in the same SDRAM slot
     output reg  [15:0] mem_wdata2,    // TT2: D15:0 -> word A+2
     output reg  [1:0]  mem_be2,       // TT2: {LMD, LLD}
+    input  wire        mem_eack,      // TT5b: TT read early ack (clk_sd): cpu_q/cpu_q2 are written >= 1 clk_sd before the NEXT clk_cpu edge
     input  wire        ext_wr_tog,    // BLI-11h: clk32 toggle per arbiter DMA/loader write slot (invalidates buf2)
     // IO byte/word port to the peripherals (falcon_io.v)
     output wire        io_cyc,        // valid IO cycle in progress (whitelisted)
@@ -144,7 +145,14 @@ module falcon_bus #(
     assign io_cyc    = (state == S_IO) || io_wr;
 
     localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
-               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7;
+               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8;
+    // TT5b (3 Dec 2026, EXPERIMENTAL, TT-RAM only): early DSACK for TT-RAM reads, as the MC68030 async bus allows (UM 7.3.1,
+    // 7.2.4: DSACKx is recognised at the falling edge of S2, the data is latched at the falling edge of S4, one clock later;
+    // spec #31 DSACKx asserted to data valid). The controller raises mem_eack 5 clk_sd (one clk_cpu) before it writes the
+    // second word, so DSACK 00 goes out on the clock that sees mem_eack (S_MEM -> S_TTD) and cpu_din is loaded on the next
+    // clock (S_TTD), before the S4 falling-edge latch. A TT long read is 5 clk_cpu (AS->DSACK 4) instead of TT3's 6
+    // (AS->DSACK 5). The TT5 fast slot start (4 clk_cpu) failed the clk_cpu030 >= 16 MHz gate and was dropped. ST-RAM,
+    // ROM and IO cycles are unchanged.
     // BUS-1 (25 Nov 2026): mem_ack and mem_rdata are clk32 registers (the arbiter ack and sdram.v dout,
     // written on the same phase-4 edge) and clk_cpu rises on a clk32 edge, so they are sampled directly
     // (timed clk32 -> clk_cpu path, one clk32 = 31.25 ns) without the old extra mem_ack_s stage.
@@ -253,10 +261,15 @@ module falcon_bus #(
             end else if (mem_ack_s) state <= S_WAITACK;
             else begin mem_req <= 1'b1; state <= S_MEM; end
             S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; state <= S_MEM; end
-            S_MEM: if (mem_ack_s) begin
+            S_MEM: if (cyc_tt) begin
+                // TT5b: TT-RAM read (TT writes are posted, never here): DSACK 00 on mem_eack, the long one clock later
+                if (mem_eack) begin cpu_dsack_n <= 2'b00; state <= S_TTD; end
+            end else if (mem_ack_s) begin
                 mem_req <= 1'b0; state <= S_END;
-                if (cyc_tt) begin cpu_din <= {mem_rdata_s, mem_rdata2}; cpu_dsack_n <= 2'b00; end   // TT2: 32-bit port
-                else begin cpu_din <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01; end
+                cpu_din <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01;
+            end
+            S_TTD: begin   // TT5b: mem_ack and both words are in (by construction of mem_eack): 32-bit port data
+                cpu_din <= {mem_rdata_s, mem_rdata2}; mem_req <= 1'b0; state <= S_END;
             end
             S_IO: begin
                 io_wdata <= cpu_dout[31:16];

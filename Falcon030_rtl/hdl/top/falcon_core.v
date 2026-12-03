@@ -25,6 +25,7 @@ module falcon_core (
     output wire        mem_w2,          // TT2: 32-bit TT-RAM write, second word
     output wire [15:0] mem_wdata2,
     output wire [1:0]  mem_be2,
+    input  wire        mem_eack,        // TT5b: TT read early ack
     input  wire        ext_wr_tog,      // BLI-11h: clk32 toggle per DMA/loader SDRAM write slot
     // clk_32 peripheral sub-bus (MFP, ACIAs, floppy DMA/FDC)
     output wire        p_sel_mfp, p_sel_acia, p_sel_dma, p_sel_dmaaddr,
@@ -285,7 +286,7 @@ module falcon_core (
         .cpu_a(cpu_a), .cpu_dout(cpu_dout), .cpu_din(cpu_din), .cpu_as_n(cpu_as_n), .cpu_ds_n(cpu_ds_n),
         .cpu_rw(cpu_rw), .cpu_siz(cpu_siz), .cpu_fc(cpu_fc), .cpu_dsack_n(cpu_dsack_n), .cpu_berr_n(cpu_berr_n),
         .cpu_avec_n(cpu_avec_n), .cpu_ciin_n(cpu_ciin_n), .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
-        .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2),
+        .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_eack(mem_eack),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be), .mem_wdata(mem_wdata),
         .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .io_cyc(io_cyc), .io_a(io_a), .io_uds(io_uds), .io_lds(io_lds), .io_rw(io_rw), .io_wr(io_wr), .io_wdata(io_wdata),
