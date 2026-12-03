@@ -59,6 +59,16 @@ some VGA frames the on-screen settings menu is still open on top of the test pat
 modes are in the current SCSI1b build. The earlier full run (all 18 RGB and 16 VGA modes) is in
 [the screen-mode plan](Falcon030_rtl/docs/screen_modes_plan.md).
 
+![All 21 RGB screen modes EmuTOS offers on the Falcon core](docs/img/etos_modes_rgb.png)
+
+Real capture from the board's HDMI output, 3 Dec 2026: all 21 RGB modes EmuTOS offers on the
+Falcon core, all working.
+
+![All 19 VGA screen modes EmuTOS offers on the Falcon core](docs/img/etos_modes_vga.png)
+
+Real capture from the board's HDMI output, 3 Dec 2026: all 19 VGA modes EmuTOS offers on the
+Falcon core, all working.
+
 ![FrontBench's end-of-run result screen: 1963 Frames, 1963 lastcount](docs/img/frontbench_result_YM1.png)
 
 FrontBench's result screen at the end of a full run: **1963 Frames / 1963 lastcount**. Taken from
@@ -77,7 +87,8 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - **TOS alert boxes** (the small message boxes with buttons, such as "Save Desktop?") show their
   text and buttons correctly.
 - **EmuTOS** (the free replacement for TOS) 1.4, 512 KB version, boots to the desktop, and its
-  alert boxes work too.
+  alert boxes work too. It has been tested in every screen mode it offers (RGB and VGA, 2 colours
+  to true colour, including the ST-compatible modes).
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu's Reset option does not work yet.
 - A **Falcon-only helper** ("falcon3"), the small program that looks after the SD card, the menu
@@ -94,7 +105,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - **Reading and writing the SD card** both work.
 - **IDE hard disk.** A hard-disk image on the SD card is presented as a real IDE drive (the
   Falcon's internal IDE port). EmuTOS sees it as drive C:, can list it, read a file, and write a
-  file (checked on the board, 3 December 2026, with EmuTOS 1.3 UK and a FAT16 image). TOS 4.04
+  file (checked on the board, 3 December 2026, with EmuTOS 1.4 UK and a FAT16 image). TOS 4.04
   sees the hardware, but the usual Atari hard-disk tools (HDX / AHDI / HDDRIVER) have not been
   tried yet. You can set the drive name in `falcon.ini`, because some of those tools expect a
   particular name. A short guide: [Using a hard-disk image (IDE)](Falcon030_rtl/docs/IDE.md).
@@ -102,7 +113,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   Falcon's SCSI-2 port, an NCR 5380 reached through the DMA chip). Up to seven drives can be
   attached, with SCSI IDs 0 to 6 (the Falcon itself is ID 7). EmuTOS sees a SCSI disk as drive
   D: next to the IDE drive C:, can list it, read a file, and write a file that is still there
-  after a cold boot (checked on the board, 3 December 2026, with EmuTOS 1.3 UK and a FAT16
+  after a cold boot (checked on the board, 3 December 2026, with EmuTOS 1.4 UK and a FAT16
   image). TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
@@ -138,8 +149,6 @@ This is a map of the work, not a timetable.
 
 - **HDX / HDDRIVER test** on TOS 4.04, for both **IDE** and **SCSI**, to confirm that original
   Atari hard-disk tools work with the new ports (drive names are settable in `falcon.ini`).
-- **EmuTOS screen-mode check.** A screenshot of each EmuTOS screen mode, to confirm the modes
-  already checked under TOS 4.04.
 - **FreeMiNT on IDE / SCSI.** Boot the FreeMiNT / TeraDesk image from a hard-disk file on the
   IDE or SCSI port (it was previously used on the ST core).
 - **16 MB TT-RAM switch** (experimental, off by default). A helper / `falcon.ini` switch for
