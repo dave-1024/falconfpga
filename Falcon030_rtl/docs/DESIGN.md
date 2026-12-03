@@ -43,8 +43,8 @@ at the top.
 | HD density select | real (latch) | $FF860E (Falcon: bit 0/1 = HD) to the FDC clock select |
 | YM2149 | stub | `hdl/peri/falcon_ym_stub.v`: register store and readback; port A drives drive/side select |
 | Blitter | stub | $FF8A00-$FF8A3D latch (TOS 4.04 probes it; no blits) |
-| IDE | stub | ONE interface at $F00000-$F0003F answers, no device (status 0); other IDE addresses BERR |
-| SCSI/ACSI | stub | NCR5380 latch at $FF8780 (bus free, selection times out), ACSI: no target |
+| IDE | real (IDE1) | `hdl/peri/falcon_ide.v`, one interface at $F00000-$F0003F, two ATA devices, SD image slots 2/3; IDENTIFY strings from the helper (sysctrl command 11). Blueprint: Hybrid030 `falcon_ide.c`. Other IDE addresses BERR |
+| SCSI-2 | stub | NCR5380 latch at $FF8780 (bus free, selection times out). The Falcon has no ACSI port (that was an ST interface) |
 | DSP 56001 host | stub | $FFA200-$FFA207, ISR reads TXDE/TRDY |
 | Sound DMA / codec / crossbar | stub | $FF8900-$FF897F latch, no playback |
 | SCC, joypads | stub | latch / reads $FF |
@@ -218,7 +218,7 @@ The Falcon has one floppy drive and no second floppy port. `fdc1772.v` and `dma.
 `{1'b1, ~porta[1]}` so B: never answers); side from port A bit 0; image slot 0 only from the helper
 (`sd_img_mounted[0]`); HD/DD density from the $FF860E latch (bits 1:0 = 11 HD), fed to the FDC as its
 clock select and reported back on read. DMA is the sector-count/address DMA at $FF8604-$FF860D, its RAM side on
-the SDRAM arbiter. ACSI in `dma.v` gets no images (stub).
+the SDRAM arbiter. The Falcon has no ACSI port; the leftover ACSI path in `dma.v` gets no images.
 
 ## Blitter ($FF8A00-$FF8A3F)
 

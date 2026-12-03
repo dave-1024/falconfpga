@@ -3,7 +3,7 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash DMA1b build is in
+in-flight development and are not for building. A ready-to-flash IDE1 build is in
 [`falcon_built/`](../falcon_built/). The previous ST-era front page, including its screenshots, is
 kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon core got here:
 [FALCON_HISTORY.md](FALCON_HISTORY.md).
@@ -15,9 +15,10 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
   build guide (switches, defaults, flash map).
 - [TOS_COMPAT.md](TOS_COMPAT.md): which TOS versions work on the retired ST core. The Falcon
   loads TOS 4.04 from the SD card.
-- Current flash: Falcon build **DMA1b** (2 Dec 2026), helper **falcon1c**, clk_cpu030 16.056 MHz:
-  YM2149 and DMA sound over HDMI, the sound crossbar, the HDMI picture buffer in DDR3, all standard
-  screen modes and the SD write fix. See the top [README](../README.md) and
+- Current flash: Falcon build **IDE1** (3 Dec 2026), helper **falcon2**, clk_cpu030 16.302 MHz:
+  YM2149 and DMA sound over HDMI, the sound crossbar, IDE (EmuTOS + FAT image checked; TOS 4.04 +
+  HDX not yet), the HDMI picture buffer in DDR3, all standard screen modes and the SD write fix.
+  See the top [README](../README.md), the [IDE user guide](../Falcon030_rtl/docs/IDE.md) and
   [`falcon_built/`](../falcon_built/).
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
   items that still apply to the Falcon are also listed on the root README.
@@ -47,11 +48,13 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 - Blitter: [BLITTER_SHARED_DIAG.md](BLITTER_SHARED_DIAG.md).
 - Falcon v1 design note: [Falcon030_rtl/docs/DESIGN.md](../Falcon030_rtl/docs/DESIGN.md).
   DMA sound: [Falcon030_rtl/docs/DMA_SOUND_PLAN.md](../Falcon030_rtl/docs/DMA_SOUND_PLAN.md).
+  IDE user guide: [Falcon030_rtl/docs/IDE.md](../Falcon030_rtl/docs/IDE.md); design notes:
+  [Falcon030_rtl/docs/IDE_PLAN.md](../Falcon030_rtl/docs/IDE_PLAN.md).
 
 ## Helper (AE350) and debugging
 - [ST_HELPER.md](../Atarist_030_wip/docs/ST_HELPER.md), [../Falcon030_rtl/helper/README.md](../Falcon030_rtl/helper/README.md),
   [notes/SPI_SDC.md](../Atarist_030_wip/docs/notes/SPI_SDC.md).
-- The helper source is `Falcon030_rtl/helper/` (helper "falcon1c", 2 Dec 2026). The old ST helper copy in
+- The helper source is `Falcon030_rtl/helper/` (helper "falcon2", 3 Dec 2026). The old ST helper copy in
   `Atarist_030_wip/helper_fw/` was removed; it is still in the git history (before merge 99d292b).
 - [SD_WRITE_DEBUG.md](../Atarist_030_wip/docs/SD_WRITE_DEBUG.md), [DIAG_OVERLAY.md](../Atarist_030_wip/docs/DIAG_OVERLAY.md), [notes/DEBUG2.md](../Atarist_030_wip/docs/notes/DEBUG2.md).
 

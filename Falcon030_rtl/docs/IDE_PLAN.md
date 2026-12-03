@@ -46,7 +46,7 @@ partitions on its own, with an image made on Linux. HDX/AHDI comes after that.
 - Other offsets in the window read `$FF`/`$FFFF`, writes ignored. Outside `$F00000-$F0003F`
   `falcon_bus` still bus-errors (EmuTOS probes for a second interface and must get a BERR).
 - Absent selected device: registers read `$00` (never `$FF`, which looks like BSY forever).
-- **Interrupt:** INTRQ, gated by nIEN, wired-OR with the FDC/ACSI interrupt onto **MFP GPIP5**
+- **Interrupt:** INTRQ, gated by nIEN, wired-OR with the floppy interrupt onto **MFP GPIP5**
   (active low at the MFP), like the real Falcon. Set on read-block ready, write-block taken,
   completion and abort; cleared by reading status (+$1D), writing a command, or reset.
 - **Reset:** power-on and SRST give the ATA signature (sector count 1, sector 1, cylinder 0,

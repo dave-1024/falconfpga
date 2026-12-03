@@ -10,7 +10,7 @@ is retired for now.
 
 
 ## Repo layout and key docs
-- `Falcon030_rtl/`: the Falcon core. Build and flash from **main** (`gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only). Other branches are in-flight development and are not for building. Helper source (falcon1c, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
+- `Falcon030_rtl/`: the Falcon core. Build and flash from **main** (`gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only). Other branches are in-flight development and are not for building. Helper source (falcon2, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
 - `Atarist_030_wip/`: the ST/STE 68030 core, retired for now. Main build was `build_st_helper.tcl` (cart off, no SD debug);
   `debug_builds/` (e.g. `build_st_helper_hdn.tcl` = main + `SD_WRITE_DEBUG`), `build_legacy/` (retired scripts).
 - Docs: [`handoff/CONTEXT.md`](handoff/CONTEXT.md) (state, next steps) · `Atarist_030_wip/docs/TODO.md` (work order) ·
@@ -48,22 +48,25 @@ is retired for now.
 - Main tcl = board build; variants in `debug_builds/`, retired in `build_legacy/`.
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 
-## Current state (2 Dec 2026)
-Flash 0 holds **DMA1b** (md5 `b5dec0914827cabbc52c3103f3b66763`, `b675cab`, merged to `main`):
-YM1 plus Falcon DMA sound and the sound crossbar, with real Falcon sample rates. Helper
-**falcon1c** is at 0x600000. YM2149 and DMA sound play over HDMI (Sound out defaults to HDMI,
-`var A=1`). Helper uploads no longer jam the card, and fragmented floppy images mount reliably.
-All the standard Falcon screen modes work on RGB and VGA, including a 320×200 true-colour GEM
-desktop; the debug rows are off; clk_cpu030 Fmax **16.056 MHz**; cycle counts unchanged; bitstream
-end `0x0497A00`. FreeMiNT 1.19 boots (MMU test passed). Linux does not (the loader starts, then
-returns). The F12 menu's Reset option does not work yet. Sound playback is done (DMA at
-49170/24585/12292 Hz, YM, and YM sample playback, checked on the board). Analogue out and
-48 kHz resampling are parked (2 Dec 2026): sound is HDMI only; revisit 48 kHz only if a
-display has problems. Next after the TRAKPLAY crash investigation: recording with a built-in
-test tone (500 Hz / 1 kHz, one tone per channel, F12 option to swap left/right); the board
-has no audio input. The DSP is separate, later. Then IDE and SCSI, then overscan and custom
-resolutions. Ready-to-flash zip:
-`falcon_built/falconfpga_tang138k_DMA1b_2026-12-02.zip`. Earlier the same day: **YM1** (md5
+## Current state (3 Dec 2026)
+Flash 0 holds **IDE1** (md5 `fd5bf70dc94ec76ca021549bd7b9d0f9`, falcon `d70111a`, merged to `main`):
+DMA1b plus the Falcon IDE at `$F00000`. Helper **falcon2** is at 0x600000 (md5
+`bceae4867df15e411aebd7f6aed6aabe`). YM2149 and DMA sound play over HDMI (Sound out defaults to HDMI,
+`var A=1`). EmuTOS 1.3 UK, with a FAT16 image on the SD card, listed C:, read and wrote a file
+(checked on the board, 3 Dec 2026). TOS 4.04 + HDX has not been tried yet. Helper uploads no longer
+jam the card, and fragmented floppy images mount reliably. All the standard Falcon screen modes
+work on RGB and VGA, including a 320×200 true-colour GEM desktop; the debug rows are off;
+clk_cpu030 Fmax **16.302 MHz**; cycle counts unchanged; bitstream end `0x0488200`. FreeMiNT 1.19
+boots (MMU test passed). Linux does not (the loader starts, then returns). The F12 menu's Reset
+option does not work yet. Sound playback is done (DMA at 49170/24585/12292 Hz, YM, and YM sample
+playback, checked on the board). Analogue out and 48 kHz resampling are parked (2 Dec 2026): sound
+is HDMI only; revisit 48 kHz only if a display has problems. Next: SCSI-2 (the Falcon's SCSI-2 port,
+same approach as IDE), then the HDX/AHDI test on TOS 4.04, then recording with a built-in test tone
+(500 Hz / 1 kHz, one tone per channel, F12 option to swap left/right); the board has no audio input.
+The DSP is separate, later, then overscan and custom resolutions. The Falcon has no ACSI port.
+User guide: `Falcon030_rtl/docs/IDE.md`. Ready-to-flash zip:
+`falcon_built/falconfpga_tang138k_IDE1_2026-12-03.zip`. Earlier: **DMA1b** (2 Dec 2026, md5
+`b5dec0914827cabbc52c3103f3b66763`, helper falcon1c, Fmax 16.056 MHz, end `0x0497A00`); **YM1** (md5
 `fca166f2eae47df02d0cca00436db01f`); **SD1** (md5 `01753cef74b0829b9526f0496453b2df`, end
 `0x0487700`, helper falcon1b, Fmax 16.556 MHz); **M1f** (md5 `210dea44eb359bbc767f3733b6c82ef8`);
 **F1b** (md5 `6dce60e91893f949f53170cd5d795961`): the HDMI frame buffer is in DDR3 (RGB-monitor

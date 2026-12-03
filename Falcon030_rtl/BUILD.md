@@ -40,7 +40,7 @@ Project overview: the top [README](../README.md). Technical status:
 2. **Gowin Programmer** (`programmer_cli`), which comes with Gowin EDA.
 3. **git**, to download the code.
 4. Your own **TOS 4.04** image (512 KB). Atari TOS is not in this repository.
-5. To build the **helper** firmware ("falcon1c", the Falcon-only helper; needed once if your board
+5. To build the **helper** firmware ("falcon2", the Falcon-only helper; needed once if your board
    still has an older helper, otherwise optional):
    - The **Andes AST v5.1.1** toolchain (`nds32le-elf-newlib-v5`), from GitHub
      `andestech/Andes-Development-Kit`, release `ast-v5_1_1-release-linux`.
@@ -118,11 +118,12 @@ fails, do not flash the result.
 ## 4. Build the helper (optional)
 
 The helper is a small program that lives on the board. It looks after the SD card, floppy
-images, USB keyboard and mouse, and the F12 on-screen menu. The current helper is **falcon1c**
-(2 Dec 2026, Falcon-only; it keeps the console commands to hold and release the left mouse
-button, and it includes a fix from the FPGA-Companion project so floppy images that are split
-into many pieces on the card still mount reliably). If your board has an older helper, build
-and flash falcon1c once. The F12 menu itself needs a core from 30 Nov 2026 or later.
+images, hard-disk images, USB keyboard and mouse, and the F12 on-screen menu. The current helper
+is **falcon2** (3 Dec 2026, Falcon-only; it keeps the console commands to hold and release the
+left mouse button, the fix from the FPGA-Companion project so floppy images that are split into
+many pieces on the card still mount reliably, and adds IDE image mount, `mount tos`, and
+`zfill`). If your board has an older helper, build and flash falcon2 once. The F12 menu itself
+needs a core from 30 Nov 2026 or later; IDE needs this helper and the IDE1 core.
 
 **On Linux:**
 
