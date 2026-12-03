@@ -39,15 +39,16 @@ assign mouse = { mouse_btns, mouse_x, mouse_y };
 // (~980/s) from an 8 bit backlog without saturation, so at normal speeds the
 // backlog passed +127 within ~0.1 s, wrapped to negative and the pointer ran
 // the other way ("slow moves fine, normal moves chaos"). Now: one step every
-// 2^14 clocks (clk32: ~1950/s per axis), one step per 2 USB counts (the
-// remainder is kept), and a backlog that saturates at +-255 counts.
+// 2^14 clocks (clk32: ~1950/s per axis), still one step per USB count (the
+// pointer speed of slow moves is unchanged), and a backlog that saturates at
+// +-255 counts: a very fast move loses some distance instead of reversing.
 // sim/tb_mouse_ikbd.v replays a recorded mouse through the real IKBD.
 reg [13:0] mouse_div;
 reg [3:0] state;
 reg [7:0] command;  
 reg [7:0] device;   // used for joystick
    
-reg [8:0] mouse_x_cnt;   // in USB counts; one quadrature step per 2 counts
+reg [8:0] mouse_x_cnt;   // backlog in USB counts, one quadrature step each
 reg [8:0] mouse_y_cnt;
 
 // FalconFPGA: backlog (9 bit signed) + USB count (8 bit signed), clamped to -255..255
@@ -157,26 +158,26 @@ always @(posedge clk) begin
       end else begin // if (data_in_strobe)
         mouse_div <= mouse_div + 14'd1;      
         if(mouse_div == 14'd0) begin
-            if(mouse_x_cnt[8] ? (mouse_x_cnt != 9'h1FF) : (mouse_x_cnt > 9'd1)) begin
+            if(mouse_x_cnt != 9'd0) begin
                 if(mouse_x_cnt[8]) begin
-                    mouse_x_cnt <= mouse_x_cnt + 9'd2;
+                    mouse_x_cnt <= mouse_x_cnt + 9'd1;
                     // 2 bit gray counter to emulate the mouse's light barriers
                     mouse_x[0] <=  mouse_x[1];
                     mouse_x[1] <= ~mouse_x[0];		  
                 end else begin
-                    mouse_x_cnt <= mouse_x_cnt - 9'd2;
+                    mouse_x_cnt <= mouse_x_cnt - 9'd1;
                     mouse_x[0] <= ~mouse_x[1];
                     mouse_x[1] <=  mouse_x[0];
                 end	    
-            end // if (|mouse_x_cnt| >= 2)
+            end // if (mouse_x_cnt != 0)
 	    
-            if(mouse_y_cnt[8] ? (mouse_y_cnt != 9'h1FF) : (mouse_y_cnt > 9'd1)) begin
+            if(mouse_y_cnt != 9'd0) begin
                 if(mouse_y_cnt[8]) begin
-                    mouse_y_cnt <= mouse_y_cnt + 9'd2;
+                    mouse_y_cnt <= mouse_y_cnt + 9'd1;
                     mouse_y[0] <=  mouse_y[1];
                     mouse_y[1] <= ~mouse_y[0];		  
                 end else begin
-                    mouse_y_cnt <= mouse_y_cnt - 9'd2;
+                    mouse_y_cnt <= mouse_y_cnt - 9'd1;
                     mouse_y[0] <= ~mouse_y[1];
                     mouse_y[1] <=  mouse_y[0];
                 end	    
