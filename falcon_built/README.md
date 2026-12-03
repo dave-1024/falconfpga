@@ -1,14 +1,14 @@
-# FalconFPGA ready-to-flash build (IDE1)
+# FalconFPGA ready-to-flash build (SCSI1b)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is the same combination that was written to the development board and checked there on **3 December 2026**: core build **IDE1**, helper **falcon2**, and a known-working `falcon.ini`. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound works over HDMI and is on by default** (`falcon.ini` `var A=1`, or the F12 **Sound out** setting). **The Falcon's own DMA sound and the sound crossbar also work**, mixed with the YM over HDMI. **IDE hard disk works with EmuTOS** and a FAT-formatted image on the SD card (list, read and write checked on the board). TOS 4.04 + HDX has not been tried yet. FreeMiNT boots. The Falcon's SCSI-2 port and the DSP chip are not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
+This zip is the same combination that was written to the development board and checked there on **3 December 2026**: core build **SCSI1b**, helper **falcon3**, and a known-working `falcon.ini`. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound works over HDMI and is on by default** (`falcon.ini` `var A=1`, or the F12 **Sound out** setting). **The Falcon's own DMA sound and the sound crossbar also work**, mixed with the YM over HDMI. **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT-formatted image on the SD card (list, read and write checked on the board; a SCSI write was still there after a cold boot). TOS 4.04 + HDX / HDDRIVER has not been tried yet. FreeMiNT boots (from a floppy image; a hard-disk boot is still to be tried). The DSP chip is not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core IDE1 is commit `d70111a`; helper falcon2 is in that tree).
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core SCSI1b is commit `ce60a66`; helper falcon3 is in that tree).
 
 ## Contents
 
@@ -16,12 +16,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_IDE1.fs` | The FPGA design (the Falcon core) | 38,043,303 bytes | `fd5bf70dc94ec76ca021549bd7b9d0f9` |
-| `helper_companion_falcon2.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu, IDE images) | 183,840 bytes | `bceae4867df15e411aebd7f6aed6aabe` |
-| `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE lines | 1,049 bytes | `c8fa54378d40830f242b2a5e84df3b79` |
+| `falcon_SCSI1b.fs` | The FPGA design (the Falcon core) | 38,784,596 bytes | `6b518f8264a0be12dcedabb33584becc` |
+| `helper_companion_falcon3.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu, IDE and SCSI images) | 187,824 bytes | `1aacc876a40a2ae4ca5dbaa19e503178` |
+| `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip is the exact file that was written to the board at address `0x600000` on 2 December 2026 (it identifies itself as `falcon2, Dec  2 2026 23:15:10`). It keeps the earlier console commands to hold and release the left mouse button, the fragmented-image fix taken from the FPGA-Companion project, and adds IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), `mount tos` (load another 512 KB TOS/EmuTOS until the next reset, not saved), and `zfill` (pad an uploaded image with zeros). The core is the IDE1 bitstream that was written to flash, verified, and checked on the board on 3 December 2026 (DMA1b plus the Falcon IDE port). When you flash the core, the programmer should report an end address of `0x0488200`, which is below `0x500000`.
+The helper in this zip is the exact file that was written to the board at address `0x600000` on 3 December 2026 (it identifies itself as `falcon3, Dec  3 2026 07:14:22`). It keeps the earlier console commands to hold and release the left mouse button, the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), `mount tos` (load another 512 KB TOS/EmuTOS until the next reset, not saved), and `zfill` (pad an uploaded image with zeros), and adds SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**). The core is the SCSI1b bitstream that was written to flash, verified, and checked on the board on 3 December 2026 (IDE1 plus the Falcon SCSI-2 port). When you flash the core, the programmer should report an end address of `0x049EB00`, which is below `0x500000`.
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -43,8 +43,8 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_IDE1.fs`). It must end **below** `0x500000`. This build ends at `0x0488200`. |
-| `0x600000` | the helper (`helper_companion_falcon2.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
+| `0x000000` | the FPGA design (`falcon_SCSI1b.fs`). It must end **below** `0x500000`. This build ends at `0x049EB00`. |
+| `0x600000` | the helper (`helper_companion_falcon3.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(do not use `0x500000`)* | **Deprecated.** The old ST core kept a TOS image here. The Falcon core does **not** use this slot. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. Leave that area alone. Never flash the helper or TOS here. |
 
 ## Flashing with Gowin Programmer
@@ -71,10 +71,10 @@ Note the "location" number it prints. If you see two, use the first (lower) one.
 
 ### 2. Flash the helper (only if you need to)
 
-Skip this step if the board already has the Falcon helper **falcon2** and it is working (on-screen menu, SD card, keyboard and mouse, and IDE image mount). Do it on a new board, or if the menu / SD / keyboard is not working, or if you still have an older **falcon1**, **falcon1b** or **falcon1c** helper. The IDE build needs this helper.
+Skip this step if the board already has the Falcon helper **falcon3** and it is working (on-screen menu, SD card, keyboard and mouse, and IDE and SCSI image mount). Do it on a new board, or if the menu / SD / keyboard is not working, or if you still have an older **falcon1**, **falcon1b**, **falcon1c** or **falcon2** helper. The SCSI build needs this helper.
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon2.bin --spiaddr 0x600000
+programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon3.bin --spiaddr 0x600000
 ```
 
 Wait for it to say the program and verify succeeded. The helper belongs only at `0x600000`.
@@ -84,15 +84,15 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_IDE1.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_SCSI1b.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x0488200`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x049EB00`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_IDE1.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_SCSI1b.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -124,7 +124,7 @@ Format the card as **FAT**. Put these files in the **root** of the card (not in 
 1. **`TOS404.IMG`** — your own 512 KB TOS 4.04 image, with exactly that file name.
 2. **`falcon.ini`** — the config file from this zip.
 3. Optional **floppy images** (`.st` files). You can mount them from the on-screen menu (Disk A:) or from the helper's text console.
-4. Optional **hard-disk image** (for example `hd0.img`). See [Using a hard-disk image](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/IDE.md). Copy it to the card as a new file; do not overwrite files already there. The `falcon.ini` in this zip has commented `ide0=` / `ide0_model=` lines you can turn on.
+4. Optional **hard-disk images** (for example `hd0.img` for IDE, `scsi0.img` for SCSI). See [Using a hard-disk image (IDE)](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/IDE.md) and [Using a hard-disk image (SCSI)](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/SCSI.md). Copy them to the card as new files; do not overwrite files already there. The `falcon.ini` in this zip has commented `ide0=` and `scsi0=` lines you can turn on.
 
 The `falcon.ini` in this zip is a copy of the file the development board boots with. It was taken from the card, not created with the on-screen "Save settings" item (please do not use "Save settings" or the console `save` command unless you intend to overwrite this file).
 
@@ -141,6 +141,11 @@ option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
 ; ide0=/sd/hd0.img          ; optional IDE master image (raw sectors). See the IDE guide.
 ; ide0_model=QUANTUM FIREBALL
 ; ide0_swap=0
+; scsi0=/sd/scsi0.img       ; optional SCSI ID 0 image (raw sectors). See the SCSI guide.
+; scsi0_vendor=QUANTUM
+; scsi0_product=LPS240S
+; scsi0_rev=SCS1
+; scsi0_wp=0
 ```
 
 - **`drive4=`** is required. TOS is only mounted when this line is present. The on-screen menu's default name alone is not enough.
@@ -150,7 +155,8 @@ option led=0            ; LED: 0 = blink (default), 1 = on, 2 = off
 
   **If your screen has no picture:** some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when HDMI sound is included (this happened on a Dell DVI monitor). Set **Sound out** to **Off** in F12, or put `var A=0` in this file.
 - **`option hotkey=`** must be a **decimal** number. A hex value such as `0x45` is read as 0, and the menu can then no longer be opened. 69 is F12.
-- **`ide0=`** / **`ide1=`** (optional, commented out in this file) attach a hard-disk image at start-up. **`ide0_model=`** is the name a disk tool sees (some original Atari tools, such as HDX, check it). **`ide0_swap=0`** uses the file bytes as they are. A short guide is [Falcon030_rtl/docs/IDE.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/IDE.md).
+- **`ide0=`** / **`ide1=`** (optional, commented out in this file) attach an IDE hard-disk image at start-up. **`ide0_model=`** is the name a disk tool sees (some original Atari tools, such as HDX, check it). **`ide0_swap=0`** uses the file bytes as they are. A short guide is [Falcon030_rtl/docs/IDE.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/IDE.md).
+- **`scsi0=`** .. **`scsi6=`** (optional, commented out in this file) attach a SCSI hard-disk image at start-up as that SCSI ID (0 to 6; the Falcon itself is ID 7). **`scsi0_vendor=`**, **`scsi0_product=`** and **`scsi0_rev=`** are the name a disk tool sees (the SCSI INQUIRY strings). **`scsi0_wp=1`** write-protects the image. A short guide is [Falcon030_rtl/docs/SCSI.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/SCSI.md).
 - Everything after a `;` is a comment. A missing line keeps the default.
 
 Do not put an `atarist.ini` on this card; that file belongs to the retired ST core. Do not delete or overwrite other images already on the card. The helper console has no mkdir, rename, move or delete commands: to reorganise the card, take it out with the board off and do it on a PC. Do not remove the SD card while the board is powered.
@@ -159,8 +165,8 @@ Do not put an `atarist.ini` on this card; that file belongs to the retired ST co
 
 1. Put the SD card in the board, connect HDMI, keyboard and mouse, and power on.
 2. You should get a picture at 640×480. After TOS has been copied from the card, the GEM desktop should appear. The first boot can take a little while.
-3. Press **F12** for the on-screen menu (Disk A:, TOS ROM, Settings, Reset).
-4. The helper also has a text console on the USB serial port (Linux often `/dev/ttyUSB1`, 115200 8N1). Type `help` for the list of commands (`mount ide0`, `ide`, `mount tos` and `zfill` are in this helper).
+3. Press **F12** for the on-screen menu (Disk A:, TOS ROM, IDE, SCSI, Settings, Reset).
+4. The helper also has a text console on the USB serial port (Linux often `/dev/ttyUSB1`, 115200 8N1). Type `help` for the list of commands (`mount ide0`, `ide`, `mount scsi0`, `scsi`, `mount tos` and `zfill` are in this helper).
 
 If the picture is missing after a flash, try a power-cycle, or reload with `--run 1`. If you just flashed, a second reload sometimes brings HDMI up. If TOS never starts, check that `TOS404.IMG` is in the root of the SD card and that `falcon.ini` contains `drive4=/sd/TOS404.IMG`.
 
@@ -169,10 +175,10 @@ If the picture is missing after a flash, try a power-cycle, or reload with `--ru
 This is not a finished product. In this build:
 
 - **YM2149 sound works over HDMI and is on by default** (`var A=1`). Use the F12 menu (Settings > Sound out) or `var A` in `falcon.ini`. If your monitor or an HDMI-to-DVI adapter or cable shows no picture, set Sound out to Off or put `var A=0`. **The Falcon's own DMA sound and the sound crossbar also work** in this build (games, demos and trackers that use DMA playback can be heard, mixed with the YM, over HDMI). Analogue sound from the headphone socket is parked for now; sound is HDMI only.
-- **IDE hard disk works with EmuTOS** and a FAT image on the SD card (checked on the board, 3 December 2026). TOS 4.04 + HDX / AHDI has not been tried yet. The Falcon's **SCSI-2** port and the **DSP** are not ready yet. The Falcon has no ACSI port (that was an ST interface).
+- **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT image on the SD card (checked on the board, 3 December 2026; a SCSI write was still there after a cold boot). Up to seven SCSI drives can be attached, IDs 0 to 6. TOS 4.04 + HDX / HDDRIVER has not been tried yet. The **DSP** is not ready yet. The Falcon has no ACSI port (that was an ST interface).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 - A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.
-- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1 and is still in IDE1). Helper falcon2 also lets floppy images that are split into many pieces on the card mount reliably (a fix taken from the FPGA-Companion project), and can attach a hard-disk image. Helper file uploads have been checked on the board. A large image is much faster to copy onto the card from a PC than to send over the helper console (see the IDE guide).
+- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1 and is still in SCSI1b). Helper falcon3 also lets floppy images that are split into many pieces on the card mount reliably (a fix taken from the FPGA-Companion project), and can attach IDE and SCSI hard-disk images. Helper file uploads have been checked on the board. A large image is much faster to copy onto the card from a PC than to send over the helper console (see the IDE and SCSI guides).
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
@@ -198,6 +204,7 @@ More status, including what works and what is planned, is on the [project front 
 - **The EmuTOS developers**: the optional GPL TOS image
 - **The Hatari developers**: the hybrid debug method (state saves and disassembly)
 - The IDE register model follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (the earlier hybrid Falcon), cross-checked against Hatari and EmuTOS
+- The SCSI port was checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c` (register-level behaviour; nothing was copied from those files)
 - **Aeon & Chris of AURA**: "Atari Falcon Hardware Registers" (version 0.4, 11 April 1993), used as a cross-check for the video chip
 - **Individual Computers**: the ACA1230-55N used as the real-030 instruction oracle
 - **exxos**: GEMBENCH and the ST536 TOS 2.06 images used as test references

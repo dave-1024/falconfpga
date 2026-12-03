@@ -15,21 +15,29 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 ## Status (3 Dec 2026)
 
-Flash 0 holds **IDE1** (falcon `d70111a`, 3 Dec 2026): DMA1b plus the Falcon IDE interface at
-`$FFF00000` (`hdl/peri/falcon_ide.v`), two ATA devices backed by hard-disk images on the SD card
-(slots 2/3). IDENTIFY model/serial/firmware come from `falcon.ini` (`ide0_model=` and friends).
-The register map follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c`, cross-checked against
-Hatari and EmuTOS. EmuTOS 1.3 UK, with a FAT16 image (`/sd/hd0_120m.img`), listed C:, read
-README.TXT, and copied a file to C: (byte-exact when read back from the image). TOS 4.04 + HDX
-has not been tried yet. User guide: [docs/IDE.md](docs/IDE.md). The helper in flash is
-**falcon2** (it identifies itself as `falcon2, Dec  2 2026 23:15:10`): `mount ide0|ide1`,
-`eject`, `ide`, `mount tos`, and `zfill`. Written 3 Dec 2026, 00:11-00:14 UK with op 53
-(start `0x000000`, end `0x0488200`, `< 0x500000`, no bulk erase), verified with op 66
-("Verify Flash successfully"). Bitstream `falcon_IDE1.fs`, md5 `fd5bf70dc94ec76ca021549bd7b9d0f9`,
-helper md5 `bceae4867df15e411aebd7f6aed6aabe`, Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0
-(the first IDE1 place-and-route failed a Videl `vt` RAM-to-`off` path by 0.766 ns; one clk_32
-register stage on those inputs closed it, commit `8e1708e`). clk_cpu030 Fmax **16.302 MHz**
-(16 MHz floor). CPU cycle counts are unchanged. Previous flash 0 was DMA1b.
+Flash 0 holds **SCSI1b** (falcon `ce60a66`, 3 Dec 2026): IDE1 plus the Falcon SCSI-2 port
+(an NCR 5380 reached through the floppy DMA chip, `hdl/peri/falcon_scsi.v`). Up to seven
+disk images, SCSI IDs 0-6 (the Falcon itself is ID 7). INQUIRY vendor/product/revision
+come from `falcon.ini` (`scsi0_vendor=` and friends). The register-level behaviour was
+checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c`. `$FF8780` (the TT 5380)
+bus-errors, as on a real Falcon. EmuTOS 1.3 UK, with SCSI ID 0 (`/sd/scsi0_48m.img`) and
+IDE0 both mounted, listed D: next to C:, read README.TXT, and copied a file from C: to D:
+(byte-exact when read back from the image; still there after a cold boot from flash).
+TOS 4.04 boots with SCSI present; HDX / HDDRIVER has not been tried yet. User guides:
+[docs/IDE.md](docs/IDE.md), [docs/SCSI.md](docs/SCSI.md). The helper in flash is
+**falcon3** (it identifies itself as `falcon3, Dec  3 2026 07:14:22`): `mount scsi0`..`scsi6`,
+`eject`, `scsi`, plus falcon2's IDE mount, `mount tos` and `zfill`. Written 3 Dec 2026,
+07:53-07:56 UK with op 53 (start `0x000000`, end `0x049EB00`, `< 0x500000`, no bulk erase),
+verified with op 66 ("Verify Flash successfully"). Bitstream `falcon_SCSI1b.fs`, md5
+`6b518f8264a0be12dcedabb33584becc`, helper md5 `1aacc876a40a2ae4ca5dbaa19e503178`,
+Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, TNS=0. clk_cpu030 Fmax **16.801 MHz**
+(16 MHz floor). CPU cycle counts are unchanged. Previous flash 0 was IDE1.
+
+Earlier status: flash 0 held **IDE1** (falcon `d70111a`, 3 Dec 2026): DMA1b plus the Falcon IDE
+interface at `$FFF00000` (`hdl/peri/falcon_ide.v`). EmuTOS 1.3 UK listed C:, read README.TXT,
+and copied a file to C:. Helper **falcon2** (`falcon2, Dec  2 2026 23:15:10`). Written 3 Dec
+2026, 00:11-00:14 UK with op 53 (end `0x0488200`), verified with op 66. Bitstream
+`falcon_IDE1.fs`, md5 `fd5bf70dc94ec76ca021549bd7b9d0f9`, clk_cpu030 Fmax **16.302 MHz**.
 
 Earlier status: flash 0 held **DMA1b** (falcon `b675cab`, 2 Dec 2026): YM1 plus Falcon DMA sound (`$FF8900-$FF8925`)
 and the sound crossbar/codec registers (`$FF8930-$FF8943`), in `hdl/peri/falcon_dmasnd.v` on clk_32.
@@ -139,8 +147,8 @@ S8f scored 1954 on the same test.
 - Done (1-2 Dec 2026): the other Falcon screen modes through DDR3 and the SDRAM line-fetch port: 8-word bursts into a
   2-bank line buffer with the next line prefetched (about 10 MB/s to over 35 MB/s). A waiting CPU request goes
   ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
-  counts are identical. All standard RGB and VGA modes work (M1f, still in IDE1). Open: overscan and custom resolutions
-  (register-driven geometry, planned after SCSI-2).
+  counts are identical. All standard RGB and VGA modes work (M1f, still in SCSI1b). Open: overscan and custom resolutions
+  (register-driven geometry, still on the list).
 - Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
 - Done (DMA1b): Falcon DMA sound and the sound crossbar (`falcon_dmasnd.v`), mixed with the YM into HDMI,
   at the Falcon rates 49170 / 24585 / 12292 Hz; YM sample playback also checked on the board.
@@ -151,8 +159,11 @@ S8f scored 1954 on the same test.
   F12 option to swap left/right); the Tang Console has no audio input. The DSP is later and
   separate. Record/ADC and the DSP port remain stubs for now.
 - Done (IDE1): Falcon IDE at `$F00000` (`falcon_ide.v`), EmuTOS + FAT image checked on the board.
-  TOS 4.04 + HDX/AHDI is still to be tried. See [docs/IDE.md](docs/IDE.md).
-- Not yet: SCSI-2 (same approach as IDE, next), recording (planned as above), DSP 56001, Linux (the Atari
+  TOS 4.04 + HDX/AHDI/HDDRIVER is still to be tried. See [docs/IDE.md](docs/IDE.md).
+- Done (SCSI1b): Falcon SCSI-2 (NCR 5380 behind the DMA chip), up to seven disk images,
+  SCSI IDs 0-6. EmuTOS + FAT image checked on the board (HDX / HDDRIVER pending).
+  See [docs/SCSI.md](docs/SCSI.md) and [docs/SCSI_PLAN.md](docs/SCSI_PLAN.md).
+- Not yet: recording (planned as above), DSP 56001, Linux (the Atari
   bootstrap starts, then returns to the TOS 4.04 desktop), the F12 menu's Reset option.
   Analogue output is parked. The Falcon has no ACSI port.
 
@@ -167,15 +178,16 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   `hdl/helper` — local copies of the modules the Falcon build uses
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and a copy of STE DMA sound (unused; Falcon DMA is `hdl/peri/falcon_dmasnd.v`)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — the AE350 helper firmware source ("falcon2", Falcon-only), plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon3", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
   See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
-- `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias, IDE).
+- `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias, IDE, SCSI).
   The blitter suite is `sim/blit/run.sh`.
 - `docs/DESIGN.md` — v1 design note. Some blocks have moved on since it was written:
   the blitter and the keyboard ACIA/IKBD are real, not stubs; YM2149 (YM1), DMA sound /
-  the crossbar (DMA1b), and IDE (IDE1) are also real.
+  the crossbar (DMA1b), IDE (IDE1) and SCSI-2 (SCSI1b) are also real.
 - `docs/DMA_SOUND_PLAN.md` — DMA sound and the sound crossbar (what is implemented, board results, what is next).
+- `docs/IDE.md` / `docs/SCSI.md` — short user guides for hard-disk images on the IDE and SCSI ports.
 - `docs/FALCON_LESSONS.md` — lessons and bugs found (ST-era list plus Falcon-era findings).
 - `BUILD.md` — step-by-step build, flash and SD card guide.
 
@@ -214,15 +226,15 @@ README, [What doesn't work (yet)](../README.md#what-doesnt-work-yet-and-whats-ne
 geometry is to come from the real Videl timing registers (HHT/HBB/HBE/HDB/HDE/HSS, VFT/VBB/VBE/VDB/VDE/VSS,
 VCO/VMODE, line width/offset), following Hybrid030 first and cross-checked against the AURA "Falcon Hardware
 Registers" document, instead of fixed per-mode values. The groundwork goes in now, with the standard modes.
-Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster style modes) comes after
-SCSI-2, but stays on the list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
+Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster style modes) stays on the
+list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
 type (see `docs/screen_modes_plan.md`).
 
-**Falcon hardware still to add:** SCSI-2 (the Falcon's SCSI-2 port, same approach as IDE), then
-recording with a built-in test tone (see Sound below), then the DSP 56001. The Falcon has no
-ACSI port. Analogue output and 48 kHz resampling are parked (2 Dec 2026). YM2149 over HDMI is
-in YM1. DMA sound and the sound crossbar are in DMA1b (playback done). IDE is in IDE1 (EmuTOS
-tested; TOS 4.04 + HDX not yet).
+**Falcon hardware still to add:** recording with a built-in test tone (see Sound below), then the
+DSP 56001. The Falcon has no ACSI port. Analogue output and 48 kHz resampling are parked
+(2 Dec 2026). YM2149 over HDMI is in YM1. DMA sound and the sound crossbar are in DMA1b
+(playback done). IDE is in IDE1 and SCSI-2 is in SCSI1b (EmuTOS tested; TOS 4.04 + HDX /
+HDDRIVER not yet).
 
 **Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
@@ -261,8 +273,9 @@ tested; TOS 4.04 + HDX not yet).
   and keeps software that uses recording from hanging. The DSP is separate work, for later.
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`),
-falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26) and **falcon2** (IDE image
-mount, `mount tos`, `zfill`) are in flash. The F12 menu's Reset option still does not work.
+falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26), falcon2 (IDE image
+mount, `mount tos`, `zfill`) and **falcon3** (SCSI image mount, IDs 0-6) are in flash.
+The F12 menu's Reset option still does not work.
 
 ## Known issues
 
@@ -286,7 +299,7 @@ fills the whole block.
 
 Video caveats still open: a few leftover pixels can appear on HDMI line 0, above the Falcon picture (cosmetic, also
 present on the old block-RAM buffer); the picture size and position still come from the standard mode list rather
-than from every Videl timing register, so overscan and custom resolutions are not done (planned after SCSI-2); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
+than from every Videl timing register, so overscan and custom resolutions are not done (still on the list); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
 work (M1f, 2 Dec 2026; see [docs/screen_modes_plan.md](docs/screen_modes_plan.md)). The HDMI frame buffer in
 RGB-monitor mode lives in DDR3 (first flashed in F1b, 1 Dec 2026), and the 18-bit palette and RGB565 true colour
 reach HDMI unrounded. Writes use the 2-dummy-beat workaround for lane 4; reads are 64-beat bursts. BSRAM use fell

@@ -19,14 +19,14 @@ not work yet). All the standard Falcon screen modes work, including a true-colou
 sound is on by default. EmuTOS and FreeMiNT also boot. Usual tests such as GEMBENCH and FrontBench
 run, as do period programs such as Treasure Island Dizzy (through GameX) and Paula 2.5.
 The processor runs at 16 MHz (this build measures 16.302 MHz, which we keep at or above 16 MHz).
-The board's flash holds core build **IDE1** and the Falcon helper **falcon2**. **IDE hard disk**
-works with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX has not
-been tried yet. The Falcon's SCSI-2 port and the DSP chip are not ready yet.
+The board's flash holds core build **SCSI1b** and the Falcon helper **falcon3**. **IDE** and
+**SCSI-2** hard disks work with EmuTOS and a FAT image on the SD card (checked on the board).
+TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
 
-**[Download a ready-to-flash build](falcon_built/)** — the IDE1 bitstream, the falcon2 helper, a
+**[Download a ready-to-flash build](falcon_built/)** — the SCSI1b bitstream, the falcon3 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, an
-[IDE user guide](Falcon030_rtl/docs/IDE.md) and credits. You still need to supply your own TOS 4.04
-image.
+[IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
+credits. You still need to supply your own TOS 4.04 image.
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some
 > HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a
@@ -44,26 +44,26 @@ image.
 
 The Falcon core's GEM desktop, running in 320×200 true colour (65,536 colours), with a window
 showing a colour grid. Taken from the HDMI output on 2 December 2026. This first appeared on the
-SD1 build and looks the same on later builds, including IDE1.
+SD1 build and looks the same on later builds, including SCSI1b.
 
 ![Treasure Island Dizzy (Codemasters, 1989) running via GameX](docs/img/dizzy_gamex.png)
 
 Treasure Island Dizzy (Codemasters, 1989), running via GameX on the core. Taken from the HDMI
-output on 2 December 2026, on the flashed DMA1b build (the same sound path is in IDE1).
+output on 2 December 2026, on the flashed DMA1b build (the same sound path is in SCSI1b).
 
 ![Spot check of the standard screen modes on the Falcon core (RGB and VGA)](docs/img/screen_modes_M1f.png)
 
 A spot check of the standard Falcon screen modes, taken from the HDMI output with a small test
 program (MODETEST). The top two rows are RGB-monitor modes; the rest are VGA-monitor modes. In
 some VGA frames the on-screen settings menu is still open on top of the test pattern. All of these
-modes are in the current IDE1 build. The earlier full run (all 18 RGB and 16 VGA modes) is in
+modes are in the current SCSI1b build. The earlier full run (all 18 RGB and 16 VGA modes) is in
 [the screen-mode plan](Falcon030_rtl/docs/screen_modes_plan.md).
 
 ![FrontBench's end-of-run result screen: 1963 Frames, 1963 lastcount](docs/img/frontbench_result_YM1.png)
 
 FrontBench's result screen at the end of a full run: **1963 Frames / 1963 lastcount**. Taken from
 the HDMI output on 2 December 2026, on the YM1 build (YM2149 sound over HDMI; that sound path is
-still in later builds, including IDE1).
+still in later builds, including SCSI1b).
 
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
@@ -80,10 +80,10 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   alert boxes work too.
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu's Reset option does not work yet.
-- A **Falcon-only helper** ("falcon2"), the small program that looks after the SD card, the menu
+- A **Falcon-only helper** ("falcon3"), the small program that looks after the SD card, the menu
   and the keyboard. Floppy images that are split into many pieces on the card still mount reliably
   (a fix taken from the FPGA-Companion project). It can also attach a hard-disk image to the IDE
-  port.
+  port or to the SCSI-2 port (up to seven SCSI disks, IDs 0 to 6).
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. You can switch from the on-screen menu
   (Settings > Monitor). An occasional torn frame is accepted.
@@ -95,9 +95,17 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - **IDE hard disk.** A hard-disk image on the SD card is presented as a real IDE drive (the
   Falcon's internal IDE port). EmuTOS sees it as drive C:, can list it, read a file, and write a
   file (checked on the board, 3 December 2026, with EmuTOS 1.3 UK and a FAT16 image). TOS 4.04
-  sees the hardware, but the usual Atari hard-disk tools (HDX / AHDI) have not been tried yet.
-  You can set the drive name in `falcon.ini`, because some of those tools expect a particular
-  name. A short guide: [Using a hard-disk image](Falcon030_rtl/docs/IDE.md).
+  sees the hardware, but the usual Atari hard-disk tools (HDX / AHDI / HDDRIVER) have not been
+  tried yet. You can set the drive name in `falcon.ini`, because some of those tools expect a
+  particular name. A short guide: [Using a hard-disk image (IDE)](Falcon030_rtl/docs/IDE.md).
+- **SCSI-2 hard disk.** A hard-disk image on the SD card is presented as a real SCSI disk (the
+  Falcon's SCSI-2 port, an NCR 5380 reached through the DMA chip). Up to seven drives can be
+  attached, with SCSI IDs 0 to 6 (the Falcon itself is ID 7). EmuTOS sees a SCSI disk as drive
+  D: next to the IDE drive C:, can list it, read a file, and write a file that is still there
+  after a cold boot (checked on the board, 3 December 2026, with EmuTOS 1.3 UK and a FAT16
+  image). TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
+  reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
+  [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection works.
 - **YM2149 sound over HDMI.** The sound chip the Falcon shares with the ST (beeps, key clicks and
   most game and demo music) plays through the HDMI socket. Digital audio played through the YM2149
@@ -116,7 +124,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
 - **GEMBENCH** and **FrontBench** both run. Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
-  (checked on the board on DMA1b; still in IDE1).
+  (checked on the board on DMA1b; still in SCSI1b).
 
 The long-term aim is that each instruction takes the same number of clock ticks as a real 68030.
 Where an exact match is not possible, slightly faster is preferred to slower. The detailed timing
@@ -128,10 +136,15 @@ This is a map of the work, not a timetable.
 
 ### Working on now
 
-- **HDX / AHDI test** on TOS 4.04, to confirm that original Atari hard-disk tools work with the
-  new IDE (the drive name is settable in `falcon.ini`).
-- **SCSI-2**, the Falcon's SCSI-2 port, using the same approach as IDE: a real register-level
-  device, with a disk image on the SD card.
+- **HDX / HDDRIVER test** on TOS 4.04, for both **IDE** and **SCSI**, to confirm that original
+  Atari hard-disk tools work with the new ports (drive names are settable in `falcon.ini`).
+- **EmuTOS screen-mode check.** A screenshot of each EmuTOS screen mode, to confirm the modes
+  already checked under TOS 4.04.
+- **FreeMiNT on IDE / SCSI.** Boot the FreeMiNT / TeraDesk image from a hard-disk file on the
+  IDE or SCSI port (it was previously used on the ST core).
+- **16 MB TT-RAM switch** (experimental, off by default). A helper / `falcon.ini` switch for
+  16 MB of TT-RAM in the unused banks of the SDRAM chip already in use, leaving 24-bit
+  addressing unchanged when the switch is off.
 - **Recording test tone.** The Tang Console has no audio input (that would need an add-on, such
   as a Pmod). The plan is a built-in test tone on the record path — 500 Hz on one channel and
   1 kHz on the other, with an F12 menu option to swap left and right — so a record-then-playback
@@ -229,6 +242,8 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **The Hatari developers**: the hybrid debug method (state saves and disassembly)
 - The IDE register model follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (the earlier
   hybrid Falcon), cross-checked against Hatari and EmuTOS
+- The SCSI port was checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c` (register-level
+  behaviour; nothing was copied from those files)
 - **Aeon & Chris of AURA**: "Atari Falcon Hardware Registers" (version 0.4, 11 April 1993), used as a cross-check for the video chip
 - **Individual Computers**: the ACA1230-55N used as the real-030 instruction oracle
 - **exxos**: GEMBENCH and the ST536 TOS 2.06 images used as test references

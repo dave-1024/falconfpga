@@ -100,4 +100,4 @@ Do not use the on-screen "Save settings" item, or the console `save` command, un
 mean to overwrite `falcon.ini`.
 
 More hardware detail, the test results, and a TOS 4.04 + HDX checklist:
-[IDE_PLAN.md](IDE_PLAN.md).
+[IDE_PLAN.md](IDE_PLAN.md). The SCSI-2 port is described in [SCSI.md](SCSI.md).
