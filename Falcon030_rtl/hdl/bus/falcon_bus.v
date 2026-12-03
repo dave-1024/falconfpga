@@ -48,8 +48,6 @@ module falcon_bus #(
     output reg         mem_w2,        // TT2: 32-bit TT-RAM write, second word (A+2) in the same SDRAM slot
     output reg  [15:0] mem_wdata2,    // TT2: D15:0 -> word A+2
     output reg  [1:0]  mem_be2,       // TT2: {LMD, LLD}
-    input  wire [127:0] mem_lb,       // TT2: TT-RAM line buffer (16-byte line of the last TT read, clk_sd regs)
-    input  wire        mem_lb_ok,     // TT2: ... all 8 words are in
     input  wire        ext_wr_tog,    // BLI-11h: clk32 toggle per arbiter DMA/loader write slot (invalidates buf2)
     // IO byte/word port to the peripherals (falcon_io.v)
     output wire        io_cyc,        // valid IO cycle in progress (whitelisted)
@@ -146,7 +144,7 @@ module falcon_bus #(
     assign io_cyc    = (state == S_IO) || io_wr;
 
     localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
-               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTCHK = 4'd8;
+               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7;
     // BUS-1 (25 Nov 2026): mem_ack and mem_rdata are clk32 registers (the arbiter ack and sdram.v dout,
     // written on the same phase-4 edge) and clk_cpu rises on a clk32 edge, so they are sampled directly
     // (timed clk32 -> clk_cpu path, one clk32 = 31.25 ns) without the old extra mem_ack_s stage.
@@ -189,15 +187,9 @@ module falcon_bus #(
     wire       buf_hit = buf2_v && buf2_lng && cpu_rw && cpu_siz == 2'b10 && a24[3:1] == buf2_a[3:1] && buf2_a[24] == is_tt;  // long continuation
     wire       buf_chk = buf2_v && !buf2_lng && cpu_rw && sz_wb;                                       // byte/word: S_CHK
     reg [3:0] state;
-    // TT2 line buffer: lb_a = line {A23:4} of the last TT-RAM read (the controller holds its 8 words in mem_lb). A TT read
-    // registers the line compare in S_IDLE (lb_eq, like a_eq) and is answered one clock later in S_TTCHK from mem_lb with no
-    // SDRAM slot; a miss raises mem_req from S_TTCHK (+1 clock). Any CPU write to that line drops it (lb_v).
-    reg [23:4] lb_a;
-    reg        lb_v, lb_eq;
     // TT2 posted write: a TT-RAM write is acked (DSACK 00) on the clock that sees AS, with mem_req raised on the same edge;
     // wpend holds off the next CPU cycle (and a blitter grant) until the controller has taken the write (its posted ack).
     reg        wpend;
-    reg [1:0]  lb_sel;
     reg [3:0] wcnt;
     reg [1:0] br_s;
     always @(posedge clk) br_s <= reset ? 2'b00 : {br_s[0], br_want};
@@ -211,7 +203,7 @@ module falcon_bus #(
             cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1;
             cpu_ciin_n <= 1'b0; mem_rd2 <= 1'b0; buf2_v <= 1'b0; rd2_pend <= 1'b0;
             mem_w2 <= 1'b0; mem_wdata2 <= 16'd0; mem_be2 <= 2'b00; cyc_tt <= 1'b0;
-            lb_v <= 1'b0; lb_eq <= 1'b0; lb_sel <= 2'd0; lb_a <= 20'd0; wpend <= 1'b0;
+            wpend <= 1'b0;
             buf2_lng <= 1'b0; rd2_lng <= 1'b0; a_eq <= 1'b0; b_idle <= 3'd0;
         end else case (state)
             S_IDLE: if (wpend) begin
@@ -241,11 +233,7 @@ module falcon_bus #(
                         rd2_lng <= long_rd;
                         a_eq <= {is_tt, a24[23:1]} == buf2_a;
                         // 4-phase: do not raise req while a leftover ack is still high
-                        lb_eq <= a24[23:4] == lb_a; lb_sel <= a24[3:2];
-                        if (is_tt && cpu_rw) begin lb_a <= a24[23:4]; lb_v <= 1'b1; end
-                        if (is_tt && !cpu_rw && a24[23:4] == lb_a) lb_v <= 1'b0;
-                        if (is_tt && cpu_rw && lb_v) state <= S_TTCHK;
-                        else if (buf_chk && !is_tt) state <= S_CHK;
+                        if (buf_chk && !is_tt) state <= S_CHK;
                         else if (mem_ack_s) state <= S_WAITACK;
                         else if (is_tt && !cpu_rw) begin   // TT2 posted write: zero wait states
                             mem_req <= 1'b1; wpend <= 1'b1; cpu_dsack_n <= 2'b00; state <= S_WEND;
@@ -262,10 +250,6 @@ module falcon_bus #(
             end
             S_CHK: if (a_eq) begin   // byte/word buffer hit: the 030 fill for A+2, no SDRAM slot
                 cpu_din <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; mem_rd2 <= 1'b0; state <= S_END;
-            end else if (mem_ack_s) state <= S_WAITACK;
-            else begin mem_req <= 1'b1; state <= S_MEM; end
-            S_TTCHK: if (lb_eq && mem_lb_ok) begin   // TT2 line buffer hit: 32-bit, no SDRAM slot
-                cpu_din <= mem_lb[127 - 32 * lb_sel -: 32]; cpu_dsack_n <= 2'b00; mem_rd2 <= 1'b0; state <= S_END;
             end else if (mem_ack_s) state <= S_WAITACK;
             else begin mem_req <= 1'b1; state <= S_MEM; end
             S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; state <= S_MEM; end

@@ -84,8 +84,6 @@ module falcon_sdram_fast #(
     output reg         cpu_ack,         // clk_sd (falcon_bus)
     output reg  [15:0] cpu_q,           // clk_sd, valid with cpu_ack
     output reg  [15:0] cpu_q2,          // clk_sd, valid one clk_sd after cpu_ack (TT-RAM read: valid with cpu_ack)
-    output reg  [127:0] cpu_lb,         // TT2: TT-RAM line buffer, 8 words of the 16-byte line {A23:4} (word i at [127-16i -:16])
-    output reg         cpu_lb_ok,       // TT2: all 8 words of the last TT-RAM read line are in cpu_lb (clk_sd)
     output reg         cpu_ack_32,      // clk32 copies (blitter, debug write watch)
     output reg  [15:0] cpu_q_32,
     output reg         ext_wr_tog       // toggles when a floppy-DMA / loader write is taken (falcon_bus buf2)
@@ -201,16 +199,14 @@ module falcon_sdram_fast #(
     reg        s_w2 = 1'b0;          // TT2: second WRITE at a3 (col+1), PRE moves to a5 (tWR 2), slot 7 clocks
     reg [15:0] s_d2 = 16'h0;
     reg [1:0]  s_be2 = 2'b00;
-    // TT2: a CPU read of TT-RAM reads the whole 16-byte line (one 030 cache line) in one slot: ACT a0, 8 READs a2..a9 starting
-    // at the wanted long and wrapping inside the line (critical word first), PRE a10, slot 11 clocks. The CPU is acked with
-    // the first two words (its long); the other 6 land in cpu_lb over the next 6 clk_sd and cpu_lb_ok rises with the last.
-    // falcon_bus answers later reads of that line from cpu_lb with no SDRAM slot. Only the CPU writes TT-RAM (the blitter
-    // and floppy DMA are 24-bit, ST-RAM only), and falcon_bus drops the line on any CPU write to it, so it cannot go stale.
-    reg        s_rd8 = 1'b0;
+    // TT3: a CPU read of TT-RAM is a normal burst-2 slot (ACT a0, READ a2 + READ a3, PRE a4, 5 clocks) like ST-RAM, but
+    // both words (the aligned long) are held back and the CPU is acked once, when the second word is in (cpu_q = A, cpu_q2 = A+2,
+    // both valid with cpu_ack), so falcon_bus can answer DSACK 00 with one 32-bit long. No line buffer (TT2's 16-byte line
+    // buffer made routing fail). Only the CPU writes TT-RAM (blitter and floppy DMA are 24-bit, ST-RAM only).
+    reg        s_ttr = 1'b0;
     reg [4:0]  ttp = 5'd0;           // READ pipeline for the line reads (same latency as rp0)
-    reg [2:0]  tt_wi = 3'd0;         // line word index of the next arriving word
-    reg [2:0]  tt_n = 3'd0;          // words arrived so far
-    wire [3:0] s_pre = s_rd8 ? 4'd10 : s_w2 ? 4'd5 : 4'd4;
+    reg        tt_n = 1'b0;          // TT3: words arrived so far (0/1)
+    wire [3:0] s_pre = s_w2 ? 4'd5 : 4'd4;
     // read pipeline: bit k set k+1 clocks after the READ edge; [3] = dq_in holds the word now
     reg [4:0]  rp0 = 5'd0, rp1 = 5'd0;   // S3: +1 for the IOB stage (pin READ = issue+1, dq_in = issue+4, copy issue+5)
     reg [2:0]  dwin = W_NONE;        // owner of the words in flight (set at the first READ)
@@ -264,7 +260,7 @@ module falcon_sdram_fast #(
             reftmr <= 9'd0; ref_pend <= 1'b0; win <= W_NONE; rp0 <= 5'd0; rp1 <= 5'd0;
             lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wo <= 3'd0; lf_pdone <= 1'b0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
             vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; ext_wr_tog <= 1'b0;
-            ttp <= 5'd0; cpu_lb_ok <= 1'b0; s_rd8 <= 1'b0;
+            ttp <= 5'd0; s_ttr <= 1'b0; tt_n <= 1'b0;
         end else if (!ready) begin
             // power-up: NOP wait, PRECHARGE ALL, 2 x AUTO REFRESH, LOAD MODE
             icnt <= icnt + 15'd1;
@@ -309,23 +305,23 @@ module falcon_sdram_fast #(
                     if (s_we) begin
                         cmd_f <= CMD_WR; sa <= {4'b0000, s_col};
                         dqo_f <= s_d; oe_f <= 1'b1; oe_hold <= 1'b1; dqm_f <= ~s_be;
-                    end else if (s_rd8) begin
+                    end else if (s_ttr) begin
                         cmd_f <= CMD_RD; sa <= {4'b0000, s_col};
-                        ttp[0] <= 1'b1; tt_wi <= s_col[2:0]; tt_n <= 3'd0;
+                        ttp[0] <= 1'b1;
                     end else begin
                         cmd_f <= CMD_RD; sa <= {4'b0000, s_col};
                         rp0[0] <= 1'b1; dwin <= win; d_rd2 <= s_rd2;
                     end
                 end
-                if (sc >= 4'd3 && sc <= 4'd9 && s_rd8) begin
-                    cmd_f <= CMD_RD; sa <= {4'b0000, s_col[8:3], s_col[2:0] + sc[2:0] - 3'd2}; sb <= s_ba;
+                if (sc == 4'd3 && win != W_NONE && s_ttr) begin
+                    cmd_f <= CMD_RD; sa <= {4'b0000, s_col + 9'd1}; sb <= s_ba;
                     ttp[0] <= 1'b1;
                 end
                 if (sc == 4'd3 && win != W_NONE && s_we && s_w2) begin
                     cmd_f <= CMD_WR; sa <= {4'b0000, s_col + 9'd1}; sb <= s_ba;
                     dqo_f <= s_d2; oe_f <= 1'b1; oe_hold <= 1'b1; dqm_f <= ~s_be2;
                 end
-                if (sc == 4'd3 && win != W_NONE && !s_we && s_rd2 && !s_rd8) begin
+                if (sc == 4'd3 && win != W_NONE && !s_we && s_rd2 && !s_ttr) begin
                     cmd_f <= CMD_RD; sa <= {4'b0000, s_col + 9'd1}; sb <= s_ba;
                     rp1[0] <= 1'b1;
                 end
@@ -338,7 +334,7 @@ module falcon_sdram_fast #(
                 // slot start: ACT (or REFRESH) on this edge
                 sc <= 4'd1;
                 if (ref_pend) begin
-                    busy <= 1'b1; win <= W_NONE; ref_pend <= 1'b0; cmd_f <= CMD_REF; s_w2 <= 1'b0; s_rd8 <= 1'b0;
+                    busy <= 1'b1; win <= W_NONE; ref_pend <= 1'b0; cmd_f <= CMD_REF; s_w2 <= 1'b0; s_ttr <= 1'b0;
                 end else if (lf_go) begin
                     busy <= 1'b1; win <= W_LF; lf_yield <= 1'b1;
                     cmd_f <= CMD_ACT; sa <= rowof({lf_ca, 3'b000}); sb <= bankof({lf_ca, 3'b000});
@@ -346,16 +342,16 @@ module falcon_sdram_fast #(
                     lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1;
                     lf_rdi <= {1'b0, lf_wo}; lf_swo <= lf_wo; lf_pdone <= 1'b0;
                 end else if (take_vid) begin
-                    busy <= 1'b1; win <= W_VID; s_we <= 1'b0; s_w2 <= 1'b0; s_rd8 <= 1'b0; s_rd2 <= (va_r[9:1] != 9'h1FF);
+                    busy <= 1'b1; win <= W_VID; s_we <= 1'b0; s_w2 <= 1'b0; s_ttr <= 1'b0; s_rd2 <= (va_r[9:1] != 9'h1FF);
                     cmd_f <= CMD_ACT; sa <= rowof(va_r); sb <= bankof(va_r);
                     s_col <= colof(va_r); s_ba <= bankof(va_r);
                 end else if (take_dma) begin
-                    busy <= 1'b1; win <= W_DMA; s_we <= dwe_r; s_w2 <= 1'b0; s_rd8 <= 1'b0; s_rd2 <= 1'b0; s_be <= 2'b11; s_d <= dd_r;
+                    busy <= 1'b1; win <= W_DMA; s_we <= dwe_r; s_w2 <= 1'b0; s_ttr <= 1'b0; s_rd2 <= 1'b0; s_be <= 2'b11; s_d <= dd_r;
                     cmd_f <= CMD_ACT; sa <= rowof(da_r); sb <= bankof(da_r);
                     s_col <= colof(da_r); s_ba <= bankof(da_r);
                     if (dwe_r) begin dack <= 1'b1; ext_wr_tog <= ~ext_wr_tog; end   // posted write
                 end else if (take_ld) begin
-                    busy <= 1'b1; win <= W_LD; s_we <= 1'b1; s_w2 <= 1'b0; s_rd8 <= 1'b0; s_rd2 <= 1'b0; s_be <= 2'b11; s_d <= ld_r;
+                    busy <= 1'b1; win <= W_LD; s_we <= 1'b1; s_w2 <= 1'b0; s_ttr <= 1'b0; s_rd2 <= 1'b0; s_be <= 2'b11; s_d <= ld_r;
                     cmd_f <= CMD_ACT; sa <= rowof(la_r); sb <= bankof(la_r);
                     s_col <= colof(la_r); s_ba <= bankof(la_r);
                     lack <= 1'b1; ext_wr_tog <= ~ext_wr_tog;
@@ -363,8 +359,8 @@ module falcon_sdram_fast #(
                     busy <= 1'b1; win <= W_CPU; s_we <= cwe_r; s_rd2 <= crd2_r && !cwe_r && (ca_r[9:1] != 9'h1FF);
                     s_be <= cbe_r; s_d <= cd_r;
                     s_w2 <= cwe_r && cw2_r && ca_r[24]; s_d2 <= cd2_r; s_be2 <= cbe2_r;   // TT2: TT-RAM only
-                    s_rd8 <= !cwe_r && ca_r[24];
-                    if (!cwe_r && ca_r[24]) cpu_lb_ok <= 1'b0;
+                    s_ttr <= !cwe_r && ca_r[24];
+                    tt_n <= 1'b0;
                     cmd_f <= CMD_ACT; sa <= rowof(ca_r[23:1]); sb <= ca_r[24:23];   // TT1: bank = {A24, A23}
                     s_col <= colof(ca_r[23:1]); s_ba <= ca_r[24:23];
                     if (cwe_r) cpu_ack <= 1'b1;   // posted write
@@ -380,12 +376,11 @@ module falcon_sdram_fast #(
                 lf_fin <= (lf_wleft == 10'd1);     // pulse with the last word's RAM write strobe
             end
 
-            // TT2 line words (same latency as rp0)
+            // TT3 long words (same latency as rp0): word 0 -> cpu_q, word 1 -> cpu_q2 and the ack
             if (ttp[4]) begin
-                cpu_lb[127 - 16 * tt_wi -: 16] <= dq_in; tt_wi <= tt_wi + 3'd1; tt_n <= tt_n + 3'd1;
-                if (tt_n == 3'd0) cpu_q <= dq_in;
-                if (tt_n == 3'd1) begin cpu_q2 <= dq_in; cpu_ack <= 1'b1; end
-                if (tt_n == 3'd7) cpu_lb_ok <= 1'b1;
+                tt_n <= ~tt_n;
+                if (!tt_n) cpu_q <= dq_in;
+                else begin cpu_q2 <= dq_in; cpu_ack <= 1'b1; end
             end
             // read data hand-off (pin READ+4; dq_in was sampled on pin READ+3)
             if (rp0[4]) begin
