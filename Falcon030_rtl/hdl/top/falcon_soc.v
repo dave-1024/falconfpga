@@ -68,6 +68,26 @@ module falcon_soc (
     input  wire [7:0]  ide_id_d,
     input  wire [1:0]  ide_id_set,
     input  wire [1:0]  ide_swap,
+    // SCSI1: Falcon SCSI (NCR 5380 behind the DMA chip) <-> helper SD image slots 5/6/7/1; INQUIRY
+    // strings and SCSI IDs from sysctrl cmd 12 (falcon_scsi.v, docs/SCSI_PLAN.md)
+    input  wire [6:0]  scsi_img_mounted,
+    input  wire [39:0] scsi_img_size,
+    output wire [31:0] scsi_sd_lba,
+    output wire [6:0]  scsi_sd_rd,
+    output wire [6:0]  scsi_sd_wr,
+    input  wire        scsi_sd_ack,
+    input  wire        scsi_sd_err,
+    input  wire [8:0]  scsi_sd_buff_addr,
+    input  wire [7:0]  scsi_sd_dout,
+    output wire [7:0]  scsi_sd_din,
+    input  wire        scsi_sd_dout_strobe,
+    input  wire        scsi_cfg_we,
+    input  wire [7:0]  scsi_cfg_addr,
+    input  wire [7:0]  scsi_cfg_d,
+    input  wire        scsi_cfg_id_we,
+    input  wire [2:0]  scsi_cfg_unit,
+    input  wire [2:0]  scsi_cfg_id,
+    input  wire        scsi_cfg_wp,
     // IKBD matrix + joystick/mouse (helper HID, clk_32)
     output wire [14:0] keyboard_matrix_out,
     input  wire [7:0]  keyboard_matrix_in,
@@ -419,6 +439,9 @@ module falcon_soc (
     );
 
     wire fdc_irq;
+    wire       scsi_reg_wr, scsi_reg_rd, scsi_drq, scsi_dack, scsi_dma_busy, scsi_irq;
+    wire [2:0] scsi_reg_a;
+    wire [7:0] scsi_reg_wdata, scsi_reg_rdata, scsi_dack_wdata, scsi_dack_rdata;
     falcon_fdc fdc (
         .clk_32(clk_32), .clk8_en(clk8_en), .reset(por | user_reset),
         .sel_dma(dma_cs && p_sel_dma), .sel_addr(dma_cs && p_sel_dmaaddr),
@@ -429,7 +452,24 @@ module falcon_soc (
         .img_mounted(fdc_img_mounted), .img_size(fdc_img_size), .img_wp(fdc_img_wp),
         .sd_lba(fdc_sd_lba), .sd_rd(fdc_sd_rd), .sd_wr(fdc_sd_wr), .sd_ack(fdc_sd_ack),
         .sd_err(fdc_sd_err), .sd_buff_addr(fdc_sd_buff_addr), .sd_dout(fdc_sd_dout),
-        .sd_din(fdc_sd_din), .sd_dout_strobe(fdc_sd_dout_strobe)
+        .sd_din(fdc_sd_din), .sd_dout_strobe(fdc_sd_dout_strobe),
+        .scsi_reg_wr(scsi_reg_wr), .scsi_reg_rd(scsi_reg_rd), .scsi_reg_a(scsi_reg_a), .scsi_reg_wdata(scsi_reg_wdata),
+        .scsi_reg_rdata(scsi_reg_rdata), .scsi_drq(scsi_drq), .scsi_dack(scsi_dack), .scsi_dack_wdata(scsi_dack_wdata),
+        .scsi_dack_rdata(scsi_dack_rdata), .scsi_dma_busy(scsi_dma_busy)
+    );
+
+    // SCSI1: Falcon SCSI-2 port, NCR 5380 + disk targets (SCSI ID 0-6) on SD image slots 5/6/7/1/8/9/10 (falcon_scsi.v)
+    falcon_scsi scsi (
+        .clk(clk_32), .reset(por | user_reset),
+        .reg_a(scsi_reg_a), .reg_wr(scsi_reg_wr), .reg_rd(scsi_reg_rd), .reg_wdata(scsi_reg_wdata), .reg_rdata(scsi_reg_rdata),
+        .drq(scsi_drq), .dack(scsi_dack), .dack_wdata(scsi_dack_wdata), .dack_rdata(scsi_dack_rdata), .dma_busy(scsi_dma_busy),
+        .irq(scsi_irq),
+        .cfg_we(scsi_cfg_we), .cfg_addr(scsi_cfg_addr), .cfg_d(scsi_cfg_d), .cfg_id_we(scsi_cfg_id_we), .cfg_unit(scsi_cfg_unit),
+        .cfg_id(scsi_cfg_id), .cfg_wp(scsi_cfg_wp),
+        .img_mounted(scsi_img_mounted), .img_size(scsi_img_size),
+        .sd_lba(scsi_sd_lba), .sd_rd(scsi_sd_rd), .sd_wr(scsi_sd_wr), .sd_ack(scsi_sd_ack), .sd_err(scsi_sd_err),
+        .sd_buff_addr(scsi_sd_buff_addr), .sd_dout(scsi_sd_dout), .sd_din(scsi_sd_din), .sd_dout_strobe(scsi_sd_dout_strobe),
+        .dbg()
     );
 
     wire        kbd_acia_irq, midi_acia_irq;
@@ -493,7 +533,7 @@ module falcon_soc (
 
     // GPIP: Hybrid030 / DESIGN.md. DMA1: GPIP7 = SNDINT, timer A input = SOUNDINT (falcon_dmasnd, 1 = idle). GPIP5 = !FDC IRQ
     // (IDE1: wired-OR with the IDE INTRQ, as Hatari MFP_GPIP_LINE_FDC_HDC). GPIP4 = !ACIA IRQ. GPIP3 = blitter INTn (low = done), as atarist.v.
-    wire [7:0] mfp_gpio_in = {sndint, 1'b1, !(fdc_irq || ide_irq), !acia_irq, blt_irq_n, 2'b11, 1'b1};
+    wire [7:0] mfp_gpio_in = {sndint, 1'b1, !(fdc_irq || ide_irq || scsi_irq), !acia_irq, blt_irq_n, 2'b11, 1'b1};
     wire       mfp_int;
     assign mfp_irq = mfp_int;
     assign mfp_vector = mfp_d;   // during IACK, mfp.v puts the vector on dout

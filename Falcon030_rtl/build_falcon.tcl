@@ -45,6 +45,7 @@ add_file $F/hdl/peri/falcon_io.v
 add_file $F/hdl/peri/falcon_nvram.v
 add_file $F/hdl/peri/falcon_ym.v
 add_file $F/hdl/peri/falcon_dmasnd.v
+add_file $F/hdl/peri/falcon_scsi.v
 add_file $F/hdl/peri/falcon_ide.v
 # BLI-35: JT49 (José Tejada, GPL-3.0-or-later) for the YM2149 sound
 add_file $F/hdl/jt49/jt49.v
@@ -79,7 +80,6 @@ add_file $F/hdl/cpu030/wf68k30L_top.vhd
 # Peripherals (local copies, originally from the ST core)
 add_file $F/hdl/atarist/acia.v
 add_file $F/hdl/atarist/stBlitter.sv
-add_file $F/hdl/atarist/acsi.v
 add_file $F/hdl/atarist/dma.v
 add_file $F/hdl/atarist/io_fifo.v
 add_file $F/hdl/atarist/mfp.v

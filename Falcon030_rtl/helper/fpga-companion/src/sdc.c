@@ -20,6 +20,7 @@
 #include "sdc.h"
 #ifdef FALCON_IDE
 #include "ae350/falcon_ide.h"
+#include "ae350/falcon_scsi.h"
 #endif
 #include "menu.h"
 #include "sysctrl.h"
@@ -534,13 +535,17 @@ int sdc_handle_event(void) {
   sdc_spi_begin();  
   mcu_hw_spi_tx_u08(SPI_SDC_STATUS);
   mcu_hw_spi_tx_u08(0);
-  unsigned char request = mcu_hw_spi_tx_u08(0);
+  unsigned int request = mcu_hw_spi_tx_u08(0);
   unsigned long rsector = 0;
   for(int i=0;i<4;i++) rsector = (rsector << 8) | mcu_hw_spi_tx_u08(0); 
   // optional status bytes 5/6 (sd_card.v): byte 5 bit 7 == ~rsector[7]
   // marks byte 6 valid; byte 6 bit 0 = a write is pending (|wstart)
   unsigned char st5 = mcu_hw_spi_tx_u08(0);
   unsigned char st6 = mcu_hw_spi_tx_u08(0);
+#if MAX_DRIVES > 8
+  // FalconFPGA SCSI1b: status byte 7 = request bits of slots 8-15
+  request |= (unsigned int)mcu_hw_spi_tx_u08(0) << 8;
+#endif
   mcu_hw_spi_end();
   char rw = (((st5 >> 7) & 1) == (((rsector >> 7) & 1) ^ 1)) ? ((st6 & 1) ? 'W' : 'R') : '?';
 
@@ -868,6 +873,10 @@ int sdc_image_open(int drive, char *name) {
     // the byte order to the core before it is told about the image (ae350/falcon_ide.c).
     if(drive == FALCON_IDE_DRIVE0 || drive == FALCON_IDE_DRIVE0 + 1)
       falcon_ide_attach(drive - FALCON_IDE_DRIVE0, &fil[drive], name);
+    // SCSI1: drives 5/6/7/1 are Falcon SCSI units 0-3. SCSI ID, write protect and INQUIRY strings
+    // go to the core first (ae350/falcon_scsi.c, sysctrl command 12).
+    if(falcon_scsi_unit(drive) >= 0)
+      falcon_scsi_attach(falcon_scsi_unit(drive), &fil[drive], name);
 #endif
     sdc_unlock();
     

@@ -58,7 +58,16 @@ module sysctrl (
   output reg [7:0]  ide_id_addr,
   output reg [7:0]  ide_id_d,
   output reg [1:0]  ide_id_set,
-  output reg [1:0]  ide_swap
+  output reg [1:0]  ide_swap,
+  // SCSI1 (FalconFPGA): CMD 12, one Falcon SCSI unit (0..6). Byte 0 = {wp, unit[2:0], 1'b0, id[2:0]}, then 28 bytes:
+  // INQUIRY vendor[8], product[16], revision[4].
+  output reg        scsi_cfg_we,
+  output reg [7:0]  scsi_cfg_addr,
+  output reg [7:0]  scsi_cfg_d,
+  output reg        scsi_cfg_id_we,
+  output reg [2:0]  scsi_cfg_unit,
+  output reg [2:0]  scsi_cfg_id,
+  output reg        scsi_cfg_wp
 );
 
 reg [3:0] state;
@@ -90,6 +99,9 @@ reg [7:0] rtc_cmd;
 // IDE1: CMD 11 state
 reg       ide_unit;
 reg [6:0] ide_idx;
+// SCSI1: CMD 12 state
+reg [2:0] scsi_unit;
+reg [4:0] scsi_idx;
 
 // include the menu rom derived from atarist.xml
 reg [11:0] menu_rom_addr;
@@ -124,6 +136,8 @@ always @(posedge clk)
 // process mouse events
 always @(posedge clk) begin
    ide_id_we <= 1'b0;
+   scsi_cfg_we <= 1'b0;
+   scsi_cfg_id_we <= 1'b0;
    if(reset) begin
       state <= 4'd0;      
       ide_id_set <= 2'b00;
@@ -340,6 +354,23 @@ always @(posedge clk) begin
                   ide_id_d <= data_in;
                   ide_idx <= ide_idx + 7'd1;
                   if(ide_idx == 7'd67) ide_id_set[ide_unit] <= 1'b1;
+               end
+            end
+
+            // CMD 12 (FalconFPGA SCSI1): SCSI ID, write protect and INQUIRY strings for one SCSI unit
+            if(command == 8'd12) begin
+               if(state == 4'd0) begin
+                  scsi_unit <= data_in[6:4];
+                  scsi_cfg_unit <= data_in[6:4];
+                  scsi_cfg_id <= data_in[2:0];
+                  scsi_cfg_wp <= data_in[7];
+                  scsi_cfg_id_we <= 1'b1;
+                  scsi_idx <= 5'd0;
+               end else if(scsi_idx < 5'd28) begin
+                  scsi_cfg_we <= 1'b1;
+                  scsi_cfg_addr <= { scsi_unit, scsi_idx };
+                  scsi_cfg_d <= data_in;
+                  scsi_idx <= scsi_idx + 5'd1;
                end
             end
 

@@ -74,10 +74,14 @@ module falcon_bus #(
     wire [15:0] r = a24[15:0];
     wire in_io  = top_ok && (a24[23:15] == 9'h1FF);                  // $FF8000-$FFFFFF
     // Falcon IO whitelist (falcon_m28.c falcon_io_valid)
+    // SCSI1 (3 Dec 2026): $FF8780-$FF878F removed. falcon_m28.c had a TT-style 5380 stub there, but a
+    // real Falcon (and Hatari's Falcon IO table) bus-errors at $FF87xx; its 5380 is reached only
+    // through the DMA chip ($FF8604/$FF8606 bit 3, falcon_scsi.v). Drivers that probe TT SCSI must
+    // see the bus error, as on the real machine.
     wire io_ok = is_ide || in_io && (
         (r >= 16'h8000 && r <= 16'h800F) || (r >= 16'h8200 && r <= 16'h8211) ||
         (r >= 16'h8240 && r <= 16'h826F) || (r >= 16'h8280 && r <= 16'h82C7) ||
-        (r >= 16'h8604 && r <= 16'h860F) || (r >= 16'h8780 && r <= 16'h878F) ||
+        (r >= 16'h8604 && r <= 16'h860F) ||
         (r >= 16'h8800 && r <= 16'h88FF) || (r >= 16'h8900 && r <= 16'h897F) ||
         (r >= 16'h8A00 && r <= 16'h8A3D) || (r >= 16'h8C80 && r <= 16'h8C87) ||
         (r >= 16'h9200 && r <= 16'h921F) || (r >= 16'h9800 && r <= 16'h9BFF) ||

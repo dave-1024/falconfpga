@@ -888,7 +888,7 @@ falcon_ddr3_fb u_ddr3fb (
     .r_out(fbo_r), .g_out(fbo_g), .b_out(fbo_b)
 );
 wire [63:0] sd_img_size;
-wire [7:0]  sd_img_mounted;
+wire [15:0] sd_img_mounted;
 wire        sd_busy, sd_done, sd_err, sd_rd_byte_strobe;
 wire [8:0]  sd_byte_index;
 wire [7:0]  sd_rd_data, sd_wr_data;
@@ -902,21 +902,35 @@ wire [31:0] ide_sd_lba;
 wire [1:0]  ide_sd_rd, ide_sd_wr;
 wire [7:0]  ide_sd_din, fdc_sd_din_w;
 reg         ide_own = 1'b0, ide_seen = 1'b0;
+// SCSI1: the Falcon SCSI targets (sd_card slots 5/6/7/1 = units 0-3) share the IDE's low-priority grant:
+// IDE first, then SCSI, never while the other one or TOS/FDC is busy. hd_own masks TOS/FDC as ide_own did.
+wire [31:0] scsi_sd_lba;
+wire [6:0]  scsi_sd_rd, scsi_sd_wr;
+wire [7:0]  scsi_sd_din;
+reg         scsi_own = 1'b0;
+wire        hd_own = ide_own | scsi_own;
 always @(posedge clk32) begin
-    if (por32) begin ide_own <= 1'b0; ide_seen <= 1'b0; end
-    else if (!ide_own) begin
-        if ((|ide_sd_rd || |ide_sd_wr) && !tos_sd_rd && !fdc_sd_rd && !fdc_sd_wr && !sd_busy) begin
-            ide_own <= 1'b1; ide_seen <= 1'b0;
+    if (por32) begin ide_own <= 1'b0; scsi_own <= 1'b0; ide_seen <= 1'b0; end
+    else if (!hd_own) begin
+        if (!tos_sd_rd && !fdc_sd_rd && !fdc_sd_wr && !sd_busy) begin
+            if (|ide_sd_rd || |ide_sd_wr) begin ide_own <= 1'b1; ide_seen <= 1'b0; end
+            else if (|scsi_sd_rd || |scsi_sd_wr) begin scsi_own <= 1'b1; ide_seen <= 1'b0; end
         end
     end else begin
         if (sd_busy) ide_seen <= 1'b1;
-        else if (ide_seen) begin ide_own <= 1'b0; ide_seen <= 1'b0; end
+        else if (ide_seen) begin ide_own <= 1'b0; scsi_own <= 1'b0; ide_seen <= 1'b0; end
     end
 end
-wire        tos_sd_ack = sd_busy && !ide_own;
-wire        fdc_sd_ack = sd_busy && !ide_own;
+wire        tos_sd_ack = sd_busy && !hd_own;
+wire        fdc_sd_ack = sd_busy && !hd_own;
 wire        ide_sd_ack = sd_busy && ide_own;
-assign      sd_wr_data = ide_own ? ide_sd_din : fdc_sd_din_w;
+wire        scsi_sd_ack = sd_busy && scsi_own;
+assign      sd_wr_data = ide_own ? ide_sd_din : scsi_own ? scsi_sd_din : fdc_sd_din_w;
+wire        scsi_cfg_we, scsi_cfg_id_we, scsi_cfg_wp;
+wire [7:0]  scsi_cfg_addr;
+wire [7:0]  scsi_cfg_d;
+wire [2:0]  scsi_cfg_unit;
+wire [2:0]  scsi_cfg_id;
 wire        ide_id_we;
 wire [7:0]  ide_id_addr, ide_id_d;
 wire [1:0]  ide_id_set, ide_swap;
@@ -1066,6 +1080,24 @@ falcon_soc u_soc (
     .ide_id_d        ( ide_id_d     ),
     .ide_id_set      ( ide_id_set   ),
     .ide_swap        ( ide_swap     ),
+    .scsi_img_mounted( { sd_img_mounted[10:8], sd_img_mounted[1], sd_img_mounted[7:5] } ),
+    .scsi_img_size   ( sd_img_size[39:0] ),
+    .scsi_sd_lba     ( scsi_sd_lba  ),
+    .scsi_sd_rd      ( scsi_sd_rd   ),
+    .scsi_sd_wr      ( scsi_sd_wr   ),
+    .scsi_sd_ack     ( scsi_sd_ack  ),
+    .scsi_sd_err     ( sd_err       ),
+    .scsi_sd_buff_addr( sd_byte_index ),
+    .scsi_sd_dout    ( sd_rd_data   ),
+    .scsi_sd_din     ( scsi_sd_din  ),
+    .scsi_sd_dout_strobe ( sd_rd_byte_strobe ),
+    .scsi_cfg_we     ( scsi_cfg_we  ),
+    .scsi_cfg_addr   ( scsi_cfg_addr ),
+    .scsi_cfg_d      ( scsi_cfg_d   ),
+    .scsi_cfg_id_we  ( scsi_cfg_id_we ),
+    .scsi_cfg_unit   ( scsi_cfg_unit ),
+    .scsi_cfg_id     ( scsi_cfg_id  ),
+    .scsi_cfg_wp     ( scsi_cfg_wp  ),
     .keyboard_matrix_out ( keyboard_matrix_out ),
     .keyboard_matrix_in  ( gate_kbd_in  ),
     .joy0            ( gate_mouse   ),
@@ -1144,7 +1176,9 @@ sysctrl sysctrl (
     .system_scanlines(), .system_volume(system_audio_h), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
     .system_port_mouse(), .system_port_joy(), .system_tos_slot(),
-    .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap)
+    .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap),
+    .scsi_cfg_we(scsi_cfg_we), .scsi_cfg_addr(scsi_cfg_addr), .scsi_cfg_d(scsi_cfg_d), .scsi_cfg_id_we(scsi_cfg_id_we),
+    .scsi_cfg_unit(scsi_cfg_unit), .scsi_cfg_id(scsi_cfg_id), .scsi_cfg_wp(scsi_cfg_wp)
 );
 
 wire hid_iack = int_ack[1];
@@ -1191,9 +1225,14 @@ sd_card #(.CLK_DIV(3'd0), .WRITE_FIX(1), .HARDEN(1), .DEBUG_LOG(1)) sd_card (
     .data_in(mcu_data_out), .data_out(sdc_data_out),
     .image_size(sd_img_size), .image_mounted(sd_img_mounted),
     .irq(sdc_int), .iack(sdc_iack),
-    .rstart({ 3'b000, tos_sd_rd & ~ide_own, ide_own & ide_sd_rd[1], ide_own & ide_sd_rd[0], 1'b0, fdc_sd_rd & ~sd_tos_busy & ~ide_own }),
-    .wstart({ 4'b0000, ide_own & ide_sd_wr[1], ide_own & ide_sd_wr[0], 1'b0, fdc_sd_wr & ~sd_tos_busy & ~ide_own }),
-    .rsector(ide_own ? ide_sd_lba : sd_tos_busy ? tos_sd_lba : fdc_sd_lba),
+    // slots: 0 floppy A, 1 SCSI unit 3, 2/3 IDE, 4 TOS, 5/6/7 SCSI units 0/1/2, 8/9/10 SCSI units 4/5/6
+    .rstart({ 5'b00000, {3{scsi_own}} & scsi_sd_rd[6:4],
+              scsi_own & scsi_sd_rd[2], scsi_own & scsi_sd_rd[1], scsi_own & scsi_sd_rd[0], tos_sd_rd & ~hd_own,
+              ide_own & ide_sd_rd[1], ide_own & ide_sd_rd[0], scsi_own & scsi_sd_rd[3], fdc_sd_rd & ~sd_tos_busy & ~hd_own }),
+    .wstart({ 5'b00000, {3{scsi_own}} & scsi_sd_wr[6:4],
+              scsi_own & scsi_sd_wr[2], scsi_own & scsi_sd_wr[1], scsi_own & scsi_sd_wr[0], 1'b0,
+              ide_own & ide_sd_wr[1], ide_own & ide_sd_wr[0], scsi_own & scsi_sd_wr[3], fdc_sd_wr & ~sd_tos_busy & ~hd_own }),
+    .rsector(ide_own ? ide_sd_lba : scsi_own ? scsi_sd_lba : sd_tos_busy ? tos_sd_lba : fdc_sd_lba),
     .idx_dbg(240'd0),
     .rsrc(),
     .rbusy(sd_busy), .sd_err(sd_err), .rdone(sd_done),

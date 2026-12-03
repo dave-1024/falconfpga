@@ -42,19 +42,19 @@ module sd_card # (
 
     // export sd image size   
     output reg [63:0] image_size,
-    // up to four images supported (e.g. 2x floppy, 2xACSI)
-    output reg [7:0]  image_mounted,
+    // FalconFPGA SCSI1b: sixteen image slots (Falcon uses 0-10: floppy, IDE x2, TOS, SCSI x7)
+    output reg [15:0] image_mounted,
 
     // read sector command interface (sync with clk), this once was
     // directly tied to the sd card. Now this goes to the MCU via the
     // MCU interface as the MCU translates sector numbers from those
     // the core tries to use to physical ones inside the file system
     // of the sd card
-    input [7:0]		  rstart, // up to eight different sources can request data 
-    input [7:0]		  wstart, 
+    input [15:0]	  rstart, // up to sixteen different sources can request data (SCSI1b: was eight)
+    input [15:0]	  wstart, 
     input [31:0]	  rsector,
     input [239:0]  idx_dbg,   // [F100] IDX_DEBUG: replaces SDC cmd 10/11 readout when defined
-	output reg [2:0]  rsrc,     // source currently being process and for which 
+	output reg [3:0]  rsrc,     // source currently being process and for which 
     output			  rbusy,    //        busy and done are valid
     output			  rdone,
     output reg        sd_err,   // FalconFPGA HARDEN: last direct request gave up (level, cleared on next request)
@@ -152,15 +152,21 @@ end
 wire [31:0] rsec = !HARDEN ? rsector : (start_any && !hs_startD) ? rsector : hs_latch;
 
 // drive index for the current request
-wire [2:0] drive =
-		   (rstart[0] || wstart[0])?3'd0:
-		   (rstart[1] || wstart[1])?3'd1:
-		   (rstart[2] || wstart[2])?3'd2:
-		   (rstart[3] || wstart[3])?3'd3:
-		   (rstart[4] || wstart[4])?3'd4:
-		   (rstart[5] || wstart[5])?3'd5:
-		   (rstart[6] || wstart[6])?3'd6:
-		   3'd7;   
+// (SCSI1b: lowest set bit of the 16 sources; 15 when none)
+wire [15:0] rw_any = rstart | wstart;
+reg  [3:0]  drive;
+integer     di;
+always @(*) begin
+   drive = 4'd15;
+   for (di = 14; di >= 0; di = di - 1) if (rw_any[di]) drive = di[3:0];
+end
+function [3:0] lowbit16(input [15:0] v);
+   integer fi;
+   begin
+      lowbit16 = 4'd15;
+      for (fi = 14; fi >= 0; fi = fi - 1) if (v[fi]) lowbit16 = fi[3:0];
+   end
+endfunction
 
 // The MCU may allow for direct SD card access if the image is
 // continous (not fragmeneted) on card. In that case only the
@@ -169,7 +175,7 @@ wire [2:0] drive =
 // with the Companion.
 // [F99] keep the direct-map bases in flip-flops: Gowin extracted this as RAM and images that
 // start at card LBA >= ~2^18 failed through the direct path (MCU path fine).
-reg [31:0] direct_start [8] /* synthesis syn_ramstyle = "registers" */;
+reg [31:0] direct_start [16] /* synthesis syn_ramstyle = "registers" */;
 reg [23:0] ds;   // [F99] CMD6 start-sector bytes 31:8 (module level, was a block-local reg [24:0])
 // SD_WRITE_DEBUG event strobe from the MCU command decoder (1 clock)
 reg [1:0]  dbg_ev;        // 2 = direct base set (cmd 6), 3 = image inserted (cmd 4/7)
@@ -254,14 +260,14 @@ always @(posedge clk) begin
       rstart_int <= 1'b0;
       wstart_int <= 1'b0;
       image_size <= 64'd0;
-      image_mounted <= 8'b00000000;
+      image_mounted <= 16'd0;
 	  dinb_we <=1'b0;
 
 	  // no MCU or core request by now
 	  mcu_request <= MCU_REQ_IDLE;	  
 	  core_request <= CORE_REQ_IDLE;	  
    end else begin
-      image_mounted <= 8'b00000000;
+      image_mounted <= 16'd0;
       dbg_ev <= 2'd0;
 
 	  // handle MCU/core requests
@@ -275,8 +281,7 @@ always @(posedge clk) begin
 			wstart_int <= 1'b1;     // request sector to be written to sd card
 
 			// latch source currently being processed
-			rsrc <= wstart[0]?3'd0:wstart[1]?3'd1:wstart[2]?3'd2:wstart[3]?3'd3:
-					wstart[4]?3'd4:wstart[5]?3'd5:wstart[6]?3'd6:7'd7;			
+			rsrc <= lowbit16(wstart);			
 		 end 
 
 		 else if(core_request == CORE_REQ_READ) begin
@@ -287,8 +292,7 @@ always @(posedge clk) begin
 			rstart_int <= 1'b1;     // request sector to be read from sd card			
 
 			// latch source currently being processed
-			rsrc <= rstart[0]?3'd0:rstart[1]?3'd1:rstart[2]?3'd2:rstart[3]?3'd3:
-					rstart[4]?3'd4:rstart[5]?3'd5:rstart[6]?3'd6:7'd7;			
+			rsrc <= lowbit16(rstart);			
 		 end
 
 		 else if(mcu_request == MCU_REQ_READ) begin
@@ -381,7 +385,7 @@ always @(posedge clk) begin
 			   // the core wants to write or to read
 
 			   // only forward request if direct_enable has not been enabled by MCU
-			   if(byte_cnt == 4'd0) data_out <= direct_enable?8'h00:(rstart | wstart);
+			   if(byte_cnt == 4'd0) data_out <= direct_enable?8'h00:rw_any[7:0];
 			   if(byte_cnt == 4'd1) data_out <= rsec[31:24];
 			   if(byte_cnt == 4'd2) data_out <= rsec[23:16];
 			   if(byte_cnt == 4'd3) data_out <= rsec[15: 8];
@@ -393,6 +397,8 @@ always @(posedge clk) begin
                // this command can optionally send additional (debug) data
                if(byte_cnt == 4'd5) data_out <= { ~rsector[7], 7'd0 };   // indicate that more data is valid
                if(byte_cnt == 4'd6) data_out <= { 7'b0000000, |wstart};  // optional data to indicate writes
+               // SCSI1b: byte 7 = request bits 15:8 (slots 8-15), same direct_enable rule as byte 0
+               if(byte_cnt == 4'd7) data_out <= direct_enable?8'h00:rw_any[15:8];
 			end
 
 			// SDC CMD 2: CORE_RW
@@ -457,10 +463,10 @@ always @(posedge clk) begin
 			   if(byte_cnt == 4'd3) image_size[15:8]  <= data_in;
 			   if(byte_cnt == 4'd4) begin 
 				  image_size[7:0] <= data_in;
-				  if(image_target <= 8'd7) begin  // images 0..7 are supported
+				  if(image_target <= 8'd15) begin  // images 0..15 are supported (SCSI1b)
 					 $display("sd_card.v: MCU inserted image %0d with %0d bytes", image_target, { image_size[63:8], data_in } );
-					 direct_start[image_target] <= 32'd0;
-					 image_mounted[image_target] <= 1'b1;
+					 direct_start[image_target[3:0]] <= 32'd0;
+					 image_mounted[image_target[3:0]] <= 1'b1;
 					 dbg_ev <= 2'd3; dbg_ev_drv <= image_target[2:0];
 					 dbg_ev_a <= direct_start[image_target[2:0]]; dbg_ev_b <= { image_size[31:8], data_in };
 				  end
@@ -502,7 +508,7 @@ always @(posedge clk) begin
                if(byte_cnt == 4'd2) ds[15: 8] <= data_in;
                if(byte_cnt == 4'd3) ds[ 7: 0] <= data_in;
                if(byte_cnt == 4'd4) begin
-				  direct_start[image_target] <= { ds, data_in };
+				  direct_start[image_target[3:0]] <= { ds, data_in };
 				  dbg_ev <= 2'd2; dbg_ev_drv <= image_target[2:0];
 				  dbg_ev_a <= direct_start[image_target[2:0]]; dbg_ev_b <= { ds, data_in };
 				  $display("sd_card.v: MCU direct start %0d with offset %0d(%8x)", image_target, { ds, data_in }, { ds, data_in });
@@ -539,7 +545,7 @@ always @(posedge clk) begin
                  4'd7: data_out <= direct_start[1][7:0];
                  4'd8: data_out <= { 5'd0, core_request };
                  4'd9: data_out <= { 5'd0, mcu_request };
-                 4'd10: data_out <= rstart | wstart;
+                 4'd10: data_out <= rw_any[7:0];
                  4'd11: data_out <= rsector[31:24];
                  4'd12: data_out <= rsector[23:16];
                  4'd13: data_out <= rsector[15:8];
@@ -590,10 +596,10 @@ always @(posedge clk) begin
                if(byte_cnt == 4'd7) image_size[15:8]  <= data_in;
                if(byte_cnt == 4'd8) begin 
                   image_size[7:0]   <= data_in;
-                  if(image_target <= 8'd7) begin // images 0..7 are supported
+                  if(image_target <= 8'd15) begin // images 0..15 are supported (SCSI1b)
 					 $display("sd_card.v: MCU inserted large image %0d with %0d bytes", image_target, { image_size[63:8], data_in } );
-					 direct_start[image_target] <= 32'd0;
-                     image_mounted[image_target] <= 1'b1;
+					 direct_start[image_target[3:0]] <= 32'd0;
+                     image_mounted[image_target[3:0]] <= 1'b1;
 					 dbg_ev <= 2'd3; dbg_ev_drv <= image_target[2:0];
 					 dbg_ev_a <= direct_start[image_target[2:0]]; dbg_ev_b <= { image_size[31:8], data_in };
 				  end
@@ -659,7 +665,7 @@ always @(posedge clk) begin
    if(start_any && !dbg_sa) dbg_rs_edge <= rsector;
 end
 wire        dbg_moved = dbg_rs_edge != rsector;
-wire [87:0] dbg_wd    = dbg_cw ? { dbg_wcnt, 2'b00, direct_enable, dbg_moved, 1'b0, drive, rsector, core_sector }
+wire [87:0] dbg_wd    = dbg_cw ? { dbg_wcnt, 2'b00, direct_enable, dbg_moved, 1'b0, drive[2:0], rsector, core_sector }
                       : dbg_mw ? { dbg_wcnt, 2'b01, 3'b000, 3'b000, 32'd0, mcu_sector }
                       : dbg_rw ? { dbg_wcnt, 2'b01, rw_psub, 3'b000, rw_pa, rw_pb }
                       :          { dbg_wcnt, dbg_pt, 3'b000, dbg_pd, dbg_pa, dbg_pb };

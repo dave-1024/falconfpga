@@ -15,7 +15,13 @@
 #define CONFIG_MAX_PRIORITY          (25)
 #endif
 
+#ifdef FALCON_IDE
+// FalconFPGA SCSI1b: the Falcon core uses drives 0-10 (A:, SCSI, IDE x2, TOS, SCSI x7 in total);
+// its sd_card.v has 16 slots and reports slots 8-15 in SDC status byte 7.
+#define MAX_DRIVES                   (16)
+#else
 #define MAX_DRIVES                   (8)   // max disk floppy/hdd drives supported
+#endif
 #define MAX_IMAGES                   (8)   // max rom/memory images supported
 #define MAX_CORES                    (2)   // max core files supported
 #define MAX_HID_DEVICES              (6)
