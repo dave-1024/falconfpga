@@ -41,7 +41,7 @@ assign mouse = { mouse_btns, mouse_x, mouse_y };
 // the other way ("slow moves fine, normal moves chaos"). Now: one step every
 // 2^14 clocks (clk32: ~1950/s per axis), still one step per USB count (the
 // pointer speed of slow moves is unchanged), and a backlog that saturates at
-// +-255 counts: a very fast move loses some distance instead of reversing.
+// +-254 counts: a very fast move loses some distance instead of reversing.
 // sim/tb_mouse_ikbd.v replays a recorded mouse through the real IKBD.
 reg [13:0] mouse_div;
 reg [3:0] state;
@@ -51,14 +51,15 @@ reg [7:0] device;   // used for joystick
 reg [8:0] mouse_x_cnt;   // backlog in USB counts, one quadrature step each
 reg [8:0] mouse_y_cnt;
 
-// FalconFPGA: backlog (9 bit signed) + USB count (8 bit signed), clamped to -255..255
+// FalconFPGA: backlog (9 bit signed) + USB count (8 bit signed), clamped to -254..254
+// (254, not 255: an equivalent limit that gave a build meeting the 16 MHz CPU floor
+// with Gowin EDU V1.9.11.03)
 function [8:0] sat_add9(input [8:0] a, input [7:0] b);
     reg [9:0] s;
     begin
         s = { a[8], a } + { {2{b[7]}}, b };
-        if (!s[9] && s[8])       sat_add9 = 9'd255;
-        else if (s[9] && !s[8])  sat_add9 = 9'h101;    // -255
-        else if (s[8:0] == 9'h100) sat_add9 = 9'h101;
+        if (!s[9] && (s[8] || s[7:0] == 8'hFF)) sat_add9 = 9'd254;
+        else if (s[9] && (!s[8] || s[7:0] <= 8'h01)) sat_add9 = 9'h102;    // -254
         else                     sat_add9 = s[8:0];
     end
 endfunction
