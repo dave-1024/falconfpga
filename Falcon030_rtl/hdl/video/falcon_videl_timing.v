@@ -48,10 +48,11 @@ module falcon_videl_timing (
     // IDE1 timing: the Videl registers are written on clk_cpu030 (videl_regs vt[] LUT RAM). One clk_32
     // register stage here makes the RAM read the whole crossing path (it failed setup by 0.77 ns into
     // off/line_base through the de_n compare chain). Quasi-static values; one clk_32 of latency is invisible.
-    reg [15:0] vft_q;
-    reg [15:0] vdb_q;
-    reg        vdbl_q;
-    reg [9:0]  height_q;
+    // TT1: syn_preserve so these stay real flops (TT1 placement showed vt[] -> line_base CE at -2.65 ns).
+    (* syn_preserve = 1 *) reg [15:0] vft_q;
+    (* syn_preserve = 1 *) reg [15:0] vdb_q;
+    (* syn_preserve = 1 *) reg        vdbl_q;
+    (* syn_preserve = 1 *) reg [9:0]  height_q;
     reg [23:0] fb_base_q;
     reg [11:0] linebytes_q;
     always @(posedge clk_32) begin vft_q <= vft; vdb_q <= vdb; vdbl_q <= vdbl; height_q <= height; fb_base_q <= fb_base; linebytes_q <= linebytes; end
