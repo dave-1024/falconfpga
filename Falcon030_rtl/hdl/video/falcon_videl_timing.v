@@ -32,6 +32,7 @@ module falcon_videl_timing (
     input  wire [9:0]  height,          // native picture lines (videl_regs)
     input  wire [23:0] fb_base,
     input  wire [11:0] linebytes,
+    input  wire [11:0] lineoff_b,       // BLI-55 S7: $FF820E line offset in bytes
     input  wire [9:0]  hdmi_vtop,       // falcon_scanout picture top row (quasi-static)
     input  wire        hdmi_fs_tgl,     // falcon_scanout frame-start toggle (clk_pixel)
     output reg         de,              // native display enable (MFP TBI = falling edge)
@@ -55,7 +56,15 @@ module falcon_videl_timing (
     (* syn_preserve = 1 *) reg [9:0]  height_q;
     reg [23:0] fb_base_q;
     reg [11:0] linebytes_q;
-    always @(posedge clk_32) begin vft_q <= vft; vdb_q <= vdb; vdbl_q <= vdbl; height_q <= height; fb_base_q <= fb_base; linebytes_q <= linebytes; end
+    // BLI-55 S7: memory stride between line starts = linebytes + $FF820E offset (Hatari videl.c:
+    // line n = base + n*(VWRAP + ($820E & 0x1FF))*2). linebytes_q stays the within-line byte count.
+    reg [11:0] lineoff_q;
+    reg [12:0] stride_q;
+    always @(posedge clk_32) begin
+        vft_q <= vft; vdb_q <= vdb; vdbl_q <= vdbl; height_q <= height; fb_base_q <= fb_base; linebytes_q <= linebytes;
+        lineoff_q <= lineoff_b;
+        stride_q  <= {1'b0, linebytes_q} + {1'b0, lineoff_q};
+    end
 
     // ---- per-monitor constants ----
     // RGB is FORCED to 50 Hz (David 25 Nov 16:20 UK): 313 x 2048 whatever VFT TOS writes.
@@ -125,7 +134,7 @@ module falcon_videl_timing (
             if (acc + linebytes_q >= hde_end) begin acc <= acc + linebytes_q - hde_end; off <= off + 12'd1; end
             else acc <= acc + linebytes_q;
         end
-        if (de && !de_n) line_base <= line_base + {12'd0, linebytes_q};  // end of a native line
+        if (de && !de_n) line_base <= line_base + {11'd0, stride_q};  // end of a native line (BLI-55 S7: + stride)
         vcount <= line_base + {12'd0, off[11:1], 1'b0};
     end
 endmodule

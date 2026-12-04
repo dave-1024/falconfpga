@@ -67,6 +67,7 @@ module falcon_core (
     output wire        hdbl, vdbl,
     output wire [9:0]  height,
     output wire [11:0] linebytes,
+    output wire [11:0] lineoff_b,     // BLI-55 S7: $FF820E line offset in bytes (stride = linebytes + lineoff_b)
     input  wire [3:0]  st_pal_idx,
     output wire [11:0] st_pal_rd,
     output wire [7:0]  fpal_wa,
@@ -94,6 +95,8 @@ module falcon_core (
     output wire [15:0] dbg_spshift,
     output wire [7:0]  dbg_shmode,
     output wire [15:0] dbg_vco,
+    // BLI-55 (screenmodes1): VIDEL timing registers for falcon_videl_geom (HHT = dbg_hht, VDB = nat_vdb)
+    output wire [15:0] geom_hbe, geom_hdb, geom_hde, geom_vde, geom_vmode,
     // Packed post-PMMU debug (see falcon_dbg_hud.v): descriptors, table XOR,
     // _phystop, _frclock, VCO, first fetch outside $E0, last table-walk.
     output wire [383:0] dbg_cycs,
@@ -318,8 +321,10 @@ module falcon_core (
     videl_regs videl (.clk(clk_cpu), .reset(reset), .sel(sel_videl), .a(io_a), .uds(io_uds), .lds(io_lds),
         .wr(io_wr), .din(io_wdata), .dout(videl_d), .vcount(vcount),
         .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl), .height(height), .linebytes(linebytes),
+        .lineoff_b(lineoff_b),
         .st_pal_rd(st_pal_rd), .st_pal_idx(st_pal_idx), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),
-        .dbg_vco(dbg_vco), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl));
+        .dbg_vco(dbg_vco), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl),
+        .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode));
 endmodule

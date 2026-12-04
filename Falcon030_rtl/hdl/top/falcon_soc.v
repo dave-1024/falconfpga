@@ -316,6 +316,7 @@ module falcon_soc (
     assign fb_vdbl = vdbl;
     wire [9:0]  height;
     wire [11:0] linebytes;
+    wire [11:0] lineoff_b;     // BLI-55 S7: $FF820E line offset in bytes
     wire [11:0] st_pal_rd;
     wire [3:0]  st_pal_idx;
     wire [7:0]  fpal_wa;
@@ -347,7 +348,7 @@ module falcon_soc (
         .p_iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack),
         .mfp_irq(mfp_irq), .vbl(vbl), .hbl(hbl),
         .vcount(vcount), .mon_rgb(mon_rgb), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl), .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl),
-        .height(height), .linebytes(linebytes),
+        .height(height), .linebytes(linebytes), .lineoff_b(lineoff_b),
         .st_pal_idx(st_pal_idx), .st_pal_rd(st_pal_rd),
         .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
@@ -357,6 +358,7 @@ module falcon_soc (
         .dbg_fetch_count(dbg_fetch_count),
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),
         .dbg_vco(dbg_vco),
+        .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode),   // BLI-55
         .dbg_cycs(dbg_cycs), .dbg_ncyc(dbg_ncyc),
         .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring)
     );
@@ -366,6 +368,7 @@ module falcon_soc (
     wire [15:0] dbg_hht, dbg_vft, dbg_spshift;
     wire [7:0]  dbg_shmode;
     wire [15:0] dbg_vco;
+    wire [15:0] geom_hbe, geom_hdb, geom_hde, geom_vde, geom_vmode;   // BLI-55
     wire        dbg_reset_out;
     wire [383:0] dbg_cycs;
     wire [3:0]   dbg_ncyc;
@@ -578,14 +581,57 @@ module falcon_soc (
     (* syn_preserve = 1 *) reg        st_shifter_s32 = 1'b1, hdbl_s32 = 1'b0, vdbl_s32 = 1'b0;
     (* syn_preserve = 1 *) reg [9:0]  height_s32 = 10'd0;
     (* syn_preserve = 1 *) reg [11:0] linebytes_s32 = 12'd0;
+    (* syn_preserve = 1 *) reg [11:0] lineoff_s32 = 12'd0;   // BLI-55 S7
     always @(posedge clk_32) begin
         planes_s32 <= planes; st_shifter_s32 <= st_shifter; hdbl_s32 <= hdbl; vdbl_s32 <= vdbl;
         height_s32 <= height; linebytes_s32 <= linebytes;
+        lineoff_s32 <= lineoff_b;
     end
-    falcon_scanout scanout (
+
+    // BLI-55 (screenmodes1): VIDEL timing registers for falcon_videl_geom, one clk_32 register stage in the same
+    // quasi-static _s32 style (clk_cpu030 -> clk_32, values stable for whole frames). No new kind of crossing.
+    // HHT = dbg_hht, VDB = nat_vdb. The Vsetmode word the model uses is rebuilt here from what the hardware has:
+    //   VGA (bit 4) = ~mon_rgb (helper option V); bpp code = planes; ST-compat (bit 7) = st_shifter (approximate);
+    //   80 col (bit 3) = virtual line width linebytes*8/bpp >= 512 (40-col 320/384, 80-col 640/768/832).
+    (* syn_preserve = 1 *) reg [15:0] geom_hht_s32 = 16'd0, geom_hbe_s32 = 16'd0, geom_hdb_s32 = 16'd0, geom_hde_s32 = 16'd0;
+    (* syn_preserve = 1 *) reg [15:0] geom_vdb_s32 = 16'd0, geom_vde_s32 = 16'd0, geom_vmode_s32 = 16'd0;
+    (* syn_preserve = 1 *) reg [15:0] geom_mode_s32 = 16'd0;
+    reg  [15:0] geom_vw;          // virtual line width in pixels = linebytes * 8 / bpp
+    reg  [2:0]  geom_bppc;
+    always @(*) begin
+        case (planes_s32)
+            4'd0:    begin geom_bppc = 3'd4; geom_vw = {5'd0, linebytes_s32[11:1]}; end   // true colour, 16 bpp
+            4'd1:    begin geom_bppc = 3'd0; geom_vw = {1'd0, linebytes_s32, 3'd0}; end
+            4'd2:    begin geom_bppc = 3'd1; geom_vw = {2'd0, linebytes_s32, 2'd0}; end
+            4'd8:    begin geom_bppc = 3'd3; geom_vw = {4'd0, linebytes_s32};       end
+            default: begin geom_bppc = 3'd2; geom_vw = {3'd0, linebytes_s32, 1'd0}; end   // 4 planes
+        endcase
+    end
+    always @(posedge clk_32) begin
+        geom_hht_s32   <= dbg_hht;
+        geom_hbe_s32   <= geom_hbe;
+        geom_hdb_s32   <= geom_hdb;
+        geom_hde_s32   <= geom_hde;
+        geom_vdb_s32   <= nat_vdb;
+        geom_vde_s32   <= geom_vde;
+        geom_vmode_s32 <= geom_vmode;
+        geom_mode_s32  <= {8'd0, st_shifter_s32, 2'd0, ~mon_rgb, (geom_vw >= 16'd512), geom_bppc};
+    end
+    wire [11:0] geom_width;
+    wire [10:0] geom_height;
+    wire signed [12:0] geom_hoff;
+    wire        geom_st_path;
+    falcon_videl_geom u_videl_geom (   // outputs unused: no behaviour change
+        .clk_32(clk_32), .mode(geom_mode_s32),
+        .hht(geom_hht_s32), .hbe(geom_hbe_s32), .hdb(geom_hdb_s32), .hde(geom_hde_s32),
+        .vdb(geom_vdb_s32), .vde(geom_vde_s32), .vmode(geom_vmode_s32),
+        .width(geom_width), .height(geom_height), .hoff(geom_hoff), .st_path(geom_st_path)
+    );
+    falcon_scanout #(.GEOM_PLACE(1)) scanout (   // BLI-55: centre non-stock Falcon pictures
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
-        .height(height_s32), .linebytes(linebytes_s32), .dbg_pal(scan_pal),
+        .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .dbg_pal(scan_pal),
+        .geom_width(geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path),   // BLI-55, clk_32
         .use_fb(mon_rgb), .nat_go(nat_go), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
@@ -607,17 +653,18 @@ module falcon_soc (
     // timing_pairs on D3P9 (-0.522 ns) and D3P10 (-2.342 ns).
     wire [23:0] fb_base_32;
     wire [11:0] linebytes_32;
+    wire [11:0] lineoff_32;    // BLI-55 S7
     reg  [1:0]  por_c = 2'b11;
     always @(posedge clk_cpu) por_c <= {por_c[0], por};
     falcon_fb_base_x u_fbx (
         .clk_cpu(clk_cpu), .clk_32(clk_32), .reset_cpu(por_c[1]),
-        .fb_base_c(fb_base), .linebytes_c(linebytes),
-        .fb_base_32(fb_base_32), .linebytes_32(linebytes_32)
+        .fb_base_c(fb_base), .linebytes_c(linebytes), .lineoff_c(lineoff_b),
+        .fb_base_32(fb_base_32), .linebytes_32(linebytes_32), .lineoff_32(lineoff_32)
     );
     falcon_videl_timing vtim (
         .clk_32(clk_32), .reset(por), .mon_rgb(mon_rgb),
         .vft(dbg_vft), .vdb(nat_vdb), .vdbl(nat_vdbl), .height(height),
-        .fb_base(fb_base_32), .linebytes(linebytes_32),
+        .fb_base(fb_base_32), .linebytes(linebytes_32), .lineoff_b(lineoff_32),
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
         .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
         .line_go(nat_go), .pline_o(nat_line), .vl_o(), .hc_o()

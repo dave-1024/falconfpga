@@ -35,6 +35,7 @@ add_file $F/hdl/bus/falcon_bus.v
 add_file $F/hdl/bus/falcon_pbus.v
 add_file $F/hdl/bus/falcon_sdram_fast.v
 add_file $F/hdl/video/videl_regs.v
+add_file $F/hdl/video/falcon_videl_geom.v   ;# BLI-55 (outputs unused)
 add_file $F/hdl/video/falcon_sdp_ram.v
 add_file $F/hdl/video/falcon_fb_base_x.v
 add_file $F/hdl/video/falcon_scanout.v

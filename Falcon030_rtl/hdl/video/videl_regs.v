@@ -29,6 +29,9 @@ module videl_regs (
     output reg         hdbl, vdbl,
     output reg  [9:0]  height,        // native visible lines
     output wire [11:0] linebytes,
+    // BLI-55 S7: line offset $FF820E in bytes (9 bits, Hatari videl.c & 0x01ff). Memory stride between the starts of
+    // two lines = linebytes + lineoff_b = (VWRAP + $820E) * 2 bytes. linebytes (VWRAP*2) stays the displayed width.
+    output wire [11:0] lineoff_b,
     output wire [11:0] st_pal_rd,     // ST palette entry st_pal_idx
     input  wire [3:0]  st_pal_idx,
     output reg  [7:0]  fpal_wa,       // Falcon palette write port (to the scanout's palette RAM)
@@ -46,7 +49,13 @@ module videl_regs (
     output wire [15:0] dbg_vco,
     // VID-SPLIT: native timing inputs (falcon_videl_timing)
     output wire [15:0] nat_vdb,
-    output wire        nat_vdbl       // VMODE bit 0 (native line doubling); vdbl above is the HDMI doubling
+    output wire        nat_vdbl,      // VMODE bit 0 (native line doubling); vdbl above is the HDMI doubling
+    // BLI-55 (screenmodes1): VIDEL timing registers for falcon_videl_geom (no reader that changes the picture)
+    output wire [15:0] geom_hbe,      // $FF8286 HBE
+    output wire [15:0] geom_hdb,      // $FF8288 HDB (bit 9 = display starts in the previous line)
+    output wire [15:0] geom_hde,      // $FF828A HDE
+    output wire [15:0] geom_vde,      // $FF82AA VDE
+    output wire [15:0] geom_vmode     // $FF82C2 VMODE (bit 0 line doubling, bit 1 interlace)
 );
     reg [7:0]  base_h, base_m, base_l;
     reg [15:0] lineoff, vwrap, spshift;
@@ -60,6 +69,7 @@ module videl_regs (
     wire [15:0] o = {a, 1'b0};
     assign fb_base   = {base_h, base_m, base_l[7:1], 1'b0};
     assign linebytes = {vwrap[10:0], 1'b0};
+    assign lineoff_b = {2'b00, lineoff[8:0], 1'b0};
     assign st_pal_rd = st_pal[st_pal_idx][11:0];
     assign dbg_hht     = vt[(16'h8282 - 16'h8280) >> 1];
     assign dbg_vft     = vt[(16'h82A2 - 16'h8280) >> 1];
@@ -71,6 +81,12 @@ module videl_regs (
     wire [15:0] vdb   = vt[(16'h82A8 - 16'h8280) >> 1];
     assign nat_vdb  = vdb;
     assign nat_vdbl = vmode[0];
+    // BLI-55: HHT = dbg_hht, VDB = nat_vdb (already exported)
+    assign geom_hbe   = vt[(16'h8286 - 16'h8280) >> 1];
+    assign geom_hdb   = vt[(16'h8288 - 16'h8280) >> 1];
+    assign geom_hde   = vt[(16'h828A - 16'h8280) >> 1];
+    assign geom_vde   = vde;
+    assign geom_vmode = vmode;
     integer i;
     // merge byte lanes into a stored word
     function [15:0] mrg; input [15:0] old; input [15:0] nw; input u; input l; begin

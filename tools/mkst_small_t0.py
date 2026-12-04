@@ -2,8 +2,11 @@
 # mkst2.py out.st root_files... -- auto_files...   (720K FAT12, AUTO folder)
 import struct, sys, os
 a=sys.argv[2:]; i=a.index('--'); rootf, autof = a[:i], a[i+1:]
-BPS,SPC,RES,NF,NDIR,NSEC,SPF,SPT,NH=512,2,1,2,16,36,1,9,2
-img=bytearray(NSEC*BPS); bs=bytearray(BPS)
+# NSEC = 1440 sectors = 80 tracks x 2 sides x 9 sectors x 512 B = 737280 B (full 720K DD image).
+# (Was 36, which wrote only an 18 KB stub; images had to be padded to 720K by hand.)
+BPS,SPC,RES,NF,NDIR,NSEC,SPF,SPT,NH=512,2,1,2,16,1440,1,9,2
+img=bytearray(1440*BPS)   # always a full 720K image, whatever the boot-sector count says
+bs=bytearray(BPS)
 bs[0:2]=b'\x60\x38'; bs[2:8]=b'FALCON'; bs[8:11]=b'\x12\x34\x56'
 struct.pack_into('<HBHBHHBHHHH',bs,11,BPS,SPC,RES,NF,NDIR,NSEC,0xF9,SPF,SPT,NH,0)
 if sum(struct.unpack('>256H',bs))&0xffff==0x1234: bs[30]^=1

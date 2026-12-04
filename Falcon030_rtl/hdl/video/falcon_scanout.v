@@ -29,7 +29,11 @@
 // words from the raw buffer while it emits the current group. True colour is 16 words per group.
 // Guard: linebytes == 0 or > 1536 yields black (was 640).
 // v1 needs the TOS boot modes (640x480 4-plane VGA, ST modes doubled).
-module falcon_scanout (
+// BLI-55 (screenmodes1): GEOM_PLACE centres non-stock Falcon-shifter pictures in the 640x480 HDMI output, using
+// the falcon_videl_geom outputs geom_width/geom_height/geom_st_path (clk_32). See the GEOM_PLACE block below.
+module falcon_scanout #(
+    parameter integer GEOM_PLACE = 1
+) (
     input  wire        clk_32,
     input  wire        clk_pixel,
     input  wire        reset,
@@ -40,6 +44,11 @@ module falcon_scanout (
     input  wire        hdbl, vdbl,
     input  wire [9:0]  height,          // native visible lines
     input  wire [11:0] linebytes,
+    input  wire [11:0] lineoff_b,       // BLI-55 S7: $FF820E line offset in bytes (memory stride = linebytes + lineoff_b)
+    // BLI-55 GEOM_PLACE: falcon_videl_geom outputs (clk_32, quasi-static, stable for whole frames)
+    input  wire [11:0] geom_width,      // visible pixels (native)
+    input  wire [10:0] geom_height,     // visible lines (native); not used yet (vertical centring stays on height)
+    input  wire        geom_st_path,    // 1 = ST shifter path: never placed
     // VID-SPLIT step 3: RGB monitor = native-time decode into a 640x240x12 frame buffer
     input  wire        use_fb,          // mon_rgb (quasi-static); fb used when also height <= 240
     input  wire        nat_go,          // clk_32 pulse: decode native picture line nat_line now
@@ -231,11 +240,13 @@ module falcon_scanout (
     reg [3:0]  planes_l;
     reg        hdbl_l, vdbl_l, odd_l, ok_l, fpal_l;
     reg [11:0] lb_l;
+    reg [11:0] lineoff_l = 12'd0;   // BLI-55 S7
     reg [9:0]  nline_l;
     wire [11:0] lb_now = linebytes;
     wire        lb_ok  = (lb_now != 12'd0) && (lb_now <= 12'd1536);
 
-    localparam S_IDLE=3'd0, S_LFW=3'd1, S_GW=3'd2, S_PRIME=3'd3, S_PIX=3'd4, S_FILL=3'd5;
+    localparam S_IDLE=3'd0, S_LFW=3'd1, S_GW=3'd2, S_PRIME=3'd3, S_PIX=3'd4, S_FILL=3'd5, S_BL=3'd6, S_BR=3'd7;
+    // S_BL / S_BR (GEOM_PLACE): left / right side border in the border colour
     reg [2:0]  st;
     reg [9:0]  dcol, dcol_w;
     // F1: u_fb (640x240x12 BSRAM) is gone. Decoder still runs at native time
@@ -275,8 +286,69 @@ module falcon_scanout (
     endfunction
     wire [4:0] words_per_grp = wpg_f(planes_l);
 
+
+    // --------------- BLI-55 GEOM_PLACE: centre non-stock Falcon-shifter pictures in HDMI 640x480 ---------------
+    // All clk_32. geom_* come from falcon_videl_geom (clk_32): no new crossing here. Placement is decided once per
+    // frame at VBL (vbl_rise) and latched per decoded line at fetch_go, so a line never changes mid-decode.
+    //   pic_dw   = geom_width * (hdbl ? 2 : 1)  = picture width in HDMI columns (hdbl = scanout pixel doubling)
+    //   stock    = geom_width in {320, 640} and geom_height in {200, 240, 400, 480}
+    //   place    = GEOM_PLACE && !geom_st_path && !stock && geom_width != 0
+    //   pic_dw <= 640: left border plc_left = (640 - pic_dw)/2 output columns, picture plc_act = pic_dw columns,
+    //                  source starts at source column 0
+    //   pic_dw >  640: centre crop: no border, plc_act = 640, source starts at plc_skip = (pic_dw - 640)/2
+    //   !place:   plc_left = 0, plc_skip = 0, plc_act = 640 (exactly the old decode)
+    // hdbl: borders and the crop offset are kept even, so a doubled pixel pair is never split.
+    // Source display column of output column x (inside the picture) = x - plc_left + plc_skip.
+    // Wider than 640: the source starts plc_skip columns in, i.e. grp_skip whole 16-pixel groups (the raw-buffer
+    // read index rix is advanced by grp_skip groups) plus a sub-group remainder src_off (0..31 display columns),
+    // which is added to dcol for the source column. dcol itself stays the OUTPUT column (line-buffer address).
+    wire        gpl_stock_w = (geom_width == 12'd320) || (geom_width == 12'd640);
+    wire        gpl_stock_h = (geom_height == 11'd200) || (geom_height == 11'd240) ||
+                              (geom_height == 11'd400) || (geom_height == 11'd480);
+    wire        gpl_place   = (GEOM_PLACE != 0) && !geom_st_path && !(gpl_stock_w && gpl_stock_h) && (geom_width != 12'd0);
+    wire [12:0] gpl_dw      = hdbl ? {geom_width, 1'b0} : {1'b0, geom_width};
+    wire        gpl_wide    = (gpl_dw > 13'd640);
+    wire [12:0] gpl_left_u  = (13'd640 - gpl_dw) >> 1;
+    wire [12:0] gpl_skip_u  = (gpl_dw - 13'd640) >> 1;
+    wire [9:0]  gpl_left    = !gpl_place || gpl_wide ? 10'd0 : (hdbl ? {gpl_left_u[9:1], 1'b0} : gpl_left_u[9:0]);
+    wire [9:0]  gpl_skip    = !gpl_place || !gpl_wide ? 10'd0 : (hdbl ? {gpl_skip_u[9:1], 1'b0} : gpl_skip_u[9:0]);
+    wire [10:0] gpl_act     = (!gpl_place || gpl_wide) ? 11'd640 : gpl_dw[10:0];
+    // native-pixel offset of the source start, in 16-pixel groups + remainder
+    wire [9:0]  gpl_nat0    = hdbl ? {1'b0, gpl_skip[9:1]} : gpl_skip;
+    wire [5:0]  gpl_gskip   = gpl_nat0[9:4];
+    reg         plc_f = 1'b0;             // placed (non-stock Falcon) picture this frame
+    reg  [9:0]  plc_left = 10'd0, plc_skip = 10'd0;
+    reg  [10:0] plc_act = 11'd640;
+    reg  [5:0]  plc_gskip = 6'd0;
+    always @(posedge clk_32) if (reset || vbl_rise) begin
+        plc_f     <= gpl_place;
+        plc_left  <= gpl_left;
+        plc_skip  <= gpl_skip;
+        plc_act   <= gpl_act;
+        plc_gskip <= gpl_gskip;
+    end
+    reg         plc_l = 1'b0;             // per decoded line
+    reg  [9:0]  left_l = 10'd0, skip_l = 10'd0;
+    reg  [10:0] end_l = 11'd640;          // first output column after the picture
+    reg  [9:0]  src_off = 10'd0;          // source display column of output column left_l, mod 32/16 (sub-group)
+    reg  [5:0]  gs_l = 6'd0;              // whole 16-pixel groups skipped at the source start
+    wire [10:0] src_c = {1'b0, dcol}   - {1'b0, left_l} + {1'b0, src_off};   // source display column, compute column
+    wire [10:0] src_w = {1'b0, dcol_w} - {1'b0, left_l} + {1'b0, src_off};   // source display column, written column
+    // border colour = palette entry 0 (Falcon border), from the palette this mode displays: Falcon palette if
+    // fpal_l (8 planes, or 1/4 planes after an SPSHIFT write), else the STe-rotated ST palette.
+    reg  [11:0] stpal0 = 12'd0;
+    reg  [17:0] fpal0  = 18'd0;
+    always @(posedge clk_32) begin
+        if (stpal_we_r && stpal_wa_r == 4'd0) stpal0 <= stpal_wd_r;
+        if (fpal_we_r && fpal_wa_r == 8'd0)   fpal0  <= fpal_wd_r;
+    end
+    wire [11:0] b12   = {strot4(stpal0[11:8]), strot4(stpal0[7:4]), strot4(stpal0[3:0])};
+    wire [23:0] bord_st = {b12[11:8], b12[11:8], b12[7:4], b12[7:4], b12[3:0], b12[3:0]};
+    wire [23:0] bord_fp = {fpal0[17:12], fpal0[17:16], fpal0[11:6], fpal0[11:10], fpal0[5:0], fpal0[5:4]};
+    wire [23:0] bord_rgb = fpal_l ? bord_fp : bord_st;
+
     // decode of the CURRENT compute column (dcol) from the latched plane words
-    wire [9:0] nat_x  = hdbl_l ? {1'b0, dcol[9:1]} : dcol;
+    wire [9:0] nat_x  = hdbl_l ? {1'b0, src_c[9:1]} : src_c;       // GEOM_PLACE: src_c = source display column
     wire [3:0] pk     = nat_x[3:0];
     assign     idx8   = { (planes_l>4'd7) ? pw[7][15-pk] : 1'b0,
                           (planes_l>4'd6) ? pw[6][15-pk] : 1'b0,
@@ -308,7 +380,7 @@ module falcon_scanout (
     wire [23:0] rgb_final = fpal_l ? f_rgb : rgb_np;
 
     // last display column of this group (the column being written, dcol_w); 16 native pixels for every depth
-    wire last_in_grp = hdbl_l ? (dcol_w[4:0] == 5'd31) : (dcol_w[3:0] == 4'd15);
+    wire last_in_grp = hdbl_l ? (src_w[4:0] == 5'd31) : (src_w[3:0] == 4'd15);   // GEOM_PLACE: on the source column
 
     // ---- M0 line fetch bookkeeping ----
     // One prefetch tag: the line (start byte address + fetch length) last requested, its bank and pf_v. A line is
@@ -321,9 +393,12 @@ module falcon_scanout (
     reg  [2:0]  vsf_s = 3'b000;
     always @(posedge clk_32) vsf_s <= {vsf_s[1:0], vs_l};
     wire        vbl_rise = vsf_s[1] && !vsf_s[2];
-    wire [23:0] st_now = fb_base + go_line * lb_now;
+    // BLI-55 S7: line n starts at fb_base + n*(linebytes + $FF820E offset); original multiplier form kept.
+    wire [12:0] stride_now = {1'b0, lb_now} + {1'b0, lineoff_b};
+    wire [12:0] stride_l   = {1'b0, lb_l} + {1'b0, lineoff_l};
+    wire [23:0] st_now = fb_base + go_line * stride_now;
     wire [11:0] nb_now = nb_f(planes, hdbl, lb_now);
-    wire [23:0] nxt_st = key_l[35:12] + {12'd0, lb_l};
+    wire [23:0] nxt_st = key_l[35:12] + {11'd0, stride_l};
     // group loader: raw word index rix_c + 0..wpg-1 of bank dec_bank into pw_n; read data is 2 clk_32 after lf_ra
     reg         ld_on = 1'b0, pwn_full = 1'b0, c1_v = 1'b0, c2_v = 1'b0;
     reg  [4:0]  ld_j;
@@ -372,6 +447,7 @@ module falcon_scanout (
                     hdbl_l   <= hdbl;
                     vdbl_l   <= vdbl;
                     lb_l     <= lb_now;
+                    lineoff_l <= lineoff_b;   // BLI-55 S7
                     nline_l  <= go_line;
                     odd_l    <= go_odd;
                     ok_l     <= lb_ok;
@@ -379,6 +455,13 @@ module falcon_scanout (
                     fbm_l    <= fbm32;
                     dcol     <= 10'd0;
                     busy_line <= 1'b1;
+                    // GEOM_PLACE: placement for this line (frame value from VBL)
+                    plc_l    <= plc_f;
+                    left_l   <= plc_left;
+                    skip_l   <= plc_skip;
+                    end_l    <= {1'b0, plc_left} + plc_act;
+                    src_off  <= plc_skip - (hdbl ? {plc_gskip[4:0], 5'd0} : {plc_gskip, 4'd0});   // sub-group remainder
+                    gs_l     <= plc_gskip;
                     if (!lb_ok) st <= S_FILL;
                     else begin
                         key_l  <= {st_now, nb_now};
@@ -397,10 +480,10 @@ module falcon_scanout (
                             lf_bank <= ~pf_bank; lf_tgl <= ~lf_tgl;
                             pf_key  <= {nxt_st, key_l[11:0]};
                             pf_bank <= ~pf_bank;
-                            rix      <= {7'd0, key_l[15:13]};
+                            rix      <= {7'd0, key_l[15:13]} + {4'd0, gs_l} * {5'd0, words_per_grp};   // GEOM_PLACE crop
                             g_left   <= hdbl_l ? 6'd20 : 6'd40;
                             pwn_full <= 1'b0; ld_on <= 1'b0;
-                            st       <= S_GW;
+                            st       <= (left_l != 10'd0) ? S_BL : S_GW;   // GEOM_PLACE: left side border first
                         end
                     end else if (!lf_busy) begin
                         lf_a <= key_l[35:16];
@@ -440,9 +523,14 @@ module falcon_scanout (
                     rgb_we <= 1'b1;
                     rgb_wa <= {wrbuf, dcol_w};
                     rgb_wd <= rgb_final;
-                    if (dcol_w == 10'd639) begin
-                        busy_line <= 1'b0;
-                        st        <= S_IDLE;
+                    if ({1'b0, dcol_w} == end_l - 11'd1) begin   // GEOM_PLACE: end_l = 640 unless placed
+                        if (end_l == 11'd640) begin
+                            busy_line <= 1'b0;
+                            st        <= S_IDLE;
+                        end else begin
+                            dcol <= end_l[9:0];
+                            st   <= S_BR;                       // right side border
+                        end
                     end else if (last_in_grp) begin
                         // dcol already points at the first column of the next group
                         st <= S_GW;
@@ -457,6 +545,26 @@ module falcon_scanout (
                     rgb_we <= 1'b1;
                     rgb_wa <= {wrbuf, dcol};
                     rgb_wd <= 24'd0;
+                    if (dcol == 10'd639) begin
+                        busy_line <= 1'b0;
+                        dcol      <= 10'd0;
+                        st        <= S_IDLE;
+                    end else dcol <= dcol + 10'd1;
+                end
+                // GEOM_PLACE: side borders in the border colour (palette 0)
+                S_BL: begin
+                    rgb_we <= 1'b1;
+                    rgb_wa <= {wrbuf, dcol};
+                    rgb_wd <= bord_rgb;
+                    if (dcol == left_l - 10'd1) begin
+                        dcol <= left_l;
+                        st   <= S_GW;
+                    end else dcol <= dcol + 10'd1;
+                end
+                S_BR: begin
+                    rgb_we <= 1'b1;
+                    rgb_wa <= {wrbuf, dcol};
+                    rgb_wd <= bord_rgb;
                     if (dcol == 10'd639) begin
                         busy_line <= 1'b0;
                         dcol      <= 10'd0;
@@ -506,7 +614,12 @@ module falcon_scanout (
     reg  [1:0]  fbm_ps;
     always @(posedge clk_pixel) fbm_ps <= {fbm_ps[0], fbm32};
     assign fb_hdmi_o = fbm_ps[1];
-    wire [23:0] pix = ((cx < H_ACT) && (cy >= vtop) && (cy < vbot) && !fbm_ps[1]) ? q2 : 24'd0;
+    // GEOM_PLACE: top/bottom border of a placed picture in the border colour (clk_32 bord_rgb / plc_f, quasi-static,
+    // sampled by clk_pixel like height/vdbl -> vtop). fb mode: outside vtop..vbot the DDR3 buffer passes this through.
+    wire        v_in_pic = (cy >= vtop) && (cy < vbot);
+    wire [23:0] pix = (cx >= H_ACT) ? 24'd0 :
+                      !v_in_pic     ? ((plc_f && (GEOM_PLACE != 0)) ? bord_rgb : 24'd0) :
+                      !fbm_ps[1]    ? q2 : 24'd0;
     assign vr = pix[23:16];
     assign vg = pix[15:8];
     assign vb = pix[7:0];

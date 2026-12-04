@@ -28,19 +28,22 @@ module falcon_fb_base_x (
     input  wire        reset_cpu,       // clk_cpu domain
     input  wire [23:0] fb_base_c,
     input  wire [11:0] linebytes_c,
+    input  wire [11:0] lineoff_c,       // BLI-55 S7: $FF820E line offset in bytes (0 when unused)
     output wire [23:0] fb_base_32,
-    output wire [11:0] linebytes_32
+    output wire [11:0] linebytes_32,
+    output wire [11:0] lineoff_32
 );
-    localparam [35:0] PACK = 36'd0; // width only; packing is {fb_base, linebytes}
+    // BLI-55 S7: 48-bit word {fb_base, linebytes, lineoff_b}; bits 47:36 used to be unused (DW=36 = two 18-bit
+    // BSRAM primitives). If Gowin maps 48 bits to three 18-bit SDPs that is +1 BSRAM.
 
-    reg  [35:0] last;
+    reg  [47:0] last;
     reg         we;
-    wire [35:0] wr = {fb_base_c, linebytes_c};
-    wire [35:0] rd;
+    wire [47:0] wr = {fb_base_c, linebytes_c, lineoff_c};
+    wire [47:0] rd;
 
     always @(posedge clk_cpu) begin
         if (reset_cpu) begin
-            last <= 36'd0;
+            last <= 48'd0;
             we   <= 1'b1;                 // seed word 0 so the reader is defined
         end else begin
             we   <= (wr != last);
@@ -48,11 +51,12 @@ module falcon_fb_base_x (
         end
     end
 
-    falcon_sdp_ram #(.DEPTH(16), .AW(4), .DW(36)) u_bx (
+    falcon_sdp_ram #(.DEPTH(16), .AW(4), .DW(48)) u_bx (
         .wclk(clk_cpu), .we(we), .waddr(4'd0), .wdata(wr),
         .rclk(clk_32), .raddr(4'd0), .rdata(rd)
     );
 
-    assign fb_base_32   = rd[35:12];
-    assign linebytes_32 = rd[11:0];
+    assign fb_base_32   = rd[47:24];
+    assign linebytes_32 = rd[23:12];
+    assign lineoff_32   = rd[11:0];
 endmodule

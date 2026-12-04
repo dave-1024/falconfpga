@@ -11,11 +11,13 @@ module tb_fb_base_x;
     reg [11:0] lb_c = 12'h140;         // 320 bytes, ST-low
     wire [23:0] fb_32;
     wire [11:0] lb_32;
+    reg  [11:0] lo_c = 12'h000;         // BLI-55 S7
+    wire [11:0] lo_32;
 
     falcon_fb_base_x u (
         .clk_cpu(clk_cpu), .clk_32(clk32), .reset_cpu(reset_cpu),
-        .fb_base_c(fb_c), .linebytes_c(lb_c),
-        .fb_base_32(fb_32), .linebytes_32(lb_32)
+        .fb_base_c(fb_c), .linebytes_c(lb_c), .lineoff_c(lo_c),
+        .fb_base_32(fb_32), .linebytes_32(lb_32), .lineoff_32(lo_32)
     );
 
     integer err, i;
