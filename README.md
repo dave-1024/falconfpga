@@ -159,9 +159,12 @@ This is a map of the work, not a timetable.
   Atari hard-disk tools work with the new ports (drive names are settable in `falcon.ini`).
 - **FreeMiNT on IDE / SCSI.** Boot the FreeMiNT / TeraDesk image from a hard-disk file on the
   IDE or SCSI port (it was previously used on the ST core).
-- **16 MB TT-RAM switch** (experimental, off by default). A helper / `falcon.ini` switch for
-  16 MB of TT-RAM in the unused banks of the SDRAM chip already in use, leaving 24-bit
-  addressing unchanged when the switch is off.
+- **16 MB TT-RAM** (optional add-on, off by default). 16 MB of extra memory at `$01000000` that only
+  the 68030 can reach, switched on from the on-screen menu (F12 > Settings > TT-RAM). With it off,
+  the core behaves like a normal Falcon. TOS 4.04 needs the small AUTO-folder driver TTRAM.PRG to
+  find it, and BLITON / BLITFIX deal with the blitter. Some programs don't work with TT-RAM; that
+  is not a core bug, and the same programs would fail on a real Falcon with a fast-RAM board. See
+  [TT-RAM: an optional 16 MB add-on](docs/TT-RAM.md).
 - **Recording test tone.** The Tang Console has no audio input (that would need an add-on, such
   as a Pmod). The plan is a built-in test tone on the record path — 500 Hz on one channel and
   1 kHz on the other, with an F12 menu option to swap left and right — so a record-then-playback
