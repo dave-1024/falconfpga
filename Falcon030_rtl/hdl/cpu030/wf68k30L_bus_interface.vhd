@@ -503,6 +503,8 @@ signal BST_WA               : std_logic_vector(31 downto 2) := (others => '0'); 
 signal BST_IW               : std_logic := '0'; -- [TT6] Write BST_D into the instruction cache in this clock.
 signal BST_DW               : std_logic := '0'; -- [TT6] Write BST_D into the data cache in this clock.
 signal BST_HOLD             : std_logic; -- [TT6] Bus controller held in IDLE (burst, then the last cache write).
+signal BST_PIN              : std_logic; -- [TT8] Burst cycle still on the bus: AS/DS/CBREQ low, address = burst address.
+signal BST_SIZ              : std_logic_vector(1 downto 0) := "00"; -- [TT8] SIZE of the burst cycle.
 begin
 
     P_SYNC_N: process(CLK_F)
@@ -868,7 +870,8 @@ begin
                 SIZE_N - '1' when BUS_WIDTH = BYTE else
                 SIZE_N;
 
-    SIZE_I <= SIZE_N(1 downto 0) when T_SLICE = S0 or T_SLICE = S1 else SIZE_D;
+    SIZE_I <= BST_SIZ when BST_PIN = '1' else -- [TT8]
+              SIZE_N(1 downto 0) when T_SLICE = S0 or T_SLICE = S1 else SIZE_D;
     SIZE <= SIZE_I;
     
     P_DELAY: process
@@ -1004,7 +1007,7 @@ begin
     -- with the value ADR_OUT_I takes after this clock. Internal sizing still uses the combo.
     -- Functionally identical once the flops settle; the clk_cpu030 -> clk32 path no longer
     -- includes the 32-bit ADR_LATCH+ADR_OFFSET carry chain.
-    ADR_OUT_P <= ADR_OUT_Q;
+    ADR_OUT_P <= BST_A0 & "00" when BST_PIN = '1' else ADR_OUT_Q; -- [TT8] burst address held on the pins
 
     P_ADR_OUT_Q: process
     -- Next-state copy of ADR_OUT_I. Bases and OFFSET are the values the source
@@ -1647,7 +1650,14 @@ begin
                          (READ_ACCESS = '1' and DC_TRK = '1' and RA_ACC = '0' and BST_DEN = '1' and DC_ORMC = '0' and DC_OFC /= "111")) and
                         ((SIZE_N = "100" and ADR_OUT_Q(1 downto 0) = "00") or (SIZE_N = "010" and ADR_OUT_Q(1 downto 0) /= "11") or
                          SIZE_N = "001") else '0';
-    CBREQ_O <= CBREQ_C;
+    CBREQ_O <= CBREQ_C or BST_PIN; -- [TT8] CBREQ stays asserted through the burst (UM 7.3.7).
+    -- [TT8] MC68030UM 7.3.7 (Fig 7-30..7-33): the burst is one bus cycle. The processor keeps AS (and DS) asserted
+    -- and CBREQ asserted through all four longs and ends the cycle after the last long. Before TT8 the synchronous
+    -- termination of the first long took the slice counter and the bus controller to IDLE, so AS, DS and CBREQ were
+    -- negated one clock after long0 while the slave (falcon_bus S_B1..S_B4) still drove beats 1..3. falcon_bus ignores
+    -- AS in S_B1..S_B3, but S_B4 goes to S_END (not S_IDLE) if AS is low, so a new cycle that started in the tail would
+    -- be swallowed there. Holding the cycle on the pins until BST_ACT ends (the edge that takes beat 3) closes that.
+    BST_PIN <= '1' when BST_ACT = '1' and RESET_CPU_I = '0' else '0';
     BST_HOLD <= BST_ACT or BST_IW or BST_DW;
 
     -- [TT6] Burst engine. The first long ends like any synchronous read (data to the EU and the queue, the
@@ -1671,6 +1681,7 @@ begin
                 BST_PF <= To_StdULogic(PF_ACC);
                 BST_CI <= CIINn;
                 BST_A0 <= ADR_OUT_I(31 downto 2);
+                BST_SIZ <= SIZE_I; -- [TT8]
                 if PF_ACC = '1' then
                     BST_FCR <= F_FC;
                 else
@@ -2319,9 +2330,9 @@ begin
     RMC_LKn <= '0' when RMC = '1' and RMC_DONE = '0' and (RMC_LK = '1' or READ_ACCESS = '1') else '1';
     ECSn <= '0' when T_SLICE = S0 else '1';
     OCSn <= '0' when T_SLICE = S0 and OCS_INH = '0' else '1';
-    ASn <= '0' when T_SLICE = S0 or T_SLICE = S1 or T_SLICE = S2 or T_SLICE = S3 or T_SLICE = S4 else '1';
+    ASn <= '0' when T_SLICE = S0 or T_SLICE = S1 or T_SLICE = S2 or T_SLICE = S3 or T_SLICE = S4 or BST_PIN = '1' else '1'; -- [TT8]
     DSn <= '0' when (T_SLICE = S3 or T_SLICE = S4 or T_SLICE = S5) and WRITE_ACCESS = '1' else -- Write.
-           '0' when T_SLICE = S0 or T_SLICE = S1 or T_SLICE = S2 or T_SLICE = S3 or T_SLICE = S4 else '1'; -- Read.
+           '0' when T_SLICE = S0 or T_SLICE = S1 or T_SLICE = S2 or T_SLICE = S3 or T_SLICE = S4 or BST_PIN = '1' else '1'; -- Read. [TT8]
 
     DBENn <= '0' when (T_SLICE = S1 or T_SLICE = S2 or T_SLICE = S3 or T_SLICE = S4 or T_SLICE = S5) and WRITE_ACCESS = '1' else -- Write.
              '0' when T_SLICE = S2 or T_SLICE = S3 or T_SLICE = S4 else '1'; -- Read.
