@@ -481,7 +481,11 @@ module falcon_scanout #(
                             pf_key  <= {nxt_st, key_l[11:0]};
                             pf_bank <= ~pf_bank;
                             rix      <= {7'd0, key_l[15:13]} + {4'd0, gs_l} * {5'd0, words_per_grp};   // GEOM_PLACE crop
-                            g_left   <= hdbl_l ? 6'd20 : 6'd40;
+                            // BLI-55 S14: a crop with a sub-group start (src_off != 0) covers 640 output columns with one
+                            // more group (first group only 32-src_off / 16-src_off columns). Without it the line ran out of
+                            // groups at column ~610 and S_GW waited for ever: the reset-state geometry (all Videl registers 0)
+                            // is a 'wide' placed picture with src_off 2, so the FSM hung on the first line after reset = black.
+                            g_left   <= (hdbl_l ? 6'd20 : 6'd40) + {5'd0, (src_off != 10'd0)};
                             pwn_full <= 1'b0; ld_on <= 1'b0;
                             st       <= (left_l != 10'd0) ? S_BL : S_GW;   // GEOM_PLACE: left side border first
                         end
@@ -507,6 +511,8 @@ module falcon_scanout #(
                     end else if (!ld_on && g_left != 6'd0) begin
                         ld_on <= 1'b1; ld_j <= 5'd0; rix_c <= rix; rix <= rix + {5'd0, words_per_grp};
                         g_left <= g_left - 6'd1;
+                    end else if (!ld_on && g_left == 6'd0) begin
+                        st <= S_FILL;   // BLI-55 S14 safety: out of groups before column 639 - finish the line, never hang
                     end
                 end
                 // stage A for dcol: latch ST/TC colour, issue Falcon palette read
