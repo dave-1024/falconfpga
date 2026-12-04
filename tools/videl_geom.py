@@ -52,7 +52,7 @@ def classify(mode, hht):
     """'st' = ST-shifter path, 'falcon' = Falcon-shifter path."""
     if (mode & 7) == 1:                      # all 2bpp modes (TOS: STE hardware)
         return "st"
-    if (mode & 0x80) and hht in (0x3E, 0x17, 0x1A):   # ST-compat with STE timing
+    if hht in (0x3E, 0x17, 0x1A):   # STE timing (S11: TOS only loads it for ST-compat; bit 7 not needed)
         return "st"
     return "falcon"
 

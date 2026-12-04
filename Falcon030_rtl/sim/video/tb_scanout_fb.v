@@ -77,6 +77,7 @@ module tb_scanout_fb;
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(BASE[23:0]), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VGA ? VDBLM[0] : 1'b1),
         .height(VGA ? (VDBLM ? 10'd240 : 10'd480) : 10'd200), .linebytes(LB[11:0]),
+        .lineoff_b(12'd0), .geom_width(`ifdef TGW `TGW `else 12'd640 `endif), .geom_height(11'd200), .geom_st_path(`ifdef TGST 1'b1 `else 1'b0 `endif),
         .use_fb(VGA ? 1'b0 : 1'b1), .nat_go(nat_go), .nat_line(nat_line),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),

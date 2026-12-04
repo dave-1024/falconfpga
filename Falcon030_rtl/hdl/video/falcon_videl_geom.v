@@ -11,7 +11,7 @@
 //   ticks = HHT + HDEI - HDBI
 //   falcon: width = ticks * ppp, ppp = 2 for VGA 80-col except VGA 80-col true colour
 //   st:     width = 640 (80 col) / 320 (40 col)            (current RTL ST-shifter widths)
-//   st      = 2bpp, or ST-compat (mode bit 7) with STE timing HHT $3E / $17 / $1A
+//   st      = 2bpp, or STE timing HHT $3E / $17 / $1A (S11: mode bit 7 not needed, TOS only uses STE tables for ST-compat)
 //   hoff    = HDBI - HBE                                    (left border, counter ticks, signed)
 //   height  = (VDE - VDB) >> (VMODE[1] ? 0 : 1) >> (VMODE[0] ? 1 : 0), 0 if VDE <= VDB
 //
@@ -82,7 +82,10 @@ module falcon_videl_geom (
         hbe2  <= $signed({4'd0, hbe_1[9:0]});
         hht2  <= $signed({4'd0, hht_1[9:0]});
         L2    <= $signed({3'd0, L_1});
-        st2   <= bpp2_1 || (mode_1[7] && ((hht_1[9:0] == 10'h03E) || (hht_1[9:0] == 10'h017) || (hht_1[9:0] == 10'h01A)));
+        // BLI-55 S11: STE timing (HHT $3E RGB / $17 VGA / $1A mono) alone marks the ST-shifter path. TOS 4 vtg.c only
+        // loads these fixed STE tables for ST-compatible modes; mode bit 7 (ST-compat) is not a hardware register and
+        // soc could only approximate it with st_shifter, which a later SPSHIFT write (VsetSync sync bits) clears.
+        st2   <= bpp2_1 || (hht_1[9:0] == 10'h03E) || (hht_1[9:0] == 10'h017) || (hht_1[9:0] == 10'h01A);
         ppp2_2 <= mode_1[4] && mode_1[3] && (mode_1[2:0] != 3'd4);
         c80_2 <= mode_1[3];
         il2   <= vmode_1[1];
