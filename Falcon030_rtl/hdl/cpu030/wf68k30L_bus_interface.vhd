@@ -870,9 +870,9 @@ begin
                 SIZE_N - '1' when BUS_WIDTH = BYTE else
                 SIZE_N;
 
-    SIZE_I <= BST_SIZ when BST_PIN = '1' else -- [TT8]
-              SIZE_N(1 downto 0) when T_SLICE = S0 or T_SLICE = S1 else SIZE_D;
-    SIZE <= SIZE_I;
+    SIZE_I <= SIZE_N(1 downto 0) when T_SLICE = S0 or T_SLICE = S1 else SIZE_D; -- [TT8b] internal sizing as TT7
+    -- [TT8b] The held burst SIZE goes to the SIZE output port only (SIZE_I also steers the internal write data and SSW).
+    SIZE <= BST_SIZ when BST_PIN = '1' else SIZE_I;
     
     P_DELAY: process
     -- This delay is responsible for a correct SIZE_I information. Use this, if the
@@ -1657,7 +1657,8 @@ begin
     -- negated one clock after long0 while the slave (falcon_bus S_B1..S_B4) still drove beats 1..3. falcon_bus ignores
     -- AS in S_B1..S_B3, but S_B4 goes to S_END (not S_IDLE) if AS is low, so a new cycle that started in the tail would
     -- be swallowed there. Holding the cycle on the pins until BST_ACT ends (the edge that takes beat 3) closes that.
-    BST_PIN <= '1' when BST_ACT = '1' and RESET_CPU_I = '0' else '0';
+    -- [TT8b] BST_PIN is the BST_ACT flip flop itself (P_BST clears BST_ACT on RESET_CPU_I), no combinational term.
+    BST_PIN <= BST_ACT;
     BST_HOLD <= BST_ACT or BST_IW or BST_DW;
 
     -- [TT6] Burst engine. The first long ends like any synchronous read (data to the EU and the queue, the
