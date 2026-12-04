@@ -1417,7 +1417,7 @@ begin
     -- answers CBACK; every other cycle ends as before.
     BST_IEN <= CACR(0) and not CACR(1) and CACR(4) and not CDIS_I;
     BST_DEN <= DC_FILL_EN and CACR(12);
-    CBREQn <= not (CBREQ_I and not (TT_CI or ATC_CI));
+    CBREQn <= not (CBREQ_I and not (TT_CI or ATC_CI) and not MMU_WALKING); -- [TT8c] no burst requests while the table walker owns the bus (a real 030 never bursts table searches).
     CIOUTn <= not (TT_CI or ATC_CI); -- [PMMU1] TT0/TT1 CI (MC68030UM 9.3); page descriptor CI comes with the ATC.
 
     -- The core talks to the bus interface for data; the bus interface serves read hits from the data cache.
