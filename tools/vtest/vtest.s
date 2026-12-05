@@ -563,6 +563,23 @@ mode_tab:
         dc.w    $270,$265,$02F,$056,$236,$26B
         dc.w    $181,$006,$0000,$0000
         dc.w    0,192
+; BLI-55 S27 (item b): picture position from the Videl border registers. TOS 4.04 RGB 320x200 / 384x240 4bpp
+; with only the display window moved (HBB/HBE/VBB/VBE and syncs as TOS): n8 HDB/HDE +16 ticks, VDB/VDE +20
+; half-lines (16 pixels right, 10 lines down of the TOS place); n9 TOS overscan HDB/HDE -16 ticks (16 pixels left).
+        dc.w    1
+        dc.l    n8
+        dc.w    320,200,4
+        dc.w    $0FE,$0CB,$027,$01C,$07D,$0D8
+        dc.w    $271,$265,$02F,$093,$223,$26B
+        dc.w    $181,$000,$0000,$0000
+        dc.w    0,80
+        dc.w    1
+        dc.l    n9
+        dc.w    384,240,4
+        dc.w    $0FE,$0CB,$027,$2DC,$07D,$0D8
+        dc.w    $271,$265,$02F,$057,$237,$26B
+        dc.w    $181,$000,$0000,$0000
+        dc.w    0,96
         dc.w    -1
 n1:     dc.b    'VGA 640X480 16 COL',0
 n2:     dc.b    'VGA 320X240 TC',0
@@ -571,6 +588,8 @@ n4:     dc.b    'RGB 320X200 TC',0
 n5:     dc.b    'BLOWUP 416X276 4BPP',0
 n6:     dc.b    'BLOWUP 384X240 TC',0
 n7:     dc.b    'BLOWUP 768X480I 4BPP',0
+n8:     dc.b    'POS 320X200 R16 D10',0
+n9:     dc.b    'POS 384X240 L16',0
         even
         include "font8.inc"
 

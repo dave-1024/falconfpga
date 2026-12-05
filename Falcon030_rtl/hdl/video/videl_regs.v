@@ -55,7 +55,10 @@ module videl_regs (
     output wire [15:0] geom_hdb,      // $FF8288 HDB (bit 9 = display starts in the previous line)
     output wire [15:0] geom_hde,      // $FF828A HDE
     output wire [15:0] geom_vde,      // $FF82AA VDE
-    output wire [15:0] geom_vmode     // $FF82C2 VMODE (bit 0 line doubling, bit 1 interlace)
+    output wire [15:0] geom_vmode,    // $FF82C2 VMODE (bit 0 line doubling, bit 1 interlace)
+    output wire [15:0] geom_hbb,      // BLI-55 S27: $FF8284 HBB
+    output wire [15:0] geom_vbb,      // BLI-55 S27: $FF82A4 VBB
+    output wire [15:0] geom_vbe       // BLI-55 S27: $FF82A6 VBE
 );
     reg [7:0]  base_h, base_m, base_l;
     reg [15:0] lineoff, vwrap, spshift;
@@ -87,6 +90,9 @@ module videl_regs (
     assign geom_hde   = vt[(16'h828A - 16'h8280) >> 1];
     assign geom_vde   = vde;
     assign geom_vmode = vmode;
+    assign geom_hbb   = vt[(16'h8284 - 16'h8280) >> 1];
+    assign geom_vbb   = vt[(16'h82A4 - 16'h8280) >> 1];
+    assign geom_vbe   = vt[(16'h82A6 - 16'h8280) >> 1];
     integer i;
     // merge byte lanes into a stored word
     function [15:0] mrg; input [15:0] old; input [15:0] nw; input u; input l; begin

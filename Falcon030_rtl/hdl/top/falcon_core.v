@@ -97,6 +97,7 @@ module falcon_core (
     output wire [15:0] dbg_vco,
     // BLI-55 (screenmodes1): VIDEL timing registers for falcon_videl_geom (HHT = dbg_hht, VDB = nat_vdb)
     output wire [15:0] geom_hbe, geom_hdb, geom_hde, geom_vde, geom_vmode,
+    output wire [15:0] geom_hbb, geom_vbb, geom_vbe,   // BLI-55 S27
     // Packed post-PMMU debug (see falcon_dbg_hud.v): descriptors, table XOR,
     // _phystop, _frclock, VCO, first fetch outside $E0, last table-walk.
     output wire [383:0] dbg_cycs,
@@ -326,5 +327,6 @@ module falcon_core (
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),
         .dbg_vco(dbg_vco), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl),
-        .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode));
+        .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode),
+        .geom_hbb(geom_hbb), .geom_vbb(geom_vbb), .geom_vbe(geom_vbe));
 endmodule

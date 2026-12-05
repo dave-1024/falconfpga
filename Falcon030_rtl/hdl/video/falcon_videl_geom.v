@@ -33,6 +33,15 @@ module falcon_videl_geom (
     input  wire [15:0] vdb,
     input  wire [15:0] vde,
     input  wire [15:0] vmode,
+    // BLI-55 S27 (item b): picture position from the Videl's own border registers
+    input  wire [15:0] hbb,         // $FF8284 HBB
+    input  wire [15:0] vbb,         // $FF82A4 VBB
+    input  wire [15:0] vbe,         // $FF82A6 VBE
+    input  wire [15:0] vft,         // $FF82A2 VFT (50/60 Hz reference select on RGB)
+    input  wire        hdbl,        // scanout pixel doubling (HDMI columns per native pixel = 2)
+    input  wire        vdbl,        // scanout line doubling (HDMI rows per native line = 2)
+    output reg  signed [11:0] xsh = 12'sd0,  // picture centre offset from the TOS position, HDMI columns
+    output reg  signed [11:0] ysh = 12'sd0,  // picture centre offset from the TOS position, HDMI rows
     output reg  [11:0] width   = 12'd0,   // visible pixels
     output reg  [10:0] height  = 11'd0,   // visible lines
     output reg  signed [12:0] hoff = 13'sd0, // left border, counter ticks
@@ -58,12 +67,22 @@ module falcon_videl_geom (
         endcase
     endfunction
 
+    // BLI-55 S27 position pipeline registers
+    reg [15:0] hbb_1 = 16'd0, vbb_1 = 16'd0, vbe_1 = 16'd0, vft_1 = 16'd0;
+    reg        hdbl_1 = 1'b0, vdbl_1 = 1'b0;
+    reg signed [13:0] hbb2 = 14'sd0, dv2 = 14'sd0;
+    reg        vga2 = 1'b0, w80_2 = 1'b0, p60_2 = 1'b0, mis2 = 1'b0, hdbl2 = 1'b0, vdbl2 = 1'b0;
+    reg signed [13:0] hbb3 = 14'sd0, sv3 = 14'sd0;
+    reg        vga3 = 1'b0, w80_3 = 1'b0, p60_3 = 1'b0, mis3 = 1'b0, mis4 = 1'b0, hdbl3 = 1'b0, vdbl3 = 1'b0, il3 = 1'b0, ld3 = 1'b0;
+    reg signed [13:0] sh4 = 14'sd0, sv4 = 14'sd0;
+    reg        hdbl4 = 1'b0, vdbl4 = 1'b0, il4 = 1'b0, ld4 = 1'b0;
     // ---- stage 1: latch inputs ----
     reg [15:0] mode_1 = 16'd0, hht_1 = 16'd0, hbe_1 = 16'd0, hdb_1 = 16'd0, hde_1 = 16'd0;
     reg [15:0] vdb_1 = 16'd0, vde_1 = 16'd0, vmode_1 = 16'd0;
     always @(posedge clk_32) begin
         mode_1 <= mode; hht_1 <= hht; hbe_1 <= hbe; hdb_1 <= hdb; hde_1 <= hde;
         vdb_1 <= vdb; vde_1 <= vde; vmode_1 <= vmode;
+        hbb_1 <= hbb; vbb_1 <= vbb; vbe_1 <= vbe; vft_1 <= vft; hdbl_1 <= hdbl; vdbl_1 <= vdbl;
     end
 
     wire        bpp2_1 = (mode_1[2:0] == 3'd1);
@@ -92,6 +111,17 @@ module falcon_videl_geom (
         ld2   <= vmode_1[0];
         vdb2  <= vdb_1;
         vde2  <= vde_1;
+        // S27 position
+        hbb2  <= $signed({4'd0, hbb_1[9:0]});
+        dv2   <= $signed({3'd0, vdb_1[10:0]}) + $signed({3'd0, vde_1[10:0]})
+               - $signed({3'd0, vbe_1[10:0]}) - $signed({3'd0, vbb_1[10:0]});
+        vga2  <= mode_1[4];
+        w80_2 <= (hht_1[9:0] > 10'h100);
+        p60_2 <= (vft_1[10:0] < 11'h240);
+        // VGA-line-rate timing (VFT > $300 half-lines, 31 kHz) on the RGB monitor or 15 kHz timing on VGA: a real
+        // monitor would not sync, so there is no position to model: keep the centred placement (xsh = ysh = 0).
+        mis2  <= mode_1[4] ? (vft_1[10:0] < 11'h300) : (vft_1[10:0] >= 11'h300);
+        hdbl2 <= hdbl_1; vdbl2 <= vdbl_1;
     end
 
     // ---- stage 3: HDBI, HDEI before wrap, height ----
@@ -110,6 +140,10 @@ module falcon_videl_geom (
         ppp2_3 <= ppp2_2;
         c80_3 <= c80_2;
         hgt3  <= (vde2 > vdb2) ? (ld2 ? vsh2[11:1] : vsh2[10:0]) : 11'd0;
+        hbb3  <= hbb2;
+        // vertical: (top border - bottom border) minus the TOS value (VGA 0, RGB 50 Hz -6/-8, RGB 60 Hz +19/+17)
+        sv3   <= dv2 - (vga2 ? 14'sd0 : (p60_2 ? 14'sd18 : -14'sd7));
+        vga3 <= vga2; w80_3 <= w80_2; p60_3 <= p60_2; mis3 <= mis2; hdbl3 <= hdbl2; vdbl3 <= vdbl2; il3 <= il2; ld3 <= ld2;
     end
 
     // ---- stage 4: HDEI wrap, ticks, hoff, doubled ticks ----
@@ -125,7 +159,22 @@ module falcon_videl_geom (
         ppp2_4 <= ppp2_3;
         c80_4  <= c80_3;
         hgt4   <= hgt3;
+        // horizontal: (left border - right border) = (HDBI - HBE) - (HBB - HDEI), minus the TOS value
+        // (VGA +6, RGB 40-column -16/-14 (50/60 Hz), RGB 80-column -37/-36)
+        sh4    <= (hdbi3 + hdeiw3 - hbe3 - hbb3) - (vga3 ? 14'sd6 : (w80_3 ? (p60_3 ? -14'sd36 : -14'sd37) : (p60_3 ? -14'sd14 : -14'sd16)));
+        sv4    <= sv3;
+        mis4   <= mis3;
+        hdbl4 <= hdbl3; vdbl4 <= vdbl3; il4 <= il3; ld4 <= ld3;
     end
+    // stage 5 helpers: |s| <= 1 (half a counter tick / half a VC unit either side of the TOS value) snaps to 0, so
+    // every TOS 4.04 / EmuTOS table mode (50 and 60 Hz) keeps exactly the centred position.
+    wire signed [13:0] sh4s = ((sh4 >= -14'sd1) && (sh4 <= 14'sd1)) ? 14'sd0 : sh4;
+    wire signed [13:0] sv4s = ((sv4 >= -14'sd1) && (sv4 <= 14'sd1)) ? 14'sd0 : sv4;
+    // sh is in counter ticks x2; HDMI columns per tick = ppp * (hdbl ? 2 : 1) -> xsh = sh * ppp * (hdbl?2:1) / 2
+    wire signed [15:0] xs_m = $signed({{2{sh4s[13]}}, sh4s}) <<< ({1'b0, ppp2_4} + {1'b0, hdbl4});
+    // sv is in VC units x2 (half-lines, or lines with VMODE bit 1); HDMI rows per unit = (vdbl?2:1) / ((il?1:2)*(ld?2:1))
+    wire signed [15:0] ys_m = $signed({{2{sv4s[13]}}, sv4s}) <<< vdbl4;
+    wire [1:0]         ys_d = 2'd1 + {1'b0, !il4} + {1'b0, ld4};
 
     // ---- stage 5: width ----
     always @(posedge clk_32) begin
@@ -135,5 +184,7 @@ module falcon_videl_geom (
         height  <= hgt4;
         hoff    <= hoff4[12:0];
         st_path <= st4;
+        xsh     <= mis4 ? 12'sd0 : xs_m >>> 1;
+        ysh     <= mis4 ? 12'sd0 : ys_m >>> ys_d;
     end
 endmodule

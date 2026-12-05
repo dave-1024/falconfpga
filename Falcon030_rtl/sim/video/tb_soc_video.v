@@ -14,14 +14,14 @@ module tb;
     wire [11:0] st_pal_rd; wire [7:0] fpal_wa; wire [17:0] fpal_wd; wire fpal_we, stpal_we; wire [3:0] stpal_wa; wire [11:0] stpal_wd;
     wire st_shifter; wire [15:0] dbg_hht, dbg_vft, dbg_spshift, dbg_vco, nat_vdb; wire [7:0] dbg_shmode; wire nat_vdbl;
 `ifdef SM2
-    wire [11:0] lineoff_b; wire [15:0] geom_hbe, geom_hdb, geom_hde, geom_vde, geom_vmode;
+    wire [11:0] lineoff_b; wire [15:0] geom_hbe, geom_hdb, geom_hde, geom_vde, geom_vmode, geom_hbb, geom_vbb, geom_vbe;
 `endif
     reg rst_cpu = 1;
     videl_regs videl (.clk(clk_cpu), .reset(rst_cpu), .sel(sel), .a(a), .uds(uds), .lds(lds),
         .wr(wr), .din(din), .dout(), .vcount(vcount),
         .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl), .height(height), .linebytes(linebytes),
 `ifdef SM2
-        .lineoff_b(lineoff_b), .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode),
+        .lineoff_b(lineoff_b), .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode), .geom_hbb(geom_hbb), .geom_vbb(geom_vbb), .geom_vbe(geom_vbe),
 `endif
         .st_pal_rd(st_pal_rd), .st_pal_idx(4'd0), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
@@ -42,6 +42,7 @@ module tb;
 `endif
     end
 `ifdef SM2
+    reg [15:0] geom_hbb_s32 = 0, geom_vbb_s32 = 0, geom_vbe_s32 = 0, geom_vft_s32 = 0; wire signed [11:0] geom_xsh, geom_ysh;
     reg [15:0] geom_hht_s32 = 0, geom_hbe_s32 = 0, geom_hdb_s32 = 0, geom_hde_s32 = 0, geom_vdb_s32 = 0, geom_vde_s32 = 0, geom_vmode_s32 = 0, geom_mode_s32 = 0;
     reg [15:0] geom_vw; reg [2:0] geom_bppc;
     always @(*) case (planes_s32)
@@ -54,12 +55,14 @@ module tb;
     always @(posedge clk_32) begin
         geom_hht_s32 <= dbg_hht; geom_hbe_s32 <= geom_hbe; geom_hdb_s32 <= geom_hdb; geom_hde_s32 <= geom_hde;
         geom_vdb_s32 <= nat_vdb; geom_vde_s32 <= geom_vde; geom_vmode_s32 <= geom_vmode;
+        geom_hbb_s32 <= geom_hbb; geom_vbb_s32 <= geom_vbb; geom_vbe_s32 <= geom_vbe; geom_vft_s32 <= dbg_vft;
         geom_mode_s32 <= {8'd0, st_shifter_s32, 2'd0, ~mon_rgb, (geom_vw >= 16'd512), geom_bppc};
     end
     wire [11:0] geom_width; wire [10:0] geom_height; wire signed [12:0] geom_hoff; wire geom_st_path;
     falcon_videl_geom u_videl_geom (.clk_32(clk_32), .mode(geom_mode_s32),
         .hht(geom_hht_s32), .hbe(geom_hbe_s32), .hdb(geom_hdb_s32), .hde(geom_hde_s32),
         .vdb(geom_vdb_s32), .vde(geom_vde_s32), .vmode(geom_vmode_s32),
+        .hbb(geom_hbb_s32), .vbb(geom_vbb_s32), .vbe(geom_vbe_s32), .vft(geom_vft_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32), .xsh(geom_xsh), .ysh(geom_ysh),
         .width(geom_width), .height(geom_height), .hoff(geom_hoff), .st_path(geom_st_path));
 `endif
     // line fetch model (tb_scanout_fb)
@@ -82,7 +85,7 @@ module tb;
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
         .height(height_s32), .linebytes(linebytes_s32),
 `ifdef SM2
-        .lineoff_b(lineoff_s32), .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path),
+        .lineoff_b(lineoff_s32), .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path), .geom_xsh(geom_xsh), .geom_ysh(geom_ysh),
 `endif
         .dbg_pal(), .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
@@ -127,7 +130,7 @@ module tb;
               st_shifter_s32, hdbl_s32, vdbl_s32, underrun
               );
 `ifdef SM2
-            $display("   gw=%0d gh=%0d gst=%0d lo32=%0d lo=%0d plc=%0d left=%0d act=%0d skip=%0d gskip=%0d mode=%04h", geom_width, geom_height, geom_st_path, lineoff_32, lineoff_s32, scanout.plc_f, scanout.plc_left, scanout.plc_act, scanout.plc_skip, scanout.plc_gskip, geom_mode_s32);
+            $display("   xsh=%0d ysh=%0d vtop=%0d gw=%0d gh=%0d gst=%0d lo32=%0d lo=%0d plc=%0d left=%0d act=%0d skip=%0d gskip=%0d mode=%04h", geom_xsh, geom_ysh, scanout.vtop, geom_width, geom_height, geom_st_path, lineoff_32, lineoff_s32, scanout.plc_f, scanout.plc_left, scanout.plc_act, scanout.plc_skip, scanout.plc_gskip, geom_mode_s32);
 `endif
             nwe = 0; nnz = 0; ngo = 0; ck = 0; nfill = 0;
         end

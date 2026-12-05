@@ -33,7 +33,8 @@
 // the falcon_videl_geom outputs geom_width/geom_height/geom_st_path (clk_32). See the GEOM_PLACE block below.
 module falcon_scanout #(
     parameter integer GEOM_PLACE = 1,
-    parameter integer GEOM_VCROP = 1
+    parameter integer GEOM_VCROP = 1,
+    parameter integer GEOM_POS = 1      // BLI-55 S27: position from the Videl border registers (geom_xsh/ysh)
 ) (
     input  wire        clk_32,
     input  wire        clk_pixel,
@@ -50,6 +51,8 @@ module falcon_scanout #(
     input  wire [11:0] geom_width,      // visible pixels (native)
     input  wire [10:0] geom_height,     // visible lines (native); not used yet (vertical centring stays on height)
     input  wire        geom_st_path,    // 1 = ST shifter path: never placed
+    input  wire signed [11:0] geom_xsh, // BLI-55 S27: picture centre offset from the TOS position, HDMI columns (clk_32)
+    input  wire signed [11:0] geom_ysh, // BLI-55 S27: same, HDMI rows (clk_32)
     // VID-SPLIT step 3: RGB monitor = native-time decode into a 640x240x12 frame buffer
     input  wire        use_fb,          // mon_rgb (quasi-static); fb used when also height <= 240
     input  wire        nat_go,          // clk_32 pulse: decode native picture line nat_line now
@@ -125,7 +128,22 @@ module falcon_scanout #(
     // native line for this display row, centred in 480 if height*vdbl < 480
     wire [9:0] nlines = (height == 10'd0) ? 10'd480 : height;
     wire [9:0] disp_h = vdbl ? {nlines[8:0], 1'b0} : nlines;
-    wire [9:0] vtop   = (disp_h >= V_ACT) ? 10'd0 : ((V_ACT - disp_h) >> 1);
+    // BLI-55 S27 (item b): vertical position from the Videl VDB/VDE/VBB/VBE (falcon_videl_geom ysh: the picture centre
+    // offset from where the TOS tables put it, as on a monitor set up for TOS; 0 for every TOS mode). The picture is
+    // moved by ysh rows but kept on the 480 rows: a picture <= 480 rows stays whole (clamped to 0..480-disp_h), a taller
+    // one is cropped (vskip clamped to 0..disp_h-480, even), like GEOM_VCROP. Falcon-shifter pictures only. ysh is
+    // quasi-static (clk_32, changes only with Videl register writes) and is re-registered in clk_pixel.
+    reg signed [11:0] ysh_p1 = 12'sd0, ysh_p = 12'sd0;
+    always @(posedge clk_pixel) begin
+        ysh_p1 <= ((GEOM_POS != 0) && !geom_st_path && (geom_width != 12'd0)) ? geom_ysh : 12'sd0;
+        ysh_p  <= ysh_p1;
+    end
+    wire signed [12:0] vy0   = $signed({3'd0, V_ACT}) - $signed({3'd0, disp_h});           // 480 - disp_h
+    wire signed [12:0] vyh   = (vy0 < 13'sd0) ? -((-vy0) >>> 1) : (vy0 >>> 1);              // centred top (as before)
+    wire signed [12:0] vy1   = vyh + $signed({ysh_p[11], ysh_p});                            // wanted top row
+    wire signed [12:0] vtop_s = (vy0 <= 13'sd0) ? 13'sd0 : (vy1 < 13'sd0) ? 13'sd0 : (vy1 > vy0) ? vy0 : vy1;
+    wire signed [12:0] vsk_s  = (vy0 >= 13'sd0) ? 13'sd0 : (vy1 > 13'sd0) ? 13'sd0 : (vy1 < vy0) ? -vy0 : -vy1;
+    wire [9:0] vtop   = vtop_s[9:0];
     wire [9:0] vbot   = vtop + (disp_h >= V_ACT ? V_ACT : disp_h);
     assign vtop_o = vtop;
     assign vbot_o = vbot;
@@ -140,7 +158,7 @@ module falcon_scanout #(
     // BLI-55 S21 (GEOM_VCROP): a picture taller than the 480 HDMI rows (e.g. 640x512/800x600 overscan or custom
     // modes) is centre-cropped vertically, as wide pictures are centre-cropped horizontally; before it showed the
     // top 480 rows. vskip is kept even so a vdbl line pair is never split. Pictures <= 480 rows: vskip 0 (unchanged).
-    wire [9:0] vskip_u = (disp_h > V_ACT) ? ((disp_h - V_ACT) >> 1) : 10'd0;
+    wire [9:0] vskip_u = (disp_h > V_ACT) ? vsk_s[9:0] : 10'd0;   // S27: centre crop moved by ysh
     wire [9:0] vskip   = (GEOM_VCROP != 0) ? {vskip_u[9:1], 1'b0} : 10'd0;
     wire [9:0] ndrow   = nin_pic ? (next_cy - vtop + vskip) : 10'd0;
     wire [9:0] nnline  = vdbl ? {1'b0, ndrow[9:1]} : ndrow;
@@ -315,11 +333,20 @@ module falcon_scanout #(
     wire        gpl_stock_w = (geom_width == 12'd320) || (geom_width == 12'd640);
     wire        gpl_stock_h = (geom_height == 11'd200) || (geom_height == 11'd240) ||
                               (geom_height == 11'd400) || (geom_height == 11'd480);
-    wire        gpl_place   = (GEOM_PLACE != 0) && !geom_st_path && !(gpl_stock_w && gpl_stock_h) && (geom_width != 12'd0);
+    // BLI-55 S27 (item b): geom_xsh (Videl HDB/HDE/HBB/HBE, 0 for every TOS mode) moves the picture: a picture
+    // <= 640 columns stays whole (left border clamped to 0..640-pic_dw), a wider one is cropped (plc_skip clamped to
+    // 0..pic_dw-640). A stock-size picture is placed too when xsh != 0.
+    wire signed [11:0] gpl_xsh  = (GEOM_POS != 0) ? geom_xsh : 12'sd0;
+    wire        gpl_place   = (GEOM_PLACE != 0) && !geom_st_path && (!(gpl_stock_w && gpl_stock_h) || (gpl_xsh != 12'sd0)) && (geom_width != 12'd0);
     wire [12:0] gpl_dw      = hdbl ? {geom_width, 1'b0} : {1'b0, geom_width};
     wire        gpl_wide    = (gpl_dw > 13'd640);
-    wire [12:0] gpl_left_u  = (13'd640 - gpl_dw) >> 1;
-    wire [12:0] gpl_skip_u  = (gpl_dw - 13'd640) >> 1;
+    wire signed [14:0] gx0  = $signed(15'd640) - $signed({2'd0, gpl_dw});                  // 640 - pic_dw
+    wire signed [14:0] gxh  = (gx0 < 15'sd0) ? -((-gx0) >>> 1) : (gx0 >>> 1);               // centred (as before)
+    wire signed [14:0] gx1  = gxh + $signed({{3{gpl_xsh[11]}}, gpl_xsh});                   // wanted left column
+    wire signed [14:0] gxl  = (gx1 < 15'sd0) ? 15'sd0 : (gx1 > gx0) ? gx0 : gx1;            // pic_dw <= 640
+    wire signed [14:0] gxs  = (gx1 > 15'sd0) ? 15'sd0 : (gx1 < gx0) ? -gx0 : -gx1;          // pic_dw >  640
+    wire [12:0] gpl_left_u  = gxl[12:0];
+    wire [12:0] gpl_skip_u  = gxs[12:0];
     wire [9:0]  gpl_left    = !gpl_place || gpl_wide ? 10'd0 : (hdbl ? {gpl_left_u[9:1], 1'b0} : gpl_left_u[9:0]);
     wire [9:0]  gpl_skip    = !gpl_place || !gpl_wide ? 10'd0 : (hdbl ? {gpl_skip_u[9:1], 1'b0} : gpl_skip_u[9:0]);
     wire [10:0] gpl_act     = (!gpl_place || gpl_wide) ? 11'd640 : gpl_dw[10:0];

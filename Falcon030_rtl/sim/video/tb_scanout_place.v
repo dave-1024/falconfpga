@@ -70,19 +70,38 @@ module tb_scanout_place;
 `endif
     localparam integer STRIDE = LB + LOFF;
     localparam integer STK = ((GW == 320) || (GW == 640)) && ((GH == 200) || (GH == 240) || (GH == 400) || (GH == 480));
-    localparam integer PLACE = (GP != 0) && (GST == 0) && (GW != 0) && !STK;
+    // BLI-55 S27: -DXSH / -DYSH = falcon_videl_geom xsh/ysh (picture offset from the TOS position, HDMI columns/rows)
+`ifdef XSH
+    localparam integer XSH = `XSH;
+`else
+    localparam integer XSH = 0;
+`endif
+`ifdef YSH
+    localparam integer YSH = `YSH;
+`else
+    localparam integer YSH = 0;
+`endif
+    localparam integer POSOK = (GST == 0) && (GW != 0);
+    localparam integer XS = POSOK ? XSH : 0;
+    localparam integer YS = POSOK ? YSH : 0;
+    localparam integer PLACE = (GP != 0) && (GST == 0) && (GW != 0) && (!STK || XS != 0);
     localparam integer DW  = HDBL ? GW * 2 : GW;
     localparam integer WIDE = (DW > 640);
-    localparam integer LEFT = (!PLACE || WIDE) ? 0 : (HDBL ? (((640 - DW) / 2) & ~1) : (640 - DW) / 2);
-    localparam integer SKIP = (!PLACE || !WIDE) ? 0 : (HDBL ? (((DW - 640) / 2) & ~1) : (DW - 640) / 2);
+    localparam integer X1   = ((DW <= 640) ? (640 - DW) / 2 : -((DW - 640) / 2)) + XS;   // wanted left column
+    localparam integer XL   = (X1 < 0) ? 0 : (X1 > 640 - DW) ? 640 - DW : X1;
+    localparam integer XK   = (X1 > 0) ? 0 : (X1 < 640 - DW) ? DW - 640 : -X1;
+    localparam integer LEFT = (!PLACE || WIDE) ? 0 : (HDBL ? (XL & ~1) : XL);
+    localparam integer SKIP = (!PLACE || !WIDE) ? 0 : (HDBL ? (XK & ~1) : XK);
     localparam integer ACT  = (!PLACE || WIDE) ? 640 : DW;
     localparam integer DH   = VDBL ? HGT * 2 : HGT;
-    localparam integer VTOP = (DH >= 480) ? 0 : (480 - DH) / 2;
+    localparam integer Y1   = ((DH <= 480) ? (480 - DH) / 2 : -((DH - 480) / 2)) + YS;   // wanted top row
+    localparam integer VTOP = (DH >= 480) ? 0 : (Y1 < 0) ? 0 : (Y1 > 480 - DH) ? 480 - DH : Y1;
+    localparam integer VK   = (DH <= 480) ? 0 : (Y1 > 0) ? 0 : (Y1 < 480 - DH) ? DH - 480 : -Y1;
     localparam integer DHV  = (DH >= 480) ? 480 : DH;
 `ifndef VCROP
 `define VCROP 1
 `endif
-    localparam integer VSKIP = (`VCROP != 0 && DH > 480) ? (((DH - 480) / 2) / 2) * 2 : 0;   // S21 vertical centre crop
+    localparam integer VSKIP = (`VCROP != 0 && DH > 480) ? (VK / 2) * 2 : 0;   // S21 vertical centre crop, S27 moved by YSH
 
     // Line-fetch bandwidth seen by the scanout. tb_scanout_fb.v uses 35 MB/s (the M0 minimum target), but a 640-pixel
     // true-colour line is 1280 B and one 25.175 MHz HDMI line is 31.8 us, so it needs >= 40.3 MB/s; at 35 MB/s the
@@ -130,7 +149,7 @@ module tb_scanout_place;
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(24'd0), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VDBL[0]),
         .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]),
-        .geom_width(GW[11:0]), .geom_height(GH[10:0]), .geom_st_path(GST[0]),
+        .geom_width(GW[11:0]), .geom_height(GH[10:0]), .geom_st_path(GST[0]), .geom_xsh(XSH), .geom_ysh(YSH),
         .use_fb(1'b0), .nat_go(1'b0), .base_ld(base_ld), .nat_line(10'd0),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
@@ -227,8 +246,8 @@ module tb_scanout_place;
 `endif
         und_f3 = dut.und_cnt - und_s;
         errors = perr + und_f3 + (pchk != 640 * 480);
-        $display("PLACE GP%0d P%0d HD%0d VD%0d h%0d geom %0dx%0d st%0d: place=%0d left=%0d skip=%0d act=%0d vtop=%0d rows=%0d | %0d px checked, errors=%0d, underrun=%0d held=%0d held_f3=%0d, border=%06h",
-                 GP, PLANES, HDBL, VDBL, HGT, GW, GH, GST, PLACE, LEFT, SKIP, ACT, VTOP, DHV, pchk, perr, underrun, dut.und_cnt, und_f3, BORD);
+        $display("PLACE GP%0d P%0d HD%0d VD%0d h%0d geom %0dx%0d st%0d xsh%0d ysh%0d vskip%0d: place=%0d left=%0d skip=%0d act=%0d vtop=%0d rows=%0d | %0d px checked, errors=%0d, underrun=%0d held=%0d held_f3=%0d, border=%06h",
+                 GP, PLANES, HDBL, VDBL, HGT, GW, GH, GST, XSH, YSH, VSKIP, PLACE, LEFT, SKIP, ACT, VTOP, DHV, pchk, perr, underrun, dut.und_cnt, und_f3, BORD);
         if (errors == 0) $display("PASS"); else $display("FAIL");
         $finish;
     end
