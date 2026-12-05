@@ -249,7 +249,10 @@ module falcon_scanout #(
     reg [11:0] lineoff_l = 12'd0;   // BLI-55 S7
     reg [9:0]  nline_l;
     wire [11:0] lb_now = linebytes;
-    wire        lb_ok  = (lb_now != 12'd0) && (lb_now <= 12'd1536);
+    // BLI-55 S22: no upper guard any more. A line longer than the raw bank can hold (> 1536 B, e.g. 800-pixel true
+    // colour = 1600 B) or a wide (centre-cropped) picture fetches only the window it shows (nb_use, st_now below);
+    // before, linebytes > 1536 gave a black picture.
+    wire        lb_ok  = (lb_now != 12'd0);
 
     localparam S_IDLE=3'd0, S_LFW=3'd1, S_GW=3'd2, S_PRIME=3'd3, S_PIX=3'd4, S_FILL=3'd5, S_BL=3'd6, S_BR=3'd7;
     // S_BL / S_BR (GEOM_PLACE): left / right side border in the border colour
@@ -326,12 +329,18 @@ module falcon_scanout #(
     reg  [9:0]  plc_left = 10'd0, plc_skip = 10'd0;
     reg  [10:0] plc_act = 11'd640;
     reg  [5:0]  plc_gskip = 6'd0;
+    // BLI-55 S22: window fetch. A wide placed picture fetches from its first shown group (plc_gsb bytes into the line)
+    // and only what 640 output columns decode plus one group (the sub-group start), not the whole line.
+    reg         plc_wide = 1'b0;
+    reg  [10:0] plc_gsb = 11'd0;          // bytes of the skipped whole groups (gskip * words_per_group * 2)
     always @(posedge clk_32) if (reset || vbl_rise) begin
         plc_f     <= gpl_place;
         plc_left  <= gpl_left;
         plc_skip  <= gpl_skip;
         plc_act   <= gpl_act;
         plc_gskip <= gpl_gskip;
+        plc_wide  <= gpl_place && gpl_wide;
+        plc_gsb   <= {5'd0, gpl_gskip} * {6'd0, wpg_f(planes)} * 11'd2;
     end
     reg         plc_l = 1'b0;             // per decoded line
     reg  [9:0]  left_l = 10'd0, skip_l = 10'd0;
@@ -402,8 +411,12 @@ module falcon_scanout #(
     // BLI-55 S7: line n starts at fb_base + n*(linebytes + $FF820E offset); original multiplier form kept.
     wire [12:0] stride_now = {1'b0, lb_now} + {1'b0, lineoff_b};
     wire [12:0] stride_l   = {1'b0, lb_l} + {1'b0, lineoff_l};
-    wire [23:0] st_now = fb_base + go_line * stride_now;
     wire [11:0] nb_now = nb_f(planes, hdbl, lb_now);
+    wire        win_on = plc_wide || (nb_now > 12'd1536);
+    wire [11:0] nb_win = (hdbl ? 12'd42 : 12'd82) * {7'd0, wpg_f(planes)};   // 640 columns + one group, bytes
+    wire [11:0] nb_use = win_on ? nb_win : nb_now;
+    wire [10:0] gsb_use = plc_wide ? plc_gsb : 11'd0;
+    wire [23:0] st_now = fb_base + go_line * stride_now + {13'd0, gsb_use};
     wire [23:0] nxt_st = key_l[35:12] + {11'd0, stride_l};
     // BLI-55 S22 (GEOM_VCROP): the VBL prefetch must load the FIRST DISPLAYED native line (vskip, or vskip/2 with vdbl),
     // not line 0. With line 0 prefetched, the first cropped line was fetched late, its decode ran into the next row's
@@ -411,7 +424,7 @@ module falcon_scanout #(
     // last line (tb_scanout_place 640x600: row 1 = native line 539). Registered (quasi-static inputs, one multiplier).
     wire [9:0]  v0_line = vdbl ? {1'b0, vskip[9:1]} : vskip;
     reg  [23:0] pf0_st = 24'd0;
-    always @(posedge clk_32) pf0_st <= fb_base + v0_line * stride_now;
+    always @(posedge clk_32) pf0_st <= fb_base + v0_line * stride_now + {13'd0, gsb_use};
     // group loader: raw word index rix_c + 0..wpg-1 of bank dec_bank into pw_n; read data is 2 clk_32 after lf_ra
     reg         ld_on = 1'b0, pwn_full = 1'b0, c1_v = 1'b0, c2_v = 1'b0;
     reg  [4:0]  ld_j;
@@ -445,9 +458,9 @@ module falcon_scanout #(
             end
             // VGA: request line 0 of the next frame at VBL (it is needed one HDMI row before the picture)
             if (vbl_rise && !fbm32 && st == S_IDLE && !lf_busy && lb_ok) begin
-                lf_a <= pf0_st[23:4]; lf_n <= ({8'd0, pf0_st[3:0]} + {1'b0, nb_now} + 13'd15) >> 4;
+                lf_a <= pf0_st[23:4]; lf_n <= ({8'd0, pf0_st[3:0]} + {1'b0, nb_use} + 13'd15) >> 4;
                 lf_bank <= ~dec_bank; lf_tgl <= ~lf_tgl;
-                pf_v <= 1'b1; pf_key <= {pf0_st, nb_now}; pf_bank <= ~dec_bank;
+                pf_v <= 1'b1; pf_key <= {pf0_st, nb_use}; pf_bank <= ~dec_bank;
             end
             case (st)
                 S_IDLE: if (fetch_go) begin
@@ -477,7 +490,7 @@ module falcon_scanout #(
                     gs_l     <= plc_gskip;
                     if (!lb_ok) st <= S_FILL;
                     else begin
-                        key_l  <= {st_now, nb_now};
+                        key_l  <= {st_now, nb_use};
                         line_a <= st_now[23:1];
                         st     <= S_LFW;
                     end
@@ -493,7 +506,7 @@ module falcon_scanout #(
                             lf_bank <= ~pf_bank; lf_tgl <= ~lf_tgl;
                             pf_key  <= {nxt_st, key_l[11:0]};
                             pf_bank <= ~pf_bank;
-                            rix      <= {7'd0, key_l[15:13]} + {4'd0, gs_l} * {5'd0, words_per_grp};   // GEOM_PLACE crop
+                            rix      <= {7'd0, key_l[15:13]};   // GEOM_PLACE crop: S22 the fetch window starts at the first shown group
                             // BLI-55 S14: a crop with a sub-group start (src_off != 0) covers 640 output columns with one
                             // more group (first group only 32-src_off / 16-src_off columns). Without it the line ran out of
                             // groups at column ~610 and S_GW waited for ever: the reset-state geometry (all Videl registers 0)
