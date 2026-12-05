@@ -4,13 +4,13 @@
 It is an **optional add-on** and it is **experimental**: it is **off by default**, and with it off
 the core behaves like a normal Falcon. Nothing else in the core depends on it.
 
-What has been checked on the board so far:
+What has been checked on the board so far (all of it on the merged main build with TT-RAM switched on from the menu, 5 December 2026; the same checks were first passed on the earlier TT8c build, 4 December 2026):
 
 - FreeMiNT with XaAES and the TeraDesk desktop boots with TT-RAM on and shows about 13.9 MB of
   TT-RAM free, next to about 13.9 MB of normal ST-RAM.
 - A TT-RAM stress test written for this project (TT8TEST: code, stacks, file reads and program
   loading in TT-RAM, with the processor's caches on) finishes with no errors.
-- TOS 4.04 still boots to the desktop with TT-RAM off.
+- TOS 4.04 still boots to the desktop with TT-RAM off (5 December 2026, merged main build).
 
 What has **not** been tested is noted where it comes up below.
 

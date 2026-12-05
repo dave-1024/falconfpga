@@ -135,7 +135,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   that only the 68030 can reach. Switch it on in the F12 menu (Settings > TT-RAM) and restart; with
   it off the core behaves like a normal Falcon. FreeMiNT with XaAES and TeraDesk boots with it on and
   shows the TT-RAM as free memory, and a TT-RAM stress test (TT8TEST) passes with no errors
-  (checked on the board, 4 and 5 December 2026). Some programs don't work with TT-RAM on, the same
+  (checked on the board on 5 December 2026 with the merged main build, after first passing on 4 December 2026). Some programs don't work with TT-RAM on, the same
   as on a real Falcon with a fast-RAM board. How to use it, and what to expect:
   [TT-RAM: an optional 16 MB add-on](docs/TT-RAM.md).
 - **YM2149 sound over HDMI.** The sound chip the Falcon shares with the ST (beeps, key clicks and
