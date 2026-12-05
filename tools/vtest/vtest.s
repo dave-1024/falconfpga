@@ -74,11 +74,27 @@ quit:   move.l  sav_ssp,-(sp)
         trap    #1
 
 ; ---------------- save / restore ----------------
+; S21 fix: the old loops ended on 'bmi' but every Videl address ($8200..$82C2) is a negative word, so they
+; exited at once and no Videl register was saved or restored (only the palettes). Now explicit, with the
+; TOS mode word (Vsetmode(-1)) saved to pick the shifter restore order the way TOS 4.04 VsetScreen does:
+; base ($8201/$8203/$820D), sync $820A, H regs, V regs, $820E, $8210, $82C2, $82C0, then for ST-compatible
+; modes (STMODES bit 7) SPSHIFT $8266 followed by ST shift $8260; for Falcon modes $8260 then $8266.
 save_regs:
-        lea     reglist,a0
+        move.w  #-1,-(sp)
+        move.w  #88,-(sp)               ; Vsetmode(-1): current TOS mode word
+        trap    #14
+        addq.l  #4,sp
         lea     saved,a1
-.r:     move.w  (a0)+,d0
-        bmi.s   .p
+        move.w  d0,(a1)+                ; +0 mode word
+        move.b  $ffff8201.w,(a1)+       ; +2 base hi
+        move.b  $ffff8203.w,(a1)+       ; +3 base mid
+        move.b  $ffff820d.w,(a1)+       ; +4 base lo
+        move.b  $ffff820a.w,(a1)+       ; +5 sync
+        move.b  $ffff8260.w,(a1)+       ; +6 ST shift
+        move.b  $ffff8265.w,(a1)+       ; +7 hscroll
+        lea     vreglist,a0
+.r:     move.w  (a0)+,d0                ; 0 terminates (addresses are negative words)
+        beq.s   .p
         movea.w d0,a2
         move.w  (a2),(a1)+
         bra.s   .r
@@ -93,16 +109,35 @@ save_regs:
         rts
 
 restore_regs:
-        move.w  #37,-(sp)
+        move.w  #37,-(sp)               ; Vsync, then everything in the same blanking
         trap    #14
         addq.l  #2,sp
-        lea     reglist,a0
         lea     saved,a1
+        move.w  (a1)+,d7                ; mode word
+        move.b  (a1)+,$ffff8201.w
+        move.b  (a1)+,$ffff8203.w
+        move.b  (a1)+,$ffff820d.w
+        move.b  (a1)+,$ffff820a.w
+        move.b  (a1)+,d6                ; ST shift
+        move.b  (a1)+,d5                ; hscroll
+        lea     vreglist,a0
 .r:     move.w  (a0)+,d0
-        bmi.s   .p
+        beq.s   .sh
         movea.w d0,a2
+        cmpa.w  #$8266,a2
+        beq.s   .spsh
         move.w  (a1)+,(a2)
         bra.s   .r
+.spsh:  move.w  (a1)+,d4                ; SPSHIFT: written last, below
+        bra.s   .r
+.sh:    move.b  d5,$ffff8265.w
+        btst    #7,d7                   ; STMODES?
+        beq.s   .fal
+        move.w  d4,$ffff8266.w
+        move.b  d6,$ffff8260.w
+        bra.s   .p
+.fal:   move.b  d6,$ffff8260.w
+        move.w  d4,$ffff8266.w
 .p:     lea     $ffff8240.w,a2
         moveq   #15,d1
 .s:     move.w  (a1)+,(a2)+
@@ -447,12 +482,11 @@ glyph:  movem.l d0-d6/a0,-(sp)
         rts
 
         section data
-reglist:
-        dc.w    $8200,$8202,$820C,$820E,$8210,$8260,$8264,$8266
-        dc.w    $8280,$8282,$8284,$8286,$8288,$828A,$828C,$828E,$8290
-        dc.w    $82A0,$82A2,$82A4,$82A6,$82A8,$82AA,$82AC,$82AE
-        dc.w    $82C0,$82C2
-        dc.w    -1
+vreglist:                               ; restore order = TOS VsetScreen order; SPSHIFT handled apart
+        dc.w    $8282,$8284,$8286,$8288,$828A,$828C
+        dc.w    $82A2,$82A4,$82A6,$82A8,$82AA,$82AC
+        dc.w    $820E,$8210,$82C2,$82C0,$8266
+        dc.w    0
         even
 ; mode table. flags bit15: 1 = ST-compatible (write ST $8260), 0 = Falcon shifter (write SPSHIFT)
 M_NAME = 2
@@ -545,7 +579,7 @@ sav_ssp:  ds.l  1
 buf_raw:  ds.l  1
 scr:      ds.l  1
 front:    ds.l  1
-saved:    ds.b  32*2+32+1024
+saved:    ds.b  8+17*2+32+1024
 bpp:      ds.w  1
 lbytes:   ds.w  1
 wid:      ds.w  1
