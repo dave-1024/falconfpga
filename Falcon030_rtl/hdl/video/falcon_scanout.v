@@ -32,7 +32,8 @@
 // BLI-55 (screenmodes1): GEOM_PLACE centres non-stock Falcon-shifter pictures in the 640x480 HDMI output, using
 // the falcon_videl_geom outputs geom_width/geom_height/geom_st_path (clk_32). See the GEOM_PLACE block below.
 module falcon_scanout #(
-    parameter integer GEOM_PLACE = 1
+    parameter integer GEOM_PLACE = 1,
+    parameter integer GEOM_VCROP = 1
 ) (
     input  wire        clk_32,
     input  wire        clk_pixel,
@@ -135,7 +136,12 @@ module falcon_scanout #(
     // At cx==0 of line cy, prefetch the NEXT display row into its bank.
     wire [9:0] next_cy = (cy == V_TOT-10'd1) ? 10'd0 : (cy + 10'd1);
     wire       nin_pic = (next_cy >= vtop) && (next_cy < vbot);
-    wire [9:0] ndrow   = nin_pic ? (next_cy - vtop) : 10'd0;
+    // BLI-55 S21 (GEOM_VCROP): a picture taller than the 480 HDMI rows (e.g. 640x512/800x600 overscan or custom
+    // modes) is centre-cropped vertically, as wide pictures are centre-cropped horizontally; before it showed the
+    // top 480 rows. vskip is kept even so a vdbl line pair is never split. Pictures <= 480 rows: vskip 0 (unchanged).
+    wire [9:0] vskip_u = (disp_h > V_ACT) ? ((disp_h - V_ACT) >> 1) : 10'd0;
+    wire [9:0] vskip   = (GEOM_VCROP != 0) ? {vskip_u[9:1], 1'b0} : 10'd0;
+    wire [9:0] ndrow   = nin_pic ? (next_cy - vtop + vskip) : 10'd0;
     wire [9:0] nnline  = vdbl ? {1'b0, ndrow[9:1]} : ndrow;
     wire       nfetch  = nin_pic && (!vdbl || !ndrow[0]);
 
@@ -399,6 +405,13 @@ module falcon_scanout #(
     wire [23:0] st_now = fb_base + go_line * stride_now;
     wire [11:0] nb_now = nb_f(planes, hdbl, lb_now);
     wire [23:0] nxt_st = key_l[35:12] + {11'd0, stride_l};
+    // BLI-55 S22 (GEOM_VCROP): the VBL prefetch must load the FIRST DISPLAYED native line (vskip, or vskip/2 with vdbl),
+    // not line 0. With line 0 prefetched, the first cropped line was fetched late, its decode ran into the next row's
+    // fetch_go (lost while st != S_IDLE), and that chain dropped every odd line: odd rows showed the previous frame's
+    // last line (tb_scanout_place 640x600: row 1 = native line 539). Registered (quasi-static inputs, one multiplier).
+    wire [9:0]  v0_line = vdbl ? {1'b0, vskip[9:1]} : vskip;
+    reg  [23:0] pf0_st = 24'd0;
+    always @(posedge clk_32) pf0_st <= fb_base + v0_line * stride_now;
     // group loader: raw word index rix_c + 0..wpg-1 of bank dec_bank into pw_n; read data is 2 clk_32 after lf_ra
     reg         ld_on = 1'b0, pwn_full = 1'b0, c1_v = 1'b0, c2_v = 1'b0;
     reg  [4:0]  ld_j;
@@ -432,9 +445,9 @@ module falcon_scanout #(
             end
             // VGA: request line 0 of the next frame at VBL (it is needed one HDMI row before the picture)
             if (vbl_rise && !fbm32 && st == S_IDLE && !lf_busy && lb_ok) begin
-                lf_a <= fb_base[23:4]; lf_n <= ({8'd0, fb_base[3:0]} + {1'b0, nb_now} + 13'd15) >> 4;
+                lf_a <= pf0_st[23:4]; lf_n <= ({8'd0, pf0_st[3:0]} + {1'b0, nb_now} + 13'd15) >> 4;
                 lf_bank <= ~dec_bank; lf_tgl <= ~lf_tgl;
-                pf_v <= 1'b1; pf_key <= {fb_base, nb_now}; pf_bank <= ~dec_bank;
+                pf_v <= 1'b1; pf_key <= {pf0_st, nb_now}; pf_bank <= ~dec_bank;
             end
             case (st)
                 S_IDLE: if (fetch_go) begin
@@ -603,7 +616,9 @@ module falcon_scanout #(
     // falcon_sdp_ram already registers rdata (1 cycle); q2 is the second.
     wire [9:0] hfetch = (cx >= H_TOT-10'd2) ? (cx - (H_TOT-10'd2)) : (cx + 10'd2);
     wire [9:0] yfetch = (cx >= H_TOT-10'd2) ? ((cy == V_TOT-10'd1) ? 10'd0 : cy + 10'd1) : cy;
-    wire [9:0] drow_f = (yfetch >= vtop) && (yfetch < vbot) ? (yfetch - vtop) : 10'd0;
+    // BLI-55 S22: + vskip (GEOM_VCROP) so the read bank follows the decode bank (fetch_odd = native line parity):
+    // with vdbl and vskip/2 odd (e.g. 320x270 -> 540 rows, first line 15) the bank flipped otherwise.
+    wire [9:0] drow_f = (yfetch >= vtop) && (yfetch < vbot) ? (yfetch - vtop + vskip) : 10'd0;
     // [M1d] VGA line-doubled modes (vdbl: 640x240, 320x240, ST low/medium on VGA): both HDMI rows of native line n
     // read bank n&1, the bank the decode wrote. drow_f[0] sent every odd row to the other, unwritten bank (board M1c:
     // alternate rows white / garbage; tb_scanout_fb -DVGAM -DVDB: 1920 errors = the 3 odd rows of 6).

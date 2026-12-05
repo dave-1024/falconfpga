@@ -79,6 +79,10 @@ module tb_scanout_place;
     localparam integer DH   = VDBL ? HGT * 2 : HGT;
     localparam integer VTOP = (DH >= 480) ? 0 : (480 - DH) / 2;
     localparam integer DHV  = (DH >= 480) ? 480 : DH;
+`ifndef VCROP
+`define VCROP 1
+`endif
+    localparam integer VSKIP = (`VCROP != 0 && DH > 480) ? (((DH - 480) / 2) / 2) * 2 : 0;   // S21 vertical centre crop
 
     // Line-fetch bandwidth seen by the scanout. tb_scanout_fb.v uses 35 MB/s (the M0 minimum target), but a 640-pixel
     // true-colour line is 1280 B and one 25.175 MHz HDMI line is 31.8 us, so it needs >= 40.3 MB/s; at 35 MB/s the
@@ -114,7 +118,7 @@ module tb_scanout_place;
     reg fpal_we = 0; reg [7:0] fpal_wa = 0; reg [17:0] fpal_wd = 0;
     wire [9:0] cx, cy; wire underrun; wire [7:0] vr, vg, vb;
 
-    falcon_scanout #(.GEOM_PLACE(GP)) dut (
+    falcon_scanout #(.GEOM_PLACE(GP), .GEOM_VCROP(`VCROP)) dut (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(24'd0), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VDBL[0]),
         .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]),
@@ -153,7 +157,7 @@ module tb_scanout_place;
     function [23:0] EXP; input integer x, y; integer nl; begin
         if (y < VTOP || y >= VTOP + DHV) EXP = PLACE ? BORD : 24'd0;
         else begin
-            nl = VDBL ? (y - VTOP) / 2 : (y - VTOP);
+            nl = VDBL ? (y - VTOP + VSKIP) / 2 : (y - VTOP + VSKIP);
             if (x >= LEFT && x < LEFT + ACT) EXP = REF(nl, x - LEFT + SKIP);
             else EXP = BORD;
         end
@@ -163,6 +167,10 @@ module tb_scanout_place;
     reg at0_d = 1'b0;
     always @(posedge clk_pixel) begin at0_d <= (cx == 0 && cy == 0); if (!reset && cx == 0 && cy == 0 && !at0_d) frame = frame + 1; end
     integer perr = 0, pchk = 0, bchk = 0;
+`ifdef ROWERR
+    reg [23:0] r1 [0:639]; integer rl, rx, rm;
+    integer rowe [0:479]; integer ri; initial for (ri = 0; ri < 480; ri = ri + 1) rowe[ri] = 0;
+`endif
     integer fd = 0;
     reg [23:0] px;
     initial begin
@@ -173,10 +181,16 @@ module tb_scanout_place;
     always @(posedge clk_pixel) if (frame == 3 && cy < 480 && cx < 640 && !reset) begin
         px = {vr, vg, vb};
         pchk = pchk + 1;
+`ifdef ROWERR
+        if (cy == 1) r1[cx] = px;
+`endif
         if (fd) $fwrite(fd, "%0d %0d %06h\n", cx, cy, px);
         if (px !== EXP(cx, cy)) begin
             if (perr < 12) $display("  row %0d x %0d: got %06h exp %06h", cy, cx, px, EXP(cx, cy));
             perr = perr + 1;
+`ifdef ROWERR
+            rowe[cy] = rowe[cy] + 1;
+`endif
         end
     end
 
@@ -194,6 +208,11 @@ module tb_scanout_place;
             @(posedge clk_32); fpal_we <= 0;
         end
         wait (frame == 4);
+`ifdef ROWERR
+        for (ri = 0; ri < 8; ri = ri + 1) $display("  rowerr %0d: %0d", ri, rowe[ri]);
+        for (rl = 0; rl < HGT; rl = rl + 1) begin rm = 0; for (rx = LEFT; rx < LEFT + ACT; rx = rx + 1) if (r1[rx] === REF(rl, rx - LEFT + SKIP)) rm = rm + 1;
+            if (rm > ACT / 2) $display("  row1 matches native line %0d (%0d px)", rl, rm); end
+`endif
         errors = perr + underrun + (pchk != 640 * 480);
         $display("PLACE GP%0d P%0d HD%0d VD%0d h%0d geom %0dx%0d st%0d: place=%0d left=%0d skip=%0d act=%0d vtop=%0d rows=%0d | %0d px checked, errors=%0d, underrun=%0d, border=%06h",
                  GP, PLANES, HDBL, VDBL, HGT, GW, GH, GST, PLACE, LEFT, SKIP, ACT, VTOP, DHV, pchk, perr, underrun, BORD);
