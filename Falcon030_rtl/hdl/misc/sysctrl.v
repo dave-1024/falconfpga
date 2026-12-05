@@ -240,8 +240,8 @@ always @(posedge clk) begin
                 if(state == 4'd1) begin
                     // Value "C": chipset ST(0), MegaST(1) or STE(2)
                     if(id == "C") system_chipset <= data_in[1:0];
-                    // Value "M": 4MB(0) or 8MB(1)
-                    if(id == "M") system_memory <= data_in[0];
+                    // Value "T" (Falcon, TT1 3 Dec 2026): EXPERIMENTAL 16 MB TT-RAM off(0) / on(1) -> system_memory
+                    if(id == "T") system_memory <= data_in[0];
                     // Value "V": color(0) or monochrome(1)
                     if(id == "V") system_video <= data_in[0];
                     // Value "R": coldboot(3), reset(1) or run(0)

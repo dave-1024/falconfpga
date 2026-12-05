@@ -206,6 +206,7 @@ entity WF68K30L_TOP is
         FAST_HANDOFF    : integer := 0;
         WA_ADR_HI       : integer := -1; -- [F132] >= 0: CACR WA only allocates on writes with A31:24 = this value (board fast RAM); -1 = MC68030 (CIIN ignored on writes)
         WA_ADR_LIM      : integer := -1; -- [BLI-11g] >= 0 (with WA_ADR_HI >= 0): and only with A23:0 below this (Falcon: ST-RAM, as TOS 4.04's page CI)
+        WA_ADR_HI2      : integer := -1; -- [BLI-51] >= 0 (with WA_ADR_HI >= 0): CACR WA also allocates on writes with A31:24 = this value while WA_HI2_EN is high (Falcon: TT-RAM $01xxxxxx, only when switched on)
         NOCACHE         : integer := 0); -- [F90] debug: bit 0 forces the I-cache off, bit 1 the D-cache (as CDISn for that cache)
 
     port (
@@ -259,8 +260,9 @@ entity WF68K30L_TOP is
         -- does not drive them uncached: CIINn asserted, CDISn negated, no burst.
         CIINn           : in std_logic := '0'; -- Cache inhibit in, sampled with the data.
         CDISn           : in std_logic := '1'; -- Cache disable (emulator / jumper).
-        CBACKn          : in std_logic := '1'; -- Cache burst acknowledge (no burst yet: unused).
-        CBREQn          : out std_logic; -- Cache burst request (no burst yet: always negated).
+        WA_HI2_EN       : in std_logic := '0'; -- [BLI-51] enables the WA_ADR_HI2 range (static, e.g. the board's TT-RAM switch).
+        CBACKn          : in std_logic := '1'; -- Cache burst acknowledge ([TT6] burst fill, MC68030UM 7.3.7).
+        CBREQn          : out std_logic; -- Cache burst request ([TT6] CACR IBE/DBE, see the bus interface).
         CIOUTn          : out std_logic; -- Cache inhibit out (no PMMU: always negated).
         MMU_ON          : out std_logic; -- [F66] TC.E (registered): the pins are translated; see cpu030_st_bridge.v.
 
@@ -660,6 +662,8 @@ signal EXH_RR_FC                : std_logic_vector(2 downto 0);
 signal MMU_AN_DATA              : std_logic_vector(31 downto 0);
 signal AR_WR_1_REG              : bit;
 signal CIINn_EFF                : std_logic;
+signal CBREQ_I                  : std_logic; -- [TT6]
+signal BST_IEN, BST_DEN         : std_logic; -- [TT6]
 signal DC_WR_TTCI               : std_logic;
 signal DC_WR_GO_EFF             : std_logic;
 signal DC_WA_EFF                : std_logic; -- [F132]
@@ -952,9 +956,14 @@ begin
     -- RAM leaves the stale line hitting (board: EmuTOS Floprd read back old sector data 40/40 with WA set,
     -- 0/40 with WA clear). The ST side is never meant to be cached (CIIN rule), so on this board a write
     -- miss only allocates in the fast-RAM range; hits on existing entries are still updated.
+    -- [BLI-51] TT-RAM (fast RAM, no DMA master can write it) behaves as on a real 68030: CACR WA allocates there too.
+    -- Without it a supervisor (FC=5) write to a user stack in TT-RAM, as GEMDOS does (EmuTOS rwa.S enter_2/x20_usr),
+    -- missed the user-tagged line and left it stale, and user (FC=1) pushes left the supervisor-tagged lines stale for
+    -- the next trap (MC68030UM 6.1.2: write allocation is what keeps FC-aliased data coherent). MiNT/TT8C crash.
     DC_WA_EFF <= CACR(13) when WA_ADR_HI < 0 else
                  CACR(13) when conv_integer(DC_WR_ADR(31 downto 24)) = WA_ADR_HI and
-                               (WA_ADR_LIM < 0 or conv_integer(DC_WR_ADR(23 downto 0)) < WA_ADR_LIM) else '0';
+                               (WA_ADR_LIM < 0 or conv_integer(DC_WR_ADR(23 downto 0)) < WA_ADR_LIM) else
+                 CACR(13) when WA_ADR_HI2 >= 0 and WA_HI2_EN = '1' and conv_integer(DC_WR_ADR(31 downto 24)) = WA_ADR_HI2 else '0';
     -- [PMMU2b] The MMU sits between the bus interface and the pins. With TC.E = 0 it is a wire.
     TT_HIT_ANY <= TT0_HIT or TT1_HIT;
     MMU_RESET <= '1' when RESET_CPU = '1' else '0';
@@ -1403,7 +1412,12 @@ begin
             FL_BE1    => DC_FL_BE1
         );
 
-    CBREQn <= '1'; -- [IC] No burst fill until a burst-capable fast RAM exists (CACR IBE has no effect).
+    -- [TT6] Burst fill (EXPERIMENTAL): CACR IBE (4) / DBE (12) enable it for the instruction / data cache with the
+    -- cache on and not frozen. CIOUT (TT/page CI) negates CBREQ (MC68030UM 7.3.7). Only a burst-capable slave
+    -- answers CBACK; every other cycle ends as before.
+    BST_IEN <= CACR(0) and not CACR(1) and CACR(4) and not CDIS_I;
+    BST_DEN <= DC_FILL_EN and CACR(12);
+    CBREQn <= not (CBREQ_I and not (TT_CI or ATC_CI) and not MMU_WALKING); -- [TT8c] no burst requests while the table walker owns the bus (a real 030 never bursts table searches).
     CIOUTn <= not (TT_CI or ATC_CI); -- [PMMU1] TT0/TT1 CI (MC68030UM 9.3); page descriptor CI comes with the ATC.
 
     -- The core talks to the bus interface for data; the bus interface serves read hits from the data cache.
@@ -1656,6 +1670,10 @@ begin
             DBENn               => C_DBENn,
 
             STERMn              => C_STERMn,
+            CBACKn              => CBACKn, -- [TT6]
+            BST_IEN             => BST_IEN,
+            BST_DEN             => BST_DEN,
+            CBREQ_O             => CBREQ_I,
 
             BRn                 => BRn,
             BGACKn              => BGACKn,

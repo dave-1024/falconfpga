@@ -20,6 +20,7 @@ module falcon_soc (
     input  wire        loader_reset,     // por32 only: do not hold the loader with helper_hold
     input  wire        user_reset,       // helper OSD reset (CPU/chipset only; TOS stays in SDRAM)
     input  wire        mon_rgb,          // VID-SPLIT: helper option V (sysctrl system_video): 0 VGA 60, 1 RGB 50/60
+    input  wire        ttram_on,         // TT1: helper option T (clk32 level), EXPERIMENTAL 16 MB TT-RAM at $01000000
     // sdram.v chip pins (16-bit)
     output wire        sd_clk, sd_cke, sd_cs, sd_we, sd_ras, sd_cas,
     inout  wire [31:0] sd_data,
@@ -123,12 +124,18 @@ module falcon_soc (
     output wire [31:0] loader_status     // flags[31:16], sect[9:0]
 );
     wire        mem_req, mem_we, mem_ack;
-    wire [23:1] mem_a;
+    wire [24:1] mem_a;            // TT1: A24 = TT-RAM (SDRAM banks 2-3), only from the CPU
     wire [1:0]  mem_be;
     wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
     wire        mem_ack32;            // SDR-1: clk_32 copies of the CPU-port ack / data (blitter, write watch)
     wire [15:0] mem_rdata32;
     wire        mem_rd2;
+    wire        mem_w2;               // TT2: 32-bit TT-RAM write (second word)
+    wire [15:0] mem_wdata2;
+    wire [1:0]  mem_be2;
+    wire        mem_eack;             // TT5b: TT read early ack
+    wire        mem_rd4;              // TT6: TT burst line read (EXPERIMENTAL)
+    wire [31:0] mem_bq1, mem_bq2, mem_bq3;   // TT6: burst beat longs 1..3
     wire        ext_wr_tog;   // BLI-11h: arbiter DMA/loader write slot toggle -> falcon_bus buf2 invalidate
 
     wire        ld_req, ld_ack;
@@ -169,6 +176,14 @@ module falcon_soc (
         end else
             core_reset <= 1'b0;
     end
+    // TT1: option T is sampled only while the CPU is held in reset, so the memory map never changes under a
+    // running TOS (change it in F12, then cold boot / reload TOS). 2-flop sync from clk32.
+    (* syn_preserve = 1 *) reg [1:0] tt_sync = 2'b00;
+    reg       tt_en = 1'b0;
+    always @(posedge clk_cpu) begin
+        tt_sync <= {tt_sync[0], ttram_on};
+        if (core_reset) tt_en <= tt_sync[1];
+    end
 
     // loader and CPU share the lowest arbiter port: loader only while cpu_reset.
     // Register the reset gate so cpu_reset (clk32) is not combinational on the
@@ -201,7 +216,7 @@ module falcon_soc (
     reg  [15:0] m_rdata_c = 16'h0000;
     always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
     wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
-    wire [23:1] a_cpu_a   = blt_g_c ? blt_ma_c : mem_a;
+    wire [24:1] a_cpu_a   = blt_g_c ? {1'b0, blt_ma_c} : mem_a;   // blitter: 24-bit, ST-RAM only
     wire        a_cpu_we  = blt_g_c ? blt_mwe_c : mem_we;
     wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : mem_be;
     wire [15:0] a_cpu_d   = blt_g_c ? blt_mwd_c : mem_wdata;
@@ -215,7 +230,7 @@ module falcon_soc (
     reg [15:0]  w_nblt = 16'd0;
     always @(posedge clk_32) begin
         w_ack_q <= m_ack_c;
-        if (a_cpu_req && a_cpu_we && m_ack_c && !w_ack_q && a_cpu_a[23:3] == scan_probe_a[23:3]) begin
+        if (a_cpu_req && a_cpu_we && m_ack_c && !w_ack_q && !a_cpu_a[24] && a_cpu_a[23:3] == scan_probe_a[23:3]) begin
             w_ring <= {blt_g_c, a_cpu_a[2:1], a_cpu_be, w_seq, a_cpu_d, w_ring[255:32]};
             w_seq  <= w_seq + 11'd1;
             if (blt_g_c) w_nblt <= w_nblt + 16'd1;
@@ -239,6 +254,9 @@ module falcon_soc (
         .ld_req(use_ld), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(a_cpu_req), .cpu_a(a_cpu_a), .cpu_we(a_cpu_we), .cpu_be(a_cpu_be), .cpu_d(a_cpu_d),
         .cpu_rd2(!blt_g_c && cpu_run && mem_rd2),
+        .cpu_w2(!blt_g_c && mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
+        .cpu_eack(mem_eack),
+        .cpu_rd4(!blt_g_c && cpu_run && mem_rd4), .cpu_bq1(mem_bq1), .cpu_bq2(mem_bq2), .cpu_bq3(mem_bq3),   // TT6
         .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q)
@@ -314,10 +332,12 @@ module falcon_soc (
     always @(posedge clk_32) blt_wd32 <= p_wdata;
 
     falcon_core core (
-        .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset),
+        .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset), .ttram_en(tt_en),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
         .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
+        .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_eack(mem_eack),
+        .mem_rd4(mem_rd4), .mem_bq1(mem_bq1), .mem_bq2(mem_bq2), .mem_bq3(mem_bq3),   // TT6
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
@@ -551,10 +571,21 @@ module falcon_soc (
     wire        nat_go;     // VID-SPLIT 3: native line start (RGB frame-buffer decode)
     wire [9:0]  nat_line;
     wire [23:0] fb_base_v;   // FB-LATCH: base latched at VBL by vtim
+    // TT1 timing: Videl mode registers (clk_cpu030) feed the scanout line-fetch length (nb_now -> lf_n) through a long
+    // combinational cone; TT1 placement failed clk_cpu030 -> clk32_core by 4.3 ns (spshift -> lf_n, 35.7 ns data).
+    // One clk_32 register stage (quasi-static values, one clk_32 of latency is invisible), like falcon_videl_timing.
+    (* syn_preserve = 1 *) reg [3:0]  planes_s32 = 4'd0;
+    (* syn_preserve = 1 *) reg        st_shifter_s32 = 1'b1, hdbl_s32 = 1'b0, vdbl_s32 = 1'b0;
+    (* syn_preserve = 1 *) reg [9:0]  height_s32 = 10'd0;
+    (* syn_preserve = 1 *) reg [11:0] linebytes_s32 = 12'd0;
+    always @(posedge clk_32) begin
+        planes_s32 <= planes; st_shifter_s32 <= st_shifter; hdbl_s32 <= hdbl; vdbl_s32 <= vdbl;
+        height_s32 <= height; linebytes_s32 <= linebytes;
+    end
     falcon_scanout scanout (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
-        .fb_base(fb_base_v), .planes(planes), .st_shifter(st_shifter), .hdbl(hdbl), .vdbl(vdbl),
-        .height(height), .linebytes(linebytes), .dbg_pal(scan_pal),
+        .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
+        .height(height_s32), .linebytes(linebytes_s32), .dbg_pal(scan_pal),
         .use_fb(mon_rgb), .nat_go(nat_go), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
