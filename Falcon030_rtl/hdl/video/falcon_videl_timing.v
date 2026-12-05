@@ -40,7 +40,8 @@ module falcon_videl_timing (
     output reg         vbl,             // level, IPL4
     output reg         frame_start,     // 1-clk pulse at native line 0
     output reg  [23:0] vcount,          // live $FF8205/07/09
-    output reg  [23:0] fb_base_l,       // screen base latched at VBL (scanout uses this, not the live base)
+    output reg  [23:0] fb_base_l,       // screen base latched at the picture start (VDB), not at VBL (BLI-55 S25)
+    output reg         base_ld,         // BLI-55 S25: 1-clk pulse 2 clk_32 after the fb_base_l reload (VGA scanout prefetch)
     output reg         line_go,         // VID-SPLIT 3: 1-clk pulse at hc 0 of each native picture line (first of a doubled pair)
     output reg  [9:0]  pline_o,         // VID-SPLIT 3: native picture line index for line_go
     output reg  [9:0]  vl_o,            // native monitor line (debug/sim)
@@ -111,6 +112,11 @@ module falcon_videl_timing (
     wire [9:0]  pline   = vdbl_q ? prow[10:1] : prow[9:0];
     wire        de_n    = in_pic && first && (hc < hde_end);
 
+    // BLI-55 S25: base reload line (see the latch below)
+    wire [9:0]  ld_line = mon_rgb ? vstart : ((vstart >= 10'd2) ? vstart - 10'd2 : vstart + vtot - 10'd2);
+    wire        ld_now  = (vl == ld_line) && (hc == 12'd0);
+    reg         ld_d = 1'b0;
+    initial base_ld = 1'b0;
     // video counter: base + pline*linebytes_q + bytes fetched so far in this line
     reg [23:0] line_base;
     reg [11:0] acc;
@@ -127,7 +133,19 @@ module falcon_videl_timing (
         // counter is reloaded at VBL; a base written during the frame shows from the next frame. The scanout gets the
         // same latched value, so a double-buffered game (Frontier/FrontBench) no longer shows its new buffer with
         // the old VBL palette for one frame. vcount ($FF8205/07/09) stays the live counter. RGB: vs0 = 0 (as before).
-        if (vl == vs0 && hc == 12'd0) begin line_base <= fb_base_q; fb_base_l <= fb_base_q; end
+        // BLI-55 S25: the reload point is the picture start (Videl VDB), not the VBL. On a real Falcon the Videl/COMBO
+        // reloads the video counter from $FF8201/03/0D at the VDB half-line, after the VBL (VSYNC) interrupt and before
+        // the first displayed pixel (DHS coding BBS "Screen addr update on Falcon": Orion/Reps 2021 measured on a real
+        // Falcon - a base written in the top border shows the same frame, after the first pixels the next frame; mikro
+        // 2023: the reload line is exactly VDB). Before, the latch was at vs0 = the clock the VBL IRQ rises, so a base
+        // written by the VBL handler (Llamazap's double-buffer swap, every frame) always showed one frame late and the
+        // buffer being drawn was on screen (logo black every other frame). RGB: at vstart (= VDB/2, the native picture
+        // start). VGA (genlocked, the HDMI side fetches a native line one HDMI row ahead and the first line is
+        // prefetched): 2 lines before vstart, so the prefetch (base_ld) has two lines to land before the first fetch.
+        // A base written once the picture has started still waits for the next frame (FB-LATCH, tb_fblatch).
+        // (Also loaded during reset, as the old vs0 latch was - vl/hc sit at 0 - so the scanout never sees an unset base.)
+        if (ld_now || reset) begin line_base <= fb_base_q; fb_base_l <= fb_base_q; end
+        ld_d <= ld_now && !reset; base_ld <= ld_d;
         if (hc == 12'd0 || (de && !de_n)) begin acc <= 12'd0; off <= 12'd0; end
         else if (de_n) begin
             // off advances linebytes_q per hde_end clocks (<= 1 byte/clk)

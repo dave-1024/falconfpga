@@ -118,19 +118,27 @@ module tb_scanout_place;
     reg fpal_we = 0; reg [7:0] fpal_wa = 0; reg [17:0] fpal_wd = 0;
     wire [9:0] cx, cy; wire underrun; wire [7:0] vr, vg, vb;
 
+    // BLI-55 S25: falcon_videl_timing (VGA, genlocked) reloads the base 2 native lines before the picture (native line
+    // vtop-2 = HDMI row vtop-3, cx 0) and pulses base_ld, which starts the first-line prefetch. Modelled here.
+    wire [9:0] vtop_w;
+    reg bl_tgl = 0; reg [2:0] bl_s = 0;
+    wire [9:0] bl_row = (vtop_w >= 10'd3) ? vtop_w - 10'd3 : vtop_w + 10'd522;
+    always @(posedge clk_pixel) if (cx == 10'd0 && cy == bl_row) bl_tgl <= ~bl_tgl;
+    always @(posedge clk_32) bl_s <= {bl_s[1:0], bl_tgl};
+    wire base_ld = bl_s[2] != bl_s[1];
     falcon_scanout #(.GEOM_PLACE(GP), .GEOM_VCROP(`VCROP)) dut (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(24'd0), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VDBL[0]),
         .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]),
         .geom_width(GW[11:0]), .geom_height(GH[10:0]), .geom_st_path(GST[0]),
-        .use_fb(1'b0), .nat_go(1'b0), .nat_line(10'd0),
+        .use_fb(1'b0), .nat_go(1'b0), .base_ld(base_ld), .nat_line(10'd0),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(), .ram_rd2(), .ram_a(), .ram_ack(1'b0), .ram_q(16'h0), .ram_q2(16'h0),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q),
         .cx(cx), .cy(cy), .hsync(), .vsync(), .de(),
         .vr(vr), .vg(vg), .vb(vb), .vbl(), .hbl(), .tb_de(), .vcount(), .underrun(underrun),
-        .vtop_o(), .vbot_o(), .fs_tgl(),
+        .vtop_o(vtop_w), .vbot_o(), .fs_tgl(),
         .fb_we_o(), .fb_x_o(), .fb_d_o(), .fb_line_o(), .fb_on_o(), .fb_hdmi_o(),
         .dbg_pal(), .dbg_probe(), .dbg_probe_a()
     );

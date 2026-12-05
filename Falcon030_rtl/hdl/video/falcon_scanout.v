@@ -53,6 +53,7 @@ module falcon_scanout #(
     // VID-SPLIT step 3: RGB monitor = native-time decode into a 640x240x12 frame buffer
     input  wire        use_fb,          // mon_rgb (quasi-static); fb used when also height <= 240
     input  wire        nat_go,          // clk_32 pulse: decode native picture line nat_line now
+    input  wire        base_ld,         // BLI-55 S25: clk_32 pulse, falcon_videl_timing reloaded fb_base (VGA first-line prefetch)
     input  wire [9:0]  nat_line,
     // ST palette write (from videl_regs, clk_cpu; sampled in clk_32)
     input  wire        stpal_we,
@@ -468,8 +469,11 @@ module falcon_scanout #(
                 pw_n[c2_j] <= lf_q;
                 if ({1'b0, c2_j} == words_per_grp - 5'd1) begin ld_on <= 1'b0; pwn_full <= 1'b1; end
             end
-            // VGA: request line 0 of the next frame at VBL (it is needed one HDMI row before the picture)
-            if (vbl_rise && !fbm32 && st == S_IDLE && !lf_busy && lb_ok) begin
+            // VGA: request the first line of the next frame (it is needed one HDMI row before the picture).
+            // BLI-55 S25: VGA (genlocked) prefetches when falcon_videl_timing reloads the base (base_ld, 2 native lines
+            // before the picture, i.e. after the VBL handler has run), so it fetches from the NEW base; the RGB
+            // HDMI-row path (not locked to the native beam) keeps the HDMI vsync trigger.
+            if ((use_fb ? vbl_rise : base_ld) && !fbm32 && st == S_IDLE && !lf_busy && lb_ok) begin
                 lf_a <= pf0_st[23:4]; lf_n <= ({8'd0, pf0_st[3:0]} + {1'b0, nb_use} + 13'd15) >> 4;
                 lf_bank <= ~dec_bank; lf_tgl <= ~lf_tgl;
                 pf_v <= 1'b1; pf_key <= {pf0_st, nb_use}; pf_bank <= ~dec_bank;

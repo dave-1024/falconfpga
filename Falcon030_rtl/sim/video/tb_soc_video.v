@@ -8,7 +8,7 @@ module tb;
     always #31.25 clk_cpu = ~clk_cpu;     // 16 MHz
     always #15.625 clk_32 = ~clk_32;
     always #19.841 clk_pixel = ~clk_pixel;
-    reg por = 1; wire mon_rgb = 1'b1;
+    reg por = 1; wire mon_rgb = `ifdef MONVGA 1'b0 `else 1'b1 `endif;  // BLI-55 S25: -DMONVGA = VGA monitor (genlocked)
     reg sel = 0, wr = 0, uds = 0, lds = 0; reg [15:1] a = 0; reg [15:0] din = 0;
     wire [23:0] vcount, fb_base; wire [3:0] planes; wire hdbl, vdbl; wire [9:0] height; wire [11:0] linebytes;
     wire [11:0] st_pal_rd; wire [7:0] fpal_wa; wire [17:0] fpal_wd; wire fpal_we, stpal_we; wire [3:0] stpal_wa; wire [11:0] stpal_wd;
@@ -29,7 +29,7 @@ module tb;
         .dbg_vco(dbg_vco), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl));
 
     // ---- soc glue (copied from falcon_soc.v) ----
-    wire nat_go; wire [9:0] nat_line; wire [23:0] fb_base_v; wire [9:0] scan_vtop, scan_vbot; wire scan_fs_tgl;
+    wire nat_go, vt_base_ld; wire [9:0] nat_line; wire [23:0] fb_base_v; wire [9:0] scan_vtop, scan_vbot; wire scan_fs_tgl;
     reg [3:0] planes_s32 = 0; reg st_shifter_s32 = 1, hdbl_s32 = 0, vdbl_s32 = 0; reg [9:0] height_s32 = 0; reg [11:0] linebytes_s32 = 0;
 `ifdef SM2
     reg [11:0] lineoff_s32 = 0;
@@ -84,7 +84,7 @@ module tb;
 `ifdef SM2
         .lineoff_b(lineoff_s32), .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path),
 `endif
-        .dbg_pal(), .use_fb(mon_rgb), .nat_go(nat_go), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
+        .dbg_pal(), .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(), .ram_rd2(), .ram_a(), .ram_ack(1'b0), .ram_q(16'h0), .ram_q2(16'h0),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q),
@@ -111,7 +111,7 @@ module tb;
 `endif
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
         .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
-        .line_go(nat_go), .pline_o(nat_line), .vl_o(), .hc_o());
+        .line_go(nat_go), .base_ld(vt_base_ld), .pline_o(nat_line), .vl_o(), .hc_o());
 
     // ---- monitors ----
     integer nwe = 0, nnz = 0, ngo = 0, frame = 0, nfill = 0; reg [31:0] ck = 0; reg [2:0] stq = 0; reg vbl_d = 0;
@@ -140,6 +140,26 @@ module tb;
               scanout.dcol, scanout.dcol_w, scanout.end_l, scanout.left_l, scanout.lf_busy, scanout.pf_v, scanout.g_left, scanout.pwn_full, scanout.ld_on, scanout.lb_ok); end
     end
 `endif
+`ifdef SWAP
+    // shown base = the base the frame's first line is fetched from: RGB fb mode the base latched for nat_line 0's
+    // decode; VGA the first-line prefetch address (pf_key, minus the first_line*stride and crop-window offsets) taken at base_ld. Judged at the next VBL, from frame 4 on.
+    reg [23:0] sw_base = 0, sw_w = 0, sw_wprev = 0, sw_shown = 0; integer sw_n = 0, sw_chk = 0, sw_ok = 0, sw_late = 0, sw_bad = 0;
+    reg sw_seen = 0, sw_vq = 0; reg [3:0] sw_pfd = 0;
+    always @(posedge clk_32) begin
+        sw_vq <= vbl; sw_pfd <= {sw_pfd[2:0], vt_base_ld};
+        if (mon_rgb && nat_go && nat_line == 10'd0) begin sw_shown <= fb_base_v; sw_seen <= 1'b1; end
+        if (!mon_rgb && sw_pfd[3]) begin sw_shown <= scanout.pf_key[35:12] - {13'd0, scanout.gsb_use} - scanout.v0_line * scanout.stride_now; sw_seen <= 1'b1; end  // minus the crop window / VCROP offsets
+        if (vbl && !sw_vq) begin
+            if (sw_seen && sw_n >= 3) begin
+                sw_chk = sw_chk + 1;
+                if (sw_shown == sw_w) sw_ok = sw_ok + 1; else if (sw_shown == sw_wprev) sw_late = sw_late + 1; else sw_bad = sw_bad + 1;
+                $display("SW n=%0d wrote=%06h prev=%06h shown=%06h %0s", sw_n, sw_w, sw_wprev, sw_shown,
+                         sw_shown == sw_w ? "same-frame" : (sw_shown == sw_wprev ? "LATE" : "OTHER"));
+            end
+            sw_wprev <= sw_w; sw_seen <= 1'b0;
+        end
+    end
+`endif
     // ---- register write script ----
     integer fd, rc, wclk, wad, wdat, wu, wl, ncyc = 0;
     always @(posedge clk_cpu) ncyc <= ncyc + 1;
@@ -155,6 +175,27 @@ module tb;
             end
         end
         $display("script done t=%0t", $time);
+`ifdef SWAP
+        // BLI-55 S25 (-DSWAP): Llamazap-style double buffering. After every VBL the "handler" (ISR latency SWAP_LAT
+        // clk_cpu) writes a new base byte by byte ($FF8201, $FF8203, $FF820D), alternating two buffers with a moving low
+        // byte (scroll by base). Real Falcon: the Videl reloads at VDB, after the VBL, so the frame that follows must be
+        // shown from the base written in its own VBL handler.
+        repeat (`SWAP) begin
+            @(posedge vbl); repeat (`ifdef SWAP_LAT `SWAP_LAT `else 100 `endif) @(posedge clk_cpu);
+            sw_n = sw_n + 1;
+            sw_base = (sw_n[0] ? 24'h0D7000 : 24'h0A5000) + {16'd0, sw_n[5:1], 3'd0} * 24'd2;
+            @(negedge clk_cpu); sel = 1; wr = 1; a = 15'h4100; din = {8'h00, sw_base[23:16]}; uds = 0; lds = 1;
+            @(negedge clk_cpu); sel = 0; wr = 0; repeat (6) @(negedge clk_cpu);
+            sel = 1; wr = 1; a = 15'h4101; din = {8'h00, sw_base[15:8]}; uds = 0; lds = 1;
+            @(negedge clk_cpu); sel = 0; wr = 0; repeat (6) @(negedge clk_cpu);
+            sel = 1; wr = 1; a = 15'h4106; din = {8'h00, sw_base[7:0]}; uds = 0; lds = 1;
+            @(negedge clk_cpu); sel = 0; wr = 0;
+            sw_w = sw_base;
+        end
+        $display("SWAP frames=%0d same-frame=%0d late=%0d other=%0d => %0s", sw_chk, sw_ok, sw_late, sw_bad,
+                 (sw_chk > 4 && sw_ok == sw_chk) ? "SWAP PASS" : "SWAP FAIL");
+        $finish;
+`endif
         #(`ifdef TEND `TEND `else 80000000 `endif) $finish;
     end
 endmodule

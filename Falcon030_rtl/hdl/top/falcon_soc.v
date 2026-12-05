@@ -573,7 +573,8 @@ module falcon_soc (
 
     wire        nat_go;     // VID-SPLIT 3: native line start (RGB frame-buffer decode)
     wire [9:0]  nat_line;
-    wire [23:0] fb_base_v;   // FB-LATCH: base latched at VBL by vtim
+    wire [23:0] fb_base_v;   // FB-LATCH: base latched at the picture start (VDB) by vtim (BLI-55 S25)
+    wire        vt_base_ld;  // BLI-55 S25: vtim reloaded fb_base_v (VGA scanout first-line prefetch)
     // TT1 timing: Videl mode registers (clk_cpu030) feed the scanout line-fetch length (nb_now -> lf_n) through a long
     // combinational cone; TT1 placement failed clk_cpu030 -> clk32_core by 4.3 ns (spshift -> lf_n, 35.7 ns data).
     // One clk_32 register stage (quasi-static values, one clk_32 of latency is invisible), like falcon_videl_timing.
@@ -632,7 +633,7 @@ module falcon_soc (
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
         .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .dbg_pal(scan_pal),
         .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path),   // BLI-55, clk_32; S14: HHT 0 (Videl not programmed, reset) = never placed
-        .use_fb(mon_rgb), .nat_go(nat_go), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
+        .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(vid_req), .ram_rd2(vid_rd2), .ram_a(vid_a),
@@ -667,7 +668,7 @@ module falcon_soc (
         .fb_base(fb_base_32), .linebytes(linebytes_32), .lineoff_b(lineoff_32),
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
         .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
-        .line_go(nat_go), .pline_o(nat_line), .vl_o(), .hc_o()
+        .line_go(nat_go), .base_ld(vt_base_ld), .pline_o(nat_line), .vl_o(), .hc_o()
     );
 
     // Colour bars + a bottom debug tray while the TOS loader holds the CPU
