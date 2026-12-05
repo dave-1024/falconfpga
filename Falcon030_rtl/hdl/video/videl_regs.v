@@ -152,6 +152,10 @@ module videl_regs (
         endcase
     end
     // geometry for the scanout (TOS boot modes; refine with Hatari videl.c)
+    reg [1:0] plsh;   // log2(planes) for 1/2/4/8 planes
+    always @(*) begin
+        plsh = (planes == 4'd8) ? 2'd3 : (planes == 4'd4) ? 2'd2 : (planes == 4'd2) ? 2'd1 : 2'd0;
+    end
     always @(*) begin
         if (spshift[8])       planes = 4'd0;        // true colour
         else if (spshift[4])  planes = 4'd8;
@@ -164,7 +168,12 @@ module videl_regs (
             2'd0: planes = 4'd4; 2'd1: planes = 4'd2; default: planes = 4'd1;
         endcase
         // M0: true colour 320 wide (640 B) is doubled; 640 wide (1280 B) is not
+        // BLI-55 S16: Falcon-shifter bitplane modes (SPSHIFT written last) double when the picture is a 40-column
+        // one, i.e. fewer than 512 pixels per line (linebytes * 8 / planes < 512), the same 40/80-column split as
+        // falcon_videl_geom. The old 'linebytes <= 320' cap left 8-plane overscan 384 px (Llamazap, 384 B) undoubled:
+        // on the board it was half width. ST-shifter modes keep the old rule ($8260 changes do not touch VWRAP).
         hdbl   = (planes == 4'd0) ? (linebytes < 12'd1024) :
+                 !st_shifter      ? (({1'b0, linebytes, 3'd0} >> plsh) < 16'd512) :
                  (linebytes <= 12'd320) ? (linebytes < (planes * 12'd80)) : 1'b0;
         // M1a: Hybrid030 / EmuTOS get_videl_height: VDE-VDB is in half-lines unless VMODE bit 1 (interlace) is set,
         // and VMODE bit 0 (line doubling) halves it again. Interlaced RGB 400-line modes were shown as 200 lines.

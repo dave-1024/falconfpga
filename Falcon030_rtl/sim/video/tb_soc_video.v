@@ -1,4 +1,5 @@
 // BLI-55 S14: soc video subsystem from reset (videl_regs clk_cpu -> s32 glue / fb_base_x / vtim / geom -> scanout fb mode).
+// S16: -DGP=0/1 selects GEOM_PLACE (default 1); wr files soc_video_wr_vtexit.txt (TOS ST-low -> VTEST mode 07 -> VTEST restore) and soc_video_wr_lz.txt (Llamazap 384x240 8bpp).
 // Run (from a scratch dir with wr.txt = sim/video/soc_video_wr_a2.txt): iverilog -g2012 -DSM2 tb_soc_video.v videl_regs.v falcon_fb_base_x.v falcon_sdp_ram.v falcon_videl_timing.v falcon_scanout.v falcon_videl_geom.v
 // -DSM2 = screenmodes2 glue (lineoff + geom), else TT8b glue. Register writes from wr.txt: "<cpu clk> <word addr hex> <data hex> <uds> <lds>".
 `timescale 1ns/1ps
@@ -75,7 +76,7 @@ module tb;
     wire fb_we, fb_on, fb_hdmi, underrun; wire [9:0] fb_x, fb_line, cx, cy; wire [23:0] fb_d; wire [7:0] vr, vg, vb;
     falcon_scanout
 `ifdef SM2
-      #(.GEOM_PLACE(1))
+      #(.GEOM_PLACE(`ifdef GP `GP `else 1 `endif))
 `endif
       scanout (.clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
@@ -126,7 +127,7 @@ module tb;
               st_shifter_s32, hdbl_s32, vdbl_s32, underrun
               );
 `ifdef SM2
-            $display("   gw=%0d gh=%0d gst=%0d lo32=%0d lo=%0d plc=%0d left=%0d act=%0d mode=%04h", geom_width, geom_height, geom_st_path, lineoff_32, lineoff_s32, scanout.plc_f, scanout.plc_left, scanout.plc_act, geom_mode_s32);
+            $display("   gw=%0d gh=%0d gst=%0d lo32=%0d lo=%0d plc=%0d left=%0d act=%0d skip=%0d gskip=%0d mode=%04h", geom_width, geom_height, geom_st_path, lineoff_32, lineoff_s32, scanout.plc_f, scanout.plc_left, scanout.plc_act, scanout.plc_skip, scanout.plc_gskip, geom_mode_s32);
 `endif
             nwe = 0; nnz = 0; ngo = 0; ck = 0; nfill = 0;
         end
