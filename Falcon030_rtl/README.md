@@ -23,7 +23,7 @@ and TeraDesk boots with TT-RAM on and shows it as free memory; the TT8TEST stres
 file reads and program loading in TT-RAM, caches on) passes with no errors; TOS 4.04 boots to the
 desktop with TT-RAM off. The 030 cache line fill from TT-RAM is a burst (TT6b), and the bus holds AS/DS
 through the burst like a real 68030 (TT8), with no burst during PMMU table walks (TT8c). Merged-main
-build **falcon_MAINTT**: @GATE@
+build **falcon_MAINTT**: Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, TNS=0 on every clock, clk_cpu030 Fmax **16.655 MHz** (16 MHz floor), bitstream md5 `a55a58d9afdd2b0d58aa8964649de930`; loaded into SRAM and tested on the board, not flashed.
 Not in main yet, in progress: register-driven picture placement and screen-mode work (overscan,
 an 800x600 HDMI output), including the fix for Llamazap's flickering logo (the screen base is
 reloaded at the picture start, as on a real Falcon), and a USB-gamepad joypad port at `$FF9200` /

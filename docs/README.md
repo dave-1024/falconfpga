@@ -18,7 +18,7 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
 - Current flash: Falcon build **TT8c** (TT-RAM, experimental and off by default), helper **falcon3**,
-  clk_cpu030 @FMAX@ MHz: YM2149 and DMA sound over HDMI (without the old crackle), the sound crossbar,
+  clk_cpu030 16.655 MHz: YM2149 and DMA sound over HDMI (without the old crackle), the sound crossbar,
   IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX / HDDRIVER not yet), FreeMiNT with
   XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in DDR3, all standard screen
   modes and the SD write fix. The ready-made zip in [`falcon_built/`](../falcon_built/) is still the
