@@ -13,6 +13,22 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Status (5 Dec 2026)
+
+Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
+off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
+[../docs/TT-RAM.md](../docs/TT-RAM.md). It also has the HDMI audio fix (the sound sample changes only
+at the clk_audio falling edge, which removed single-sample clicks). On the board: FreeMiNT with XaAES
+and TeraDesk boots with TT-RAM on and shows it as free memory; the TT8TEST stress test (code, stacks,
+file reads and program loading in TT-RAM, caches on) passes with no errors; TOS 4.04 boots to the
+desktop with TT-RAM off. The 030 cache line fill from TT-RAM is a burst (TT6b), and the bus holds AS/DS
+through the burst like a real 68030 (TT8), with no burst during PMMU table walks (TT8c). Merged-main
+build **falcon_MAINTT**: @GATE@
+Not in main yet, in progress: register-driven picture placement and screen-mode work (overscan,
+an 800x600 HDMI output), including the fix for Llamazap's flickering logo (the screen base is
+reloaded at the picture start, as on a real Falcon), and a USB-gamepad joypad port at `$FF9200` /
+`$FF9202` (Jaguar-style pads). The sections below are older status entries, newest first.
+
 ## Status (3 Dec 2026)
 
 Flash 0 holds **SCSI1b** (falcon `ce60a66`, 3 Dec 2026): IDE1 plus the Falcon SCSI-2 port

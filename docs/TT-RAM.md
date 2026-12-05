@@ -1,21 +1,37 @@
-# TT-RAM: an optional 16 MB add-on
-
-> **Status: TODO (remove before publishing).** The Falcon TT-RAM is still being finished and tested. Check this page is still
-> accurate before it is published, and update it once the board tests are done.
+# TT-RAM: an optional 16 MB add-on (EXPERIMENTAL)
 
 **TT-RAM** is 16 MB of extra memory at address `$01000000`. Only the 68030 processor can reach it.
-It is an **optional add-on**: it is off unless you switch it on, and with it off the core behaves
-like a normal Falcon.
+It is an **optional add-on** and it is **experimental**: it is **off by default**, and with it off
+the core behaves like a normal Falcon. Nothing else in the core depends on it.
+
+What has been checked on the board so far:
+
+- FreeMiNT with XaAES and the TeraDesk desktop boots with TT-RAM on and shows about 13.9 MB of
+  TT-RAM free, next to about 13.9 MB of normal ST-RAM.
+- A TT-RAM stress test written for this project (TT8TEST: code, stacks, file reads and program
+  loading in TT-RAM, with the processor's caches on) finishes with no errors.
+- TOS 4.04 still boots to the desktop with TT-RAM off.
+
+What has **not** been tested is noted where it comes up below.
 
 ## Switching it on
 
 1. Press **F12** to open the on-screen menu.
-2. Open **Settings** and move to **TT-RAM**.
-3. Choose **16MB**. (In the current TT development builds the menu still labels this option
-   "TT-RAM (exp)" and "16MB EXPERIMENTAL". <!-- TODO: update this if the OSD labels are renamed. -->)
-4. Restart the Falcon so TOS starts up again and can find the memory.
+2. Open **Settings** and move to **TT-RAM (exp)**.
+3. Choose **16MB EXPERIMENTAL**. (**Off** is the default.)
+4. Restart the Falcon so that TOS starts up again and can find the memory.
+
+You can also set it in `falcon.ini` with the line `var T=1`. This is the same kind of line as
+`var A=1` for sound; we have only tried the menu on the board, so treat the `falcon.ini` line as
+untested.
 
 While you are testing, please don't use the menu's **Save settings** item.
+
+## FreeMiNT
+
+FreeMiNT (with XaAES and TeraDesk) works with TT-RAM on. It finds the memory by itself and
+reports it as free memory in TeraDesk. Earlier versions of this core hung or crashed FreeMiNT
+with TT-RAM on; that is fixed. FreeMiNT does not need the AUTO-folder tools below.
 
 ## A compatibility note: some programs and TT-RAM
 
@@ -78,9 +94,9 @@ After this, programs that ask TOS for memory from TT-RAM (`Mxalloc`) can get it.
 BLITON.PRG asks TOS whether a blitter is present and, if so, switches it on (`Blitmode(1)`). It
 then prints the blitter's state on screen.
 
-> TODO: (TOS 4.04) it has not been recorded whether TOS 4.04, like TOS 2.06, leaves the blitter
-> switched off when it finds a 68030. Check on the board before saying why BLITON is needed under
-> TOS 4.04.
+It is there because TOS 2.06 leaves the blitter switched off when it finds a 68030, so it has to be
+switched on by hand. We have not recorded whether TOS 4.04 does the same, so we don't know whether
+BLITON is needed under TOS 4.04. It is included to be on the safe side.
 
 ### BLITFIX.PRG: keeping the blitter away from TT-RAM
 
@@ -103,25 +119,24 @@ What BLITFIX does depends on the TOS version:
 
 **The "safe text" option.** BLITFIX has a built-in option called safe text, which is on by default.
 It makes bold, slanted, outlined and scaled text be drawn by the processor instead of the blitter,
-which is slower. That is why the **VDI Text Effects** score in GEMBENCH is lower with BLITFIX.
-This option belongs to the TOS 2.06 / 3.06 patches above; the simple mode used for TOS 4.04 does
-not use these patches.
-
-> TODO: the VDI Text Effects result (55%) was measured on the retired ST/STE 68030 core with
-> TOS 2.06. There is no GEMBENCH result yet for BLITFIX on the Falcon core with TOS 4.04.
+which is slower. On the old ST/STE version of this core, running TOS 2.06, this made the **VDI
+Text Effects** score in GEMBENCH drop a lot with BLITFIX installed. This option belongs to the
+TOS 2.06 / 3.06 patches above; from reading BLITFIX's source, the simple mode used for TOS 4.04
+does not use these patches. **We have not measured GEMBENCH with BLITFIX on the Falcon core with
+TOS 4.04, so we can't say what, if anything, it costs there.**
 
 ## EmuTOS or TOS 4.04?
 
-- **EmuTOS 1.4** finds TT-RAM by itself: its welcome screen shows "Alt-RAM 16 MB". So it does not
-  need TTRAM.PRG, which just prints "already installed". EmuTOS also knows the blitter cannot reach
+- **EmuTOS 1.4** finds TT-RAM by itself (its welcome screen lists the extra "Alt-RAM"), so it does
+  not need TTRAM.PRG, which just prints "already installed". EmuTOS also knows the blitter cannot reach
   TT-RAM, and hides the blitter when TT-RAM is present, so BLITON cannot switch it on. Under
   EmuTOS, BLITFIX does not change how EmuTOS draws; it only lets programs running in ST-RAM see the
   real blitter. No blitter under EmuTOS with TT-RAM is normal behaviour, not a bug.
-  (For EmuTOS this comes from reading the programs' source code; it has not been tested on the
-  board.)
-- **TOS 4.04** needs TTRAM.PRG so that it knows about the TT-RAM.
-  > TODO: there is no recorded board test of TTRAM.PRG, BLITON and BLITFIX together under TOS 4.04
-  > on the Falcon core yet.
+  (The part about the blitter comes from reading the programs' source code, and has not been
+  tested on the board.)
+- **TOS 4.04** needs TTRAM.PRG so that it knows about the TT-RAM. **We have not yet tested
+  TTRAM.PRG, BLITON and BLITFIX together under TOS 4.04 on the Falcon core with TT-RAM on**, so
+  treat that combination as untested.
 
 ## Hard-disk drivers and the blitter
 
