@@ -15,12 +15,15 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
   build guide (switches, defaults, flash map).
 - [TOS_COMPAT.md](TOS_COMPAT.md): which TOS versions work on the retired ST core. The Falcon
   loads TOS 4.04 from the SD card.
-- Current flash: Falcon build **SCSI1b** (3 Dec 2026), helper **falcon3**, clk_cpu030 16.801 MHz:
-  YM2149 and DMA sound over HDMI, the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image checked;
-  TOS 4.04 + HDX / HDDRIVER not yet), the HDMI picture buffer in DDR3, all standard screen modes
-  and the SD write fix. See the top [README](../README.md), the
-  [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides and
-  [`falcon_built/`](../falcon_built/).
+- [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
+  works, and the compatibility note.
+- Current flash: Falcon build **TT8c** (TT-RAM, experimental and off by default), helper **falcon3**,
+  clk_cpu030 16.655 MHz: YM2149 and DMA sound over HDMI (without the old crackle), the sound crossbar,
+  IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX / HDDRIVER not yet), FreeMiNT with
+  XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in DDR3, all standard screen
+  modes and the SD write fix. The ready-made zip in [`falcon_built/`](../falcon_built/) is still the
+  earlier SCSI1b build; build from main for TT-RAM. See the top [README](../README.md) and the
+  [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
   items that still apply to the Falcon are also listed on the root README.
 - [../Falcon030_rtl/README.md](../Falcon030_rtl/README.md):
@@ -28,7 +31,7 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 - [../Atarist_030_wip/README.md](../Atarist_030_wip/README.md): status of the retired ST core.
 
 ## Work in progress
-- Current Falcon work and what's next: top [README](../README.md).
+- Current Falcon work and what's next (screen modes and overscan, a USB-gamepad joypad port, HDX test): top [README](../README.md).
 - [../Atarist_030_wip/docs/TODO.md](../Atarist_030_wip/docs/TODO.md): ST-era open work, in order
   (historical; the ST core is retired for now).
 - [../CONTEXT.md](../CONTEXT.md): current engineering state. The older [../handoff/CONTEXT.md](../handoff/CONTEXT.md) is a historic ST-era record.

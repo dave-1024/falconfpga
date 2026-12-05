@@ -12,21 +12,26 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (3 Dec 2026).** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
+**Where it stands (5 Dec 2026).** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
 and HDMI video work, and the on-screen menu appears when you press **F12** (its Reset option does
 not work yet). All the standard Falcon screen modes work, including a true-colour GEM desktop.
 **YM2149 sound** and the Falcon's own **DMA sound** (with the sound crossbar) play over HDMI, and
-sound is on by default. EmuTOS and FreeMiNT also boot. Usual tests such as GEMBENCH and FrontBench
+sound is on by default. EmuTOS and FreeMiNT also boot, and FreeMiNT with the TeraDesk desktop runs
+from an IDE hard-disk image. New in this version: an **optional, experimental 16 MB of TT-RAM**
+(off unless you switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a
+fix for the occasional **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench
 run, as do period programs such as Treasure Island Dizzy (through GameX) and Paula 2.5.
-The processor runs at 16 MHz (this build measures 16.302 MHz, which we keep at or above 16 MHz).
-The board's flash holds core build **SCSI1b** and the Falcon helper **falcon3**. **IDE** and
-**SCSI-2** hard disks work with EmuTOS and a FAT image on the SD card (checked on the board).
-TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
+The processor runs at 16 MHz (the current build measures 16.655 MHz, which we keep at or above 16 MHz).
+The board's flash holds core build **TT8c** (the TT-RAM work) and the Falcon helper **falcon3**.
+**IDE** and **SCSI-2** hard disks work with EmuTOS and a FAT image on the SD card (checked on the
+board). TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
 
 **[Download a ready-to-flash build](falcon_built/)** — the SCSI1b bitstream, the falcon3 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, an
 [IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
-credits. You still need to supply your own TOS 4.04 image.
+credits. You still need to supply your own TOS 4.04 image. This ready-made zip is the earlier
+**SCSI1b** build: it does not include TT-RAM or the sound crackle fix. To get those, build from
+**main** (see [below](#what-you-need-and-how-to-get-started)).
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some
 > HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a
@@ -68,6 +73,11 @@ Falcon core, all working.
 
 Real capture from the board's HDMI output, 3 Dec 2026: all 19 VGA modes EmuTOS offers on the
 Falcon core, all working.
+
+![TeraDesk running under FreeMiNT and XaAES on the Falcon core](docs/img/freemint_teradesk.png)
+
+Real capture from the board's HDMI output, 3 Dec 2026: FreeMiNT with XaAES and the TeraDesk
+desktop, booted from a hard-disk image on the IDE port, with memory protection on. Tested working.
 
 ![FrontBench's end-of-run result screen: 1963 Frames, 1963 lastcount](docs/img/frontbench_result_YM1.png)
 
@@ -118,6 +128,16 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection works.
+- **FreeMiNT with XaAES and the TeraDesk desktop** boots from a hard-disk image on the IDE port,
+  with memory protection on, and has been tested working (menus, windows and the hard disk,
+  including writing to it). Checked on the board, 3 December 2026.
+- **16 MB TT-RAM (optional and EXPERIMENTAL, off by default).** 16 MB of extra memory at `$01000000`
+  that only the 68030 can reach. Switch it on in the F12 menu (Settings > TT-RAM) and restart; with
+  it off the core behaves like a normal Falcon. FreeMiNT with XaAES and TeraDesk boots with it on and
+  shows the TT-RAM as free memory, and a TT-RAM stress test (TT8TEST) passes with no errors
+  (checked on the board on 5 December 2026 with the merged main build, after first passing on 4 December 2026). Some programs don't work with TT-RAM on, the same
+  as on a real Falcon with a fast-RAM board. How to use it, and what to expect:
+  [TT-RAM: an optional 16 MB add-on](docs/TT-RAM.md).
 - **YM2149 sound over HDMI.** The sound chip the Falcon shares with the ST (beeps, key clicks and
   most game and demo music) plays through the HDMI socket. Digital audio played through the YM2149
   volume registers (PSG digi) also works, at the right pitch.
@@ -137,6 +157,17 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board on DMA1b; still in SCSI1b).
 
+### Fixed recently
+
+- **Crackle in the HDMI sound.** A rare clash inside the HDMI sound path could put a one-sample
+  click in the music (we heard it in FrontBench's music on one build). The sound now changes only
+  at a safe moment, and the clicks are gone. This is in main.
+- **FreeMiNT crashing with TT-RAM on.** With TT-RAM on, FreeMiNT used to hang or crash in several
+  ways (stale cache data, and the processor's memory-protection tables being read in the wrong way
+  from TT-RAM). These are fixed, and FreeMiNT with TeraDesk now boots with TT-RAM on. This is in main.
+- **Llamazap's flickering logo, and other screen fixes** are done but **not in main yet**; see
+  "In progress" below.
+
 The long-term aim is that each instruction takes the same number of clock ticks as a real 68030.
 Where an exact match is not possible, slightly faster is preferred to slower. The detailed timing
 list is in the [Falcon README](Falcon030_rtl/README.md).
@@ -145,15 +176,33 @@ list is in the [Falcon README](Falcon030_rtl/README.md).
 
 This is a map of the work, not a timetable.
 
-### Working on now
+### In progress
 
+None of these is in main yet unless it says so. Some have passed board tests in short runs; none
+has had a long run.
+
+- **Screen modes and overscan, including an 800×600 HDMI output.** The picture is now placed on
+  the screen from the Falcon's video border registers, as a real Falcon does, so the standard modes
+  stay exactly where they are while custom modes can sit in the right place. Pictures taller or
+  wider than the HDMI picture are cropped to the middle instead of going wrong or black. The screen
+  start address is now picked up at the right moment, which fixes the **flickering Llamazap logo**.
+  The 800×600 output is written and passing simulation: the HDMI picture switches up to 800×600
+  by itself only for screen modes that don't fit in 640×480, and every normal mode stays at
+  640×480. A true-colour 800-pixel-wide picture is still too much work for the video loader, so
+  those stay cropped for now. The 800×600 output has not been tried on the board yet.
+
+  ![Llamazap's title screen, captured on the board from the in-progress screen-mode work](docs/img/llamazap_title_screenmodes_wip.jpg)
+
+  Llamazap's title screen on the in-progress screen-mode work (captured from the HDMI output on
+  5 December 2026). This is **not** what current main does; it is here to show where the work is
+  going. The copy of Llamazap used so far has no sound.
+- **A joypad port for a USB gamepad.** The Falcon's two joypad ports, as used by Jaguar-style pads
+  (games such as Llamazap), are being driven from a normal USB gamepad: d-pad, A, B, C, Option and
+  Pause. It passes simulation. It has not been tried on the board or played yet.
 - **HDX / HDDRIVER test** on TOS 4.04, for both **IDE** and **SCSI**, to confirm that original
   Atari hard-disk tools work with the new ports (drive names are settable in `falcon.ini`).
-- **FreeMiNT on IDE / SCSI.** Boot the FreeMiNT / TeraDesk image from a hard-disk file on the
-  IDE or SCSI port (it was previously used on the ST core).
-- **16 MB TT-RAM switch** (experimental, off by default). A helper / `falcon.ini` switch for
-  16 MB of TT-RAM in the unused banks of the SDRAM chip already in use, leaving 24-bit
-  addressing unchanged when the switch is off.
+- **TT-RAM follow-up.** Testing the three AUTO-folder tools together under TOS 4.04 on the Falcon
+  core (see [TT-RAM](docs/TT-RAM.md)).
 - **Recording test tone.** The Tang Console has no audio input (that would need an add-on, such
   as a Pmod). The plan is a built-in test tone on the record path — 500 Hz on one channel and
   1 kHz on the other, with an F12 menu option to swap left and right — so a record-then-playback
@@ -171,8 +220,8 @@ The Falcon's **DSP** is later (only a placeholder is there). The Falcon has no A
 
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos
-  that program the video registers directly) are not supported yet. The standard modes all work.
-  A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes;
+  that program the video registers directly) are not in main yet (work is in progress, above). The
+  standard modes all work. A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes;
   that is only cosmetic.
 - **Linux.** A Linux disk image was tried: the loader starts and shows its banner, then returns to
   the TOS 4.04 desktop. The kernel does not start.

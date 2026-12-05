@@ -13,6 +13,22 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Status (5 Dec 2026)
+
+Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
+off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
+[../docs/TT-RAM.md](../docs/TT-RAM.md). It also has the HDMI audio fix (the sound sample changes only
+at the clk_audio falling edge, which removed single-sample clicks). On the board: FreeMiNT with XaAES
+and TeraDesk boots with TT-RAM on and shows it as free memory; the TT8TEST stress test (code, stacks,
+file reads and program loading in TT-RAM, caches on) passes with no errors; TOS 4.04 boots to the
+desktop with TT-RAM off. The 030 cache line fill from TT-RAM is a burst (TT6b), and the bus holds AS/DS
+through the burst like a real 68030 (TT8), with no burst during PMMU table walks (TT8c). Merged-main
+build **falcon_MAINTT**: Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, TNS=0 on every clock, clk_cpu030 Fmax **16.655 MHz** (16 MHz floor), bitstream md5 `a55a58d9afdd2b0d58aa8964649de930`; loaded into SRAM and tested on the board, not flashed.
+Not in main yet, in progress: register-driven picture placement and screen-mode work (overscan,
+an 800x600 HDMI output), including the fix for Llamazap's flickering logo (the screen base is
+reloaded at the picture start, as on a real Falcon), and a USB-gamepad joypad port at `$FF9200` /
+`$FF9202` (Jaguar-style pads). The sections below are older status entries, newest first.
+
 ## Status (3 Dec 2026)
 
 Flash 0 holds **SCSI1b** (falcon `ce60a66`, 3 Dec 2026): IDE1 plus the Falcon SCSI-2 port
@@ -235,6 +251,11 @@ DSP 56001. The Falcon has no ACSI port. Analogue output and 48 kHz resampling ar
 (2 Dec 2026). YM2149 over HDMI is in YM1. DMA sound and the sound crossbar are in DMA1b
 (playback done). IDE is in IDE1 and SCSI-2 is in SCSI1b (EmuTOS tested; TOS 4.04 + HDX /
 HDDRIVER not yet).
+
+**Serial port and Wi-Fi modem (planned):** bring the Falcon's serial port out to spare pins on the
+board's header, so an ESP32 running WiModem firmware can be wired straight on as a Wi-Fi "modem" for
+terminal programs and BBSes. Both sides use 3.3 V, so the wires go straight across (TX to RX, RX to TX,
+ground to ground) with no RS-232 level-shifter chip, such as a MAX232, which would damage both boards.
 
 **Sound (YM2149 over HDMI works in YM1, 2 Dec 2026, task BLI-35).**
 
