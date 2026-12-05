@@ -164,6 +164,10 @@ module tb_scanout_place;
     end endfunction
 
     integer frame = 0;
+    // BLI-55 S23: underrun is sticky from reset (frame 0 has no prefetch, its line 2 go is held once). Steady state is
+    // judged on held gos (dut.und_cnt) from the vertical blank before frame 3 to the end of frame 3.
+    reg [7:0] und_s = 8'd0; integer und_f3 = 0; reg und_got = 1'b0;
+    always @(posedge clk_pixel) if (frame == 2 && cy == 10'd500 && !und_got) begin und_got <= 1'b1; und_s <= dut.und_cnt; end
     reg at0_d = 1'b0;
     always @(posedge clk_pixel) begin at0_d <= (cx == 0 && cy == 0); if (!reset && cx == 0 && cy == 0 && !at0_d) frame = frame + 1; end
     integer perr = 0, pchk = 0, bchk = 0;
@@ -213,9 +217,10 @@ module tb_scanout_place;
         for (rl = 0; rl < HGT; rl = rl + 1) begin rm = 0; for (rx = LEFT; rx < LEFT + ACT; rx = rx + 1) if (r1[rx] === REF(rl, rx - LEFT + SKIP)) rm = rm + 1;
             if (rm > ACT / 2) $display("  row1 matches native line %0d (%0d px)", rl, rm); end
 `endif
-        errors = perr + underrun + (pchk != 640 * 480);
-        $display("PLACE GP%0d P%0d HD%0d VD%0d h%0d geom %0dx%0d st%0d: place=%0d left=%0d skip=%0d act=%0d vtop=%0d rows=%0d | %0d px checked, errors=%0d, underrun=%0d, border=%06h",
-                 GP, PLANES, HDBL, VDBL, HGT, GW, GH, GST, PLACE, LEFT, SKIP, ACT, VTOP, DHV, pchk, perr, underrun, BORD);
+        und_f3 = dut.und_cnt - und_s;
+        errors = perr + und_f3 + (pchk != 640 * 480);
+        $display("PLACE GP%0d P%0d HD%0d VD%0d h%0d geom %0dx%0d st%0d: place=%0d left=%0d skip=%0d act=%0d vtop=%0d rows=%0d | %0d px checked, errors=%0d, underrun=%0d held=%0d held_f3=%0d, border=%06h",
+                 GP, PLANES, HDBL, VDBL, HGT, GW, GH, GST, PLACE, LEFT, SKIP, ACT, VTOP, DHV, pchk, perr, underrun, dut.und_cnt, und_f3, BORD);
         if (errors == 0) $display("PASS"); else $display("FAIL");
         $finish;
     end

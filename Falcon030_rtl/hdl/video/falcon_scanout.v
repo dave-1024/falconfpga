@@ -416,7 +416,19 @@ module falcon_scanout #(
     wire [11:0] nb_win = (hdbl ? 12'd42 : 12'd82) * {7'd0, wpg_f(planes)};   // 640 columns + one group, bytes
     wire [11:0] nb_use = win_on ? nb_win : nb_now;
     wire [10:0] gsb_use = plc_wide ? plc_gsb : 11'd0;
-    wire [23:0] st_now = fb_base + go_line * stride_now + {13'd0, gsb_use};
+    // BLI-55 S23: a fetch_go that arrives while the FSM is still busy with the previous line (late decode: a slow line
+    // fetch, the VCROP first-line case, a mode change) was silently lost: that row then showed the previous frame's line
+    // and 'underrun' (set only for a go in S_IDLE with busy_line, which never coincide) stayed 0. Now the go is held in
+    // go_pend with its line/bank and underrun is set (sticky); the held line starts as soon as the FSM is back in S_IDLE,
+    // so it is decoded late instead of dropped. A decode is shorter than an HDMI row / native line, so the lateness
+    // shrinks and the next line is on time again. A newer go replaces a held one (the held one is already a row late).
+    reg         go_pend = 1'b0, pend_odd = 1'b0;
+    reg  [9:0]  pend_line = 10'd0;
+    reg  [7:0]  und_cnt = 8'd0;     // held gos since reset, saturating (bench/HUD visibility; underrun itself is sticky)
+    wire        sel_go   = fetch_go || go_pend;
+    wire [9:0]  sel_line = fetch_go ? go_line : pend_line;
+    wire        sel_odd  = fetch_go ? go_odd  : pend_odd;
+    wire [23:0] st_now = fb_base + sel_line * stride_now + {13'd0, gsb_use};
     wire [23:0] nxt_st = key_l[35:12] + {11'd0, stride_l};
     // BLI-55 S22 (GEOM_VCROP): the VBL prefetch must load the FIRST DISPLAYED native line (vskip, or vskip/2 with vdbl),
     // not line 0. With line 0 prefetched, the first cropped line was fetched late, its decode ran into the next row's
@@ -435,7 +447,7 @@ module falcon_scanout #(
     always @(posedge clk_32) begin
         if (reset) begin
             st <= S_IDLE;
-            underrun <= 1'b0; busy_line <= 1'b0;
+            underrun <= 1'b0; busy_line <= 1'b0; go_pend <= 1'b0; und_cnt <= 8'd0;
             rgb_we <= 1'b0; fpal_ra <= 8'd0;
             pf_v <= 1'b0; ld_on <= 1'b0; pwn_full <= 1'b0; c1_v <= 1'b0; c2_v <= 1'b0;
             lf_tgl <= lf_done_tgl;      // forget a fetch in flight (watchdog covers one that completes later)
@@ -462,9 +474,15 @@ module falcon_scanout #(
                 lf_bank <= ~dec_bank; lf_tgl <= ~lf_tgl;
                 pf_v <= 1'b1; pf_key <= {pf0_st, nb_use}; pf_bank <= ~dec_bank;
             end
+            // BLI-55 S23: hold a go that arrives while a line is still being decoded (flagged, decoded late, not lost)
+            if (fetch_go && st != S_IDLE) begin
+                go_pend <= 1'b1; pend_line <= go_line; pend_odd <= go_odd;
+                underrun <= 1'b1;
+                if (und_cnt != 8'hFF) und_cnt <= und_cnt + 8'd1;
+            end
             case (st)
-                S_IDLE: if (fetch_go) begin
-                    if (busy_line) underrun <= 1'b1;
+                S_IDLE: if (sel_go) begin
+                    go_pend  <= 1'b0;
                     base_l   <= fb_base;
                     planes_l <= planes;
                     // Falcon palette for 8 planes, and for 1/4 planes when the last shifter write was SPSHIFT
@@ -474,10 +492,10 @@ module falcon_scanout #(
                     vdbl_l   <= vdbl;
                     lb_l     <= lb_now;
                     lineoff_l <= lineoff_b;   // BLI-55 S7
-                    nline_l  <= go_line;
-                    odd_l    <= go_odd;
+                    nline_l  <= sel_line;
+                    odd_l    <= sel_odd;
                     ok_l     <= lb_ok;
-                    wrbuf    <= go_odd;
+                    wrbuf    <= sel_odd;
                     fbm_l    <= fbm32;
                     dcol     <= 10'd0;
                     busy_line <= 1'b1;
