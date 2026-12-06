@@ -12,8 +12,9 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (5 Dec 2026).** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
-and HDMI video work, and the on-screen menu appears when you press **F12** (its Reset option does
+**Where it stands (6 Dec 2026).** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
+and HDMI video work, and the left USB socket now takes **USB hubs, wireless dongles, full-speed
+keyboards and mice, and gamepads** (new, written by laoo), and the on-screen menu appears when you press **F12** (its Reset option does
 not work yet). All the standard Falcon screen modes work, including a true-colour GEM desktop.
 Screen modes that games and demos set up themselves (overscan and custom sizes) are now placed on
 the HDMI picture the way a real Falcon places them, and a picture too big for the screen is
@@ -25,16 +26,17 @@ from an IDE hard-disk image. New in this version: an **optional, experimental 16
 fix for the occasional **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench
 run, as do period programs such as Treasure Island Dizzy (through GameX) and Paula 2.5.
 The processor runs at 16 MHz (the current build measures 16.655 MHz, which we keep at or above 16 MHz).
-The board's flash holds core build **TT8c** (the TT-RAM work) and the Falcon helper **falcon3**.
 **IDE** and **SCSI-2** hard disks work with EmuTOS and a FAT image on the SD card (checked on the
 board). TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
 
-**[Download a ready-to-flash build](falcon_built/)** — the SCSI1b bitstream, the falcon3 helper, a
-known-working config file, and a README with flashing instructions, SD card setup, an
-[IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
-credits. You still need to supply your own TOS 4.04 image. This ready-made zip is the earlier
-**SCSI1b** build: it does not include TT-RAM or the sound crackle fix. To get those, build from
-**main** (see [below](#what-you-need-and-how-to-get-started)).
+**[Download a ready-to-flash build](falcon_built/)** — the USB1 bitstream, the falcon3+usbh7 helper, a
+known-working config file, and a README with flashing instructions, SD card setup, a
+[USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
+[SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
+image. This ready-made zip is built from main of 6 December 2026, so it includes the new USB host,
+the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
+together: flash both. To build it yourself, build from **main** (see
+[below](#what-you-need-and-how-to-get-started)).
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some
 > HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a
@@ -64,7 +66,7 @@ output on 2 December 2026, on the flashed DMA1b build (the same sound path is in
 A spot check of the standard Falcon screen modes, taken from the HDMI output with a small test
 program (MODETEST). The top two rows are RGB-monitor modes; the rest are VGA-monitor modes. In
 some VGA frames the on-screen settings menu is still open on top of the test pattern. All of these
-modes are in the current SCSI1b build. The earlier full run (all 18 RGB and 16 VGA modes) is in
+modes are in the current main build. The earlier full run (all 18 RGB and 16 VGA modes) is in
 [the screen-mode plan](Falcon030_rtl/docs/screen_modes_plan.md).
 
 ![All 21 RGB screen modes EmuTOS offers on the Falcon core](docs/img/etos_modes_rgb.png)
@@ -104,6 +106,16 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   to true colour, including the ST-compatible modes).
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu's Reset option does not work yet.
+- **USB hubs, full-speed devices and gamepads** (new, 6 Dec 2026, written by **laoo**). The **left**
+  USB-A socket is a new full-speed USB host: it takes keyboards, mice, wireless dongles (including
+  keyboard-and-mouse combo dongles) and gamepads, directly or through a USB hub. A hub with no power
+  supply of its own worked in testing, and so did cheap wired keyboards and mice. Several keyboards and
+  mice can be used at once. The first gamepad is the joystick in port 1. The **right** socket keeps
+  the original low-speed host (one keyboard or mouse, no hub). USB memory sticks and other non-input
+  devices are not supported. **The core and the helper must be updated together**: a new core with an
+  old helper leaves the left socket dead. Which devices have been tried, and what to do if one does
+  not work: [Using USB keyboards, mice and gamepads](Falcon030_rtl/docs/USB.md). Short test runs
+  only so far, no long run.
 - A **Falcon-only helper** ("falcon3"), the small program that looks after the SD card, the menu
   and the keyboard. Floppy images that are split into many pieces on the card still mount reliably
   (a fix taken from the FPGA-Companion project). It can also attach a hard-disk image to the IDE
@@ -244,7 +256,8 @@ Later: more EmuTOS testing, and using NetBSD as another processor test.
 
 You need a Sipeed Tang Console with the 138K module, one Tang SDRAM module in slot **J9** (the
 plug-in board, not the DDR3 soldered on the module), a microSD card, an HDMI screen, and a USB
-keyboard and mouse. You also need your own TOS 4.04 image.
+keyboard and mouse (with a USB hub if you want more than two devices, or a gamepad as well;
+see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04 image.
 
 If you want to try the core without building it yourself, start with the
 [ready-to-flash build](falcon_built/) in this repository (bitstream, helper, a known-working
@@ -281,7 +294,7 @@ The ST/STE core in `Atarist_030_wip/` is retired for now. Its old front page is 
 - **IDE**: the Falcon's internal hard-disk port. **SCSI-2** is its external SCSI port. The Falcon
   has no ACSI (that was an ST interface).
 - **Helper**: a small extra processor on the board. It looks after the SD card, floppy images,
-  USB keyboard and mouse, and the on-screen menu.
+  USB keyboards, mice and gamepads, and the on-screen menu.
 - **YM2149**: the sound chip the Falcon shares with the ST. **DMA sound** is the Falcon's own
   sample playback, mixed by the **sound crossbar**.
 - **GEMBENCH / FrontBench**: well-known Atari speed tests.
@@ -298,7 +311,8 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
-- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code)
+- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide
+- **Ha Thach** and the TinyUSB contributors: TinyUSB (MIT licence), the USB host stack inside the helper
 - **György Szombathelyi** (gyurco) and the MiSTery authors: the STE FPGA core the Nano ports come from
 - **José Tejada** (jotego): JT49, the YM2149 sound chip
 - **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder

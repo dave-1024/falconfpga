@@ -9,7 +9,9 @@
 #include "debug.h"
 #include "menu.h"       // for the consumer events to the menu system
 
-#if 1
+// FalconFPGA (AE350 port): HID_QUIET turns the item-by-item dump off. The AE350 console is a
+// blocking 115200 Bd UART; the dump of one descriptor stops the helper's main loop for a second.
+#ifndef HID_QUIET
 #define hidp_extreme_debugf(...) hidp_debugf(__VA_ARGS__)
 #else
 #define hidp_extreme_debugf(...)

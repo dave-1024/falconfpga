@@ -250,3 +250,15 @@ report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {c
 report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_sd80}] -to_clock [get_clocks {clk32_core}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk32_core}] -to_clock [get_clocks {clk_sd80}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_sd80}] -to_clock [get_clocks {clk32_core}]
+
+
+// ---------------------------------------------------------------------------
+// USB host engine (6 Dec 2026): clk_usb48 = pll_usb48 CLKOUT0, 48 MHz (50 MHz x 24 / 25),
+// the clock of hdl/usbh. Asynchronous to everything else: st_helper_usbh.v crosses to
+// and from clk32_core with toggles, multi-flop synchronisers and values that are held
+// while they are read (see its header); the engine's two 64 byte buffers are written
+// on one side and read on the other, never at the same time.
+create_generated_clock -name clk_usb48 -source [get_ports {clk}] -master_clock clk_osc -multiply_by 24 -divide_by 25 [get_pins {pll_usb48/u_pll/PLL_inst/CLKOUT0}]
+set_clock_groups -asynchronous -group [get_clocks {clk_usb48}] -group [get_clocks {clk_osc clk_g clk_32 clk_spi sdram_pll_clk st_sck_pll clk32_core clk_sd80 clk_cpu030 clk_cpu030_n i2s_bclk_d ds2_clk_spi st_flash_clk}]
+set_false_path -to [get_pins {u_por48_sync/sync_*_s0/PRESET}]
+report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_usb48}] -to_clock [get_clocks {clk_usb48}]

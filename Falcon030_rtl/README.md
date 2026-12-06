@@ -13,7 +13,9 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (5 Dec 2026)
+## Status (6 Dec 2026)
+
+Main now has laoo's **full-speed USB host with hub support** (PR 28): the first USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the second socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting: `place_option 3` in `build_falcon.tcl` (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is this build (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`). User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
 
 Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
 off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
@@ -195,6 +197,8 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 - `hdl/cpu030` — WF68K30L (local copy)
 - `hdl/atarist`, `hdl/fdc1772`, `hdl/ikbd`, `hdl/hdmi`, `hdl/misc`, `hdl/tang`,
   `hdl/helper` — local copies of the modules the Falcon build uses
+- `hdl/usbh` — USB host engine for low and full speed (hubs; keyboards, mice and gamepads). The host stack
+  is in the helper. See [docs/USB.md](docs/USB.md) and [docs/USB_HOST.md](docs/USB_HOST.md).
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and a copy of STE DMA sound (unused; Falcon DMA is `hdl/peri/falcon_dmasnd.v`)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
 - `helper/` — the AE350 helper firmware source ("falcon3", Falcon-only), plus `helper/osd/`.
@@ -207,6 +211,8 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   the crossbar (DMA1b), IDE (IDE1) and SCSI-2 (SCSI1b) are also real.
 - `docs/DMA_SOUND_PLAN.md` — DMA sound and the sound crossbar (what is implemented, board results, what is next).
 - `docs/IDE.md` / `docs/SCSI.md` — short user guides for hard-disk images on the IDE and SCSI ports.
+- `docs/USB.md` — user guide for USB keyboards, mice, gamepads and hubs. `docs/USB_HOST.md` — how the USB host
+  is built, its tests, and the build timing notes.
 - `docs/FALCON_LESSONS.md` — lessons and bugs found (ST-era list plus Falcon-era findings).
 - `BUILD.md` — step-by-step build, flash and SD card guide.
 

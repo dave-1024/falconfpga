@@ -1,14 +1,14 @@
-# FalconFPGA ready-to-flash build (SCSI1b)
+# FalconFPGA ready-to-flash build (USB1)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is the same combination that was written to the development board and checked there on **3 December 2026**: core build **SCSI1b**, helper **falcon3**, and a known-working `falcon.ini`. TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound works over HDMI and is on by default** (`falcon.ini` `var A=1`, or the F12 **Sound out** setting). **The Falcon's own DMA sound and the sound crossbar also work**, mixed with the YM over HDMI. **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT-formatted image on the SD card (list, read and write checked on the board; a SCSI write was still there after a cold boot). TOS 4.04 + HDX / HDDRIVER has not been tried yet. FreeMiNT boots (from a floppy image; a hard-disk boot is still to be tried). The DSP chip is not ready yet. A Linux disk image was tried: the loader starts, then returns to the TOS desktop.
+This zip is a build of the current **main** (6 December 2026), loaded into the development board and booted there: core build **USB1**, helper **falcon3+usbh7**, and a known-working `falcon.ini`. The big change from the earlier SCSI1b zip is the new **full-speed USB host with hub support** written by **laoo**: the **left** USB socket now takes keyboards, mice, wireless dongles (including keyboard-and-mouse combo dongles) and gamepads, directly or through a USB hub, even a hub with no power supply of its own. The right socket keeps the original low-speed host. The core and the helper in this zip belong together: **flash both** (see below). It also carries everything else that has gone into main since SCSI1b: the **optional, experimental 16 MB TT-RAM** (off unless you switch it on), the fix for the occasional crackle in the HDMI sound, and the screen-mode work (custom and overscan screen sizes are placed on the HDMI picture the way a real Falcon places them, pictures too big for the screen are shrunk to fit, and the flickering logo in Llamazap is fixed). As before: TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound and the Falcon's own DMA sound work over HDMI and are on by default** (`falcon.ini` `var A=1`, or the F12 **Sound out** setting). **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT-formatted image on the SD card. FreeMiNT boots. TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main` (core SCSI1b is commit `ce60a66`; helper falcon3 is in that tree).
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 6 December 2026. To build them yourself, build from **main**.
 
 ## Contents
 
@@ -16,12 +16,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_SCSI1b.fs` | The FPGA design (the Falcon core) | 38,784,596 bytes | `6b518f8264a0be12dcedabb33584becc` |
-| `helper_companion_falcon3.bin` | The helper program (SD card, USB keyboard and mouse, on-screen menu, IDE and SCSI images) | 187,824 bytes | `1aacc876a40a2ae4ca5dbaa19e503178` |
+| `falcon_USB1.fs` | The FPGA design (the Falcon core) | 38,552,922 bytes | `dd6f2f60ab2896211ced778512615dfc` |
+| `helper_companion_falcon3_usbh7.bin` | The helper program (SD card, USB keyboards, mice and gamepads through the new USB host, on-screen menu, IDE and SCSI images) | 306,568 bytes | `a9c7d17d5a9b4bf1c21a19964c1cbb09` |
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip is the exact file that was written to the board at address `0x600000` on 3 December 2026 (it identifies itself as `falcon3, Dec  3 2026 07:14:22`). It keeps the earlier console commands to hold and release the left mouse button, the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), `mount tos` (load another 512 KB TOS/EmuTOS until the next reset, not saved), and `zfill` (pad an uploaded image with zeros), and adds SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**). The core is the SCSI1b bitstream that was written to flash, verified, and checked on the board on 3 December 2026 (IDE1 plus the Falcon SCSI-2 port). When you flash the core, the programmer should report an end address of `0x049EB00`, which is below `0x500000`.
+The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x500000`. For this core it is around `0x498000`, about 4.8 MB. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -30,7 +30,7 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 - A **Sipeed Tang Console** with the **138K** module (device name `GW5AST-138C`)
 - A **Tang SDRAM module** plugged into slot **J9** (the plug-in board, not the DDR3 soldered on the module)
 - A **microSD card** formatted as **FAT**
-- An **HDMI** screen, and a **USB keyboard and mouse**
+- An **HDMI** screen, and a **USB keyboard and mouse** (plug them into the **left** USB socket; a USB hub or a wireless dongle also goes there)
 - Your own **TOS 4.04** image, 512 KB, named exactly `TOS404.IMG`
 - The **Gowin Programmer** (the Education edition is fine). Use the one from **Gowin EDA V1.9.12.03**. Later Gowin versions have been seen to build a picture-less bitstream from source; for flashing this already-built file, using the V1.9.12.03 programmer is still the safe choice.
 
@@ -43,8 +43,8 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_SCSI1b.fs`). It must end **below** `0x500000`. This build ends at `0x049EB00`. |
-| `0x600000` | the helper (`helper_companion_falcon3.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
+| `0x000000` | the FPGA design (`falcon_USB1.fs`). It must end **below** `0x500000`. This core ends at about `0x498000`. |
+| `0x600000` | the helper (`helper_companion_falcon3_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(do not use `0x500000`)* | **Deprecated.** The old ST core kept a TOS image here. The Falcon core does **not** use this slot. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. Leave that area alone. Never flash the helper or TOS here. |
 
 ## Flashing with Gowin Programmer
@@ -69,37 +69,37 @@ programmer_cli --scan-cables
 
 Note the "location" number it prints. If you see two, use the first (lower) one. In the commands below, replace `LOC` with that number.
 
-### 2. Flash the helper (only if you need to)
+### 2. Flash the helper (needed for this build)
 
-Skip this step if the board already has the Falcon helper **falcon3** and it is working (on-screen menu, SD card, keyboard and mouse, and IDE and SCSI image mount). Do it on a new board, or if the menu / SD / keyboard is not working, or if you still have an older **falcon1**, **falcon1b**, **falcon1c** or **falcon2** helper. The SCSI build needs this helper.
+The helper is the small program that runs the SD card, the on-screen menu and the USB keyboard, mouse and gamepad. It lives in its own place in the flash, separate from the core. **This build needs the new helper**: with an older helper the left USB socket will not work. Write it first:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon3.bin --spiaddr 0x600000
+programmer_cli -d GW5AST-138C --location LOC --run 56 --mcuFile helper_companion_falcon3_usbh7.bin --spiaddr 0x600000
 ```
 
-Wait for it to say the program and verify succeeded. The helper belongs only at `0x600000`.
+Wait for it to say the program and verify succeeded. The helper belongs only at `0x600000`. (If you already have a helper that prints `falcon3+usbh7` on its console, you can skip this step. Otherwise, do it.)
 
 ### 3. Flash the Falcon core
 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_SCSI1b.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_USB1.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at `0x049EB00`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file should end at around `0x498000`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_SCSI1b.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_USB1.fs
 ```
 
 That should report "Verify Flash successfully".
 
 ### 4. Start from flash
 
-If you wrote the helper after the core, flash the core once more (step 3) so the FPGA comes up cleanly. Then either power-cycle the board, or reload from flash:
+If you wrote the helper after the core, flash the core once more (step 3) so the FPGA comes up cleanly. Remember the core and the helper go together: if one of them is not the new one, the left USB socket will not work. Then either power-cycle the board, or reload from flash:
 
 ```
 programmer_cli -d GW5AST-138C --location LOC --run 1
@@ -163,10 +163,10 @@ Do not put an `atarist.ini` on this card; that file belongs to the retired ST co
 
 ## First boot
 
-1. Put the SD card in the board, connect HDMI, keyboard and mouse, and power on.
+1. Put the SD card in the board, connect HDMI, keyboard and mouse (in the **left** USB socket), and power on.
 2. You should get a picture at 640×480. After TOS has been copied from the card, the GEM desktop should appear. The first boot can take a little while.
 3. Press **F12** for the on-screen menu (Disk A:, TOS ROM, IDE, SCSI, Settings, Reset).
-4. The helper also has a text console on the USB serial port (Linux often `/dev/ttyUSB1`, 115200 8N1). Type `help` for the list of commands (`mount ide0`, `ide`, `mount scsi0`, `scsi`, `mount tos` and `zfill` are in this helper).
+4. The helper also has a text console on the USB serial port (Linux often `/dev/ttyUSB1`, 115200 8N1). Type `help` for the list of commands (`mount ide0`, `ide`, `mount scsi0`, `scsi`, `mount tos` and `zfill` are in this helper). The first line it prints should say `falcon3+usbh7`; if it does not, the helper is an older one. `uh` shows what the USB host sees if a keyboard, mouse or gamepad does nothing.
 
 If the picture is missing after a flash, try a power-cycle, or reload with `--run 1`. If you just flashed, a second reload sometimes brings HDMI up. If TOS never starts, check that `TOS404.IMG` is in the root of the SD card and that `falcon.ini` contains `drive4=/sd/TOS404.IMG`.
 
@@ -174,16 +174,18 @@ If the picture is missing after a flash, try a power-cycle, or reload with `--ru
 
 This is not a finished product. In this build:
 
+- **USB (new in this build, by laoo).** The **left** USB socket takes low-speed and full-speed keyboards, mice and gamepads, wireless dongles (also keyboard-and-mouse combo dongles), directly or through a USB hub, including a hub with no power of its own. Several keyboards and mice can be connected at once. The **right** socket is the original low-speed host: one keyboard or mouse, no hub. The first gamepad is the joystick in port 1; a gamepad must be in its HID (DInput) mode, not XInput. USB memory sticks and other non-input devices are not supported. The Falcon's two joypad ports are not connected to USB gamepads yet. This exact build had a short boot test on the development board; the devices in the [USB guide](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md) were tried on laoo's build of the same code, and none of it has had a long run.
+- **16 MB TT-RAM is in this build, but experimental and off by default.** Switch it on in the F12 menu (Settings > TT-RAM) and restart. With it off the core behaves like a normal Falcon. See [TT-RAM](https://github.com/dave-1024/falconfpga/blob/main/docs/TT-RAM.md).
 - **YM2149 sound works over HDMI and is on by default** (`var A=1`). Use the F12 menu (Settings > Sound out) or `var A` in `falcon.ini`. If your monitor or an HDMI-to-DVI adapter or cable shows no picture, set Sound out to Off or put `var A=0`. **The Falcon's own DMA sound and the sound crossbar also work** in this build (games, demos and trackers that use DMA playback can be heard, mixed with the YM, over HDMI). Analogue sound from the headphone socket is parked for now; sound is HDMI only.
 - **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT image on the SD card (checked on the board, 3 December 2026; a SCSI write was still there after a cold boot). Up to seven SCSI drives can be attached, IDs 0 to 6. TOS 4.04 + HDX / HDDRIVER has not been tried yet. The **DSP** is not ready yet. The Falcon has no ACSI port (that was an ST interface).
-- **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) are not supported yet. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
+- **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos that program the video registers directly) now show, placed on the HDMI picture from the video registers the way a real Falcon places them. Pictures wider or taller than the 640×480 HDMI picture are shrunk to fit it (a little fine detail is lost, and very tall ones are still cropped to the middle). This was checked in short runs only. All the **standard** Falcon screen modes work, on both the RGB and VGA monitor settings: 2, 4, 16 and 256 colours and 16-bit true colour, in the usual widths and heights, including the 400-line interlaced modes, and the ST low / medium / high modes. The GEM desktop itself has been used in 320×200 true colour.
 - A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes. That is only cosmetic.
-- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1 and is still in SCSI1b). Helper falcon3 also lets floppy images that are split into many pieces on the card mount reliably (a fix taken from the FPGA-Companion project), and can attach IDE and SCSI hard-disk images. Helper file uploads have been checked on the board. A large image is much faster to copy onto the card from a PC than to send over the helper console (see the IDE and SCSI guides).
+- **Reading and writing the SD card both work** in this build (a write fault that could jam the card was fixed in SD1 and is still in this build). The helper also lets floppy images that are split into many pieces on the card mount reliably (a fix taken from the FPGA-Companion project), and can attach IDE and SCSI hard-disk images. Helper file uploads have been checked on the board. A large image is much faster to copy onto the card from a PC than to send over the helper console (see the IDE and SCSI guides).
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
-- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz, stays above that floor, and the instruction timings are the same as the previous flashed build.
+- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.65 MHz, so it stays above that floor.
 
 More status, including what works and what is planned, is on the [project front page](https://github.com/dave-1024/falconfpga).
 
@@ -191,13 +193,13 @@ More status, including what works and what is planned, is on the [project front 
 
 **Please take a moment to read this section.** None of this would exist without the people below. They wrote the cores, designs and tools that this bench is built from, and they deserve full credit for that work. Licences stay in `NOTICE.md` in the repository and in their files. Nothing here assigns their work to David.
 
-- **David Dunne**: FalconFPGA, the Falcon core on the Tang Console 138K, and the earlier Hybrid030 reference
 - **Wolfgang Foerster** (Inventronik): wf68k30L, the 68030 core this project started from
 - **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him.
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
-- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code)
+- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide
+- **Ha Thach** and the TinyUSB contributors: TinyUSB (MIT), the USB host stack inside the helper
 - **György Szombathelyi** (gyurco) and the MiSTery authors: the STE FPGA core the Nano ports come from
 - **José Tejada** (jotego): JT49, the YM2149 sound chip
 - **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder

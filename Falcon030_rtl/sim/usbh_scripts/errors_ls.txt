@@ -1,0 +1,103 @@
+# errors_ls.txt - like errors.txt for a low-speed device (+mode=1 or +mode=2): payloads of
+# at most 8 bytes, the low-speed limit. The engine's SOF guard counts on that limit, so
+# there is no babble here (70 low-speed bytes would run into the next keep-alive).
+S 5 0 0 8 80 06 00 01 00 00 12 00 A
+I 5 0 C 1 8 12 01 10 01 00 00 00 08
+I 5 0 D 1 8 12 01 10 01 00 00 00 08
+O 5 0 1 0 A
+I 5 0 T 0 0
+I 5 0 S 0 0
+O 5 0 1 0 T
+O 5 0 1 0 S
+O 5 0 1 0 N
+S 5 0 0 8 21 09 00 02 00 00 01 00 T
+O 5 1 0 8 ff ff ff ff ff ff ff ff A
+O 5 1 1 8 00 00 00 00 00 00 00 00 A
+I 5 1 D 0 8 ff ff ff ff ff ff ff ff
+I 5 1 D 1 8 fc 3f fc 3f fc 3f fc 3f
+I 5 1 C 1 8 ff ff ff ff ff ff ff ff
+I 5 2 D 0 1 80
+I 5 15 D 1 0
+S 127 15 0 8 ff ff ff ff ff ff ff ff A
+I 127 15 N 0 0
+O 0 0 0 1 fe A
+I 47 3 D 1 3 fe 00 f3
+S 10 12 0 8 50 07 20 1e 12 61 7b 0f T
+I 59 9 D 1 2 e1 64
+O 73 0 0 3 fe 7f 00 T
+O 102 3 1 0 A
+I 0 6 S 0 0
+I 86 2 D 1 3 fe 25 7f
+S 119 15 0 8 60 e5 61 43 d6 c4 3b ca T
+I 77 0 N 0 0
+I 62 0 S 1 0
+S 34 12 0 8 4e 9f 74 7f 61 51 64 c6 T
+O 100 8 1 4 fe ff ff 00 A
+I 122 2 D 1 2 ff 00
+I 92 4 T 1 0
+I 5 2 D 1 4 47 ff 7f ff
+I 94 1 C 0 2 ff fe
+I 121 2 S 1 0
+O 23 3 1 4 07 fe 06 ff S
+I 118 2 D 0 2 c6 fe
+I 2 11 D 1 3 00 fe 7f
+I 50 13 N 0 0
+I 34 4 D 1 1 00
+O 19 1 1 7 7f ff fe 00 fe 7f 7f A
+S 29 14 0 8 bc 27 65 66 f3 83 5b 05 T
+S 57 2 0 8 c6 42 e6 e8 64 03 c0 af T
+I 62 12 T 0 0
+O 44 10 0 8 7f 7f ff 7f 7f ff ff ff A
+S 42 8 0 8 c3 6a 9b 48 8b fe 66 d2 A
+S 31 15 0 8 55 21 ea d3 ce 89 7e f2 T
+I 121 10 N 0 0
+S 3 9 0 8 b5 7d ff 35 ff 3e 80 65 T
+O 96 13 0 0 A
+I 61 4 N 0 0
+I 111 13 N 0 0
+I 6 1 D 1 7 ff 66 7f 3b af ff ff
+S 44 5 0 8 30 1f 44 ec 27 31 a7 c8 T
+O 10 6 0 3 fe 6b ff A
+I 42 3 D 0 2 fe 63
+I 52 5 D 0 8 cf 61 7f ff fe 7f fe fe
+I 69 9 N 1 0
+S 5 3 0 8 79 83 e3 cd 19 64 c0 05 A
+S 106 3 0 8 27 17 c5 51 c5 f1 56 fd A
+O 79 11 1 3 fe 91 cc S
+O 62 1 0 2 7f ff T
+I 25 14 D 0 7 ff fe 19 ff fe 7f ff
+I 106 14 D 0 0
+O 35 13 1 2 ff fe A
+I 48 8 D 0 7 7f 7f 00 ff 9e 7f 8b
+O 9 3 0 4 ff ff 7f ff A
+S 22 5 0 8 bf f7 f5 b5 6b ad af fd A
+I 94 3 D 1 8 ff e5 fe 7f 00 00 7f fe
+O 54 2 1 4 fe fe ff 7f S
+I 102 7 C 0 8 7f 00 7f ff fe fe fe 00
+I 93 12 C 1 0
+I 75 0 T 1 0
+I 26 10 D 0 2 7f 7f
+O 108 7 0 0 T
+O 124 2 0 4 fe 7f 7f fe T
+I 96 5 N 1 0
+I 77 4 S 0 0
+I 123 1 D 1 0
+O 60 15 0 1 00 A
+O 122 8 1 2 00 9f A
+O 115 7 1 7 fe fe 00 fe ff ff 7f T
+O 82 4 1 1 00 A
+I 119 2 D 1 7 88 00 ff 00 ff 7f fe
+I 105 15 C 0 3 ff 00 13
+S 17 11 0 8 47 36 c9 ec 3e e3 06 c1 T
+S 29 14 0 8 69 4d 94 c0 98 ac c8 2c A
+I 28 10 S 1 0
+I 23 3 D 0 7 fe ff 00 00 00 fe fe
+I 111 13 N 0 0
+I 3 12 T 1 0
+I 66 10 D 0 0
+O 36 6 0 7 ff 00 7f 34 7f 98 7f A
+O 115 4 0 7 ff 00 f4 7f ff 7f ff N
+I 0 9 C 1 4 20 00 ab ff
+O 36 12 0 8 00 fe fe 00 fe 00 fe ff A
+O 33 8 0 1 ac A
+O 9 4 1 0 N

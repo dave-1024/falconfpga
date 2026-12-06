@@ -32,13 +32,37 @@ assign mouse = { mouse_btns, mouse_x, mouse_y };
 
 // limit the rate at which mouse movement data is sent to the
 // ikbd
-reg [14:0] mouse_div;
+// FalconFPGA (2026-12-03): a USB mouse moved at a normal speed reports
+// 1500-6000 counts/s; the IKBD ROM tracks about 2000 quadrature steps/s (the
+// IKBD documentation: 200 counts/inch at 10 inch/s; in simulation with the
+// real ROM it reverses at ~3900 steps/s). Upstream stepped every 2^15 clocks
+// (~980/s) from an 8 bit backlog without saturation, so at normal speeds the
+// backlog passed +127 within ~0.1 s, wrapped to negative and the pointer ran
+// the other way ("slow moves fine, normal moves chaos"). Now: one step every
+// 2^14 clocks (clk32: ~1950/s per axis), still one step per USB count (the
+// pointer speed of slow moves is unchanged), and a backlog that saturates at
+// +-254 counts: a very fast move loses some distance instead of reversing.
+// sim/tb_mouse_ikbd.v replays a recorded mouse through the real IKBD.
+reg [13:0] mouse_div;
 reg [3:0] state;
 reg [7:0] command;  
 reg [7:0] device;   // used for joystick
    
-reg [7:0] mouse_x_cnt;
-reg [7:0] mouse_y_cnt;
+reg [8:0] mouse_x_cnt;   // backlog in USB counts, one quadrature step each
+reg [8:0] mouse_y_cnt;
+
+// FalconFPGA: backlog (9 bit signed) + USB count (8 bit signed), clamped to -254..254
+// (254, not 255: an equivalent limit that gave a build meeting the 16 MHz CPU floor
+// with Gowin EDU V1.9.11.03)
+function [8:0] sat_add9(input [8:0] a, input [7:0] b);
+    reg [9:0] s;
+    begin
+        s = { a[8], a } + { {2{b[7]}}, b };
+        if (!s[9] && (s[8] || s[7:0] == 8'hFF)) sat_add9 = 9'd254;
+        else if (s[9] && (!s[8] || s[7:0] <= 8'h01)) sat_add9 = 9'h102;    // -254
+        else                     sat_add9 = s[8:0];
+    end
+endfunction
 
 reg irq_enable;
 reg [5:0] db9_portD;
@@ -58,7 +82,7 @@ keymap keymap (
 always @(posedge clk) begin
    if(reset) begin
       state <= 4'd0;
-      mouse_div <= 15'd0;
+      mouse_div <= 14'd0;
       irq <= 1'b0;
       irq_enable <= 1'b0;
 
@@ -114,8 +138,8 @@ always @(posedge clk) begin
             // CMD 2: mouse data
             if(command == 8'd2) begin
                 if(state == 4'd0) mouse_btns <= data_in[1:0];
-                if(state == 4'd1) mouse_x_cnt <= mouse_x_cnt + data_in;
-                if(state == 4'd2) mouse_y_cnt <= mouse_y_cnt + data_in;
+                if(state == 4'd1) mouse_x_cnt <= sat_add9(mouse_x_cnt, data_in);
+                if(state == 4'd2) mouse_y_cnt <= sat_add9(mouse_y_cnt, data_in);
             end
 
             // CMD 3: receive digital joystick data
@@ -133,28 +157,28 @@ always @(posedge clk) begin
 
         end
       end else begin // if (data_in_strobe)
-        mouse_div <= mouse_div + 15'd1;      
-        if(mouse_div == 15'd0) begin
-            if(mouse_x_cnt != 8'd0) begin
-                if(mouse_x_cnt[7]) begin
-                    mouse_x_cnt <= mouse_x_cnt + 8'd1;
+        mouse_div <= mouse_div + 14'd1;      
+        if(mouse_div == 14'd0) begin
+            if(mouse_x_cnt != 9'd0) begin
+                if(mouse_x_cnt[8]) begin
+                    mouse_x_cnt <= mouse_x_cnt + 9'd1;
                     // 2 bit gray counter to emulate the mouse's light barriers
                     mouse_x[0] <=  mouse_x[1];
                     mouse_x[1] <= ~mouse_x[0];		  
                 end else begin
-                    mouse_x_cnt <= mouse_x_cnt - 8'd1;
+                    mouse_x_cnt <= mouse_x_cnt - 9'd1;
                     mouse_x[0] <= ~mouse_x[1];
                     mouse_x[1] <=  mouse_x[0];
                 end	    
-            end // if (mouse_x_cnt != 8'd0)
+            end // if (mouse_x_cnt != 0)
 	    
-            if(mouse_y_cnt != 8'd0) begin
-                if(mouse_y_cnt[7]) begin
-                    mouse_y_cnt <= mouse_y_cnt + 8'd1;
+            if(mouse_y_cnt != 9'd0) begin
+                if(mouse_y_cnt[8]) begin
+                    mouse_y_cnt <= mouse_y_cnt + 9'd1;
                     mouse_y[0] <=  mouse_y[1];
                     mouse_y[1] <= ~mouse_y[0];		  
                 end else begin
-                    mouse_y_cnt <= mouse_y_cnt - 8'd1;
+                    mouse_y_cnt <= mouse_y_cnt - 9'd1;
                     mouse_y[0] <= ~mouse_y[1];
                     mouse_y[1] <=  mouse_y[0];
                 end	    
