@@ -37,7 +37,7 @@
 
 void rtos_poll(void);  /* rtos_shim/coop.c */
 
-#define FW_VERSION "falcon3+usbh1"   /* SCSI1: Falcon SCSI disks (drives 5/6/7/1, scsiN=); IDE1: drives 2/3 */
+#define FW_VERSION "falcon3+usbh6"   /* SCSI1: Falcon SCSI disks (drives 5/6/7/1, scsiN=); IDE1: drives 2/3 */
 
 static void load_config(void) {
   FIL fil;
@@ -107,12 +107,13 @@ int main(void) {
     debugf("Start-up done after %lu ms, entering main loop", (unsigned long)xTaskGetTickCount());
   }
 
-  if(ae350_link_up()) usb_init();
+  if(ae350_link_up()) { usb_init(); usbh_stack_init(); }
   console_init();
   for(;;) {
     if(mcu_hw_irq_pending())
       sys_handle_interrupts(sys_irq_ctrl(0xff), false);
     usb_poll();
+    usbh_stack_poll();   /* new host engine: TinyUSB, hubs, HID (usbh_hid.c) */
     rtos_poll();      /* menu task and its timers (OSD) */
     console_poll();
   }

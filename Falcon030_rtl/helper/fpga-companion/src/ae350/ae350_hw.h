@@ -26,4 +26,11 @@ void usb_init(void);
 void usb_poll(void);
 void usb_status(void);
 
+/* usbh_hid.c: the USB host stack on the fabric host engine (first USB-A port) */
+int  usbh_stack_init(void);
+void usbh_stack_poll(void);
+void usbh_stack_pause(int on);
+int  usbh_stack_running(void);
+void usbh_stack_status(void);
+
 #endif

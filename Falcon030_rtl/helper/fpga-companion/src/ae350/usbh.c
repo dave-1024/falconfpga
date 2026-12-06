@@ -215,8 +215,17 @@ void usbh_console(const char *line) {
     if(*p) *p++ = 0;
   }
   /* tok[0] is "uh" */
-  if(nt < 2) { show(); return; }
+  if(nt < 2) { show(); usbh_stack_status(); return; }
   const char *c = tok[1];
+  if(!strcmp(c, "stack")) {
+    if(nt > 2) usbh_stack_pause(strcmp(tok[2], "on") != 0);
+    usbh_stack_status();
+    return;
+  }
+  if(usbh_stack_running() && strcmp(c, "help")) {
+    printf("the host stack is using the engine: 'uh stack off' first, 'uh stack on' when done\r\n");
+    return;
+  }
   if(!strcmp(c, "reset")) {
     bus_reset(nt > 2 ? strtoul(tok[2], NULL, 0) : 20);
     show();
@@ -281,7 +290,8 @@ void usbh_console(const char *line) {
     }
     printf("poll: %d with data, %d NAK, %d other\r\n", got, naks, other);
   } else {
-    printf("uh                 status of the USB host engine (first USB-A port)\r\n"
+    printf("uh                 status of the USB host engine (first USB-A port) and of the stack\r\n"
+           "uh stack off|on    stop / restart the host stack; the commands below need it off\r\n"
            "uh reset [ms]      bus reset (default 20 ms), then SOF on\r\n"
            "uh sof 0|1         SOF / keep-alive off / on\r\n"
            "uh desc [l]        bus reset and device descriptor from address 0 (l: no reset, a\r\n"
