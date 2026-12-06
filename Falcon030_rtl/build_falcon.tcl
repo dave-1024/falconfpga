@@ -165,7 +165,17 @@ add_file $F/hdl/tang/console138k/st_helper_usb.v
 add_file $F/hdl/tang/console138k/st_helper_osd.v
 add_file $F/hdl/tang/console138k/usb_hid_host.v
 add_file $F/hdl/tang/console138k/usb_hid_host_rom.hex
-add_file $F/hdl/tang/console138k/atarist_st_helper.cst
+if {$DSP} {
+  # BLI-58 PRIVATE (P42, David OK 6 Dec): DSP builds only. Main's .cst is copied unchanged into dsp_build.cst and the
+  # DSP placement region (hdl/dsp/dsp_region.cst) is appended, so main's constraints file is never edited.
+  set ofh [open dsp_build.cst w]
+  set ifh [open $F/hdl/tang/console138k/atarist_st_helper.cst r]; puts -nonewline $ofh [read $ifh]; close $ifh
+  set ifh [open $F/hdl/dsp/dsp_region.cst r]; puts -nonewline $ofh "\n[read $ifh]"; close $ifh
+  close $ofh
+  add_file dsp_build.cst
+} else {
+  add_file $F/hdl/tang/console138k/atarist_st_helper.cst
+}
 add_file $F/hdl/top/falcon.sdc
 
 set_option -synthesis_tool gowinsynthesis

@@ -1,0 +1,7 @@
+// BLI-58 PRIVATE: DSP56001 placement region (DSP builds only; appended to main's .cst by build_falcon.tcl).
+// P42 / falcon_DSP21: DSP15 and DSP19 both put the DSP logic in R21-68 x C122-177 (upper right; its BSRAMs at
+// BSRAM_R28/R64 index 29 ~ C147, multiplier DSP_R37[52] ~ C160). Region R18-80 x C116-178 = ~3700 CFU tiles
+// (~14.8k CLS) for ~22k DSP LUT/ALU (~11.1k CLS) = ~33% slack on raw CLS. Not exclusive: other logic may share it.
+// SDRAM ctrl (R2-23), blitter (R6-14), pbus (R86-102) and the 030 (C39-112) stay outside.
+GROUP grp_dsp56 = { "u_soc/dsp/*" };
+GRP_LOC grp_dsp56 R[18:80]C[116:178];
