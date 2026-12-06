@@ -1212,7 +1212,11 @@ module dsp56_core #(
             if (jm !== (24'h1 << c_op[4:0]) || (c_op[15:14] != 2'b11 && jb_b !== jb_val[c_op[4:0]])) begin
                 dbg_ill_t0 = 1'b1; $display("P32 JBIT MISMATCH t=%0t", $time); end
 `endif
-            jb_b = (c_op[15:14] == 2'b11) ? |(v_op & jm) : jb_b;   // pass 32 step 2: masked bit (jm = 1 << c_op[4:0])
+`ifndef DSP56_SYN
+            if (c_op[15:14] == 2'b11 && (!jbr_tw || (cy_fexit ? jbr_x : cy_fdec ? jbr_d : jbr_n) !== |(v_op & jm) || cy_fdo)) begin
+                dbg_ill_t0 = 1'b1; $display("P36 JBR MISMATCH t=%0t", $time); end
+`endif
+            jb_b = (c_op[15:14] == 2'b11) ? (cy_fexit ? jbr_x : cy_fdec ? jbr_d : jbr_n) : jb_b;   // pass 36 (was |(v_op & jm), pass 32)
             c_cond = c_op[5] ? jb_b : !jb_b;
             // pass 14 FIX: no CCR change (UM JCLR/JSET/JSCLR/JSSET: "The condition codes are not affected")
         end
@@ -1472,6 +1476,31 @@ module dsp56_core #(
     always @(posedge clk) if (icyc_pre) {rr_l, rr_v} <= rd24f(c_rrsrc);
     reg [23:0] rr_bm; reg [24:0] rr_f;   // (not a continuous assign: iverilog would only re-evaluate rd24f on c_rrsrc changes)
     always @(posedge clk) if (icyc_pre) begin rr_f = rd24f(c_rrsrc); rr_bm <= bitmod(rr_f[23:0], c_bop, c_bno); end   // pass 29 step 2a
+    // pass 36 (timing): register-form Jbit (JCLR/JSET/JSCLR/JSSET #n,S,xxxx) bit test registered at icyc_pre of the
+    // instruction's K_TW opcode Icyc (a 2-word instruction always has one; it never completes anything, so the only
+    // register changes on the edge that takes the decoded Jbit are the DO-loop end actions decided at icyc_pre:
+    // cy_fdec (LC-1) and cy_fexit (loop_pop: SR LF, SP-2, LA, LC). The three candidate bits are formed here and
+    // late_fix selects with cy_fdec/cy_fexit (cy_fdo is 0 after a K_TW plan). The complete() write -> register read ->
+    // bit test -> c_cond chain leaves the T0 cone. Sim check P36 JBR MISMATCH -> ILL.
+    reg jbr_n, jbr_d, jbr_x, jbr_tw;
+    always @(posedge clk) if (icyc_pre) begin : jbpre
+        reg [24:0] f; reg [23:0] vn, vd, vx, mk; reg [15:0] t1, t2, t3; reg [3:0] s1, s2;
+        mk = 24'h1 << c_op[4:0];
+        f = rd24f(c_op[13:8]); vn = f[23:0];
+        s1 = sp - 4'd1; s2 = sp - 4'd2; t1 = SSL(sp); t2 = SSH(s1); t3 = SSL(s1);
+        vd = (c_op[13:8] == 6'h3F && !(rep_arm || c_rep)) ? {8'h0, lc - 16'd1} : vn;
+        case (c_op[13:8])
+        6'h39: vx = {8'h0, t1[15], sr[14:0]};
+        6'h3B: vx = {20'h0, s2};
+        6'h3C: vx = {8'h0, SSH(s2)};
+        6'h3D: vx = {8'h0, SSL(s2)};
+        6'h3E: vx = {8'h0, t2};
+        6'h3F: vx = (rep_arm || c_rep) ? vn : {8'h0, t3};
+        default: vx = vn;
+        endcase
+        jbr_n <= |(vn & mk); jbr_d <= |(vd & mk); jbr_x <= |(vx & mk);
+        jbr_tw <= (c_k == K_TW);
+    end
     // pass 32 step 1: DIV step result registered at icyc_pre (was a 56-bit carry chain in the T0 cone)
     reg [55:0] dv_r, dv_t; reg dv_v; reg [23:0] dv_s;
     always @(posedge clk) if (icyc_pre) begin
