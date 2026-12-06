@@ -149,10 +149,10 @@ What the search showed (same tool; source `de895dd`, and the same with the recei
   pairs of `clk_cpu030` (with `clk32_core`, `clk_cpu030_n`, `clk_sd80`) prints "Nothing to
   report" or paths with positive slack only.
 
-### On upstream `main` of 6 Dec 2026 (`2abcdb9`): not met, and why
+### On upstream `main` of 6 Dec 2026 (`2abcdb9`)
 
-The branch merges into that `main` without conflicts, and the merge builds, but with the
-same tool no placement setting meets the floor:
+The branch merges into that `main` without conflicts and the merge builds, but with the same
+tool no placement setting alone meets the floor. One combination of two constraints does.
 
 | Source | place_option | clk_cpu030 | Negative setup slack |
 |---|---|---|---|
@@ -161,26 +161,55 @@ same tool no placement setting meets the floor:
 | merge | 1 | 12.84 MHz | 1895 |
 | merge | 2 | 14.34 MHz | 271 |
 | merge | 3 | 14.71 MHz | 675 |
+| merge + area group + `RTC_CLK` off the clock lines | 3 | **16.09 MHz** | **none (clean, hold too)** |
 
-**The cause is the clock wires, not the logic.** The device has 8 primary and 8 long-wire
-(LW) global clock lines and the design uses all 16. Without the host, `clk_cpu030_n` has an
-LW line. With the host, `clk_usb48` gets that line and `clk_cpu030_n` goes to ordinary
-routing ("Global Clock Signals" in `falcon.rpt.txt`). This is so in every build with the
-host, the clean ones included: those are placements where it happened to work out.
+The clean build has `clk32_core` 32.39 MHz and `clk_usb48` 94.15 MHz. Its margin is small
+and it is not in the repository: the two lines for
+`hdl/tang/console138k/atarist_st_helper.cst`, with `place_option 3` as upstream has it, are
 
-Tried on the merge, in the cst (`CLOCK_LOC`, SUG1018 section 2.7), place_option 3:
+```
+CLOCK_LOC "RTC_CLK" LOCAL_CLOCK;
+GROUP usbh_grp = { "st_helper_usbh/*" "u_por48_sync/*" };
+GRP_LOC usbh_grp R[84:104]C[160:178];
+```
 
-| Constraint | Result |
-|---|---|
-| `CLOCK_LOC "clk_usb48" LOCAL_CLOCK;` | `clk_cpu030_n` is back on LW; clk_cpu030 15.23 MHz (224 endpoints); **hold violations on `clk_usb48`** (21 endpoints, 6.6 ns): 48 MHz on ordinary routing has too much skew |
-| the same plus `CLOCK_LOC "clk_cpu030_n" BUFG = CLK;` | `BUFG` is a primary line: it pushes `DDR3_CLK_IN` to LW and `clk_cpu030_n` off again; 14.79 MHz |
-| only `CLOCK_LOC "clk_cpu030_n" BUFG = CLK;` | `clk_cpu030` itself loses its line; worse |
+It was not run on the board.
 
-Not tried yet: the host's logic in an area group together with `LOCAL_CLOCK` (less skew);
-taking the line from another clock with few loads (`flash_clk`, `mspi_clk_pll`,
-`O_sdram_clk_d` all have fewer than 450, but their timing to the pads matters); one PLL
-output less elsewhere. The maintainer's tool version (V1.9.12.03) may assign the lines
-differently.
+**The global clock lines.** The device has 8 primary and 8 long-wire (LW) global clock lines
+and the design uses all 16. Without the host, `clk_cpu030_n` has an LW line. With the host,
+`clk_usb48` gets that line and `clk_cpu030_n` goes to ordinary routing ("Global Clock
+Signals" in `falcon.rpt.txt`). This is so in every build with the host, the one in the
+board's flash included. `RTC_CLK` (the AE350's RTC clock, 10 MHz, one load: the pin of the
+hard core) holds a whole primary line; the helper does not use the RTC (`FF_FS_NORTC`, the
+wake-up output is not connected). With `CLOCK_LOC "RTC_CLK" LOCAL_CLOCK;` every other clock
+has a line again.
+
+**The lines are not the whole cause.** With all clocks on a line the merge still gives
+12.85 to 15.21 MHz. The host's logic changes the placement of the rest, and the paths of
+the 68030 are that sensitive (the same as in the table above for `de895dd`). The failing
+paths cannot be seen with this tool version.
+
+What was tried on the merge (cst constraints; `CLOCK_LOC` is SUG1018 section 2.7):
+
+| Constraint | place 0 | place 1 | place 2 | place 3 |
+|---|---|---|---|---|
+| none | 13.36 | 12.84 | 14.34 | 14.71 |
+| area group for the host | 12.54 | 12.46 | 14.42 | 15.93 (1 endpoint, 0.3 ns) |
+| `RTC_CLK` `LOCAL_CLOCK` | 13.45 | 12.85 | 13.77 | 15.21 |
+| `RTC_CLK` `LOCAL_CLOCK` + area group | 13.71 | 12.45 | 14.53 | **16.09, clean** |
+| `clk_usb48` `LOCAL_CLOCK` | | | | 15.23, hold on `clk_usb48` |
+| `clk_usb48` `LOCAL_CLOCK` + area group | 12.42 | 12.26 | 14.52 | 15.98, hold on `clk_usb48` |
+| the same, smaller area (`R[92:104]C[166:178]`) | | | 15.07 | 15.53, hold on `clk_usb48` |
+| `clk_usb48` `LOCAL_CLOCK` + `clk_cpu030_n` `BUFG = CLK` | 13.27 | | | 14.79 |
+| `clk_cpu030_n` `BUFG = CLK` | | | | 14.41, `clk_cpu030` loses its line |
+
+- **`clk_usb48` must have a global line.** On ordinary routing its skew inside the host is
+  0.4 to 1.0 ns and the data between neighbouring flip-flops takes 0.35 to 0.8 ns: 6 to 58
+  endpoints with a hold violation (worst 0.31 ns in the best build). An area group does not
+  cure it and a smaller one makes it worse.
+- `BUFG` for `clk_cpu030_n` only moves the shortage to another clock.
+- The maintainer's tool version (V1.9.12.03) may assign the lines and place the logic
+  differently: these numbers are for Education V1.9.11.03 only.
 
 How the search is run (outside the repository):
 `/Volumes/Storage/falcon-builds/timing-variants/` holds the patches and
