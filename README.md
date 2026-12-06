@@ -26,7 +26,6 @@ from an IDE hard-disk image. New in this version: an **optional, experimental 16
 fix for the occasional **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench
 run, as do period programs such as Treasure Island Dizzy (through GameX) and Paula 2.5.
 The processor runs at 16 MHz (the current build measures 16.655 MHz, which we keep at or above 16 MHz).
-The board's flash holds core build **TT8c** (the TT-RAM work) and the Falcon helper **falcon3**.
 **IDE** and **SCSI-2** hard disks work with EmuTOS and a FAT image on the SD card (checked on the
 board). TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
 
