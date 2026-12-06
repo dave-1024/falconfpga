@@ -1186,15 +1186,48 @@ sysctrl sysctrl (
 wire hid_iack = int_ack[1];
 `ifdef ST_HELPER_USB
 wire [7:0] hid_data_out_hid;
-wire [7:0] usb_data_out;
-wire       usb_active;
-assign hid_data_out = usb_active ? usb_data_out : hid_data_out_hid;
-st_helper_usb st_helper_usb (
+wire [7:0] usb_data_out, usbh_data_out;
+wire       usb_active, usbh_active;
+assign hid_data_out = usbh_active ? usbh_data_out : usb_active ? usb_data_out : hid_data_out_hid;
+// USB host, 2026-12-06: the usb1 port (H13/G13) is the new low/full-speed host engine
+// (hdl/usbh, companion commands 0x41..0x43); the usb2 port (M15/M16) keeps the
+// low-speed core (command 0x40, port 1).
+st_helper_usb #(.PORT0(0)) st_helper_usb (
     .clk32(clk32), .reset(por32),
-    .usb1_dp(usb1_dp), .usb1_dn(usb1_dn),
+    .usb1_dp(), .usb1_dn(),
     .usb2_dp(usb2_dp), .usb2_dn(usb2_dn),
     .data_in_strobe(mcu_hid_strobe), .data_in_start(mcu_start),
     .data_in(mcu_data_out), .active(usb_active), .data_out(usb_data_out)
+);
+// 48 MHz for the engine: its own PLL (VCO 1200 MHz / 25) with a lock watchdog of its own
+wire clk_usb48, usb48_lock, usb48_init_rst, por48;
+gowin_pll_usb48 pll_usb48 (
+    .clkin(clk), .init_clk(clk_g), .init_rst(usb48_init_rst),
+    .clkout0(clk_usb48), .lock(usb48_lock)
+);
+// lock watchdog as pll_wdog.v does for the other PLLs: no lock for 50 ms restarts the PLL_INIT search
+reg [21:0] usb48_wd_cnt = 22'd0;
+reg [4:0]  usb48_wd_pulse = 5'd0;
+reg [1:0]  usb48_lock_s = 2'b00;
+reg        usb48_init_rst_r = 1'b0;
+assign usb48_init_rst = usb48_init_rst_r;
+always @(posedge clk_g) begin
+    usb48_lock_s <= { usb48_lock_s[0], usb48_lock };
+    if (usb48_wd_pulse != 5'd0) begin
+        usb48_wd_pulse <= usb48_wd_pulse - 5'd1;
+        usb48_init_rst_r <= (usb48_wd_pulse != 5'd1);
+        usb48_wd_cnt <= 22'd0;
+    end else if (usb48_lock_s[1]) begin
+        usb48_wd_cnt <= 22'd0; usb48_init_rst_r <= 1'b0;
+    end else if (usb48_wd_cnt == 22'd2500000) usb48_wd_pulse <= 5'd17;
+    else usb48_wd_cnt <= usb48_wd_cnt + 22'd1;
+end
+reset_sync #(.STAGES(3)) u_por48_sync ( .clk(clk_usb48), .arst(por | ~usb48_lock), .rst(por48) );
+st_helper_usbh st_helper_usbh (
+    .clk32(clk32), .reset(por32), .clk48(clk_usb48), .rst48(por48),
+    .usb_dp(usb1_dp), .usb_dn(usb1_dn),
+    .data_in_strobe(mcu_hid_strobe), .data_in_start(mcu_start),
+    .data_in(mcu_data_out), .active(usbh_active), .data_out(usbh_data_out)
 );
 `else
 // no USB host: hid.v still answers the helper

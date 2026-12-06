@@ -418,10 +418,17 @@ INS_LOC "u_RiscV_AE350_SOC_Top/u_RiscV_AE350_SOC/u_riscv_ae350_ddr3_top/u_ddr3_m
 // ST_HELPER_USB: Console USB-A host ports (USB2 D+/D-, board pull-downs),
 // pins and settings from nand2mario NESTang src/boards/console.cst ("usb1 is
 // on the left"), as used by Hybrid030
+// usb1 is the low/full-speed host engine (st_helper_usbh.v) since 6 Dec 2026. The board has
+// 15k pull-downs on D+ and D- (schematic sheet USB3-A_GT, R115/R117): no pull in the pad, so
+// an empty port reads SE0 and the device's 1.5k pull-up alone decides attach and speed.
+// DRIVE=4: the pads go to the socket through 0 ohm (R110/R111), with no series termination.
+// At the default 8 mA a hub on a plain cable missed 0.04 to 1.7 % of the host's tokens (no
+// answer to an IN; never a bad CRC the other way); at 4 mA none in 138 000 transactions
+// (same hub, same cable, 6 Dec 2026). This FPGA has no slew-rate setting.
 IO_LOC  "usb1_dp" H13;
-IO_PORT "usb1_dp" IO_TYPE=LVCMOS33;
+IO_PORT "usb1_dp" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
 IO_LOC  "usb1_dn" G13;
-IO_PORT "usb1_dn" IO_TYPE=LVCMOS33;
+IO_PORT "usb1_dn" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
 IO_LOC  "usb2_dp" M15;
 IO_PORT "usb2_dp" IO_TYPE=LVCMOS33;
 IO_LOC  "usb2_dn" M16;

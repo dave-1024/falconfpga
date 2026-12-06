@@ -28,6 +28,7 @@
 #include "ae350_hw.h"
 #include "falcon_ide.h"
 #include "falcon_scsi.h"
+#include "usbh.h"
 
 /* Falcon core: image 0 = floppy A:, image 4 = TOS ROM (read by tos_loader.v) */
 /* IDE1: images 2/3 = IDE master/slave hard-disk images (falcon_ide.v) */
@@ -105,6 +106,7 @@ static void help(void) {
          "  osd <ev> ... OSD menu as the keyboard would drive it (F12 opens it):\r\n"
          "               toggle (F12) up down left right select (Enter) back (Esc) pgup pgdn\r\n"
          "  usb          USB keyboard/mouse status (Console USB-A ports, fabric host)\r\n"
+         "  uh ...       new USB host engine on the first USB-A port ('uh help' lists its commands)\r\n"
          "  s            core status over the companion link (SYS target)\r\n"
          "  i            core IRQ line and pending sources\r\n"
          "  w / c        reset the Falcon (sysctrl R=1 / R=3, then 0; TOS stays loaded)\r\n"
@@ -577,6 +579,7 @@ static void run_line(const char *line) {
   }
   if(!strcmp(c, "s")) { core_status(); return; }
   if(!strcmp(c, "usb")) { if(link) usb_status(); else printf("companion link not up\r\n"); return; }
+  if(!strcmp(c, "uh")) { if(link) usbh_console(line); else printf("companion link not up\r\n"); return; }
   if(!strcmp(c, "i")) { irq_report(); return; }
   if(!strcmp(c, "w") || !strcmp(c, "c")) { st_reset(c[0] == 'c'); return; }
   if(!strcmp(c, "sd")) {

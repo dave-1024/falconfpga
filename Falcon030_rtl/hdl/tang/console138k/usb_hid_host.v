@@ -1,3 +1,17 @@
+// FalconFPGA USB RX fix (2026-12-03): the receiver no longer counts bits from
+// the moment the microcode reaches its `start` instruction. That instruction
+// is armed about 2.5 bit times after the host's EOP, and a low-speed device
+// may answer after 2 bit times, so a fast device's first SYNC bit was
+// sometimes missed and every byte of the report came out shifted by one bit
+// (a keyboard's Backspace 0x2A read as R 0x15). Now:
+//  - bit counting starts at the end of SYNC (the first two K samples in a
+//    row), using a mid-bit line sample that runs whenever the host is not
+//    driving, so a late `start` still finds the SYNC;
+//  - a USB CRC16 is checked over each data packet, and keyboard, mouse and
+//    gamepad outputs (and the `report` pulse) change only at the EOP of a
+//    packet whose CRC is right; a damaged report is dropped, not used;
+//  - the microcode's receive sample limit is 120 instead of 104 (ROM nibble),
+//    so a report with many stuffed bits still reaches its EOP.
 // FalconFPGA ST_HELPER_USB (2026-10-06): usbce clock enable added (all three
 // always blocks and the ROM), so the core can run on clk32 with a 3-of-8
 // enable (12 MHz average) instead of needing its own 12 MHz clock net.
@@ -50,6 +64,8 @@ module usb_hid_host (
 wire data_rdy;          // data ready
 wire data_strobe;       // data strobe for each byte
 wire [7:0] ukpdat;		// actual data
+wire eop;               // FalconFPGA: pulse at the EOP of a received packet
+wire crcok;             // FalconFPGA: CRC16 of that packet was right (valid with eop)
 reg [7:0] regs [0:6];     // 0 (VID_L), 1 (VID_H), 2 (PID_L), 3 (PID_H), 4 (INTERFACE_CLASS), 5 (INTERFACE_SUBCLASS), 6 (INTERFACE_PROTOCOL)
 wire save;			    // save dat[b] to output register r
 wire [3:0] save_r;      // which register to save to
@@ -62,7 +78,8 @@ assign game_snes = {game_rb, game_lb, game_x, game_a, game_r, game_l, game_d, ga
 ukp ukp(
     .usbrst_n(usbrst_n & ~retry), .usbclk(usbclk), .usbce(usbce),
     .usb_dp(usb_dp), .usb_dm(usb_dm), .usb_oe(),
-    .ukprdy(data_rdy), .ukpstb(data_strobe), .ukpdat(ukpdat), .save(save), .save_r(save_r), .save_b(save_b),
+    .ukprdy(data_rdy), .ukpstb(data_strobe), .ukpdat(ukpdat), .ukpeop(eop), .ukpcrcok(crcok),
+    .save(save), .save_r(save_r), .save_b(save_b),
     .connected(connected), .conerr(conerr));
 
 reg  [3:0] rcvct;		// counter for recv data
@@ -80,6 +97,7 @@ assign dbg_hid_report = {dat[7], dat[6], dat[5], dat[4], dat[3], dat[2], dat[1],
 
 reg valid = 0;		    // whether current gamepad report is valid
 
+reg [3:0] pktct = 0;      // FalconFPGA: bytes of the packet being received
 always @(posedge usbclk) if (usbce) begin : process_in_data
     data_rdy_r <= data_rdy; data_strobe_r <= data_strobe;
     report <= 0;                    // ensure pulse
@@ -90,22 +108,28 @@ always @(posedge usbclk) if (usbce) begin : process_in_data
     if(~data_rdy) rcvct <= 0;
     else begin
         if(data_strobe && ~data_strobe_r) begin  // rising edge of ukp data strobe
-            dat[rcvct] <= ukpdat;
-
+            dat[rcvct] <= ukpdat;   // staged; used below only if the CRC is right
+            rcvct <= rcvct + 1;
+            if (pktct != 4'd15) pktct <= pktct + 4'd1;
+        end
+    end
+    // FalconFPGA: outputs change only at the EOP of a data packet with a good
+    // CRC16 (upstream wrote them byte by byte and pulsed `report` when the
+    // byte stream ended, so a misaligned or damaged report was used as is).
+    if (eop) begin
+        pktct <= 0;
+        if (crcok && pktct != 0 && typ != 0) begin
+            report <= 1;
             if (typ == 1) begin     // keyboard
-                case (rcvct)
-                0: key_modifiers <= ukpdat;
-                2: key1 <= ukpdat;
-                3: key2 <= ukpdat;
-                4: key3 <= ukpdat;
-                5: key4 <= ukpdat;
-                endcase
+                key_modifiers <= dat[0];
+                key1 <= dat[2];
+                key2 <= dat[3];
+                key3 <= dat[4];
+                key4 <= dat[5];
             end else if (typ == 2) begin    // mouse
-                case (rcvct)
-                0: mouse_btn <= ukpdat;
-                1: mouse_dx <= ukpdat;
-                2: mouse_dy <= ukpdat;
-                endcase
+                mouse_btn <= dat[0];
+                mouse_dx <= dat[1];
+                mouse_dy <= dat[2];
             end else if (typ == 3) begin    // gamepad
                 // A typical report layout:
                 // - d[3] is X axis (0: left, 255: right)
@@ -116,52 +140,28 @@ always @(posedge usbclk) if (usbce) begin : process_in_data
                 // Variations:
                 // - Some gamepads uses d[0] and d[1] for X and Y axis.
                 // - Some transmits a different set when d[0][1:0] is 2 (a dualshock adapater)
-                case (rcvct)
-                0: begin
-                    if (ukpdat[1:0] != 2'b10) begin
-                        // for DualShock2 adapter, 2'b10 marks an irrelevant record
-                        valid <= 1;
-                        // game_l <= 0; game_r <= 0; game_u <= 0; game_d <= 0;
-                    end else
-                        valid <= 0;
-                    if (ukpdat==8'h00) {game_l, game_r} <= 2'b10;
-                    if (ukpdat==8'h7f) {game_l, game_r} <= 2'b00;
-                    if (ukpdat==8'hff) {game_l, game_r} <= 2'b01;
-                end
-                1: begin
-                    if (ukpdat==8'h00) {game_u, game_d} <= 2'b10;
-                    if (ukpdat==8'h7f) {game_u, game_d} <= 2'b00;
-                    if (ukpdat==8'hff) {game_u, game_d} <= 2'b01;
-                end
-                // 3: if (valid) begin 
-                //     if (ukpdat[7:6]==2'b00) {game_l, game_r} <= 2'b10;
-                //     if (ukpdat[7:6]==2'b11) {game_l, game_r} <= 2'b01;
-                // end
-                // 4: if (valid) begin 
-                //     if (ukpdat[7:6]==2'b00) {game_u, game_d} <= 2'b10;
-                //     if (ukpdat[7:6]==2'b11) {game_u, game_d} <= 2'b01;
-                // end
-                5: if (valid) begin
-                    game_x <= ukpdat[4];
-                    game_a <= ukpdat[5];
-                    game_b <= ukpdat[6];
-                    game_y <= ukpdat[7];
-                end
-                6: if (valid) begin
-                    game_sel <= ukpdat[4];
-                    game_sta <= ukpdat[5];
-                    game_lb <= ukpdat[0];
-                    game_rb <= ukpdat[1];
-                end
-                endcase
-                // TODO: add any special handling if needed 
-                // (using the detected controller type in 'dev')                
+                // For DualShock2 adapter, d[0][1:0] == 2'b10 marks an irrelevant record
+                if (dat[0][1:0] != 2'b10) begin
+                    valid <= 1;
+                    game_x <= dat[5][4];
+                    game_a <= dat[5][5];
+                    game_b <= dat[5][6];
+                    game_y <= dat[5][7];
+                    game_sel <= dat[6][4];
+                    game_sta <= dat[6][5];
+                    game_lb <= dat[6][0];
+                    game_rb <= dat[6][1];
+                end else
+                    valid <= 0;
+                if (dat[0]==8'h00) {game_l, game_r} <= 2'b10;
+                if (dat[0]==8'h7f) {game_l, game_r} <= 2'b00;
+                if (dat[0]==8'hff) {game_l, game_r} <= 2'b01;
+                if (dat[1]==8'h00) {game_u, game_d} <= 2'b10;
+                if (dat[1]==8'h7f) {game_u, game_d} <= 2'b00;
+                if (dat[1]==8'hff) {game_u, game_d} <= 2'b01;
             end
-            rcvct <= rcvct + 1;
         end
     end
-    if(~data_rdy && data_rdy_r && typ != 0)    // falling edge of ukp data ready
-        report <= 1;
     if (conerr) begin                          // clear everything on connection error
         game_l <= 0; game_r <= 0; game_u <= 0; game_d <= 0;
         game_a <= 0; game_b <= 0; game_x <= 0; game_y <= 0;
@@ -202,6 +202,8 @@ module ukp(
     output reg ukprdy, 			// data frame is outputing
     output ukpstb,				// strobe for a byte within the frame
     output reg [7:0] ukpdat,	// output data when ukpstb=1
+    output reg ukpeop = 0,		// FalconFPGA: pulse at the EOP of a received packet
+    output reg ukpcrcok = 0,	// FalconFPGA: its CRC16 was right (valid with ukpeop)
     output reg save,			// save: regs[save_r] <= dat[save_b]
     output reg [3:0] save_r, save_b,
     output reg connected,
@@ -220,6 +222,8 @@ module ukp(
     parameter S_TOGGLE0 = 9;
     parameter S_TOGGLE1 = 10;
 
+    reg dpi, dmi;						// FalconFPGA: declared before use (iverilog)
+    reg ukprdyd, nakd;
     wire [3:0] inst;
     reg  [3:0] insth;
     wire sample;						// 1: an IN sample is available
@@ -239,6 +243,9 @@ module ukp(
     reg [6:0] bitadr = 0;				// 0~127
     reg [7:0] data = 0;					// received data
     reg [2:0] nrztxct, nrzrxct;			// NRZI trans/recv count for bit stuffing
+    reg synced = 0;					// FalconFPGA: end of SYNC found, bits are being counted
+    reg dmil = 1;						// FalconFPGA: D- at the last mid-bit sample
+    reg [15:0] crc = 16'hFFFF;			// FalconFPGA: USB CRC16 of the data field
     wire interval_cy = interval == 12001;
     wire next = ~(state == S_OPCODE & (
         inst ==2 & dmi |								// start
@@ -347,23 +354,54 @@ module ukp(
             end
             // start instruction
             dmid <= dmi;
-            if (inst_ready & state == S_OPCODE & inst == 4'b0010) begin // op=start 
+            ukpeop <= 0;                        // FalconFPGA: pulse
+            if (inst_ready & state == S_OPCODE & inst == 4'b0010) begin // op=start
                 bitadr <= 0; nak <= 1; nrzrxct <= 0;
-            end else 
+                synced <= 0;                    // FalconFPGA: hunt for the end of SYNC
+                dmil <= 1;                      // `start` waits out a J: the bit before the next K
+            end else begin
                 if(ug==0 && dmi!=dmid) timing <= 1;
                 else                   timing <= timing + 1;
+                // FalconFPGA: mid-bit line sample whenever the line is not
+                // driven (not during `start`, which holds `timing` still)
+                if (ug==0 && timing==4) dmil <= dmi;
+            end
             // IN instruction
             if (sample) begin
+                if (~synced) begin
+                    // FalconFPGA: SYNC is KJKJKJKK. Its first K can come before
+                    // `start` is armed, or before `timing` has locked to it, so
+                    // bits are counted from the first two K samples in a row
+                    // (bit 7 of SYNC) instead of from `start`. A packet ended
+                    // (SE0) before any SYNC leaves nak = 1, as before.
+                    if (~dmil && ~dmi && dpi) begin
+                        synced <= 1;
+                        bitadr <= 8;            // the next bit is PID bit 0
+                        nrzrxct <= 1;           // SYNC ends with a 1 (bit stuffing)
+                        dmis <= dmi;
+                        crc <= 16'hFFFF;
+                    end
+                end else begin
                 if (bitadr == 8) nak <= dmi;
                 if(nrzrxct!=6) begin
-                    data[6:0] <= data[7:1]; 
+                    data[6:0] <= data[7:1];
                     data[7] <= dmis ~^ dmi;		    // ~^/^~ is XNOR, testing bit equality
                     bitadr <= bitadr + 1; nrzon <= 0;
+                    // FalconFPGA: USB CRC16 over the data field and its CRC
+                    // (everything after the PID); residual 0x800D when right
+                    if (bitadr >= 16 && (dpi | dmi))
+                        crc <= { crc[14:0], 1'b0 } ^ (((dmis ~^ dmi) ^ crc[15]) ? 16'h8005 : 16'h0000);
                 end else nrzon <= 1;
                 dmis <= dmi;
                 if(dmis ~^ dmi) nrzrxct <= nrzrxct + 1;
                 else           nrzrxct <= 0;
-                if (~dmi && ~dpi) ukprdy <= 0;      // SE0: packet is finished. Mouses send length 4 reports.
+                if (~dmi && ~dpi) begin
+                    ukprdy <= 0;      // SE0: packet is finished. Mouses send length 4 reports.
+                    ukpeop <= 1;      // FalconFPGA
+                    ukpcrcok <= (crc == 16'h800D);
+                    synced <= 0;
+                end
+                end
             end
             if (ug==0) begin
                 if(bitadr==24) ukprdy <= 1;			// ignore first 3 bytes
@@ -392,9 +430,6 @@ module ukp(
     assign sample = inst_ready & state == S_OPCODE & inst == 4'b1101 & timing == 4; // IN
     assign record = connected & ~nak;
     assign ukpstb = ~nrzon & ukprdy & (bitadr[2:0] == 3'b100) & (timing == 2);
-    reg    dpi, dmi; 
-    reg    ukprdyd;
-    reg    nakd;
 endmodule
 
 module usb_hid_host_rom(clk, ce, adr, data);

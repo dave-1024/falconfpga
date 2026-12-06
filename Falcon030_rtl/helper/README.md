@@ -5,7 +5,8 @@
 > mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
 > SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**). It was preceded by **falcon2**
 > (3 Dec 2026), **falcon1c** (2 Dec 2026), **falcon1b** (2 Dec 2026, 08:39:00), **falcon1** (30 Nov 2026) and
-> `osd3` (15 Oct 2026). Step-by-step build and flash, including `FALCON_TC` /
+> `osd3` (15 Oct 2026). Since 6 Dec 2026 it also holds the USB host stack (**falcon3+usbh7**, see below).
+> Step-by-step build and flash, including `FALCON_TC` /
 > `FALCON_SDK`: [BUILD.md](../BUILD.md). IDE use: [docs/IDE.md](../docs/IDE.md). SCSI use:
 > [docs/SCSI.md](../docs/SCSI.md).
 >
@@ -68,6 +69,23 @@ JTAG/serial bridge and is never reflashed.
 - The board prints `FPGA-Companion for the AE350 (falcon3, <date>)` on its console
   (the flashed image is `falcon3, Dec  3 2026 07:14:22`).
 
+## falcon3+usbh changes (6 Dec 2026)
+- **USB host with hubs.** The first USB-A socket is now a low- and full-speed USB host: keyboards, mice and
+  gamepads, directly or through USB 2.0 hubs. The core does one USB transaction at a time (`hdl/usbh`); the
+  helper runs the host stack, **TinyUSB** 0.21.0 (`tinyusb/`, unchanged, MIT), with a host controller driver for
+  that engine (`src/ae350/hcd_usbh.c`) and the glue to FPGA-Companion's own `hid.c` / `hidparser.c`
+  (`src/ae350/usbh_hid.c`). Keys, mouse movement and the joystick reach the core the way they did before.
+- **Needs the matching core.** With a core that has no host engine the helper prints
+  `USB host: this core has no host engine, the stack stays off` and works as falcon3 did.
+- **Console.** `uh` shows the host, the devices and the failure counters; `uh log` the last 48 events;
+  `uh help` the rest (commands for single transactions, with `uh stack off`).
+- **`-DHID_QUIET`.** The AE350 build leaves out the per-report debug lines of `hid.c` / `hidparser.c`: they go to
+  a blocking 115200 Bd console and held the main loop up. Two marked edits in those files.
+- **Test without a board.** `test/run.sh` builds the stack, the driver, the glue and the real `hid.c` natively
+  and runs them against devices emulated from recordings (it needs Homebrew gcc on a Mac).
+- The board prints `FPGA-Companion for the AE350 (falcon3+usbh7, <date>)` on its console.
+- User guide: [docs/USB.md](../docs/USB.md). Design, tests and findings: [docs/USB_HOST.md](../docs/USB_HOST.md).
+
 ## What is here
 - `fpga-companion/`: **FPGA-Companion** by Till Harbaum / MiSTle-Dev (the MiSTeryNano helper MCU firmware), with an
   AE350 port in `src/ae350/` (`main.c`, `mcu_hw.c`, `console.c`, `usb.c`, the RTOS shim). Menu, config, FatFs, the
@@ -75,6 +93,8 @@ JTAG/serial bridge and is never reflashed.
   The board photos and a few files that the vendored upstream READMEs link to (`DEBUGGING.md` `debug.png`, `SPI.md`
   `src/spi.c`, the `src/bl616`, `src/esp32` and `src/rp2040` board pictures) were not copied here; see them upstream at
   <https://github.com/MiSTle-Dev/FPGA-Companion>.
+- `tinyusb/`: **TinyUSB** 0.21.0 (Ha Thach and contributors, MIT), the parts the USB host needs; see its README.
+- `test/`: the native test of the USB host stack (`run.sh`).
 - `companion/`: the build for the image that runs on the board, `helper_companion.bin`.
   - `build_companion.sh`: Linux (Andes AST v5.1.1 + Gowin AE350 BSP; setup in [../BUILD.md](../BUILD.md)).
   - `build_companion.bat`: Windows (AndeSight RDS v5.1.1 toolchain, same flags, same output).
@@ -116,7 +136,7 @@ on its console when it starts.
 ## Console
 BL616 USB serial (Linux `/dev/ttyUSB1`), 115200 8N1. `help` lists the commands: boot/reset (`c`, `w`), images
 (`ls`, `mount a <img>`, `eject`, `save`), files (`crc`, `scrc`, `get`, upload with `put`/`h`/`pend`), input
-(`key`, `type`, `mouse`, `click`, `mdown`, `mup`), SD status (`sd`, `sdlog on`) and, with a
+(`key`, `type`, `mouse`, `click`, `mdown`, `mup`), USB host (`uh`, `uh log`), SD status (`sd`, `sdlog on`) and, with a
 `DEBUG_LOG` core (SD1 and the older `SD_WRITE_DEBUG` builds), `sdwlog`,
 `sdstate`, `sdrw` ([../docs/SD_WRITE_DEBUG.md](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md)).
 
