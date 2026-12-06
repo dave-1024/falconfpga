@@ -42,8 +42,23 @@ and the pad's buttons give fire (which button depends on the pad). A second game
 enhanced joypad ports (the two 15-pin sockets of a real Falcon) are not connected to USB
 gamepads in this core.
 
+Two things to know about gamepads:
+
+- **The pad must be in its HID mode** (often called DInput, or "D" on a mode switch). A pad in
+  XInput mode presents itself as an Xbox 360 controller (`045e:028e`), which is not a HID
+  device, and it is not used.
+- **Pads the helper knows by their USB ID are read through a table of button maps** (it comes
+  with FPGA-Companion, generated from the SDL game controller database). If the entry of a pad
+  is incomplete, a part of the pad does nothing. Known case: the 8BitDo NEOGEO pad works on
+  its cable (`2dc8:9025`), but through its 2.4 GHz dongle (`2dc8:9026`) only the buttons work,
+  not the directions, because that entry has no direction pad and no stick. If fire works and
+  the directions do not, or the other way round, this is the likely reason: report the pad's
+  USB ID.
+
 To check a gamepad, run `JOYTEST.TOS` from [`tools/joytest/`](../tools/joytest/). It shows
-what the Falcon's keyboard processor reports for both joystick ports. `build.sh` in that
+what the Falcon's keyboard processor reports for both joystick ports. While it runs, moving the
+mouse shows up as joystick movement in port 0: on an Atari the mouse and joystick 0 share that
+port, so this is normal. `build.sh` in that
 folder makes the program and a floppy image `JOYTEST.ST` with it (it needs `m68k-elf-gcc` and
 `mtools`); mount the image as A: from the F12 menu. Leave the program with Esc.
 
@@ -79,8 +94,10 @@ The two mice were also tried directly in the socket.
 | Wireless keyboard and mouse dongle | `248a:8367` | full | works (keyboard and mouse) |
 | MonsGeek keyboard dongle | `3151:4011` | full | works |
 | Sony DualShock 4 (on its cable) | `054c:05c4` | full | works as the joystick in port 1 |
-| Logitech wired keyboard | `046d:c34b` | low | not on the board yet; passes the tests from a recording |
-| SNES-style gamepad | `081f:e401` | low | not on the board yet; passes the tests from a recording |
+| Logitech wired keyboard | `046d:c34b` | low | works |
+| SNES-style gamepad | `081f:e401` | low | works as the joystick in port 1 |
+| 8BitDo NEOGEO pad, on its cable | `2dc8:9025` | full | works as the joystick in port 1 |
+| 8BitDo NEOGEO pad, through its dongle | `2dc8:9026` | full | buttons only (see [Gamepads](#gamepads)) |
 
 If you try another device, the two numbers the helper console prints for it (see below) are
 the useful thing to report, whether it works or not.
