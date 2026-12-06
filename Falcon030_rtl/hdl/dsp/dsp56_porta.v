@@ -39,7 +39,7 @@ module dsp56_porta #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0) (
     output wire        pa_wr_n
 );
     // falling clk_dsp: start of T1 (cycle request latched), start of T3 (end of strobes, data latch)
-    reg rd_req, wr_req, w0; reg [23:0] wd, rdata_l;
+    reg rd_req, wr_req, w0; reg [23:0] rdata_l;
     assign rdata = RD_PASS ? pa_d_in : rdata_l;
     always @(negedge clk_dsp) begin
         if (!reset_n) begin rd_req <= 1'b0; wr_req <= 1'b0; w0 <= 1'b1; end
@@ -47,7 +47,6 @@ module dsp56_porta #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0) (
             rd_req <= acc_v & ~acc_wr;
             wr_req <= acc_v &  acc_wr;
             w0     <= (cur_w == 4'd0);
-            if (acc_v & acc_wr) wd <= acc_wd;                // held until the next write: covers the T0 hold
         end else if (rcnt == {1'b0, cur_w} + 5'd1) begin     // start of T3
             if (rd_req) rdata_l <= pa_d_in;                    // Fig. 9-8 "DATA LATCHED HERE"
             rd_req <= 1'b0; wr_req <= 1'b0;
@@ -75,6 +74,6 @@ module dsp56_porta #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0) (
     assign pa_rd_n  = ~(rd_req & (Q_FALLBACK ? wr_late : rd_q));
     assign pa_wr_n  = ~(wr_req & (Q_FALLBACK ? wr_late : (w0 ? wr_q : wr_late)));
     assign pa_d_oe  = oe_q;
-    assign pa_d_out = wd;
+    assign pa_d_out = acc_wd;   // pass 45: the core forms acc_wd at the T2 rising edge of a write Icyc and holds it to the next write
 endmodule
 `default_nettype wire

@@ -248,6 +248,7 @@ module dsp56_core #(
     reg        c_pmv;                  // pass 14: P-memory MOVEP completes in the Icyc after its 2nd access
     reg        c_av [0:1]; reg c_aext [0:1]; reg c_awr [0:1]; reg c_done [0:1];
     reg [1:0]  c_asp [0:1]; reg [15:0] c_aa [0:1]; reg [23:0] c_awd [0:1]; reg [23:0] c_ard [0:1];
+    reg t2e; reg c_lfr, c_popL; reg [23:0] c_awd0 [0:1]; reg [23:0] c_awdL [0:1]; reg [23:0] acc_wd0;   // pass 45 (see p45t2)
     reg [5:0]  c_adst [0:1];
     reg        c_intdone;
     reg        c_lmove; reg [2:0] c_lcode;
@@ -1116,7 +1117,7 @@ module dsp56_core #(
     reg seq_brk;
     task int_acc; input ii; reg [23:0] v; begin
                     if (c_av[ii] && !c_aext[ii] && !c_done[ii] && !seq_brk && (!c_seq || ii == c_done[0])) begin
-                        if (c_awr[ii]) memwr(c_asp[ii], c_aa[ii], (c_seq && ii) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0]) : c_awd[ii]);
+                        if (c_awr[ii]) memwr(c_asp[ii], c_aa[ii], (c_seq && ii) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0]) : c_awdL[ii]);   // pass 45: T2 copy
                         else begin
                             memrd(c_asp[ii], c_aa[ii], v);
                             if (c_asp[ii] == 2'd1 && c_aa[ii] == 16'hFFEB) hrdf_v = 1'b0;   // reading HRX empties it
@@ -1334,6 +1335,7 @@ module dsp56_core #(
         c_tgtT = c_tgt; c_tgtN = c_tgt;   // pass 33: no condition -> both candidates = c_tgt from take
         c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
         for (k = 0; k < 2; k = k + 1) if (d_pv[k] && !rwmask[d_prn[k]]) r[d_prn[k]] = d_pr[k];   // move to Rn wins
+        c_awd0[0] = c_awd[0]; c_awd0[1] = c_awd[1]; c_lfr = 1'b1; c_popL = 1'b0;   // pass 45
         rd24(c_rs0, v0, l0); v_op = v0; l_op = l0;   // pass 35: shared with slot 0 (was rd24(c_op[13:8]) + rd24(c_asrc[0]))
 `ifndef DSP56_SYN
         begin : p35chk reg [23:0] tv; reg tl;
@@ -1355,7 +1357,7 @@ module dsp56_core #(
         // REP S is read, then SP is post-decremented (the register-to-register form pops through rrq_*). Runs again for
         // every REP repetition of a MOVE from SSH. (Hatari: MOVEC/M/P pop; REP SSH does not = Hatari bug HQ13.)
         if (c_rs0 == 6'h3C && ((c_asrcv[0] && !(c_lmove && c_awr[0]))
-            || (c_k == K_REP && c_op[19:16] == 4'h6 && c_op[15:14] == 2'b11 && !c_op[7]))) begin sp = sp - 4'd1; spd = spd - 4'd1; end
+            || (c_k == K_REP && c_op[19:16] == 4'h6 && c_op[15:14] == 2'b11 && !c_op[7]))) begin sp = sp - 4'd1; spd = spd - 4'd1; c_popL = 1'b1; end
         if (c_lmove && c_awr[0]) begin
             lim_flag = 0;
             case (c_lcode)
@@ -1368,11 +1370,11 @@ module dsp56_core #(
             3'd6: begin h24 = lim24(a); l24 = lim24(b); lim_flag = ext_used(a) | ext_used(b); end
             default: begin h24 = lim24(b); l24 = lim24(a); lim_flag = ext_used(a) | ext_used(b); end
             endcase
-            c_awd[0] = h24; c_awd[1] = l24; c_lset = lim_flag;
+            c_awd0[0] = h24; c_awd0[1] = l24; c_lset = lim_flag;
         end else begin
             c_lset = 1'b0;
-            if (c_asrcv[0]) begin c_awd[0] = v0; c_lset = c_lset | l0; end   // pass 35: shared port
-            if (c_asrcv[1]) begin rd24(c_asrc[1], v, l); c_awd[1] = v; c_lset = c_lset | l; end
+            if (c_asrcv[0]) begin c_awd0[0] = v0; c_lset = c_lset | l0; end   // pass 35: shared port
+            if (c_asrcv[1]) begin rd24(c_asrc[1], v, l); c_awd0[1] = v; c_lset = c_lset | l; end
         end
         if (c_ccv) c_cond = cond(c_cc, sr[7:0]);
         if (c_jbv) begin
@@ -1647,7 +1649,7 @@ module dsp56_core #(
 `endif
         // ---- Port A for this Icyc (registered at the T0 edge = pin timing of T0)
         // pass 33: Port A built for both fetch candidates, c_cond selects last
-        if (cy_pa) acc_wd = (c_seq && cy_pa_idx == 1) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0]) : c_awd[cy_pa_idx];
+        if (cy_pa) acc_wd0 = (c_seq && cy_pa_idx == 1) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0]) : c_awd0[cy_pa_idx];   // pass 45: T0 reference (sim)
         paT = pa_sel(fetchT, fintT, faddrT); paN = pa_sel(fetchN, fintN, faddrN);
 `ifndef DSP56_SYN
         if ((c_cond ? paT : paN) !== pa_sel(cy_fetch, fint, faddr) || cy_faddr !== faddr || cy_fext !== (cy_fetch && !fint)
@@ -1791,7 +1793,51 @@ module dsp56_core #(
     // pass 25 (timing): decode is REGISTERED at the icyc_pre edge (last T2/TW rising edge of the Icyc) - the pass-3
     // scheme in its own block. Its inputs only change on T0 (icyc_last) edges and icyc_pre is never an icyc_last edge,
     // so d_*/p_* at the T0 edge equal the old combinational value; decode leaves the T0 timing cone (full clock to T0).
-    reg dbg_ill_t0, dec_ill; assign dbg_illegal = dbg_ill_t0 | dec_ill | dbg_ill_p28;
+    reg dbg_ill_t0, dec_ill; reg dbg_ill_p45; assign dbg_illegal = dbg_ill_t0 | dec_ill | dbg_ill_p28 | dbg_ill_p45;
+    // pass 45 (timing): memory-move write data (c_awdL, used by the internal write at the Icyc's end) and the Port A write
+    // data (acc_wd) are formed at the FIRST rising edge after T0 (the T2 edge, t2e) from the register file, which only
+    // changes on T0 edges (complete + late_fix already applied). Before, late_fix read the source at the T0 edge itself, so
+    // the whole complete -> register write -> 24:1 read mux chain sat in one clock (acc_wd / c_awd[0] 27-28 levels).
+    // SSH as a memory-move source has been popped by late_fix -> read at spd + 1. Port A: acc_wd now changes at the T2
+    // edge of a write Icyc only (held to the next write), dsp56_porta drives pa_d_out from it directly (data out from T2;
+    // Falcon ext RAM writes at the next T0 edge). The T0 values (c_awd0 / acc_wd0) are kept for the sim check below.
+    function [23:0] rd24L; input [5:0] c; input [3:0] spx; reg [24:0] f; begin
+        f = rd24f(c);
+        if (c == 6'h3C) rd24L = {8'h0, SSH(spx)}; else if (c == 6'h3D) rd24L = {8'h0, SSL(spx)}; else rd24L = f[23:0];
+    end endfunction
+    always @(posedge clk) begin : p45t2 reg [23:0] h, l; reg [3:0] sx;
+        if (!reset_n) begin acc_wd <= 24'h0; dbg_ill_p45 <= 1'b0; c_awdL[0] <= 24'h0; c_awdL[1] <= 24'h0; end
+        else if (t2e) begin
+            sx = spd + {3'b0, c_popL};
+            if (c_lfr) begin
+                if (c_lmove && c_awr[0]) begin
+                    case (c_lcode)
+                    3'd0: begin h = a[47:24]; l = a[23:0]; end
+                    3'd1: begin h = b[47:24]; l = b[23:0]; end
+                    3'd2: begin h = x1; l = x0; end
+                    3'd3: begin h = y1; l = y0; end
+                    3'd4: {h, l} = lim48(a);
+                    3'd5: {h, l} = lim48(b);
+                    3'd6: begin h = lim24(a); l = lim24(b); end
+                    default: begin h = lim24(b); l = lim24(a); end
+                    endcase
+                end else begin
+                    h = c_asrcv[0] ? rd24L(c_rs0, sx) : c_awd[0];
+                    l = c_asrcv[1] ? rd24L(c_asrc[1], sx) : c_awd[1];
+                end
+            end else begin h = c_awdL[0]; l = c_awdL[1]; end
+            c_awdL[0] <= h; c_awdL[1] <= l;
+            if (cy_pa && acc_v && acc_wr) acc_wd <= (c_seq && cy_pa_idx == 1) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0])
+                                                  : (cy_pa_idx ? l : h);
+`ifndef DSP56_SYN
+            if (c_lfr && ({h, l} !== {c_awd0[0], c_awd0[1]})) begin
+                dbg_ill_p45 <= 1'b1; $display("P45 AWD MISMATCH t=%0t %h %h / %h %h", $time, h, l, c_awd0[0], c_awd0[1]); end
+            if (cy_pa && acc_v && acc_wr && (((c_seq && cy_pa_idx == 1) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0]) : (cy_pa_idx ? l : h)) !== acc_wd0)) begin
+                dbg_ill_p45 <= 1'b1; $display("P45 ACCWD MISMATCH t=%0t", $time); end
+`endif
+        end
+    end
+
     always @(posedge clk) if (!reset_n) dec_ill <= 1'b0; else if (icyc_pre) begin
         acc_clear; d_k = K_BUB; d_op = 24'h0; d_ext = 24'h0; d_pc = 16'h0; d_len = 2'd0; d_last = 1'b0; d_rep = 1'b0;
         d_istart = 1'b0; d_dbgpc = 16'h0; d_dbgop = 24'h0; d_iw = 1'b0;
@@ -1807,6 +1853,7 @@ module dsp56_core #(
     end
     // ================================================================== clocked process (T0 edge)
     always @(posedge clk) begin
+        t2e <= 1'b0;   // pass 45: 1 on the edge after a T0 edge (set in the icyc_last branch)
         if (!reset_n) pbc0_seen <= 1'b0;
         if (!reset_n) begin
             x0 = 0; x1 = 0; y0 = 0; y1 = 0; a = 0; b = 0;
@@ -1839,7 +1886,7 @@ module dsp56_core #(
 `ifndef DSP56_SYN
             of_fdec = 0; of_fexit = 0; of_fdo = 0; of_fnext = RESET_PC;
 `endif
-            acc_v = 0; acc_sp = 0; acc_wr = 0; acc_wd = 0; pa_a = 0; pa_ps_n = 1; pa_ds_n = 1; pa_xy = 1;
+            acc_v = 0; acc_sp = 0; acc_wr = 0; acc_wd0 = 0; pa_a = 0; pa_ps_n = 1; pa_ds_n = 1; pa_xy = 1;
             cur_w = 0; dbg_istart = 0; dbg_pc = 0; dbg_op = 0; dbg_ill_t0 = 0;
             pre_sel;   // pass 27: decode operand select for the first Icyc after reset
         end else begin
@@ -1861,6 +1908,7 @@ module dsp56_core #(
             if (ssi_prx_ev) begin sp_rx = 1'b1; sp_rxf = ssi_prx_fr; sp_rxd = ssi_prx_d; sp_if0 = ssi_pif0; sp_if1 = ssi_pif1; end
         if (icyc_last) begin
             sh_we = 1'b0; sl_we = 1'b0; shc_we = 1'b0; slc_we = 1'b0; spl = sp; splt = sp; spd = sp;   // pass 41 C, D, E
+            c_lfr = 1'b0; t2e <= 1'b1;   // pass 45 (set here, not from icyc_last in p45t2: cur_w -> icyc_last same-edge race in sim)
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
             lc_b = lc; lq = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0;   // pass 25: count trackers (see lceq1)
