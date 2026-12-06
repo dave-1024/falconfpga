@@ -1,6 +1,6 @@
 #!/bin/bash
 # Native test of the helper's USB host stack (see test_usbh.c). Needs gcc.
-# Usage: run.sh [single|hub|flaky]      TUSB_DEBUG=2 run.sh hub   prints TinyUSB's own log
+# Usage: run.sh [single|hub|flaky|deaf]      TUSB_DEBUG=2 run.sh hub   prints TinyUSB's own log
 set -e
 H=$(cd "$(dirname "$0")" && pwd); S=$H/../fpga-companion/src; T=$H/../tinyusb/src
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT

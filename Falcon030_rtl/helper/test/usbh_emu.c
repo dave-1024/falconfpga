@@ -218,6 +218,7 @@ int usbh_xfer(int type, int addr, int ep, int flags, const unsigned char *out, i
   if(ep == 0) {
     if(type == USBH_SETUP) {
       if(d->setups_to_ignore > 0) { d->setups_to_ignore--; return USBH_R_TIMEOUT; }
+      if(d->quirk_deaf_setups > 0) { d->quirk_deaf_setups--; return USBH_R_TIMEOUT; }
       if(len != 8 || (flags & USBH_F_DATA1)) err("SETUP not 8 bytes of DATA0", d);
       memcpy(d->setup, out, 8);
       dev_setup(d);

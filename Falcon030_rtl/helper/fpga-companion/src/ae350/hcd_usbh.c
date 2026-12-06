@@ -35,6 +35,7 @@ typedef struct {
   uint16_t len, done;
   uint32_t due;                          /* not before this millisecond */
   uint32_t next_poll;                    /* interrupt endpoints: earliest next transaction */
+  uint32_t logged;                       /* when a failure of this endpoint was last put in the log */
   uint8_t  setup[8];
 } ep_t;
 
@@ -47,6 +48,9 @@ static unsigned stat_xact, stat_nak, stat_err;
 static unsigned stat_kind[7];
 static struct { uint32_t ms; uint8_t daddr, ep, res, xact; } stat_last[8];
 static unsigned stat_lastn;
+
+void usbh_log(const char *fmt, ...);
+int hcd_usbh_connected(void) { return conn; }
 
 static ep_t *ep_find(uint8_t daddr, uint8_t ep_addr) {
   uint8_t num = ep_addr & 0x0F;
@@ -192,6 +196,12 @@ static void failed(ep_t *e, int r, uint32_t now) {
        driver asks again at once, and would do so a hundred times before the hub reports the
        port. Leave such an endpoint alone for a while. */
     if(e->type == TUSB_XFER_INTERRUPT) e->next_poll = now + FAIL_BACKOFF_MS;
+    if((uint32_t)(now - e->logged) > 2000 || !e->logged) {      /* not every repeat of the same story */
+      static const char *kn[7] = { "", "", "STALL", "no answer", "bad packet", "babble", "engine gone" };
+      e->logged = now | 1;
+      usbh_log("[%u] endpoint %02x %s: %s", e->daddr, e->epnum | (e->in << 7),
+               e->is_setup ? "SETUP" : e->in ? "IN" : "OUT", kn[(r >= 2 && r <= 5) ? r : 6]);
+    }
     finish(e, XFER_RESULT_FAILED);
     return;
   }
@@ -254,6 +264,7 @@ void hcd_usbh_task(void) {
     root_ls = s.ls;
     if(s.conn != conn) {
       conn = s.conn;
+      usbh_log(conn ? "root port: device attached (%s speed)" : "root port: device gone", root_ls ? "low" : "full");
       if(conn) hcd_event_device_attach(0, false);
       else {
         usbh_ctrl(0, 0);                           /* no SOF for an empty port */

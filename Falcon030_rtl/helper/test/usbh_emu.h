@@ -18,6 +18,7 @@ typedef struct dev {
   int every;                    /* an interrupt endpoint has data on every N-th poll (default 3) */
   int quirk_ignore_setups;      /* SETUPs it does not answer after a reset */
   int quirk_ctl_naks;           /* NAKs before each control IN packet */
+  int quirk_deaf_setups;        /* SETUPs it does not answer at all, counted once (not per reset) */
   /* state */
   int addr, pending_addr, pending_cfg, configured, protocol, set_reports;
   int setups_to_ignore, nak_left;

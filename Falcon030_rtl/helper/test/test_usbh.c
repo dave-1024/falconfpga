@@ -169,6 +169,41 @@ static void flaky(void) {
   CHECK(emu_errors == e0, "%d protocol error(s) seen by the device side", emu_errors - e0);
 }
 
+/* a device that does not answer during its first enumeration at all: TinyUSB gives up, the
+   port check in usbh_hid.c must bring it in a few seconds later. On the port and behind a hub. */
+static void deaf(void) {
+  extern unsigned usbh_wd_retries;
+  edev_t *d = load("04_kbd_fs"), *hub = emu_hub(), *m = load("01_mouse_ls"), *k = load("02_kbd_ls");
+  int e0 = emu_errors;
+  unsigned w0 = usbh_wd_retries;
+  printf("== device that stays silent through its first enumeration, on the port\n");
+  d->quirk_deaf_setups = 12;
+  emu_attach_root(d);
+  run(2000);
+  CHECK(mounted_count() == 0, "a deaf device was mounted");
+  run(16000);
+  CHECK(d->configured && mounted_count() == 1, "the device was not brought in later: configured %d, %d mounted", d->configured, mounted_count());
+  CHECK(usbh_wd_retries > w0, "no retry was counted");
+  CHECK(reports_left(d) == 0, "%d report(s) never fetched", reports_left(d));
+  emu_detach_root();
+  run(800);
+  no_leftovers("deaf on the port");
+
+  printf("== the same behind a hub, next to a device that works\n");
+  k->quirk_deaf_setups = 12;
+  emu_hub_attach(hub, 1, m); emu_hub_attach(hub, 3, k);
+  emu_attach_root(hub);
+  run(3000);
+  CHECK(mounted_count() == 2 && m->configured && !k->configured, "after 3 s: %d mounted, mouse %d, keyboard %d", mounted_count(), m->configured, k->configured);
+  run(20000);
+  CHECK(mounted_count() == 3 && k->configured, "the keyboard was not brought in later: %d mounted, configured %d", mounted_count(), k->configured);
+  CHECK(reports_left(k) == 0 && reports_left(m) == 0, "reports left: keyboard %d, mouse %d", reports_left(k), reports_left(m));
+  emu_detach_root();
+  run(800);
+  no_leftovers("deaf behind a hub");
+  CHECK(emu_errors == e0, "%d protocol error(s) seen by the device side", emu_errors - e0);
+}
+
 int main(int argc, char **argv) {
   if(argc > 1) DIR = argv[1];
   CHECK(usbh_stack_init(), "stack did not start");
@@ -184,6 +219,7 @@ int main(int argc, char **argv) {
   }
   if(!*only || !strcmp(only, "hub")) hub_test();
   if(!*only || !strcmp(only, "flaky")) flaky();
+  if(!*only || !strcmp(only, "deaf")) deaf();
   extern unsigned usbh_tu_asserts;
   printf("RESULT: %d checks, %d failed, %d device-side protocol errors, %u TinyUSB assertion(s) failed, %u transactions in %u ms of bus time\n",
          checks, fails, emu_errors, usbh_tu_asserts, emu_transactions, (unsigned)emu_ms);

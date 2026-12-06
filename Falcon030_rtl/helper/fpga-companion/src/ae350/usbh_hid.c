@@ -8,8 +8,11 @@
   usbh_stack_init() once, usbh_stack_poll() from the main loop.
 */
 #include <stdio.h>
+#include <stdarg.h>
 #include <string.h>
 #include "tusb.h"
+#include "host/hub.h"
+#include "host/hcd.h"
 #include "../hid.h"
 #include "../hidparser.h"
 #include "../debug.h"
@@ -36,6 +39,8 @@ void usbh_tu_assert_failed(void) { usbh_tu_asserts++; }
 void hcd_usbh_task(void);
 void hcd_usbh_stats(unsigned *xact, unsigned *nak, unsigned *err, unsigned *open);
 void hcd_usbh_print_failures(void);
+int  hcd_usbh_connected(void);
+void usbh_log(const char *fmt, ...);
 
 uint32_t tusb_time_millis_api(void) { return (uint32_t)xTaskGetTickCount(); }
 
@@ -119,9 +124,107 @@ void tuh_mount_cb(uint8_t daddr) {
   uint16_t vid = 0, pid = 0;
   tuh_vid_pid_get(daddr, &vid, &pid);
   usb_debugf("[%u] %04x:%04x mounted (%s speed)", daddr, vid, pid, tuh_speed_get(daddr) == TUSB_SPEED_LOW ? "low" : "full");
+  usbh_log("[%u] %04x:%04x mounted", daddr, vid, pid);
 }
 
-void tuh_umount_cb(uint8_t daddr) { usb_debugf("[%u] removed", daddr); }
+void tuh_umount_cb(uint8_t daddr) { usb_debugf("[%u] removed", daddr); usbh_log("[%u] removed", daddr); }
+
+/* ---------------- event log ---------------- */
+#define LOG_N 48
+static struct { uint32_t ms; char txt[60]; } logbuf[LOG_N];
+static unsigned logn;
+
+void usbh_log(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  logbuf[logn % LOG_N].ms = tusb_time_millis_api();
+  vsnprintf(logbuf[logn % LOG_N].txt, sizeof(logbuf[0].txt), fmt, ap);
+  va_end(ap);
+  logn++;
+}
+
+void usbh_log_print(void) {
+  unsigned n = logn < LOG_N ? logn : LOG_N;
+  printf("USB host log (%u event%s, the last %u):\r\n", logn, logn == 1 ? "" : "s", n);
+  for(unsigned i = 0; i < n; i++) {
+    unsigned k = (logn - n + i) % LOG_N;
+    printf("  %7lu.%03lu s  %s\r\n", (unsigned long)(logbuf[k].ms / 1000), (unsigned long)(logbuf[k].ms % 1000), logbuf[k].txt);
+  }
+}
+
+/* ---------------- devices that are plugged in but were never set up ----------------
+   TinyUSB tries an enumeration once (each control transfer three times, each transaction
+   three times in hcd_usbh.c). If that fails the device stays dead until somebody unplugs it:
+   seen with a keyboard dongle that ignores SETUPs for a while and with a DualShock 4 that
+   answers with broken packets while it restarts itself. So every hub port, and the root
+   port, is looked at in turn: a port that has had a device for WD_GRACE_MS without any
+   device mounted on it gets a new attach event, up to WD_TRIES times per plug-in. */
+#define WD_PERIOD_MS 500
+#define WD_GRACE_MS  5000
+#define WD_TRIES     5
+#define WD_PORTS     7
+
+static struct { uint32_t since; uint8_t tries; } wd[CFG_TUH_HUB][WD_PORTS], wd_root;
+static uint8_t wd_ports[CFG_TUH_HUB];           /* ports each hub has (found by asking), 0 = not known */
+static uint8_t wd_hub, wd_port = 1, wd_busy;
+static uint32_t wd_ms;
+unsigned usbh_wd_retries;
+
+static int mounted_at(uint8_t hub, uint8_t port) {
+  tuh_bus_info_t bi;
+  for(uint8_t a = 1; a <= CFG_TUH_DEVICE_MAX + CFG_TUH_HUB; a++)
+    if(tuh_mounted(a) && tuh_bus_info_get(a, &bi) && bi.hub_addr == hub && (hub == 0 || bi.hub_port == port)) return 1;
+  return 0;
+}
+
+static void wd_port_cb(tuh_xfer_t *x) {
+  uint8_t hub = (uint8_t)(x->user_data >> 8), port = (uint8_t)x->user_data, h = (uint8_t)(hub - CFG_TUH_DEVICE_MAX - 1);
+  hub_port_status_response_t st;
+  uint32_t now = tusb_time_millis_api();
+  wd_busy = 0;
+  if(h >= CFG_TUH_HUB || port < 1 || port > WD_PORTS) return;
+  if(x->result != XFER_RESULT_SUCCESS) {          /* no such port: the hub has fewer */
+    if(x->result == XFER_RESULT_STALLED && port > 1) wd_ports[h] = (uint8_t)(port - 1);
+    return;
+  }
+  if(!hub_port_get_status_local(hub, port, &st)) return;
+  if(!st.status.connection) { wd[h][port - 1].since = 0; wd[h][port - 1].tries = 0; return; }
+  if(mounted_at(hub, port)) { wd[h][port - 1].since = 0; return; }
+  if(!wd[h][port - 1].since) { wd[h][port - 1].since = now | 1; return; }
+  if((uint32_t)(now - wd[h][port - 1].since) < WD_GRACE_MS || wd[h][port - 1].tries >= WD_TRIES) return;
+  wd[h][port - 1].tries++; wd[h][port - 1].since = now | 1;
+  usbh_wd_retries++;
+  usbh_log("hub [%u] port %u: device there but not set up, try %u", hub, port, wd[h][port - 1].tries);
+  hcd_event_t ev = { .rhport = 0, .event_id = HCD_EVENT_DEVICE_ATTACH, .connection = { .hub_addr = hub, .hub_port = port } };
+  hcd_event_handler(&ev, false);
+}
+
+static void wd_task(void) {
+  uint32_t now = tusb_time_millis_api();
+  if((uint32_t)(now - wd_ms) < WD_PERIOD_MS) return;
+  wd_ms = now;
+  /* the root port */
+  if(!hcd_usbh_connected()) { wd_root.since = 0; wd_root.tries = 0; }
+  else if(mounted_at(0, 0)) wd_root.since = 0;
+  else if(!wd_root.since) wd_root.since = now | 1;
+  else if((uint32_t)(now - wd_root.since) >= WD_GRACE_MS && wd_root.tries < WD_TRIES) {
+    wd_root.tries++; wd_root.since = now | 1;
+    usbh_wd_retries++;
+    usbh_log("root port: device there but not set up, try %u", wd_root.tries);
+    hcd_event_device_attach(0, false);
+  }
+  /* one port of one hub per turn */
+  if(wd_busy) return;
+  for(int k = 0; k < CFG_TUH_HUB; k++) {
+    uint8_t h = (uint8_t)((wd_hub + k) % CFG_TUH_HUB), hub = (uint8_t)(CFG_TUH_DEVICE_MAX + 1 + h);
+    if(!tuh_mounted(hub)) { wd_ports[h] = 0; memset(wd[h], 0, sizeof(wd[h])); continue; }
+    if(h != wd_hub) { wd_hub = h; wd_port = 1; }
+    if(hub_port_get_status(hub, wd_port, NULL, wd_port_cb, ((uintptr_t)hub << 8) | wd_port)) wd_busy = 1;
+    wd_port++;
+    if(wd_port > (wd_ports[h] ? wd_ports[h] : WD_PORTS)) { wd_port = 1; wd_hub = (uint8_t)((h + 1) % CFG_TUH_HUB); }
+    return;
+  }
+}
 
 /* ---------------- start, main loop, console ---------------- */
 int usbh_stack_init(void) {
@@ -142,6 +245,7 @@ void usbh_stack_poll(void) {
   if(!stack_up || stack_paused) return;
   hcd_usbh_task();
   tuh_task();
+  wd_task();
 }
 
 /* the console's raw "uh" commands need the engine to themselves */
@@ -155,6 +259,7 @@ void usbh_stack_status(void) {
   printf("USB host stack: %s, %u transactions, %u NAK, %u failed, %u endpoints open\r\n",
          stack_paused ? "PAUSED (uh stack on)" : "running", x, n, e, o);
   hcd_usbh_print_failures();
+  if(usbh_wd_retries) printf("  %u time(s) a device that was plugged in but not set up was tried again ('uh log')\r\n", usbh_wd_retries);
   if(usbh_tu_asserts) printf("  %u assertion(s) failed inside TinyUSB (it gave up on something and went on)\r\n", usbh_tu_asserts);
   for(int a = 1; a <= CFG_TUH_DEVICE_MAX + CFG_TUH_HUB; a++) {
     uint16_t vid = 0, pid = 0;

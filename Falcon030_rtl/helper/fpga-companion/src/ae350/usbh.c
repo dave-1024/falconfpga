@@ -217,6 +217,7 @@ void usbh_console(const char *line) {
   /* tok[0] is "uh" */
   if(nt < 2) { show(); usbh_stack_status(); return; }
   const char *c = tok[1];
+  if(!strcmp(c, "log")) { usbh_log_print(); return; }
   if(!strcmp(c, "stack")) {
     if(nt > 2) usbh_stack_pause(strcmp(tok[2], "on") != 0);
     usbh_stack_status();
@@ -291,6 +292,7 @@ void usbh_console(const char *line) {
     printf("poll: %d with data, %d NAK, %d other\r\n", got, naks, other);
   } else {
     printf("uh                 status of the USB host engine (first USB-A port) and of the stack\r\n"
+           "uh log             what happened: devices coming and going, transfers that failed\r\n"
            "uh stack off|on    stop / restart the host stack; the commands below need it off\r\n"
            "uh reset [ms]      bus reset (default 20 ms), then SOF on\r\n"
            "uh sof 0|1         SOF / keep-alive off / on\r\n"

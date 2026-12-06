@@ -32,5 +32,6 @@ void usbh_stack_poll(void);
 void usbh_stack_pause(int on);
 int  usbh_stack_running(void);
 void usbh_stack_status(void);
+void usbh_log_print(void);
 
 #endif
