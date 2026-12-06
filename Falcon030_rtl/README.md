@@ -13,7 +13,9 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (5 Dec 2026)
+## Status (6 Dec 2026)
+
+Main now has laoo's **full-speed USB host with hub support** (PR 28): the first USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the second socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting: `place_option 3` in `build_falcon.tcl` (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is this build (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`). User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
 
 Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
 off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
