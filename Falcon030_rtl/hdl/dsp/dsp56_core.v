@@ -280,6 +280,7 @@ module dsp56_core #(
     integer i;
     reg        shift, rpt, tmpb, pdata_int, fl_free, fint, eLF;
     reg [23:0] fw, v24, h24, l24;
+    reg        fw2, fl_2w, el_2w, q_el2w;   // pass 41 step B2: op2w() of fw / fl_w / el_w / q_elw, carried with the words
     reg [15:0] eLA, eLC, eSSH, faddr, v16;
     // pass 33 (timing): parallel fetch targets. c_tgtT/c_tgtN = c_tgt for c_cond = 1/0; the Port A controls and
     // iv_ret are built for both and c_cond is the last mux level (was: c_cond -> c_tgt -> faddr -> fint -> cy_fetch -> Port A).
@@ -321,7 +322,7 @@ module dsp56_core #(
     reg [5:0] qs0, qs1;
     // pass 32 step 2 (timing): Jbit bit select as a one-hot mask (jm, registered at the T2 edge from c_op[4:0]) applied
     // per pre-read source before the source select, so the 24:1 bit mux leaves the memory-read -> condition -> fetch cone
-    reg [23:0] jm; reg ard0_b, jb_b;
+    reg [23:0] jm; reg ard0_b, jb_b; reg rr_cb;   // rr_cb: pass 41 B1
     wire jbp0 = (qs0[0] & |(pq0 & jm)) | (qs0[1] & |(oq0 & jm)) | (qs0[2] & |(xr0 & jm)) | (qs0[3] & |(xq0 & jm)) | (qs0[4] & |(yr0 & jm)) | (qs0[5] & |(yq0 & jm));
     // pass 38 step 2 (timing): "count word == 1" formed per memory register in parallel with the read mux, and
     // ard0_e1 = (c_ard[0][15:0] == 1) tracked wherever c_ard[0] is written (like ard0_b). The DO memory-count exit
@@ -936,7 +937,13 @@ module dsp56_core #(
             // move destinations
             if (c_bit) begin
                 if (!c_rr) rv = c_ard[0];
-                sr[0] = rv[c_bno];                        // C = original bit (UM: bit manipulation)
+                // pass 41 step B1 (timing): C = original bit from the per-source precomputed bit: ard0_b (|(c_ard[0] & jm),
+                // tracked wherever c_ard[0] is written; jm = 1 << c_op[4:0] = c_bno for a bit op) or rr_cb (rd24f(c_rrsrc)
+                // bit c_bno, registered at icyc_pre), not the 24:1 mux after the memory read mux (sim check P41 BITC -> ILL)
+`ifndef DSP56_SYN
+                if ((c_rr ? rr_cb : ard0_b) !== rv[c_bno] || (!c_rr && jm !== (24'h1 << c_bno))) begin dbg_ill_t0 = 1'b1; $display("P41 BITC MISMATCH t=%0t", $time); end
+`endif
+                sr[0] = c_rr ? rr_cb : ard0_b;            // C = original bit (UM: bit manipulation)
                 // pass 29 step 2a (timing): register-form bit op result registered at icyc_pre (rr_bm = bitmod of the
                 // rd24f(c_rrsrc) value; c_bop/c_bno/c_rrsrc only change on T0 edges). Before, synthesis kept the
                 // c_ard/pa_rdata leg of rv in front of bitmod -> register -> Jbit register test -> c_cond.
@@ -1088,6 +1095,7 @@ module dsp56_core #(
         fnx_p1 = cy_fnp1;   // pass 28: cy_fnext + 1, formed at icyc_pre (fdecide)
         ff_next = cy_fnext; ff_dec = cy_fdec; ff_exit = cy_fexit;   // pass 28: locals (the cy_* registers are written at icyc_pre only)
         if (cy_fetch) fw = cy_fext ? pa_rdata : fw_pre;
+        if (cy_fetch) fw2 = cy_fext ? op2w(pa_rdata) : fsel ? op2w(fb) : op2w(fq);   // pass 41 B2 (fw_pre = fsel ? fb : fq)
 `ifndef DSP56_SYN
         if (cy_fetch && !cy_fext && fw_pre !== ((omr[1:0] == 2'b01 && cy_faddr < 16'd32) ? bootrom(cy_faddr[4:0]) : pram[cy_faddr[8:0]])) begin dbg_ill_t0 = 1'b1; $display("PRE-READ MISMATCH fetch"); end
 `endif
@@ -1139,11 +1147,11 @@ module dsp56_core #(
             // redirect: the interrupt words replace the fetches after the jump (UM 8.2.6) and return to the jump target
             // (iv_ret = ires = c_tgt at the ii2 fetch). Before, ii1 was flushed and only ii2 ran (JCLR #n,X:pp,* poll
             // loop, 1 phase in 3: host command ISR lost its first word; tests iajc*).
-            if (c_redir && c_k != K_TW && fl_v && fl_iw) begin el_v = 1'b1; el_w = fl_w; el_a = fl_a; el_last = 1'b0; el_ext = 1'b0; el_iw = 1'b1; fl_v = 1'b0; end
+            if (c_redir && c_k != K_TW && fl_v && fl_iw) begin el_v = 1'b1; el_w = fl_w; el_2w = fl_2w; el_a = fl_a; el_last = 1'b0; el_ext = 1'b0; el_iw = 1'b1; fl_v = 1'b0; end
             else if (c_redir && c_k != K_TW) begin el_v = 1'b0; el_ext = 1'b0; el_last = 1'b0; el_iw = 1'b0; fl_v = 1'b0; end
-            else begin el_v = fl_v; el_w = fl_w; el_a = fl_a; el_last = fl_last; el_ext = (c_k == K_TW); el_iw = fl_iw; fl_v = 1'b0; end
+            else begin el_v = fl_v; el_w = fl_w; el_2w = fl_2w; el_a = fl_a; el_last = fl_last; el_ext = (c_k == K_TW); el_iw = fl_iw; fl_v = 1'b0; end
         end
-        if (cy_fetch) begin fl_v = 1'b1; fl_w = fw; fl_a = cy_faddr; fl_last = ff_exit; fl_iw = cy_fiv; end
+        if (cy_fetch) begin fl_v = 1'b1; fl_w = fw; fl_2w = fw2; fl_a = cy_faddr; fl_last = ff_exit; fl_iw = cy_fiv; end
         fpc = ff_next; fpc_p1 = fnx_p1;
     end endtask
 
@@ -1202,9 +1210,13 @@ module dsp56_core #(
             if (c_redir && c_k != K_TW && fl_v && fl_iw) begin q_elv = 1'b1; q_elext = 1'b0; q_ellast = 1'b0; q_elw = fl_w; q_ela = fl_a; q_eliw = 1'b1; end
             else if (c_redir && c_k != K_TW) begin q_elv = 1'b0; q_elext = 1'b0; q_ellast = 1'b0; q_elw = fl_w; q_ela = fl_a; q_eliw = 1'b0; end
             else begin q_elv = fl_v; q_elw = fl_w; q_ela = fl_a; q_ellast = fl_last; q_elext = (c_k == K_TW); q_eliw = fl_iw; end
-        end else begin q_elv = el_v; q_elw = el_w; q_ela = el_a; q_ellast = el_last; q_elext = el_ext; q_eliw = el_iw; end
+            q_el2w = fl_2w;
+        end else begin q_elv = el_v; q_elw = el_w; q_ela = el_a; q_ellast = el_last; q_elext = el_ext; q_eliw = el_iw; q_el2w = el_2w; end
         q_pdext = q_elext && !q_rpt;
-        q_pddec = q_elv && (q_pdext || q_rpt || !op2w(q_elw));
+`ifndef DSP56_SYN
+        if (q_elv && q_el2w !== op2w(q_elw)) begin p27_bad = 1'b1; $display("P41 OP2W MISMATCH t=%0t", $time); end
+`endif
+        q_pddec = q_elv && (q_pdext || q_rpt || !q_el2w);   // pass 41 B2: op2w carried with the word (was op2w(q_elw))
         if (q_pdext) begin q_pdop = c_op; q_pdx = q_elw; q_pdpc = c_pc; q_pdlen = 2'd2; end
         else begin q_pdop = q_elw; q_pdx = 24'h0; q_pdpc = q_ela; q_pdlen = 2'd1; end
     end endtask
@@ -1503,7 +1515,10 @@ module dsp56_core #(
                 if (ic_vf == 2'd2) begin   // abort rules (UM 8.2.3): the word that would execute before ii1
                     if (c_k == K_TW && !fl_v) begin            // 2-word instruction whose 2nd word ii1 replaces
                         c_k = K_BUB; c_redir = 1'b0; c_av[0] = 1'b0; c_jb = 1'b0; cy_cmp = 1'b1; ires = c_pc; iresT = c_pc; iresN = c_pc;
-                    end else if (fl_v && !rep_arm && c_k != K_TW && (op2w(fl_w) || isflow1(fl_w))) begin   // never the repeated word
+                    end else if (fl_v && !rep_arm && c_k != K_TW && (fl_2w || isflow1(fl_w))) begin   // pass 41 B2: fl_2w = op2w(fl_w)
+`ifndef DSP56_SYN
+                        if (fl_2w !== op2w(fl_w)) begin dbg_ill_t0 = 1'b1; $display("P41 FL2W MISMATCH t=%0t", $time); end
+`endif   // never the repeated word
                         fl_v = 1'b0; ires = fl_a; iresT = fl_a; iresN = fl_a;   // refetched after the interrupt
                     end
                 end
@@ -1623,7 +1638,7 @@ module dsp56_core #(
     end
     always @(posedge clk) if (icyc_pre) {rr_l, rr_v} <= rd24f(c_rrsrc);
     reg [23:0] rr_bm; reg [24:0] rr_f;   // (not a continuous assign: iverilog would only re-evaluate rd24f on c_rrsrc changes)
-    always @(posedge clk) if (icyc_pre) begin rr_f = rd24f(c_rrsrc); rr_bm <= bitmod(rr_f[23:0], c_bop, c_bno); end   // pass 29 step 2a
+    always @(posedge clk) if (icyc_pre) begin rr_f = rd24f(c_rrsrc); rr_bm <= bitmod(rr_f[23:0], c_bop, c_bno); rr_cb <= rr_f[c_bno]; end   // pass 29 step 2a, pass 41 B1
     // pass 36 (timing): register-form Jbit (JCLR/JSET/JSCLR/JSSET #n,S,xxxx) bit test registered at icyc_pre of the
     // instruction's K_TW opcode Icyc (a 2-word instruction always has one; it never completes anything, so the only
     // register changes on the edge that takes the decoded Jbit are the DO-loop end actions decided at icyc_pre:
@@ -1744,7 +1759,7 @@ module dsp56_core #(
 `endif
             ic_cnt = 0; ic_vf = 0; iv_vec = 0; iv_ret = 0; iv_lvl = 0; iv_src = 0; sh_wa = 0; sl_wa = 0; sh_wd = 0; sl_wd = 0;
             sr = 16'h0300; omr = {6'h0, modb, moda}; sp = 0; la = 0; lc = 0; bcr = 16'hFFFF; ipr = 0;   // OMR MB:MA = mode pins while in reset (UM 3.2.4)
-            el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
+            el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fl_2w = 0; el_2w = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
             take; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
