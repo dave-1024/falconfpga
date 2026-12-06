@@ -402,6 +402,13 @@ module falcon_soc (
     );
 
     // ---- peripheral sub-bus (clk_32) ----
+    // BLI-58 CDC: the clk_32 peripherals (MFP, ACIAs, floppy DMA) take the IO address from a clk_32 copy of io_a
+    // (p_a32), not the clk_cpu flop through their read muxes (DSP13: io_a_1 -> pbus rdata / dma_d_r -0.66 ns).
+    // io_a is latched on the same clk_cpu edge that raises io_cyc (and so the p_sel_* levels falcon_pbus samples
+    // in its idle state), so p_a32 holds the new address from that same clk_32 edge on: mfp_cs / acia_cs / dma_cs
+    // rise one clk_32 later and see it exactly as before - no added cycle. io_a only changes on the next cycle start.
+    reg  [15:1] p_a32 = 15'd0;
+    always @(posedge clk_32) p_a32 <= p_a;
     // MFP_CLK=24 / DMA_CLK=16: enough 4/8 MHz enables for dtack and the dma.v edge.
     wire        mfp_cs, mfp_ds_n, acia_cs, dma_cs, acia_E;
     wire [7:0]  mfp_d, acia_d;
@@ -492,8 +499,8 @@ module falcon_soc (
     wire [7:0] scsi_reg_wdata, scsi_reg_rdata, scsi_dack_wdata, scsi_dack_rdata;
     falcon_fdc fdc (
         .clk_32(clk_32), .clk8_en(clk8_en), .reset(por | user_reset),
-        .sel_dma(dma_cs && p_sel_dma), .sel_addr(dma_cs && p_sel_dmaaddr),
-        .a(p_a[3:1]), .rw(p_rw), .wr_stb(dma_wr_stb), .din(p_wdata), .dout(fdc_cpu_d),
+        .sel_dma(dma_cs && !p_a32[3]), .sel_addr(dma_cs && p_a32[3]),
+        .a(p_a32[3:1]), .rw(p_rw), .wr_stb(dma_wr_stb), .din(p_wdata), .dout(fdc_cpu_d),
         .irq(fdc_irq), .ym_porta(ym_porta),
         .ram_req(fdc_req), .ram_we(fdc_we), .ram_a(fdc_a), .ram_wdata(fdc_d),
         .ram_ack(fdc_ack), .ram_rdata(dma_q),
@@ -524,7 +531,7 @@ module falcon_soc (
     wire [7:0]  kbd_acia_d, midi_acia_d;
     wire        ikbd_tx, ikbd_rx;
     wire        acia_irq = kbd_acia_irq | midi_acia_irq;
-    assign acia_d = p_a[2] ? midi_acia_d : kbd_acia_d;
+    assign acia_d = p_a32[2] ? midi_acia_d : kbd_acia_d;
 
     // Keyboard ACIA + IKBD: the ST core's real path (atarist.v), unchanged modules.
     // ikbd.sv (HD63701 + MCU_BIROM ikbd.hex) on clk_32 with DIV=4 (2 MHz enables,
@@ -542,7 +549,7 @@ module falcon_soc (
 
     acia #(.INPUT_FILTER(0)) kbd_acia (
         .clk(clk_32), .E(acia_E), .reset(por | user_reset),
-        .din(p_wdata[15:8]), .sel(acia_cs && !p_a[2]), .rs(p_a[1]), .rw(p_rw),
+        .din(p_wdata[15:8]), .sel(acia_cs && !p_a32[2]), .rs(p_a32[1]), .rw(p_rw),
         .dout(kbd_acia_d), .irq(kbd_acia_irq),
         .rxtxclk_sel(1'b0), .dout_strobe(),
         .rx(ikbd_tx), .tx(ikbd_rx)
@@ -550,7 +557,7 @@ module falcon_soc (
 
     // HUD: keyboard ACIA traffic (clk_32). RX = CPU reads of RDR ($FFFC02),
     // TX = CPU writes of TDR. joy_chg counts changes of the helper mouse/joy0 bits.
-    wire kacc = acia_cs && !p_a[2] && p_a[1];
+    wire kacc = acia_cs && !p_a32[2] && p_a32[1];
     reg  kacc_d;
     reg [15:0] k_rxc;
     reg [11:0] k_txc;
@@ -573,7 +580,7 @@ module falcon_soc (
 
     acia midi_acia (
         .clk(clk_32), .E(acia_E), .reset(por | user_reset),
-        .din(p_wdata[15:8]), .sel(acia_cs && p_a[2]), .rs(p_a[1]), .rw(p_rw),
+        .din(p_wdata[15:8]), .sel(acia_cs && p_a32[2]), .rs(p_a32[1]), .rw(p_rw),
         .dout(midi_acia_d), .irq(midi_acia_irq),
         .rxtxclk_sel(1'b0), .dout_strobe(),
         .rx(1'b1), .tx()
@@ -588,7 +595,7 @@ module falcon_soc (
 
     mfp mfp (
         .clk(clk_32), .clk_en(mhz4_en), .reset(por | user_reset),
-        .din(p_wdata[7:0]), .sel(mfp_cs), .addr(p_a[5:1]), .ds(mfp_ds_n), .rw(p_rw),
+        .din(p_wdata[7:0]), .sel(mfp_cs), .addr(p_a32[5:1]), .ds(mfp_ds_n), .rw(p_rw),
         .dout(mfp_d), .irq(mfp_int), .iack(p_iack_mfp), .dtack(mfp_dtack),
         .serial_status_out(),
         .serial_data_out_available(), .serial_strobe_out(1'b0), .serial_data_out(),
