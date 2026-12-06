@@ -9,6 +9,12 @@
 // change itself is up to one clock old by then) and in the middle of the bit
 // at low speed.
 //
+// An SE0 counts (as the end of a packet) only when it lasts: two samples in a
+// row at full speed, sixteen at low speed. While the lines cross, one sample
+// may show both low; taken at a bit strobe, that used to cut the packet short
+// (a jitter test shows it: sim/run_usbh_rx_jitter.sh). A real EOP is 160 ns
+// (at least 82 ns at a receiver) and 1.3 us (at least 670 ns).
+//
 //   ls      1: 1.5 Mb/s bit time, 0: 12 Mb/s
 //   pol_ls  1: low-speed levels (idle J = D- high), a low-speed device on the
 //              root port. 0: full-speed levels (idle J = D+ high). A low-speed
@@ -49,7 +55,10 @@ module usbh_rx (
     assign dn_s = dns[1];
     wire lj  = pol_ls ? dns[1] : dps[1];    // the line that is high at J
     wire lk  = pol_ls ? dps[1] : dns[1];
-    wire se0 = ~dps[1] & ~dns[1];
+    wire se0n = ~dps[1] & ~dns[1];          // this sample
+    reg [3:0] se0c = 4'd0;                  // SE0 samples in a row before this one
+    always @(posedge clk) se0c <= !se0n ? 4'd0 : (se0c != 4'd15) ? se0c + 4'd1 : se0c;
+    wire se0 = se0n && (se0c >= (ls ? 4'd15 : 4'd1));
 
     // ---- level (1 = J) and bit clock
     reg       lvl = 1'b1, lvl_q = 1'b1;
@@ -88,14 +97,14 @@ module usbh_rx (
         end else case (state)
         S_IDLE: begin
             active <= 1'b0;
-            if (strobe && !se0 && !lvl) begin       // a K: SYNC may be starting
+            if (strobe && !se0n && !lvl) begin      // a K: SYNC may be starting
                 state <= S_SYNC; prev <= 1'b0;
             end
         end
-        S_SYNC: if (strobe) begin
+        S_SYNC: if (se0) state <= S_IDLE;
+        else if (strobe) begin
             prev <= lvl;
-            if (se0) state <= S_IDLE;
-            else if (b) begin
+            if (b) begin
                 if (!lvl) begin                     // KK: end of SYNC
                     state <= S_DATA; active <= 1'b1;
                     ones <= 3'd1; bitn <= 3'd0; nbytes <= 7'd0;
@@ -103,11 +112,11 @@ module usbh_rx (
                 end else state <= S_IDLE;           // JJ: not a SYNC
             end
         end
-        S_DATA: if (strobe) begin
+        S_DATA: if (se0) begin                      // at any clock, not only at a strobe
+            state <= S_EOP; eopt <= 10'd0;
+        end else if (strobe) begin
             prev <= lvl;
-            if (se0) begin
-                state <= S_EOP; eopt <= 10'd0;
-            end else if (ones == 3'd6) begin        // stuffed bit: must be a 0
+            if (ones == 3'd6) begin                 // stuffed bit: must be a 0
                 ones <= 3'd0;
                 if (b) begin                        // seven 1s: not a packet any more
                     state <= S_IDLE; active <= 1'b0;

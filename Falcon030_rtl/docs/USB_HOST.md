@@ -1,11 +1,12 @@
 # USB host with hubs (low and full speed)
 
 Status on 6 Dec 2026, branch `usb-fs-host` (from `fix-usb-rx-sync`). Keyboards, mice and a
-pad behind a USB 2.0 hub drive the Falcon on the board. The work is **not ready for flash**:
-the build misses the `clk_cpu030` floor (see [Timing](#timing-open)).
+pad behind a USB 2.0 hub drive the Falcon on the board, from a build that meets timing (see
+[Timing](#timing)). **In the board's flash since 6 Dec 2026.**
 
 Commits: `3f2afd5` engine in simulation, `cf1935d` engine on the board, `de895dd` host stack
-in the helper, `6bf02f2` retry, log, joystick tester.
+in the helper, `6bf02f2` retry, log, joystick tester; then the receiver fix with
+`place_option 0`.
 
 ## What it is
 
@@ -59,6 +60,7 @@ Result codes: 0 OK, 1 NAK, 2 STALL, 3 TIMEOUT, 4 ERROR (bad CRC16 / PID / stuffi
 |---|---|---|
 | Engine | `sim/run_usbh_all.sh` (52 runs, about a minute) | `tb_usbh_sie.v`: a device model answers as seven recorded devices did (`sim/usbh_scripts/`), on the port (`+mode=0/1`) and behind a hub (`+mode=2`), device clock error, turnaround up to 17 bit times, error cases, attach bounce / unplug, and all of it again through the bridge (`BRIDGE=1`) |
 | Receiver | `sim/run_usbh_rx_replay.sh <dslogic .bin>` | recorded D+ / D- played into `usbh_rx.v`, compared packet by packet with `tools/usb/dsl_usb.py` (needs `uv` for numpy) |
+| Receiver margin | `sim/run_usbh_rx_jitter.sh` (`sweep` for the margin) | random DATA packets with every edge moved, device clock off, D+ / D- apart (`usbh_rx_jitter.py`), full and low speed |
 | Host stack | `helper/test/run.sh` (107 checks, needs Homebrew gcc) | TinyUSB + driver + glue + the real `hid.c`, natively, against devices emulated from the captures (`helper/test/devices/`) and a hub model: single devices with quirks, hub with four devices, hot plug, unplug during enumeration, devices silent through their first enumeration |
 
 Tools in `tools/usb/`: `dsl_usb.py` (decode a DSLogic recording, make stimulus),
@@ -73,7 +75,8 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
 
 - Full-speed and low-speed mouse on the port; USB 2.0 hub (TI 0451:8043, in a monitor)
   runs at full speed; behind it a low-speed mouse (PRE: low-speed bit rate, full-speed
-  levels), a combo dongle, a full-speed keyboard dongle, a DualShock 4.
+  levels), a combo dongle, a full-speed keyboard dongle, a DualShock 4, a Xiaomi mouse
+  dongle (after the receiver fix, see [Receiver margin](#receiver-margin)).
 - Through the stack: both mice and both keyboards drive the desktop, F12 opens the menu,
   the pad is the joystick in port 1 (checked with JOYTEST), hot unplug / replug of devices
   and of the hub.
@@ -102,47 +105,90 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
   established.
 - **Not measured:** edges on the lines (only the error counters were compared).
 
-## Timing (open)
+## Timing
 
-Builds with the new host miss the `clk_cpu030` floor of 16 MHz with Gowin Education
-V1.9.11.03, the only version that works on the development Mac. The last build before the
-host (`080b1ae`) had 16.56 MHz and was clean. This version of the tool does not list the
-failing paths (cross-clock pairs print "Nothing to report"); only the totals are known.
-Upstream builds with V1.9.12.03, where this may not happen at all.
+With `place_option 3`, the project's setting until now, builds with the new host miss the
+`clk_cpu030` floor of 16 MHz (14.15 to 14.38 MHz; Gowin Education V1.9.11.03, the only
+version that works on the development Mac; upstream builds with V1.9.12.03, not tried).
+`build_falcon.tcl` now has **`place_option 0`**: with the present source that gives
+**16.99 MHz, no negative slack on any clock** (the last build before the host, `080b1ae`,
+had 16.56 MHz).
 
-Same source (`de895dd`), tool options only:
+What the search showed (same tool; source `de895dd`, and the same with the receiver fix):
 
-| Variant | clk_cpu030 | Negative setup slack |
+| Variant | `de895dd` | with the receiver fix |
 |---|---|---|
-| place_option 0 | 15.88 or 15.97 MHz | 7 endpoints / 1.0 ns, or 1 endpoint / 0.1 ns |
-| place_option 1 | 15.85 or 15.80 MHz | 5 / 1.1 ns, or 13 / 6.1 ns |
-| place_option 2 | 15.76 MHz | 25 / 11.1 ns |
-| place_option 0 or 1 + route_option 1 | 15.75, 15.77 MHz | 15, 18 endpoints |
-| place_option 4 | 14.92 MHz | 131 |
-| place_option 3 (the project's setting) | 14.15 or 14.38 MHz | 549 or 401 |
-| replicate_resources 0 | 12.42 MHz | 2323 |
+| place_option 0 | 15.88 or 15.97 MHz (7 endpoints / 1.0 ns, or 1 / 0.1 ns) | **16.99 MHz, clean** |
+| place_option 0 + debounce counter 18 bits | **16.10 MHz, clean** | **16.28 MHz, clean** |
+| place_option 0 + area group for the host | 15.95 MHz (1 / 0.2 ns) | 15.78 MHz (13 / 6.3 ns) |
+| place_option 1 | 15.85 or 15.80 MHz (5 / 1.1 ns, or 13 / 6.1 ns) | 15.88 MHz (5 / 1.3 ns) |
+| place_option 1 + area group | **16.29 MHz, clean** | **16.13 MHz, clean** |
+| place_option 1 + debounce counter 18 bits | **16.00 MHz, clean** | |
+| place_option 2 | 15.76 MHz (25 / 11.1 ns) | 15.06 MHz (114) |
+| place_option 2 + `CONN_DEBOUNCE` 96002 | **16.17 MHz, clean** | |
+| place_option 0 or 1 + route_option 1 | 15.75, 15.77 MHz (15, 18) | |
+| place_option 4 | 14.92 MHz (131) | |
+| place_option 3 | 14.15 or 14.38 MHz (549 or 401) | |
+| replicate_resources 0 | 12.42 MHz (2323) | |
 
-- place_option 0, 1 and 2 are clearly better than 3; route_option 1 does not help and
-  takes twice as long; `-opt_goal` does not exist in this version.
-- For one configuration the tool gives one of **two fixed results**; small neutral edits
-  (a constant in the USB code, a report line or a comment in the SDC) only pick which.
-  Getting past the last 0.1 ns needs a change that gives a new starting point.
-- Still running when this was written: place_option 0 / 1 with a second constant changed
-  (`rtlA`), more values of the first (`seed4..6`), route_option 2, clock_route_order 1,
-  two place_option 2 variants.
+- place_option 0, 1 and 2 are clearly better than 3, and about equal among themselves:
+  which one comes out clean changes with every change of the source. **After a change of
+  the RTL, check the timing report; if `clk_cpu030` is short, try place_option 1 and the
+  variants below before anything else.**
+- For one source and one setting the tool gives one of a few fixed results. Neutral edits (a
+  constant in the USB code, a report line or a comment in the SDC) only pick among them.
+  Changes that give a new starting point: an area group for the host in the cst
+  (`GROUP usbh_grp = { "st_helper_usbh/*" }; GRP_LOC usbh_grp R[84:104]C[160:178];`, the
+  corner next to the pins, where the tool puts the host anyway), or a real change of the
+  netlist (the attach debounce counter one bit wider).
+- route_option 1 and 2 and clock_route_order 1 do not help; `-opt_goal` does not exist in
+  this version.
+- This version of the tool does not list the failing paths: `report_timing` for the clock
+  pairs of `clk_cpu030` (with `clk32_core`, `clk_cpu030_n`, `clk_sd80`) prints "Nothing to
+  report" or paths with positive slack only.
 
 How the search is run (outside the repository):
 `/Volumes/Storage/falcon-builds/timing-variants/` holds the patches and
 `run_variants.sh NAME[+NAME] ...` (builds in parallel from `$REF`, default `de895dd`);
 `~/Desktop/falcon-tools/timing_table.py '*_falcon_de895dd_*'` prints one line per build.
-Two patches that touch the same lines cannot be combined (`seed*` with `rtlA`).
+Two patches that touch the same lines cannot be combined (`seed*` with `rtlA` / `rtlB`).
+
+## Receiver margin
+
+A Xiaomi mouse dongle (2717:5070, full speed) behind the hub was the only device with bad
+packets (result ERROR), and only while the mouse moved: 10 in 7313 reports, none in 450 000
+idle polls. The three tries hid them. Cause: `usbh_rx.v` looked for the end of a packet at
+the bit strobes and took one SE0 sample for it. While D+ and D- cross, one sample can show
+both low; when an edge came one clock early, the strobe of the bit before it took exactly
+that sample and the packet was cut short. A device with more jitter does it more often.
+
+Fix: an SE0 ends a packet only when it lasts (two samples in a row at full speed, sixteen at
+low speed), and it is looked for at every clock. With the fix on the board: **no bad packet
+in 8921 reports** of the same mouse.
+
+`sim/run_usbh_rx_jitter.sh` covers it (random DATA packets, every edge moved at random,
+device clock off, D+ / D- up to 10 ns apart; the receiver before the fix fails three of its
+cases), next to the 52 engine runs and the replay of the eight line recordings.
+
+Still thin, not changed: counted between two detected level changes, a run of N bits is
+accepted when it is 4N - 2 to 4N + 1 clocks long. With the one clock of sampling uncertainty
+that is a guaranteed window of -41.7 ns to +20.8 ns, and USB allows +-18.5 ns between
+consecutive transitions at a receiver plus the clock tolerance. In simulation: no error up
+to +-20 ns on the intervals, 25 % of the packets bad at +-30 ns (`run_usbh_rx_jitter.sh
+sweep`). Sampling one clock later is worse. A symmetric window needs samples on both clock
+edges; not needed by any device seen so far.
 
 ## Board and tools
 
-- Flash: helper `falcon3+usbh7` at 0x600000; the core in flash is still `080b1ae` (no new
-  host). The way back for the helper is `helper_companion_falcon3.bin` of the SCSI1b package.
-- Test core for SRAM: `falcon_cf1935d-dirty_gowin1.9.11.03Education.fs` (new host, 4 mA,
-  clk_cpu030 14.15 MHz).
+- Flash: helper `falcon3+usbh7` at 0x600000; core with the new host at 0 (ends 0x4A3400,
+  verified): `falcon_de895dd_place0_rxse0_clean.fs`, which is `de895dd` plus the receiver fix
+  and place_option 0, the same RTL as the commit after this document's. The way back:
+  `falcon_080b1ae_gowin1.9.11.03Education.fs` (old host only) and `helper_companion_falcon3.bin` of the SCSI1b
+  package.
+- Cores for SRAM, in `/Volumes/Storage/falcon-builds/`: `falcon_de895dd_place0_rxse0_clean.fs`
+  (the present source: receiver fix, place_option 0, 16.99 MHz, clean);
+  `falcon_de895dd_place2_seed2_clean.fs` (clean, receiver before the fix);
+  `falcon_cf1935d-dirty_gowin1.9.11.03Education.fs` (14.15 MHz, used before).
 - `~/Desktop/falcon-tools/`: `helper_deploy.sh <helper.bin> <core.fs>` (flash helper, load
   core to SRAM), `helper_cmd.py` (console commands), `uh_watch.py` (failure counters over
   time), `uh_test.py` (enumeration by hand, stack off), `sd_put.py` (file to the SD card
@@ -155,9 +201,8 @@ Two patches that touch the same lines cannot be combined (`seed*` with `rtlA`).
 
 ## To do
 
-1. A build that meets timing (above), then the new host can go to flash.
-2. Decide what the second USB-A port becomes (TinyUSB: one root port).
-3. Documentation for users (README, BUILD.md) and a pull request; PR #27 upstream still
+1. Decide what the second USB-A port becomes (TinyUSB: one root port).
+2. Documentation for users (README, BUILD.md) and a pull request; PR #27 upstream still
    carries the fixes of the old core.
-4. Optional: measure the line edges; enhanced joypad ports; pendrive (the engine and
+3. Optional: measure the line edges; enhanced joypad ports; pendrive (the engine and
    TinyUSB allow it, the companion link limits it to about 100 kB/s, not measured).
