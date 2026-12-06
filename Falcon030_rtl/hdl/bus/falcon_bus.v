@@ -16,6 +16,8 @@
 //   $FF8000-$FFFFFF  IO: decoded selects below; whitelisted stubs latch; anything else BERR
 //   everything else  BERR  (unmapped space must bus-error: that is how TOS tells the machine)
 // Interrupt acknowledge (FC=7, A19:16=F): level 6 = MFP (vectored, iack_mfp), others autovector.
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+`include "build_sel.vh"
 module falcon_bus #(
     parameter integer IO_WAIT = 2     // clocks from AS to DSACK for IO (Falcon IO is slow; tune later)
 ) (
@@ -70,6 +72,15 @@ module falcon_bus #(
     output wire        iack_mfp,      // level 6 IACK in progress
     input  wire [7:0]  mfp_vector,
     input  wire        mfp_dtack,     // MFP supplies its vector
+`ifdef DSP_ENABLE
+    // BLI-58 (PRIVATE): DSP56001 host port $FFA200-$FFA23F = 8-bit port (DSACK0 only, U44), IVR on a level-6 IACK
+    input  wire        mfp_irq_i,     // MFP requesting: it wins the level-6 IACK (daisy chain)
+    input  wire        dsp_irq,       // HREQ (synchronised)
+    input  wire [7:0]  dsp_ivr,
+    // pass 19: zero-wait host port (U44 style): HEN strobe from the cycle start to AS negation, read byte from the HI
+    output reg         dsp_hen,       // clk_cpu register; clk_32 edges coincide (falcon_soc), the HI takes it directly
+    input  wire [7:0]  dsp_hrd,       // HI read data (combinational from HI registers + latched HA/HR/W)
+`endif
     // blitter bus arbitration (falcon_blitter.v): BR/BG equivalent without the 030 pins
     input  wire        br_want,       // clk_32 level: blitter requests / owns the bus
     output reg         bus_grant,     // CPU parked in S_IDLE; no new cycle until br_want drops
@@ -104,7 +115,12 @@ module falcon_bus #(
         (r >= 16'h8800 && r <= 16'h88FF) || (r >= 16'h8900 && r <= 16'h897F) ||
         (r >= 16'h8A00 && r <= 16'h8A3D) || (r >= 16'h8C80 && r <= 16'h8C87) ||
         (r >= 16'h9200 && r <= 16'h921F) || (r >= 16'h9800 && r <= 16'h9BFF) ||
-        (r >= 16'hA200 && r <= 16'hA207) || (r >= 16'hFA00 && r <= 16'hFA3F) ||
+`ifdef DSP_ENABLE
+        (r >= 16'hA200 && r <= 16'hA23F) ||   // U44: A5-A3 not decoded, the 8 HI registers repeat
+`else
+        (r >= 16'hA200 && r <= 16'hA207) ||
+`endif
+        (r >= 16'hFA00 && r <= 16'hFA3F) ||
         (r >= 16'hFC00 && r <= 16'hFC07));
     // 16-bit port byte lanes (68030 UM table 7-4 for a 16-bit port): UDS = A0 = 0,
     // LDS = A0 = 1 or SIZ is not byte
@@ -151,9 +167,20 @@ module falcon_bus #(
     // last IO shows $8266 but SPSHIFT is the reset default).
     assign io_cyc    = (state == S_IO) || io_wr;
 
+    reg cyc_dsp = 1'b0;   // BLI-58: this IO cycle is the DSP 8-bit port
+`ifdef DSP_ENABLE
+    wire is_dsp = in_io && r[15:6] == 10'h288;
+`ifdef DSP_HI_SYNC
+    wire dsp_fast = 1'b0;      // pass 18 path (io_ext, 2-FF sync + 4 clk_32 HEN + done back): kept for the before/after measurement
+`else
+    wire dsp_fast = is_dsp;    // pass 19: DSACK0 in the AS-detect edge, read byte at S4, HEN to AS negation (3-clock 030 cycle)
+`endif
+`else
+    wire is_dsp = 1'b0;
+`endif
     localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
                S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8,
-               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12;
+               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12, S_DSPD = 4'd13;
     // TT6 (3 Dec 2026, EXPERIMENTAL, TT-RAM only, MC68030 UM 7.3.7 / 12.3 burst operation): a TT-RAM read with CBREQ that fits
     // one long is answered as a synchronous burst line fill. The controller reads the whole 16-byte line in one slot (8 READs,
     // critical long first, wrapping), mem_eack as in TT5b; then S_TTD drives long0 with STERM + CBACK (the clock TT5b loads
@@ -231,6 +258,9 @@ module falcon_bus #(
             mem_a <= 24'd0; mem_we <= 1'b0; mem_be <= 2'b00; mem_wdata <= 16'd0;
             io_a <= 15'd0; io_uds <= 1'b0; io_lds <= 1'b0; io_rw <= 1'b1; io_wdata <= 16'd0;
             cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1;
+`ifdef DSP_ENABLE
+            dsp_hen <= 1'b0;
+`endif
             cpu_ciin_n <= 1'b0; mem_rd2 <= 1'b0; buf2_v <= 1'b0; rd2_pend <= 1'b0;
             cpu_sterm_n <= 1'b1; cpu_cback_n <= 1'b1; mem_rd4 <= 1'b0; cyc_bst <= 1'b0; bsel <= 1'b0;
             mem_w2 <= 1'b0; mem_wdata2 <= 16'd0; mem_be2 <= 2'b00; cyc_tt <= 1'b0;
@@ -272,9 +302,15 @@ module falcon_bus #(
                         else begin mem_req <= 1'b1; state <= S_MEM; end
                     end
                 end else if (is_cart) begin din_r <= 32'hFFFFFFFF; cpu_dsack_n <= 2'b01; state <= S_END; end
+`ifdef DSP_ENABLE
+                else if (dsp_fast) begin   // BLI-58 pass 19: zero-wait 8-bit port, as the real U44 (DSK0 from address + DS)
+                    io_a <= r[15:1]; io_uds <= uds; io_lds <= lds; io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16];
+                    cyc_dsp <= 1'b1; dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; state <= S_DSPD;
+                end
+`endif
                 else if (io_ok) begin
                     io_a <= r[15:1]; io_uds <= uds; io_lds <= lds;
-                    io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16];
+                    io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16]; cyc_dsp <= is_dsp;
                     state <= S_IO;
                 end
                 else begin cpu_berr_n <= 1'b0; state <= S_END; end
@@ -308,12 +344,20 @@ module falcon_bus #(
                 io_wdata <= cpu_dout[31:16];
                 wcnt <= wcnt + 4'd1;
                 if (io_ext ? io_done : (wcnt == IO_WAIT - 1)) begin
-                    din_r <= {io_rdata, io_rdata}; io_wr <= !cpu_rw; cpu_dsack_n <= 2'b01; state <= S_END;
+                    din_r <= {io_rdata, io_rdata}; io_wr <= !cpu_rw; cpu_dsack_n <= cyc_dsp ? 2'b10 : 2'b01; state <= S_END;   // DSP: DSACK0 = 8-bit port, byte on D31-24
                 end
             end
+`ifdef DSP_ENABLE
+            S_DSPD: begin   // S4 edge: read byte for the 030's S4-end latch; write data refreshed (HI latches it at HEN end)
+                din_r <= {4{dsp_hrd}}; io_wdata <= cpu_dout[31:16]; state <= S_END;
+            end
+`endif
             S_IACK: begin
                 if (cpu_a[3:1] == 3'd6) begin
                     if (mfp_dtack) begin din_r <= {4{mfp_vector}}; cpu_dsack_n <= 2'b01; state <= S_END; end
+`ifdef DSP_ENABLE
+                    else if (dsp_irq && !mfp_irq_i) begin din_r <= {4{dsp_ivr}}; cpu_dsack_n <= 2'b10; state <= S_END; end   // U44 HACK -> IVR
+`endif
                 end else begin cpu_avec_n <= 1'b0; state <= S_END; end
             end
             S_END, S_WEND: begin
@@ -321,6 +365,9 @@ module falcon_bus #(
                 if (rd2_pend) begin buf2 <= mem_rdata2; buf2_v <= 1'b1; buf2_lng <= rd2_lng; rd2_pend <= 1'b0; end
                 if (cpu_as_n) begin
                 cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1; state <= S_IDLE;
+`ifdef DSP_ENABLE
+                dsp_hen <= 1'b0;   // HEN rising with AS negation seen (HEN width = 2 clk_cpu = 125 ns at 16 MHz)
+`endif
                 end
             end
             default: state <= S_IDLE;

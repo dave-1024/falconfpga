@@ -16,6 +16,8 @@
 // (MFP GPIP7) / SOUNDINT (MFP TAI) per $8900. Crossbar DAC source DMA play or ADC (PSG), adder
 // $8937, ADC (PSG) gain $8939, DAC attenuation $893A, DAC mute rules. Stubbed (registers read back,
 // no data): DMA record, DSP, external port, microphone, external clock, handshake modes.
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+`include "build_sel.vh"
 module falcon_dmasnd (
     input  wire        clk,            // clk_32
     input  wire        reset,
@@ -42,6 +44,14 @@ module falcon_dmasnd (
     output reg  [15:0] out_l,
     output reg  [15:0] out_r,
     output reg         out_tog
+`ifdef DSP_ENABLE
+    // BLI-58 (PRIVATE): DSP SSI word link (dsp56_top slot interface, word level). Two slots (L, R) per crossbar sample
+    // tick; at each slot boundary: TX side = start of the next slot (tx_frame = slot 0), RX side = word of the ended slot.
+    , output reg       ssi_slot_stb, output reg ssi_tx_frame, output reg ssi_rx_frame, output reg ssi_rx_en,
+    output reg  [15:0] ssi_rx_data,
+    input  wire [15:0] ssi_tx_data,
+    input  wire        ssi_tx_drv
+`endif
 );
     // ---------------- registers ----------------
     reg [7:0]  r8900, r8901;
@@ -350,8 +360,33 @@ module falcon_dmasnd (
         sat = (v > 21'sd32767) ? 16'h7FFF : (v < -21'sd32768) ? 16'h8000 : v[15:0];
     endfunction
     // crossbar -> DAC source ($8932 bits 14:13): 00 DMA play, 11 ADC, 01 DSP / 10 external (not present)
+`ifdef DSP_ENABLE
+    // DSP receive source = $FF8932 bits 6:5 (00 DMA play, 01 DSP TX (loop), 10 external = 0, 11 ADC); the DAC takes the
+    // DSP TX words when $8932 bits 14:13 = 01. Slot boundary 0 at the tick, boundary 1 32 clk_32 later (word level:
+    // the crossbar bit clock / $8934-$8935 prescalers and the PC4/PC5 handshake are not modelled yet).
+    reg signed [15:0] dsp_l = 16'sd0, dsp_r = 16'sd0; reg [5:0] ss_c = 6'd0; reg ss_slot = 1'b1, ss_run = 1'b0;
+    wire [15:0] rx_l = (xdst[6:5] == 2'b00) ? dl : (xdst[6:5] == 2'b01) ? dsp_l : (xdst[6:5] == 2'b11) ? adc_l[18:3] : 16'h0;
+    wire [15:0] rx_r = (xdst[6:5] == 2'b00) ? dr : (xdst[6:5] == 2'b01) ? dsp_r : (xdst[6:5] == 2'b11) ? adc_r[18:3] : 16'h0;
+    always @(posedge clk) begin
+        ssi_slot_stb <= 1'b0;
+        if (reset) begin ss_c <= 6'd0; ss_slot <= 1'b1; ss_run <= 1'b0; ssi_rx_en <= 1'b0; ssi_tx_frame <= 1'b0; ssi_rx_frame <= 1'b0;
+                         ssi_rx_data <= 16'h0; dsp_l <= 16'sd0; dsp_r <= 16'sd0; end
+        else if (tick || ss_c == 6'd32) begin
+            if (ss_run) begin       // the slot that ends now: DSP TX word in, crossbar word to the DSP RX
+                if (ss_slot == 1'b0) begin if (ssi_tx_drv) dsp_l <= ssi_tx_data; ssi_rx_data <= rx_l; end
+                else begin if (ssi_tx_drv) dsp_r <= ssi_tx_data; ssi_rx_data <= rx_r; end
+                ssi_rx_frame <= (ss_slot == 1'b0); ssi_rx_en <= 1'b1;
+            end
+            ss_run <= 1'b1; ss_slot <= !ss_slot; ssi_tx_frame <= ss_slot; ssi_slot_stb <= 1'b1;
+            ss_c <= tick ? 6'd1 : 6'd0;
+        end else if (ss_c != 6'd0) ss_c <= ss_c + 6'd1;
+    end
+    wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dl[15]}}, dl} : (xdst[14:13] == 2'b11) ? adc_l : (xdst[14:13] == 2'b01) ? {{3{dsp_l[15]}}, dsp_l} : 19'sd0;
+    wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dr[15]}}, dr} : (xdst[14:13] == 2'b11) ? adc_r : (xdst[14:13] == 2'b01) ? {{3{dsp_r[15]}}, dsp_r} : 19'sd0;
+`else
     wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dl[15]}}, dl} : (xdst[14:13] == 2'b11) ? adc_l : 19'sd0;
     wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dr[15]}}, dr} : (xdst[14:13] == 2'b11) ? adc_r : 19'sd0;
+`endif
     always @(posedge clk) begin
         if (reset) begin
             mcnt <= 9'd0; out_l <= 16'h0000; out_r <= 16'h0000; out_tog <= 1'b0;
