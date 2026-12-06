@@ -360,6 +360,14 @@ module dsp56_core #(
     // before the register), so the DO memory-count exit (cy_fdo -> loop_pop -> spd -> SSH/SSL -> acc_wd) starts at a
     // flop instead of oq0 + a 16-bit compare.
     reg oq0_e1;
+    // pass 48 (timing, LC cut): LC == 1 / == 2 flags per MOVE-type source (wr24 to LC). lq after a MOVE-type LC write is
+    // {0, 0, lw2, lw1} from flags formed before the write mux (rr_v / rr_bm at icyc_pre, c_immv at take, the c_ard[0] /
+    // pre-read words like ard0_e1), so the source value -> LC -> 16-bit compare -> REP / loop-end decision chain is cut.
+    // At most one LC decrement follows a write in one edge (REP repeat or loop count), so bits 3:2 are never read
+    // (P31 LQ check). Exact for every sequence, incl. a REPeated MOVEC/MOVEM/MOVEP/bit op to LC (UM A-185).
+    reg lcw; reg oq0_e2, ard0_e2, lw1, lw2, rr_v1, rr_v2, rr_bm1, rr_bm2, c_immv1, c_immv2;
+    wire e2p0 = (qs0[0] & (pq0[15:0] == 16'd2)) | (qs0[1] & oq0_e2) | (qs0[2] & (xr0[15:0] == 16'd2))
+              | (qs0[3] & (xq0[15:0] == 16'd2)) | (qs0[4] & (yr0[15:0] == 16'd2)) | (qs0[5] & (yq0[15:0] == 16'd2));
     wire [23:0] ard_pre0 = ({24{qs0[0]}} & pq0) | ({24{qs0[1]}} & oq0) | ({24{qs0[2]}} & xr0) | ({24{qs0[3]}} & xq0) | ({24{qs0[4]}} & yr0) | ({24{qs0[5]}} & yq0);
     wire [23:0] ard_pre1 = ({24{qs1[0]}} & pq1) | ({24{qs1[1]}} & oq1) | ({24{qs1[2]}} & xr1) | ({24{qs1[3]}} & xq1) | ({24{qs1[4]}} & yr1) | ({24{qs1[5]}} & yq1);
     reg [23:0] lg;
@@ -594,7 +602,11 @@ module dsp56_core #(
         6'h0E: a = sx24(v); 6'h0F: b = sx24(v);
         6'h39: sr = v[15:0]; 6'h3A: omr = v[7:0]; 6'h3B: sp = v[3:0];
         6'h3C: begin sp = sp + 4'd1; spd = spd + 4'd1; sh_write(sp, v[15:0]); end          // write SSH = push (pass 41 D: spd)
-        6'h3D: sl_write(sp, v[15:0]); 6'h3E: la = v[15:0]; 6'h3F: begin lc = v[15:0]; lc_b = v[15:0]; lq = lqv(v[15:0]); lc_s = 2'd0; end
+        6'h3D: sl_write(sp, v[15:0]); 6'h3E: la = v[15:0]; 6'h3F: begin lc = v[15:0]; lc_b = v[15:0]; lq = {2'b00, lw2, lw1}; lc_s = 2'd0; lcw = 1'b1;   // pass 48: per-source flags
+`ifndef DSP56_SYN
+            if ({lw2, lw1} !== {v[15:0] == 16'd2, v[15:0] == 16'd1}) begin dbg_ill_t0 = 1'b1; $display("P48 LW MISMATCH t=%0t", $time); end
+`endif
+            end
         default: begin
             if (c[5:3] == 3'b010) begin r[c[2:0]] = v[15:0]; rwmask[c[2:0]] = 1'b1; end
             else if (c[5:3] == 3'b011) n[c[2:0]] = v[15:0];
@@ -1006,7 +1018,7 @@ module dsp56_core #(
                     if (rrq_spw) sp = rr_bm[3:0];
                     else if (rrq_shw) begin sp = sp + 4'd1; spd = spd + 4'd1; sh_write(sp, rr_bm[15:0]); end
                     else if (rrq_slw) sl_write(sp, rr_bm[15:0]);
-                    wr24ns(c_rrdst, rr_bm);
+                    lw1 = rr_bm1; lw2 = rr_bm2; wr24ns(c_rrdst, rr_bm);
                 end
             end else if (c_rr) begin
                 // pass 38 step 6 (timing): the stack side of a register-to-register move (SSH source pop, SP / SSH / SSL
@@ -1021,9 +1033,9 @@ module dsp56_core #(
                 end
 `endif
                 if (rrq_stk) begin sp = rrq_sp; spd = rrq_spd; if (rrq_shw) sh_write(rrq_sp, rv[15:0]); if (rrq_slw) sl_write(rrq_sp, rv[15:0]); end
-                wr24ns(c_rrdst, rv);   // stack destinations done above (pass 39 step 8: wr24ns, no 6'h00 mux)
+                lw1 = rr_v1; lw2 = rr_v2; wr24ns(c_rrdst, rv);   // stack destinations done above (pass 39 step 8: wr24ns, no 6'h00 mux)
             end
-            if (c_imm) wr24(c_immdst, c_immv);
+            if (c_imm) begin lw1 = c_immv1; lw2 = c_immv2; wr24(c_immdst, c_immv); end
             if (c_lmove) begin
                 if (!c_awr[0]) case (c_lcode)
                     3'd0: a[47:0] = {c_ard[0], c_ard[1]};
@@ -1037,7 +1049,7 @@ module dsp56_core #(
                 endcase
             end else if (!c_seq && !c_bit) begin
                 for (i = 0; i < 2; i = i + 1)
-                    if (c_av[i] && !c_awr[i]) wr24(c_adst[i], c_ard[i]);
+                    if (c_av[i] && !c_awr[i]) begin lw1 = i ? 1'b0 : ard0_e1; lw2 = i ? 1'b0 : ard0_e2; wr24(c_adst[i], c_ard[i]); end   // pass 48 (slot 1 never LC: P48 LW)
             end
             if (alu_we) begin if (c_alu[3]) b = alu_r; else a = alu_r; end
             if (c_k == K_PAR) sr[7:0] = ccr;
@@ -1129,7 +1141,7 @@ module dsp56_core #(
 `ifndef DSP56_SYN
                             if (v !== (ii ? ard_pre1 : ard_pre0)) begin dbg_ill_t0 = 1'b1; $display("PRE-READ MISMATCH data %0d", ii); end
 `endif
-                            c_ard[ii] = ii ? ard_pre1 : ard_pre0; if (!ii) begin ard0_b = jbp0; ard0_e1 = e1p0; end
+                            c_ard[ii] = ii ? ard_pre1 : ard_pre0; if (!ii) begin ard0_b = jbp0; ard0_e1 = e1p0; ard0_e2 = e2p0; end
                         end
                         c_done[ii] = 1'b1;
                         if (c_seq) seq_brk = 1'b1;   // one sequential access per Icyc (pass 24: flag, was a loop-index break)
@@ -1155,7 +1167,7 @@ module dsp56_core #(
         if (cy_dead) c_dead = c_dead - 2'd1;
         else begin
             if (cy_pa) begin
-                if (!c_awr[cy_pa_idx]) begin c_ard[cy_pa_idx] = pa_rdata; if (cy_pa_idx == 1'b0) begin ard0_b = |(pa_rdata & jm); ard0_e1 = (pa_rdata[15:0] == 16'd1); end end
+                if (!c_awr[cy_pa_idx]) begin c_ard[cy_pa_idx] = pa_rdata; if (cy_pa_idx == 1'b0) begin ard0_b = |(pa_rdata & jm); ard0_e1 = (pa_rdata[15:0] == 16'd1); ard0_e2 = (pa_rdata[15:0] == 16'd2); end end
                 c_done[cy_pa_idx] = 1'b1;
             end
             if (c_k == K_TW && c_jb && c_done[0]) begin jb_val = c_ard[0]; jb_b = ard0_b; end
@@ -1165,7 +1177,17 @@ module dsp56_core #(
                 // stack has one write per edge (UM DO: SP+1, LA->SSH, LC->SSL, SP+1, PC->SSH, SR->SSL; internal timing)
                 else if (c_k == K_TW && c_op[23:16] == 8'h06 && isdo(c_op))
                     push(la, lc);
-                if (c_rep && !lcq(1'b0)) begin lc = lc - 16'd1; lc_s = lc_s + 2'd1; rpt = 1'b1; end
+                // pass 48 (timing): the repeat decision is the one registered at the previous T0 edge (p_rpt = pre_sel q_rpt
+                // = c_rep && LC != 1 after that edge), i.e. it is taken before this pass's own LC write. Identical unless the
+                // REPeated instruction writes LC (MOVEC/MOVEM/MOVEP to LC, BCHG/BCLR/BSET LC; UM A-185 neither allows nor
+                // forbids it). DOCUMENTED CHOICE: the decision for the next pass is taken when this pass starts (decode),
+                // the written value counts from the decision after it (Hatari: written value tested at once). Before, that
+                // sequence hit PREDECODE MISMATCH (-> ILL). Sim: P48 RPT (any other difference -> ILL).
+`ifndef DSP56_SYN
+                if (reset_n === 1'b1 && p_rpt !== (c_rep && !lcq(1'b0)) && !(c_rep && lcw)) begin dbg_ill_t0 = 1'b1; $display("P48 RPT MISMATCH t=%0t", $time); end
+                if (reset_n === 1'b1 && p_rpt !== (c_rep && !lcq(1'b0)) && c_rep && lcw) $display("P48 REP LC-WRITE (documented choice) t=%0t", $time);
+`endif
+                if (p_rpt) begin lc = lc - 16'd1; lc_s = lc_s + 2'd1; rpt = 1'b1; end
                 else begin
                     if (c_rep) begin lc = rep_tmp; lc_b = rt_b; lq = lqv(rt_b); lc_s = rt_s; c_rep = 1'b0; end
                     shift = 1'b1;
@@ -1317,12 +1339,12 @@ module dsp56_core #(
         for (k = 0; k < 2; k = k + 1) begin
             c_av[k] = d_av[k]; c_aext[k] = d_aext[k]; c_awr[k] = d_awr[k]; c_done[k] = 1'b0; c_asp[k] = d_asp[k];
             c_aa[k] = d_aa[k]; c_awd[k] = d_awd[k]; c_ard[k] = 24'h0; c_adst[k] = d_adst[k];
-            if (k == 0) ard0_e1 = 1'b0;   // pass 38: tracks c_ard[0] == 1
+            if (k == 0) begin ard0_e1 = 1'b0; ard0_e2 = 1'b0; end   // pass 38: tracks c_ard[0] == 1
             c_asrcv[k] = d_asrcv[k]; c_asrc[k] = d_asrc[k];
         end
         c_rs0 = d_rs0; c_p1x = 1'b0;
         c_intdone = 1'b0; c_lmove = d_lmove; c_lcode = d_lcode; c_lset = d_lset; c_imm = d_imm; c_immdst = d_immdst;
-        c_immv = d_immv; c_rr = d_rr; c_rrsrc = d_rrsrc; c_rrdst = d_rrdst; c_redir = d_redir; c_tgt = d_tgt;
+        c_immv = d_immv; c_immv1 = (d_immv[15:0] == 16'd1); c_immv2 = (d_immv[15:0] == 16'd2); c_rr = d_rr; c_rrsrc = d_rrsrc; c_rrdst = d_rrdst; c_redir = d_redir; c_tgt = d_tgt;
         c_alu = d_alu; c_cnt = d_cnt; c_cnt_e1 = (d_cnt == 16'd1); c_lua = d_lua; c_bit = d_bit; c_bop = d_bop; c_bno = d_bno; c_jb = d_jb;
         c_ccv = d_ccv; c_cc = d_cc; c_jt = d_jt; c_jbv = d_jbv; c_iw = d_iw;
         // pass 26: +1 / fall-through formed here from the d_* registers (in parallel with the condition logic; at the
@@ -1607,7 +1629,7 @@ module dsp56_core #(
         end
         // zero-overhead DO loop: decided when the word at LA is fetched (UM Sec. 7, open issue on LC timing)
 `ifndef DSP56_SYN
-        if (ard0_e1 !== (c_ard[0][15:0] == 16'd1) || (c_k == K_DO && c_cnt_e1 !== (c_cnt == 16'd1))) begin dbg_ill_t0 = 1'b1; $display("P38 E1 MISMATCH t=%0t", $time); end
+        if (ard0_e1 !== (c_ard[0][15:0] == 16'd1) || ard0_e2 !== (c_ard[0][15:0] == 16'd2) || (c_k == K_DO && c_cnt_e1 !== (c_cnt == 16'd1))) begin dbg_ill_t0 = 1'b1; $display("P38 E1 MISMATCH t=%0t", $time); end
 `endif
         // pass 38 step 2: eLC1 = (cnt_now(1) == 1) from the per-source compares (c_cnt / ard0_e1 / e1p0)
         if (cy_cmp && c_k == K_DO) begin eLF = 1'b1; eLA = c_ext[15:0]; eLC = cnt_now(1);
@@ -1714,9 +1736,9 @@ module dsp56_core #(
         rrq_sp <= t; rrq_stk <= (c_rrsrc == 6'h3C || c_rrdst == 6'h3B || c_rrdst == 6'h3C || c_rrdst == 6'h3D);
         rrq_shw <= (c_rrdst == 6'h3C); rrq_slw <= (c_rrdst == 6'h3D); rrq_spw <= (c_rrdst == 6'h3B);
     end
-    always @(posedge clk) if (icyc_pre) {rr_l, rr_v} <= rd24f(c_rrsrc);
+    always @(posedge clk) if (icyc_pre) begin : rrv48 reg [24:0] f; f = rd24f(c_rrsrc); {rr_l, rr_v} <= f; rr_v1 <= (f[15:0] == 16'd1); rr_v2 <= (f[15:0] == 16'd2); end   // pass 48
     reg [23:0] rr_bm; reg [24:0] rr_f;   // (not a continuous assign: iverilog would only re-evaluate rd24f on c_rrsrc changes)
-    always @(posedge clk) if (icyc_pre) begin rr_f = rd24f(c_rrsrc); rr_bm <= bitmod(rr_f[23:0], c_bop, c_bno); rr_cb <= rr_f[c_bno]; end   // pass 29 step 2a, pass 41 B1
+    always @(posedge clk) if (icyc_pre) begin rr_f = rd24f(c_rrsrc); begin : bm48 reg [23:0] bm; bm = bitmod(rr_f[23:0], c_bop, c_bno); rr_bm <= bm; rr_bm1 <= (bm[15:0] == 16'd1); rr_bm2 <= (bm[15:0] == 16'd2); end rr_cb <= rr_f[c_bno]; end   // pass 29 step 2a, pass 41 B1
     // pass 36 (timing): register-form Jbit (JCLR/JSET/JSCLR/JSSET #n,S,xxxx) bit test registered at icyc_pre of the
     // instruction's K_TW opcode Icyc (a 2-word instruction always has one; it never completes anything, so the only
     // register changes on the edge that takes the decoded Jbit are the DO-loop end actions decided at icyc_pre:
@@ -1787,7 +1809,7 @@ module dsp56_core #(
             qs0 <= msel1h(c_asp[0], c_aa[0]); qs1 <= msel1h(c_asp[1], c_aa[1]);   // pass 28 step 3
             pq0 <= pram[c_aa[0][8:0]]; xq0 <= xram[c_aa[0][7:0]]; yq0 <= yram[c_aa[0][7:0]]; xr0 <= xrom[c_aa[0][7:0]]; yr0 <= yrom[c_aa[0][7:0]];
             pq1 <= pram[c_aa[1][8:0]]; xq1 <= xram[c_aa[1][7:0]]; yq1 <= yram[c_aa[1][7:0]]; xr1 <= xrom[c_aa[1][7:0]]; yr1 <= yrom[c_aa[1][7:0]];
-            memrd_io(c_aa[0], mtmp); oq0 <= mtmp; oq0_e1 <= (mtmp[15:0] == 16'd1);   // pass 43: DO-exit cut
+            memrd_io(c_aa[0], mtmp); oq0 <= mtmp; oq0_e1 <= (mtmp[15:0] == 16'd1); oq0_e2 <= (mtmp[15:0] == 16'd2);   // pass 43: DO-exit cut
             memrd_io(c_aa[1], mtmp); oq1 <= mtmp;
         end
     end
@@ -1922,7 +1944,7 @@ module dsp56_core #(
             c_lfr = 1'b0; t2e <= 1'b1;   // pass 45 (set here, not from icyc_last in p45t2: cur_w -> icyc_last same-edge race in sim)
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
-            lc_b = lc; lq = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0;   // pass 25: count trackers (see lceq1)
+            lc_b = lc; lq = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0; lcw = 1'b0;   // pass 25: count trackers (see lceq1)
             // pass 41 step A: arbitration result of the previous T0 edge (as the old code left it in ic_cnt/iv_*)
 `ifndef DSP56_SYN
             if (ar_v !== o_av || (ar_v && {ar_vec, ar_lvl, ar_src} !== {o_avec, o_alvl, o_asrc})) begin
