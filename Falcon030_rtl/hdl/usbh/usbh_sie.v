@@ -41,9 +41,11 @@
 // A transaction starts only when it fits before the next SOF; a start that
 // comes too late in the frame waits for that SOF.
 //
-// Buffers: 64 bytes each. The TX buffer is written through txbuf_* (not during
-// a SETUP / OUT transaction), the RX buffer is read through rxbuf_* (data one
-// clock after the address; payload only, valid after `done`).
+// Buffers: 64 bytes each. The TX buffer is written through txbuf_* on buf_clk
+// (not during a SETUP / OUT transaction), the RX buffer is read through
+// rxbuf_* (payload only, valid after `done`; rxbuf_rd follows rxbuf_ra without
+// a clock). buf_clk may be any clock: the two sides never use a buffer at the
+// same time.
 module usbh_sie #(
     parameter [16:0] CONN_DEBOUNCE = 17'd96000,     // 2 ms
     parameter [12:0] DISC_TIME     = 13'd4800       // 100 us
@@ -73,11 +75,12 @@ module usbh_sie #(
     output reg  [2:0] result,
     output reg        rx_data1,
     output reg  [6:0] rx_len,
+    input             buf_clk,
     input             txbuf_we,
     input       [5:0] txbuf_wa,
     input       [7:0] txbuf_wd,
     input       [5:0] rxbuf_ra,
-    output reg  [7:0] rxbuf_rd
+    output      [7:0] rxbuf_rd
 );
     localparam R_OK = 3'd0, R_NAK = 3'd1, R_STALL = 3'd2, R_TIMEOUT = 3'd3, R_ERROR = 3'd4, R_BABBLE = 3'd5;
     localparam T_SETUP = 2'd0, T_OUT = 2'd1, T_IN = 2'd2;
@@ -176,11 +179,9 @@ module usbh_sie #(
     reg [7:0] txbuf_q;
     reg [6:0] txi;                          // byte of the packet being sent
     wire [6:0] txa = (txi == 7'd0) ? 7'd0 : txi - 7'd1;
-    always @(posedge clk) begin
-        if (txbuf_we) txbuf[txbuf_wa] <= txbuf_wd;
-        txbuf_q  <= txbuf[txa[5:0]];
-        rxbuf_rd <= rxbuf[rxbuf_ra];
-    end
+    always @(posedge buf_clk) if (txbuf_we) txbuf[txbuf_wa] <= txbuf_wd;
+    always @(posedge clk) txbuf_q <= txbuf[txa[5:0]];
+    assign rxbuf_rd = rxbuf[rxbuf_ra];
 
     // ---------------- transaction
     localparam M_IDLE = 4'd0, M_SOF = 4'd1, M_TOKEN = 4'd2, M_DGAP = 4'd3, M_DATA = 4'd4,

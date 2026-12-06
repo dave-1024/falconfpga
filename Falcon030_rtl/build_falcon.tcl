@@ -148,6 +148,12 @@ add_file $F/hdl/tang/console138k/st_helper_mculink.v
 add_file $F/hdl/tang/console138k/st_helper_usb.v
 add_file $F/hdl/tang/console138k/st_helper_osd.v
 add_file $F/hdl/tang/console138k/usb_hid_host.v
+add_file $F/hdl/tang/console138k/st_helper_usbh.v
+add_file $F/hdl/tang/console138k/gowin_pll_usb48/gowin_pll_usb48.v
+add_file $F/hdl/tang/console138k/gowin_pll_usb48/gowin_pll_usb48_mod.v
+add_file $F/hdl/usbh/usbh_sie.v
+add_file $F/hdl/usbh/usbh_tx.v
+add_file $F/hdl/usbh/usbh_rx.v
 add_file $F/hdl/tang/console138k/usb_hid_host_rom.hex
 add_file $F/hdl/tang/console138k/atarist_st_helper.cst
 add_file $F/hdl/top/falcon.sdc

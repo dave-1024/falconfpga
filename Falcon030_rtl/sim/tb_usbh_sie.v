@@ -5,6 +5,9 @@
 // payload, CRC16, PRE, the gaps before the host's own packets) and gives the recorded
 // answer, and the engine's result and data are compared with the recording.
 // The model also checks every SOF (CRC5, frame number, 1 ms period) or keep-alive.
+// With -DBRIDGE the engine is reached the way the helper reaches it on the board: through
+// hdl/tang/console138k/st_helper_usbh.v (companion link bytes on a 32 MHz clock, commands
+// 0x41..0x43), so the clock crossings and the command set are tested with the same scripts.
 // Run with run_usbh_sie.sh. Plusargs:
 //   +script=<file>      the transactions
 //   +mode=<n>           0 full-speed device on the port (default), 1 low-speed device on the
@@ -33,9 +36,11 @@ module tb;
     wire bus_fs = (mode != 1);
     assign (pull1, pull0) dp = pu &  bus_fs;
     assign (pull1, pull0) dn = pu & ~bus_fs;
-    wire h_dp, h_dn, h_oe;
-    assign dp = h_oe ? h_dp : 1'bz;
+    wire h_dp, h_dn, h_oe;                       // what the host drives
+`ifndef BRIDGE
+    assign dp = h_oe ? h_dp : 1'bz;              // with the bridge the pins are its own
     assign dn = h_oe ? h_dn : 1'bz;
+`endif
     reg  d_oe = 0, d_dp = 0, d_dn = 0;
     assign dp = d_oe ? d_dp : 1'bz;
     assign dn = d_oe ? d_dn : 1'bz;
@@ -45,11 +50,81 @@ module tb;
     wire isSE0 = (dp === 1'b0 && dn === 1'b0);
     wire clash = h_oe & d_oe;
 
+    integer   bad = 0;                           // wrong results seen by the sequencer
+    reg [7:0] e_data [0:127];                    // payload of the transaction in hand (host's or device's)
+
     // ---------------- the engine
     reg         ctl_reset = 0, ctl_sof = 0, start = 0, x_devls = 0, x_data1 = 0;
     reg  [1:0]  x_type = 0;
     reg  [6:0]  x_addr = 0, x_len = 0;
     reg  [3:0]  x_ep = 0;
+    // result of the last transaction, however it was reached
+    integer     res_result, res_len, res_d1;
+    reg  [7:0]  res_data [0:63];
+    reg         res_conn, res_conn_ls;
+`ifdef BRIDGE
+    reg clk32 = 0;
+    always #(15625) clk32 = ~clk32;
+    reg        hs = 0, hst = 0;
+    reg  [7:0] hd = 0;
+    wire       h_active;
+    wire [7:0] h_q;
+    st_helper_usbh dut (
+        .clk32(clk32), .reset(rst), .clk48(clk), .rst48(rst),
+        .usb_dp(dp), .usb_dn(dn),
+        .data_in_strobe(hs), .data_in_start(hst), .data_in(hd), .active(h_active), .data_out(h_q));
+    defparam dut.sie.CONN_DEBOUNCE = 17'd3000;
+    defparam dut.sie.DISC_TIME = 13'd600;
+    assign h_oe = dut.oe;
+    assign h_dp = dut.dp_o;
+    assign h_dn = dut.dn_o;
+    // one byte on the companion link: what comes back is the byte the core had ready before it
+    integer byte_gap = 24;                       // clk32 clocks between two bytes
+    task hbyte(input st, input [7:0] d, output [7:0] q);
+        begin
+            @(posedge clk32); q = h_active ? h_q : 8'hFF;
+            hs <= 1; hst <= st; hd <= d;
+            @(posedge clk32); hs <= 0; hst <= 0;
+            repeat (byte_gap) @(posedge clk32);
+        end
+    endtask
+    reg [7:0] hq, hstat;
+    task h_ctrl;                                 // ctl_reset, ctl_sof
+        begin
+            hbyte(1, 8'h42, hq); hbyte(0, { 6'd0, ctl_sof, ctl_reset }, hq);
+        end
+    endtask
+    task h_status(input integer ndata);          // status, and ndata bytes of the RX buffer
+        integer q;
+        begin
+            hbyte(1, 8'h41, hq);
+            hbyte(0, 0, hq);
+            if (hq !== 8'h5B) begin bad = bad + 1; $display("%0t ps bridge: no 5B on command 0x41 (%h)", $realtime, hq); end
+            hbyte(0, 0, hstat);
+            res_conn = hstat[7]; res_conn_ls = hstat[6]; res_result = hstat[2:0];
+            if (ndata >= 0) begin
+                hbyte(0, 0, hq); res_d1 = hq[7]; res_len = hq[6:0];
+                hbyte(0, 0, hq); hbyte(0, 0, hq);
+                for (q = 0; q < ndata; q = q + 1) begin hbyte(0, 0, hq); res_data[q] = hq; end
+            end
+        end
+    endtask
+    task h_xfer;                                 // x_* and e_data set; returns with res_* filled in
+        integer q;
+        begin
+            hbyte(1, 8'h43, hq);
+            hbyte(0, { x_devls, x_data1, 4'd0, x_type }, hq);
+            hbyte(0, { 1'b0, x_addr }, hq);
+            hbyte(0, { 4'd0, x_ep }, hq);
+            hbyte(0, (x_type == 2'd2) ? 8'd0 : { 1'b0, x_len }, hq);
+            if (x_type != 2'd2) for (q = 0; q < x_len; q = q + 1) hbyte(0, e_data[q], hq);
+            h_status(-1);
+            while (hstat[5]) h_status(-1);
+            h_status((x_type == 2'd2 && res_result == 0) ? 64 : 0);
+        end
+    endtask
+    task h_conn; begin h_status(-1); end endtask
+`else
     reg         txbuf_we = 0;
     reg  [5:0]  txbuf_wa = 0, rxbuf_ra = 0;
     reg  [7:0]  txbuf_wd = 0;
@@ -64,8 +139,32 @@ module tb;
         .frame(frame), .sof_tick(sof_tick),
         .start(start), .ttype(x_type), .addr(x_addr), .ep(x_ep), .dev_ls(x_devls), .data1(x_data1), .len(x_len),
         .busy(busy), .done(done), .result(result), .rx_data1(rx_data1), .rx_len(rx_len),
-        .txbuf_we(txbuf_we), .txbuf_wa(txbuf_wa), .txbuf_wd(txbuf_wd),
+        .buf_clk(clk), .txbuf_we(txbuf_we), .txbuf_wa(txbuf_wa), .txbuf_wd(txbuf_wd),
         .rxbuf_ra(rxbuf_ra), .rxbuf_rd(rxbuf_rd));
+    task h_ctrl; begin @(posedge clk); end endtask       // ctl_* are wired
+    task h_conn; begin res_conn = conn; res_conn_ls = conn_ls; end endtask
+    task h_xfer;
+        integer q;
+        begin
+            if (x_type != 2'd2) begin
+                for (q = 0; q < x_len; q = q + 1) begin
+                    @(posedge clk); txbuf_we <= 1; txbuf_wa <= q; txbuf_wd <= e_data[q];
+                end
+                @(posedge clk); txbuf_we <= 0;
+            end
+            @(posedge clk); start <= 1;
+            @(posedge clk); start <= 0;
+            @(posedge clk);
+            while (!done) @(posedge clk);
+            @(posedge clk);
+            res_result = result; res_len = rx_len; res_d1 = rx_data1;
+            if (x_type == 2'd2 && result == 0)
+                for (q = 0; q < 64; q = q + 1) begin
+                    rxbuf_ra <= q; @(posedge clk); @(posedge clk); res_data[q] = rxbuf_rd;
+                end
+        end
+    endtask
+`endif
 
     reg [7:0] rb [0:127];                        // bytes the device received (after the PID)
     reg [7:0] db [0:127];                        // bytes the device sends
@@ -220,7 +319,6 @@ module tb;
     // what the device expects and answers, set by the sequencer before each start
     reg [7:0] e_kind = 0, e_resp = 0;            // "S" "O" "I";  "A" "N" "S" "T" "D" "C" "B"
     integer   e_addr = 0, e_ep = 0, e_d1 = 0, e_n = 0;
-    reg [7:0] e_data [0:127];
     reg       e_armed = 0;                       // a transaction is expected
     integer   nsof = 0, nka = 0, ta, k;
     reg [10:0] last_frame; reg have_frame = 0;
@@ -326,24 +424,14 @@ module tb;
     always @(posedge clash) begin derr = derr + 1; $display("%0t ps DEVICE: host and device drive the line together", $realtime); end
 
     // ---------------- sequencer
-    integer fd, r, n, i, nx = 0, bad = 0, a, e, d1, want, cnt_res [0:5];
+    integer fd, r, n, i, nx = 0, a, e, d1, want, cnt_res [0:5];
     reg [7:0] kind, resp, ch, byt;
     reg [8*200-1:0] junk;
     real t0;
     task xact;                                   // e_* and x_* are set
         begin
-            if (kind != "I") begin
-                for (i = 0; i < n; i = i + 1) begin
-                    @(posedge clk); txbuf_we <= 1; txbuf_wa <= i; txbuf_wd <= e_data[i];
-                end
-                @(posedge clk); txbuf_we <= 0;
-            end
             e_armed = 1;
-            @(posedge clk); start <= 1;
-            @(posedge clk); start <= 0;
-            @(posedge clk);
-            while (!done) @(posedge clk);
-            @(posedge clk);
+            h_xfer;
             e_armed = 0;
             case (resp)
                 "A", "D": want = 0;
@@ -353,24 +441,22 @@ module tb;
                 "C": want = 4;
                 default: want = 5;
             endcase
-            cnt_res[result] = cnt_res[result] + 1;
-            if (result != want) begin
+            cnt_res[res_result] = cnt_res[res_result] + 1;
+            if (res_result != want) begin
                 bad = bad + 1;
-                $display("%0t ps transaction %0d (%c addr %0d ep %0d, device answers %c): result %0d, want %0d", $realtime, nx, kind, a, e, resp, result, want);
+                $display("%0t ps transaction %0d (%c addr %0d ep %0d, device answers %c): result %0d, want %0d", $realtime, nx, kind, a, e, resp, res_result, want);
             end else if (resp == "D") begin
-                if (rx_data1 != d1[0] || rx_len != n) begin
+                if (res_d1 != d1 || res_len != n) begin
                     bad = bad + 1;
-                    $display("%0t ps transaction %0d: IN got DATA%0d len %0d, want DATA%0d len %0d", $realtime, nx, rx_data1, rx_len, d1, n);
-                end else for (i = 0; i < n; i = i + 1) begin
-                    rxbuf_ra <= i; @(posedge clk); @(posedge clk);
-                    if (rxbuf_rd !== e_data[i]) begin
+                    $display("%0t ps transaction %0d: IN got DATA%0d len %0d, want DATA%0d len %0d", $realtime, nx, res_d1, res_len, d1, n);
+                end else for (i = 0; i < n; i = i + 1)
+                    if (res_data[i] !== e_data[i]) begin
                         bad = bad + 1;
-                        $display("%0t ps transaction %0d: IN byte %0d is %h, want %h", $realtime, nx, i, rxbuf_rd, e_data[i]);
+                        $display("%0t ps transaction %0d: IN byte %0d is %h, want %h", $realtime, nx, i, res_data[i], e_data[i]);
                         i = n;
                     end
-                end
             end
-            if (trace) $display("%0t ps %0d: %c addr %0d ep %0d n %0d resp %c -> result %0d", $realtime, nx, kind, a, e, n, resp, result);
+            if (trace) $display("%0t ps %0d: %c addr %0d ep %0d n %0d resp %c -> result %0d", $realtime, nx, kind, a, e, n, resp, res_result);
         end
     endtask
 
@@ -398,18 +484,21 @@ module tb;
             pu = 0; #(($urandom(seed) % 400 + 20) * 1000.0);
         end
         #(100.0e6);
-        if (conn) begin bad = bad + 1; $display("contact bounce taken for an attach"); end
+        h_conn;
+        if (res_conn) begin bad = bad + 1; $display("contact bounce taken for an attach"); end
         // attach, reset, SOF on
         #(50.0e6) pu = 1;
-        wait (conn);
-        if (conn_ls != (mode == 1)) begin bad = bad + 1; $display("speed detected wrong: conn_ls %b in mode %0d", conn_ls, mode); end
-        @(posedge clk) ctl_reset <= 1;
+        h_conn;
+        while (!res_conn) begin #(20.0e6); h_conn; end
+        if (res_conn_ls != (mode == 1)) begin bad = bad + 1; $display("speed detected wrong: conn_ls %b in mode %0d", res_conn_ls, mode); end
+        ctl_reset = 1; h_ctrl;
         #(300.0e6);
-        @(posedge clk) ctl_reset <= 0;
+        ctl_reset = 0; h_ctrl;
         #(30.0e6);
-        @(posedge clk) ctl_sof <= 1;
+        ctl_sof = 1; h_ctrl;
         #(2500.0e6);
-        if (!conn) begin bad = bad + 1; $display("device lost after the reset"); end
+        h_conn;
+        if (!res_conn) begin bad = bad + 1; $display("device lost after the reset"); end
         t0 = $realtime;
         x_devls = (mode == 2);
         r = $fscanf(fd, " %c", kind);
@@ -443,13 +532,15 @@ module tb;
         @(negedge h_oe); #(10.0e6);
         pu = 0; resync = 1;
         #(1300.0e6);
-        if (conn) begin bad = bad + 1; $display("unplugged device still shown as attached"); end
+        h_conn;
+        if (res_conn) begin bad = bad + 1; $display("unplugged device still shown as attached"); end
         i = nsof + nka;
         #(3000.0e6);
         if (nsof + nka != i) begin bad = bad + 1; $display("SOF / keep-alive sent with no device attached"); end
         pu = 1;
         #(1000.0e6);
-        if (!conn || conn_ls != (mode == 1)) begin bad = bad + 1; $display("re-attach not seen or wrong speed: conn %b conn_ls %b", conn, conn_ls); end
+        h_conn;
+        if (!res_conn || res_conn_ls != (mode == 1)) begin bad = bad + 1; $display("re-attach not seen or wrong speed: conn %b conn_ls %b", res_conn, res_conn_ls); end
         $display("RESULT mode %0d ppm %0d ta %0d..%0d seed %0d: %0d transactions, %0d wrong, %0d device-side errors; OK %0d NAK %0d STALL %0d TIMEOUT %0d ERROR %0d BABBLE %0d; SOF %0d keep-alive %0d; gaps (bit times): host data after token min %0.2f, ACK after data %0.2f..%0.2f",
             mode, ppm, tamin, tamax, seed0, nx, bad, derr, cnt_res[0], cnt_res[1], cnt_res[2], cnt_res[3], cnt_res[4], cnt_res[5],
             nsof, nka, gmin_hd, gmin_ack, gmax_ack);
