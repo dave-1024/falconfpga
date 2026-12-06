@@ -15,7 +15,9 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 ## Status (6 Dec 2026)
 
-Main now has laoo's **full-speed USB host with hub support** (PR 28): the first USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the second socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting: `place_option 3` in `build_falcon.tcl` (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is this build (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`). User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
+Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting: `place_option 3` in `build_falcon.tcl` (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is this build (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`). User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
+
+Just started work on the DSP (the DSP56001 sound and maths chip), as of 6 December 2026.
 
 Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
 off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
@@ -177,16 +179,15 @@ S8f scored 1954 on the same test.
 - Sound decisions (2 Dec 2026): analogue (I2S/headphone) output and 48 kHz resampling are parked
   (sound is HDMI only; revisit 48 kHz only if a display has problems). Next after the TRAKPLAY
   crash investigation: recording with a built-in test tone (500 Hz / 1 kHz, one per channel,
-  F12 option to swap left/right); the Tang Console has no audio input. The DSP is later and
-  separate. Record/ADC and the DSP port remain stubs for now.
+  F12 option to swap left/right); the Tang Console has no audio input. Record/ADC remains a stub for now.
 - Done (IDE1): Falcon IDE at `$F00000` (`falcon_ide.v`), EmuTOS + FAT image checked on the board.
   TOS 4.04 + HDX/AHDI/HDDRIVER is still to be tried. See [docs/IDE.md](docs/IDE.md).
 - Done (SCSI1b): Falcon SCSI-2 (NCR 5380 behind the DMA chip), up to seven disk images,
   SCSI IDs 0-6. EmuTOS + FAT image checked on the board (HDX / HDDRIVER pending).
   See [docs/SCSI.md](docs/SCSI.md) and [docs/SCSI_PLAN.md](docs/SCSI_PLAN.md).
-- Not yet: recording (planned as above), DSP 56001, Linux (the Atari
-  bootstrap starts, then returns to the TOS 4.04 desktop), the F12 menu's Reset option.
-  Analogue output is parked. The Falcon has no ACSI port.
+- Not yet: recording (planned as above), Linux (the Atari bootstrap starts, then returns
+  to the TOS 4.04 desktop), the F12 menu's Reset option. Analogue output is parked. The
+  Falcon has no ACSI port.
 
 The timing goal is the MC68030 manual's cycle counts against zero-wait-state memory. If a count cannot match
 exactly, slightly faster is better than slower. No Fmax chasing beyond keeping clk_cpu030 at or above 16 MHz.
@@ -201,7 +202,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   is in the helper. See [docs/USB.md](docs/USB.md) and [docs/USB_HOST.md](docs/USB_HOST.md).
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and a copy of STE DMA sound (unused; Falcon DMA is `hdl/peri/falcon_dmasnd.v`)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — the AE350 helper firmware source ("falcon3", Falcon-only), plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon3+usbh7", Falcon-only), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
   See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias, IDE, SCSI).
@@ -247,16 +248,15 @@ README, [What doesn't work (yet)](../README.md#what-doesnt-work-yet-and-whats-ne
 - Next: use the extra bandwidth for the heavier Videl modes (a 640-pixel 8-plane line needed 40 µs
   at 32 MHz, longer than one 31.8 µs HDMI line), and shorten the CPU's ST-RAM read further.
 
-**Register-driven picture geometry** (groundwork for overscan and custom resolutions): the scanout
-geometry is to come from the real Videl timing registers (HHT/HBB/HBE/HDB/HDE/HSS, VFT/VBB/VBE/VDB/VDE/VSS,
-VCO/VMODE, line width/offset), following Hybrid030 first and cross-checked against the AURA "Falcon Hardware
-Registers" document, instead of fixed per-mode values. The groundwork goes in now, with the standard modes.
-Overscan and custom-resolution tuning (games, demos, BlowUP / ScreenBlaster style modes) stays on the
-list. Today only VDB/VDE/VFT, VMODE bit 0, VWRAP and SPSHIFT are used; the beam timing is fixed per monitor
-type (see `docs/screen_modes_plan.md`).
+**Register-driven picture geometry** (done, in main): the picture is placed from the Videl
+border registers, and pictures too big for the 640×480 HDMI screen are shrunk to fit (very
+tall ones are still cropped). A true 800×600 HDMI output did not work on the board, so the
+HDMI picture stays 640×480. Leftover work: a few leftover pixels on the top HDMI line in
+some modes, and true-colour pictures 800 pixels wide, which are still cropped.
 
-**Falcon hardware still to add:** recording with a built-in test tone (see Sound below), then the
-DSP 56001. The Falcon has no ACSI port. Analogue output and 48 kHz resampling are parked
+**Falcon hardware still to add:** recording with a built-in test tone (see Sound below).
+Just started work on the DSP (the DSP56001 sound and maths chip), as of 6 December 2026.
+The Falcon has no ACSI port. Analogue output and 48 kHz resampling are parked
 (2 Dec 2026). YM2149 over HDMI is in YM1. DMA sound and the sound crossbar are in DMA1b
 (playback done). IDE is in IDE1 and SCSI-2 is in SCSI1b (EmuTOS tested; TOS 4.04 + HDX /
 HDDRIVER not yet).
@@ -300,7 +300,7 @@ ground to ground) with no RS-232 level-shifter chip, such as a MAX232, which wou
   test tone on the record path (500 Hz on one channel, 1 kHz on the other, with an F12 menu
   option to swap left/right), because the Tang Console has no audio input (a real input would
   need an add-on such as a Pmod). That lets a record-then-playback check prove the path works,
-  and keeps software that uses recording from hanging. The DSP is separate work, for later.
+  and keeps software that uses recording from hanging.
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`),
 falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26), falcon2 (IDE image

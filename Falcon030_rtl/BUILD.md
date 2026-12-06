@@ -9,11 +9,13 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (2 Dec 2026):** building from `main` makes the **DMA1b** bitstream (YM2149 and
-> Falcon DMA sound over HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all
-> standard screen modes, SD write fix, CPU timing fixes, clk_cpu030 **16.056 MHz**). Keep the
-> bitstream end below `0x500000`; DMA1b ends at `0x0497A00`. A ready-to-flash copy is in
-> [`falcon_built/`](../falcon_built/).
+> **What you get (6 Dec 2026):** building from `main` makes the **USB1** bitstream: the new
+> full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
+> original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
+> HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
+> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.65 MHz**. Keep the
+> bitstream end below `0x500000`; this core ends at about `0x498000`. The matching helper is
+> **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
 "This is not a product" in the main [README](../README.md) before you buy anything.
@@ -41,8 +43,8 @@ Project overview: the top [README](../README.md). Technical status:
 2. **Gowin Programmer** (`programmer_cli`), which comes with Gowin EDA.
 3. **git**, to download the code.
 4. Your own **TOS 4.04** image (512 KB). Atari TOS is not in this repository.
-5. To build the **helper** firmware ("falcon3", the Falcon-only helper; needed once if your board
-   still has an older helper, otherwise optional):
+5. To build the **helper** firmware (**falcon3+usbh7**, the Falcon-only helper; needed if your
+   board still has an older helper, and required together with this core for the left USB socket):
    - The **Andes AST v5.1.1** toolchain (`nds32le-elf-newlib-v5`), from GitHub
      `andestech/Andes-Development-Kit`, release `ast-v5_1_1-release-linux`.
      A normal RISC-V compiler will **not** do instead.
@@ -114,25 +116,24 @@ Use Gowin V1.9.12.03 only. The build takes around 15 to 40 minutes. The output f
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
 fails, do not flash the result. Which placement setting meets the timing changes from one
 source change to the next: try another value of `set_option -place_option` in
-`build_falcon.tcl` (0, 1, 2 or 3; it is 0 since 6 Dec 2026) and build again. What was tried is
-in [docs/USB_HOST.md](docs/USB_HOST.md), "Timing".
+`build_falcon.tcl` (0, 1, 2 or 3; it is **3** on current main, which gives 16.65 MHz on Gowin
+V1.9.12.03) and build again. What was tried is in [docs/USB_HOST.md](docs/USB_HOST.md), "Timing".
 
 ---
 
 ## 4. Build the helper (optional)
 
 The helper is a small program that lives on the board. It looks after the SD card, floppy
-images, hard-disk images, USB keyboard and mouse, and the F12 on-screen menu. The current helper
-is **falcon3** (3 Dec 2026, Falcon-only; it keeps the console commands to hold and release the
-left mouse button, the fix from the FPGA-Companion project so floppy images that are split into
-many pieces on the card still mount reliably, IDE image mount, `mount tos`, and `zfill`, and
-adds SCSI image mount for IDs 0 to 6). If your board has an older helper, build and flash
-falcon3 once. The F12 menu itself needs a core from 30 Nov 2026 or later; IDE and SCSI need
-this helper and the SCSI1b core.
-
-Since 6 Dec 2026 the helper also holds the USB host for hubs, full-speed devices and gamepads
-(it identifies itself as **falcon3+usbh7**). That needs this helper **and** the core from the
-same tree: build and flash both. The USB code it uses (TinyUSB) is in the repository, under
+images, hard-disk images, USB keyboards, mice and gamepads, and the F12 on-screen menu. The
+current helper is **falcon3+usbh7** (6 Dec 2026, Falcon-only). It keeps the earlier falcon3
+features (console commands to hold and release the left mouse button, the fix from the
+FPGA-Companion project so floppy images that are split into many pieces on the card still
+mount reliably, IDE and SCSI image mount, `mount tos`, and `zfill`) and adds the USB host
+for hubs, full-speed devices and gamepads. It identifies itself on its console as
+`falcon3+usbh7`. **The core and the helper must be updated together.** A new core with an
+older helper leaves the left USB socket dead; a new helper with an older core says
+`USB host: this core has no host engine` and behaves like the old helper. The F12 menu
+needs a core from 30 Nov 2026 or later. The USB code (TinyUSB) is in the repository, under
 `helper/tinyusb/`; there is nothing extra to download. What to plug in where:
 [docs/USB.md](docs/USB.md).
 
@@ -275,7 +276,7 @@ overwrite other images already on the card.
 ## 7. First boot
 
 1. Put the SD card in the board, connect HDMI, keyboard and mouse, and power on. A hub, a
-   wireless dongle or a gamepad must go in the **first** USB-A socket; the second one takes
+   wireless dongle or a gamepad must go in the **left** USB-A socket; the **right** one takes
    one low-speed keyboard or mouse ([docs/USB.md](docs/USB.md)).
 2. You should get a picture at 640x480, and after TOS has been copied from the card, the GEM
    desktop. The first boot can take a little while.
@@ -298,7 +299,7 @@ in the F12 menu, or put `var A=0` in `falcon.ini`.
 - **"Can't find SPI flash":** power-cycle and try again. Never bulk-erase.
 - **TOS never starts:** check that `TOS404.IMG` is in the root of the SD card and that
   `falcon.ini` contains `drive4=/sd/TOS404.IMG`.
-- **A keyboard, mouse or gamepad does nothing:** try the other USB-A socket, then see
+- **A keyboard, mouse or gamepad does nothing:** try the **left** USB-A socket first (hubs, dongles and full-speed devices only work there), then see
   [docs/USB.md](docs/USB.md), "If a device does not work" (the helper console command `uh`
   shows what the USB host sees).
 - **Helper console has gone after a flash (Linux):** `sudo modprobe ftdi_sio`. The port

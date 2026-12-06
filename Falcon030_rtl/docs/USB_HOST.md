@@ -2,19 +2,23 @@
 
 This is the design and work record. What to plug in where, for users: [USB.md](USB.md).
 
-Status on 6 Dec 2026, branch `usb-fs-host` (from `fix-usb-rx-sync`). Keyboards, mice and a
-pad behind a USB 2.0 hub drive the Falcon on the board, from a build that meets timing (see
-[Timing](#timing)). **In the board's flash since 6 Dec 2026.**
+Status on 6 Dec 2026: this host is in **main** (merged from `usb-fs-host`) and in the
+ready-to-flash USB1 zip. Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
+the board, from a build that meets timing (see [Timing](#timing)). **In the board's flash
+since 6 Dec 2026.** Build and flash from **main** only.
+
+The **left** USB-A port (`usb1`, pins H13/G13) is the new host. The **right** port (`usb2`,
+M15/M16) keeps nand2mario's original low-speed core (`usb_hid_host.v`).
 
 Commits: `3f2afd5` engine in simulation, `cf1935d` engine on the board, `de895dd` host stack
-in the helper, `6bf02f2` retry, log, joystick tester; then the receiver fix with
-`place_option 0`.
+in the helper, `6bf02f2` retry, log, joystick tester; then the receiver fix, and the merge
+to main with `place_option 3` on Gowin V1.9.12.03.
 
 ## What it is
 
-The first USB-A port (`usb1`, pins H13/G13) is a USB 1.1 host for low- and full-speed
-devices, directly or behind hubs. The second port (`usb2`, M15/M16) keeps the old
-low-speed core (`usb_hid_host.v`), so a low-speed keyboard there works as before.
+The left USB-A port is a USB 1.1 host for low- and full-speed devices, directly or behind
+hubs. The right port keeps the old low-speed core, so a low-speed keyboard there works as
+before.
 
 | Layer | Where | What it does |
 |---|---|---|
@@ -109,14 +113,17 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
 
 ## Timing
 
-With `place_option 3`, the project's setting until now, builds with the new host miss the
-`clk_cpu030` floor of 16 MHz (14.15 to 14.38 MHz; Gowin Education V1.9.11.03, the only
-version that works on the development Mac; upstream builds with V1.9.12.03, not tried).
-`build_falcon.tcl` now has **`place_option 0`**: with the present source that gives
-**16.99 MHz, no negative slack on any clock** (the last build before the host, `080b1ae`,
-had 16.56 MHz).
+On Gowin **V1.9.12.03** (the version this project builds with), current **main** uses
+**`place_option 3`**. That meets timing: `clk_cpu030` **16.65 MHz**, no negative slack on
+any clock, and was board-booted. `build_falcon.tcl` has this setting. After a change of the
+RTL, check the timing report; if `clk_cpu030` is short of 16 MHz, try another
+`place_option` (0, 1, 2 or 3) and build again.
 
-What the search showed (same tool; source `de895dd`, and the same with the receiver fix):
+The notes below are the earlier search, mostly on Gowin Education **V1.9.11.03**, where
+`place_option 3` missed the floor and `place_option 0` was used instead. Those numbers do
+not apply to the V1.9.12.03 build on main.
+
+What the V1.9.11.03 search showed (source `de895dd`, and the same with the receiver fix):
 
 | Variant | `de895dd` | with the receiver fix |
 |---|---|---|

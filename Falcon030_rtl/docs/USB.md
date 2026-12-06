@@ -5,15 +5,14 @@ not the same any more:
 
 | Socket | What you can plug in |
 |---|---|
-| **First** (`usb1`) | A keyboard, a mouse or a gamepad, low speed or full speed, **or a USB hub** with several of them. Wireless dongles work, and so do dongles that are a keyboard and a mouse at once. |
-| **Second** (`usb2`) | One low-speed keyboard or mouse, as before. No hub, no full-speed devices. |
+| **Left** (`usb1`) | A keyboard, a mouse or a gamepad, low speed or full speed, **or a USB hub** with several of them. This is the new full-speed host (TinyUSB, written by laoo). Wireless dongles work, and so do dongles that are a keyboard and a mouse at once. A bus-powered hub (one with no power supply of its own) has also been used successfully in short tests. |
+| **Right** (`usb2`) | One low-speed keyboard or mouse, as before (nand2mario's original host). No hub, no full-speed devices. |
 
 Most cheap wired keyboards and mice are low speed. Wireless dongles, gaming keyboards and
 gamepads are usually full speed: before this change the core did not see them at all.
 
-Which socket is the first one: the board file this core's pins come from calls it "the left
-one". If you are not sure, plug a hub or a dongle in: it only works in the first socket. The
-helper console also tells you (see [If a device does not work](#if-a-device-does-not-work)).
+If you are not sure which socket is which, plug a hub or a dongle in: it only works in the
+**left** socket. The helper console also tells you (see [If a device does not work](#if-a-device-does-not-work)).
 
 ## What you need
 
@@ -21,9 +20,9 @@ helper console also tells you (see [If a device does not work](#if-a-device-does
   goes with it. The helper prints its name on its console when it starts:
   `FPGA-Companion for the AE350 (falcon3+usbh7, ...)` or later. How to build and flash both
   is in [../BUILD.md](../BUILD.md).
-- The two must match for the first socket to work. A new helper with an older core says
+- The two must match for the left socket to work. A new helper with an older core says
   `USB host: this core has no host engine` and behaves like the old helper. A new core with
-  an older helper leaves the first socket dead; the second one still works.
+  an older helper leaves the left socket dead; the right one still works.
 
 ## Keyboards and mice
 
@@ -79,7 +78,7 @@ Use a hub with its own power supply if you connect more than two or three things
   port is a host for input devices only.
 - **High-speed-only devices.** The port runs at full speed (12 Mbit/s). Keyboards, mice and
   gamepads do not need more; a USB 2.0 hub switches down by itself.
-- **A hub or a full-speed device in the second socket.**
+- **A hub or a full-speed device in the right socket.**
 - Old USB 1.1 hubs have not been tried.
 
 ## Devices that were tried
@@ -107,7 +106,7 @@ the useful thing to report, whether it works or not.
 The helper has a text console on the board's USB serial port (115200 8N1; see
 [../BUILD.md](../BUILD.md), "First boot"). Two commands show what the USB host sees:
 
-- **`uh`** prints whether something is attached to the first socket, the list of devices with
+- **`uh`** prints whether something is attached to the left socket, the list of devices with
   their USB IDs and what each was recognised as (keyboard, mouse, joystick), how many reports
   each has sent, and a count of failed transfers. A report counter that goes up when you
   move the mouse or press a key means the device reaches the helper.
@@ -116,7 +115,7 @@ The helper has a text console on the board's USB serial port (115200 8N1; see
 
 What to look at:
 
-- `uh` says **`no device`** with something plugged in: it is in the second socket, or the
+- `uh` says **`no device`** with something plugged in: it is in the right socket, or the
   cable or the hub has no contact.
 - The device is listed, but every one of its interfaces is **`none`**: it is not a keyboard,
   mouse or gamepad the helper understands. (One `none` next to a `keyboard` or a `mouse` is

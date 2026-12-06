@@ -13,21 +13,23 @@ before you buy any hardware because of this repository. Please also read the [Cr
 this work stands on cores and tools written by other people.
 
 **Where it stands (6 Dec 2026).** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
-and HDMI video work, and the left USB socket now takes **USB hubs, wireless dongles, full-speed
-keyboards and mice, and gamepads** (new, written by laoo), and the on-screen menu appears when you press **F12** (its Reset option does
-not work yet). All the standard Falcon screen modes work, including a true-colour GEM desktop.
-Screen modes that games and demos set up themselves (overscan and custom sizes) are now placed on
-the HDMI picture the way a real Falcon places them, and a picture too big for the screen is
-shrunk to fit it. This also fixed the **flickering logo in Llamazap**.
+and HDMI video work. The **left** USB socket is a new full-speed USB host with hub support (written
+by **laoo**): it takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads.
+The **right** socket keeps the original low-speed host (one keyboard or mouse, no hub). This needs
+the matching helper, **falcon3+usbh7**. The on-screen menu appears when you press **F12** (its
+Reset option does not work yet). All the standard Falcon screen modes work, including a true-colour
+GEM desktop. Screen modes that games and demos set up themselves (overscan and custom sizes) are
+now placed on the HDMI picture the way a real Falcon places them, and a picture too big for the
+screen is shrunk to fit it. This also fixed the **flickering logo in Llamazap**.
 **YM2149 sound** and the Falcon's own **DMA sound** (with the sound crossbar) play over HDMI, and
 sound is on by default. EmuTOS and FreeMiNT also boot, and FreeMiNT with the TeraDesk desktop runs
-from an IDE hard-disk image. New in this version: an **optional, experimental 16 MB of TT-RAM**
-(off unless you switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a
-fix for the occasional **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench
-run, as do period programs such as Treasure Island Dizzy (through GameX) and Paula 2.5.
-The processor runs at 16 MHz (the current build measures 16.655 MHz, which we keep at or above 16 MHz).
-**IDE** and **SCSI-2** hard disks work with EmuTOS and a FAT image on the SD card (checked on the
-board). TOS 4.04 + HDX / HDDRIVER has not been tried yet. The DSP chip is not ready yet.
+from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RAM** (off unless you
+switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
+**crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
+programs such as Treasure Island Dizzy (through GameX) and Paula 2.5. The processor runs at 16 MHz
+(the current build measures 16.65 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
+hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
+HDDRIVER has not been tried yet.
 
 **[Download a ready-to-flash build](falcon_built/)** — the USB1 bitstream, the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
@@ -54,12 +56,12 @@ together: flash both. To build it yourself, build from **main** (see
 
 The Falcon core's GEM desktop, running in 320×200 true colour (65,536 colours), with a window
 showing a colour grid. Taken from the HDMI output on 2 December 2026. This first appeared on the
-SD1 build and looks the same on later builds, including SCSI1b.
+SD1 build and looks the same on later builds, including the current one.
 
 ![Treasure Island Dizzy (Codemasters, 1989) running via GameX](docs/img/dizzy_gamex.png)
 
 Treasure Island Dizzy (Codemasters, 1989), running via GameX on the core. Taken from the HDMI
-output on 2 December 2026, on the flashed DMA1b build (the same sound path is in SCSI1b).
+output on 2 December 2026 (YM2149 and DMA sound over HDMI, still in the current build).
 
 ![Spot check of the standard screen modes on the Falcon core (RGB and VGA)](docs/img/screen_modes_M1f.png)
 
@@ -108,18 +110,19 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   the SD card. The menu's Reset option does not work yet.
 - **USB hubs, full-speed devices and gamepads** (new, 6 Dec 2026, written by **laoo**). The **left**
   USB-A socket is a new full-speed USB host: it takes keyboards, mice, wireless dongles (including
-  keyboard-and-mouse combo dongles) and gamepads, directly or through a USB hub. A hub with no power
-  supply of its own worked in testing, and so did cheap wired keyboards and mice. Several keyboards and
-  mice can be used at once. The first gamepad is the joystick in port 1. The **right** socket keeps
-  the original low-speed host (one keyboard or mouse, no hub). USB memory sticks and other non-input
-  devices are not supported. **The core and the helper must be updated together**: a new core with an
-  old helper leaves the left socket dead. Which devices have been tried, and what to do if one does
-  not work: [Using USB keyboards, mice and gamepads](Falcon030_rtl/docs/USB.md). Short test runs
-  only so far, no long run.
-- A **Falcon-only helper** ("falcon3"), the small program that looks after the SD card, the menu
-  and the keyboard. Floppy images that are split into many pieces on the card still mount reliably
-  (a fix taken from the FPGA-Companion project). It can also attach a hard-disk image to the IDE
-  port or to the SCSI-2 port (up to seven SCSI disks, IDs 0 to 6).
+  keyboard-and-mouse combo dongles) and gamepads, directly or through a USB hub. A bus-powered hub
+  (one with no power supply of its own) has also been used successfully in short tests, and so have
+  cheap wired keyboards and mice. Several keyboards and mice can be used at once. The first gamepad
+  is the joystick in port 1. The **right** socket keeps the original low-speed host (one keyboard or
+  mouse, no hub). USB memory sticks and other non-input devices are not supported. **The core and
+  the helper must be updated together**: a new core with an old helper leaves the left socket dead.
+  Which devices have been tried, and what to do if one does not work:
+  [Using USB keyboards, mice and gamepads](Falcon030_rtl/docs/USB.md). Short test runs only so far,
+  no long run.
+- A **Falcon-only helper** (**falcon3+usbh7**), the small program that looks after the SD card, the
+  menu, and USB keyboards, mice and gamepads. Floppy images that are split into many pieces on the
+  card still mount reliably (a fix taken from the FPGA-Companion project). It can also attach a
+  hard-disk image to the IDE port or to the SCSI-2 port (up to seven SCSI disks, IDs 0 to 6).
 - **HDMI** picture at 640x480, 60 times a second, so ordinary monitors can display it. The core
   can run in Falcon **VGA 60 Hz** or **RGB 50 Hz** timing. You can switch from the on-screen menu
   (Settings > Monitor). An occasional torn frame is accepted.
@@ -170,7 +173,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
 - **GEMBENCH** and **FrontBench** both run. Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
-  (checked on the board on DMA1b; still in SCSI1b).
+  (checked on the board).
 
 ### Fixed recently
 
@@ -204,17 +207,21 @@ This is a map of the work, not a timetable.
 
 ### In progress
 
-None of these is in main yet unless it says so. Some have passed board tests in short runs; none
-has had a long run.
+None of these is in main yet unless it says so. Where a board test is mentioned, it has been a
+short run only.
 
+- **The DSP (DSP56001).** Just started work on the DSP, the Falcon's sound and maths chip, as of
+  6 December 2026.
 - **A real 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture.
   They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
   Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
   every mode stays at 640×480. A true-colour picture 800 pixels wide is also still too much work
   for the video loader, so those stay cropped.
-- **A joypad port for a USB gamepad.** The Falcon's two joypad ports, as used by Jaguar-style pads
-  (games such as Llamazap), are being driven from a normal USB gamepad: d-pad, A, B, C, Option and
-  Pause. It passes simulation. It has not been tried on the board or played yet.
+- **The Falcon's Jaguar-style joypad ports.** A USB gamepad already works as the ordinary joystick
+  in port 1 (see [the USB guide](Falcon030_rtl/docs/USB.md)). The Falcon's two enhanced joypad
+  ports, as used by Jaguar-style pads (games such as Llamazap), are being driven from a normal USB
+  gamepad: d-pad, A, B, C, Option and Pause. That part passes simulation. It has not been tried on
+  the board or played yet.
 - **HDX / HDDRIVER test** on TOS 4.04, for both **IDE** and **SCSI**, to confirm that original
   Atari hard-disk tools work with the new ports (drive names are settable in `falcon.ini`).
 - **TT-RAM follow-up.** Testing the three AUTO-folder tools together under TOS 4.04 on the Falcon
@@ -231,8 +238,7 @@ has had a long run.
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
 worth revisiting if a display has problems.
 
-The Falcon's **DSP** is later (only a placeholder is there). The Falcon has no ACSI port
-(that was an ST interface).
+The Falcon has no ACSI port (that was an ST interface).
 
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos
@@ -313,6 +319,7 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
 - **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide
 - **Ha Thach** and the TinyUSB contributors: TinyUSB (MIT licence), the USB host stack inside the helper
+- **nand2mario**, based on work by **hi631**: usb_hid_host, the original low-speed USB host that still runs the right USB socket
 - **György Szombathelyi** (gyurco) and the MiSTery authors: the STE FPGA core the Nano ports come from
 - **José Tejada** (jotego): JT49, the YM2149 sound chip
 - **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder

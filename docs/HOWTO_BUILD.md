@@ -6,10 +6,11 @@ branches are in-flight development and are not for building.
 
 Build with Gowin EDA **V1.9.12.03** only (see the warning in that guide). TOS 4.04
 is loaded from the SD card, not from flash. Flash the core at address 0 and the
-helper (falcon1c) at 0x600000. Never touch the BL616, and do not use a bulk erase.
+helper (**falcon3+usbh7**) at 0x600000. The core and the helper must be updated
+together. Never touch the BL616, and do not use a bulk erase.
 
 Overview and current status: the top [`README.md`](../README.md). A ready-to-flash
-DMA1b build is in [`falcon_built/`](../falcon_built/).
+USB1 build is in [`falcon_built/`](../falcon_built/).
 
 The older step-by-step guide for the retired ST/STE 68030 core is kept as a record
 at [`history/HOWTO_BUILD_ST_retired.md`](history/HOWTO_BUILD_ST_retired.md).

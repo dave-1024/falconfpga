@@ -16,6 +16,7 @@ David’s original files are **GPL-3.0-or-later**. See `LICENSE-ORIGINAL.md`.
 | `Atarist_030_wip/` | MiSTeryNano + wf68k30L + TF534-style bridge | Mixed; see `Atarist_030_wip/LICENSE-NOTES.md` |
 | `Falcon030_rtl/` | MiSTeryNano-derived peripherals, wf68k30L, FPGA-Companion helper, Falcon-native RTL | Mixed; the CPU is CERN OHL v1.2 (VHDL headers). Helper and many peripherals follow the same map as `Atarist_030_wip/LICENSE-NOTES.md`. Falcon-native RTL is GPL-3.0-or-later unless a file header says otherwise |
 | `Falcon030_rtl/helper/tinyusb/` | [TinyUSB](https://github.com/hathach/tinyusb) 0.21.0, Ha Thach and contributors (USB host stack of the helper, unchanged) | **MIT** — `Falcon030_rtl/helper/tinyusb/LICENSE` |
+| `Falcon030_rtl/hdl/tang/console138k/usb_hid_host.v` | [nand2mario/usb_hid_host](https://github.com/nand2mario/usb_hid_host) (nand2mario, based on work by hi631); the low-speed host on the right USB socket | **Apache-2.0** (upstream `LICENSE`). The copy in this tree carries the upstream author header |
 | TF534 files, if copied later | Stephen J. Leary | **GPL-2** — keep that `LICENSE` |
 
 ## Not in this repository

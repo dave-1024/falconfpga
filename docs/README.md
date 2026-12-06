@@ -3,10 +3,10 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash SCSI1b build is in
-[`falcon_built/`](../falcon_built/). The previous ST-era front page, including its screenshots, is
-kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon core got here:
-[FALCON_HISTORY.md](FALCON_HISTORY.md).
+in-flight development and are not for building. A ready-to-flash USB1 build (with the
+falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
+including its screenshots, is kept as [README_ST_core_archive.md](README_ST_core_archive.md). How
+the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
 
 ## Using and building
 - [HOWTO_BUILD.md](HOWTO_BUILD.md): short pointer to the Falcon build guide on `main`. The retired
@@ -17,13 +17,16 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current flash: Falcon build **TT8c** (TT-RAM, experimental and off by default), helper **falcon3**,
-  clk_cpu030 16.655 MHz: YM2149 and DMA sound over HDMI (without the old crackle), the sound crossbar,
-  IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX / HDDRIVER not yet), FreeMiNT with
-  XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in DDR3, all standard screen
-  modes and the SD write fix. The ready-made zip in [`falcon_built/`](../falcon_built/) is still the
-  earlier SCSI1b build; build from main for TT-RAM. See the top [README](../README.md) and the
-  [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
+- Current on main: Falcon build **USB1**, helper **falcon3+usbh7**, clk_cpu030 16.65 MHz. The left
+  USB socket is the new full-speed host with hub support; the right socket keeps the original
+  low-speed host. The core and the helper must be updated together. Also in this build: optional
+  experimental 16 MB TT-RAM (off by default), YM2149 and DMA sound over HDMI (without the old
+  crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX /
+  HDDRIVER not yet), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture
+  buffer in DDR3, all standard screen modes and the SD write fix. The ready-to-flash zip in
+  [`falcon_built/`](../falcon_built/) is this USB1 pair. See the top [README](../README.md), the
+  [USB](../Falcon030_rtl/docs/USB.md), [IDE](../Falcon030_rtl/docs/IDE.md) and
+  [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
   items that still apply to the Falcon are also listed on the root README.
 - [../Falcon030_rtl/README.md](../Falcon030_rtl/README.md):
@@ -31,10 +34,12 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 - [../Atarist_030_wip/README.md](../Atarist_030_wip/README.md): status of the retired ST core.
 
 ## Work in progress
-- Current Falcon work and what's next (a real 800×600 HDMI output, a USB-gamepad joypad port, HDX test): top [README](../README.md).
+- Current Falcon work and what's next (just started work on the DSP, a real 800×600 HDMI output,
+  the Falcon's Jaguar-style joypad ports, HDX test): top [README](../README.md).
 - [../Atarist_030_wip/docs/TODO.md](../Atarist_030_wip/docs/TODO.md): ST-era open work, in order
   (historical; the ST core is retired for now).
-- [../CONTEXT.md](../CONTEXT.md): current engineering state. The older [../handoff/CONTEXT.md](../handoff/CONTEXT.md) is a historic ST-era record.
+- Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and
+  [`../handoff/`](../handoff/). They are not a user guide.
 - PMMU (done 31 Oct 2026, on the ST test bed): [PMMU_DESIGN.md](PMMU_DESIGN.md), [PMMU_TESTING.md](PMMU_TESTING.md), [PMMU_PROGRESS.md](PMMU_PROGRESS.md).
 - [../Falcon030_rtl/docs/FALCON_LESSONS.md](../Falcon030_rtl/docs/FALCON_LESSONS.md): living Falcon lessons and bugs found.
 - [FALCON_LESSONS.md](FALCON_LESSONS.md): short historical file of pad-timing lessons from the PMMU/FreeMiNT work (F70, F102-F104, F112, F116, F121).
@@ -60,8 +65,9 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 ## Helper (AE350) and debugging
 - [ST_HELPER.md](../Atarist_030_wip/docs/ST_HELPER.md), [../Falcon030_rtl/helper/README.md](../Falcon030_rtl/helper/README.md),
   [notes/SPI_SDC.md](../Atarist_030_wip/docs/notes/SPI_SDC.md).
-- The helper source is `Falcon030_rtl/helper/` (helper "falcon3", 3 Dec 2026). The old ST helper copy in
-  `Atarist_030_wip/helper_fw/` was removed; it is still in the git history (before merge 99d292b).
+- The helper source is `Falcon030_rtl/helper/` (helper **falcon3+usbh7**, 6 Dec 2026). The old ST
+  helper copy in `Atarist_030_wip/helper_fw/` was removed; it is still in the git history (before
+  merge 99d292b).
 - [SD_WRITE_DEBUG.md](../Atarist_030_wip/docs/SD_WRITE_DEBUG.md), [DIAG_OVERLAY.md](../Atarist_030_wip/docs/DIAG_OVERLAY.md), [notes/DEBUG2.md](../Atarist_030_wip/docs/notes/DEBUG2.md).
 
 ## History and reference

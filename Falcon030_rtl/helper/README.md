@@ -1,11 +1,12 @@
 # AE350 helper firmware
 
-> **falcon3** (3 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
-> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It keeps **falcon2**'s IDE image
+> **falcon3+usbh7** (6 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
+> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
+> matching core (USB1 / current main). It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
 > mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
-> SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**). It was preceded by **falcon2**
-> (3 Dec 2026), **falcon1c** (2 Dec 2026), **falcon1b** (2 Dec 2026, 08:39:00), **falcon1** (30 Nov 2026) and
-> `osd3` (15 Oct 2026). Since 6 Dec 2026 it also holds the USB host stack (**falcon3+usbh7**, see below).
+> the USB host stack for hubs, full-speed devices and gamepads on the **left** USB socket (see below).
+> It was preceded by **falcon3** (3 Dec 2026), **falcon2** (3 Dec 2026), **falcon1c** (2 Dec 2026),
+> **falcon1b** (2 Dec 2026, 08:39:00), **falcon1** (30 Nov 2026) and `osd3` (15 Oct 2026).
 > Step-by-step build and flash, including `FALCON_TC` /
 > `FALCON_SDK`: [BUILD.md](../BUILD.md). IDE use: [docs/IDE.md](../docs/IDE.md). SCSI use:
 > [docs/SCSI.md](../docs/SCSI.md).
@@ -70,8 +71,8 @@ JTAG/serial bridge and is never reflashed.
   (the flashed image is `falcon3, Dec  3 2026 07:14:22`).
 
 ## falcon3+usbh changes (6 Dec 2026)
-- **USB host with hubs.** The first USB-A socket is now a low- and full-speed USB host: keyboards, mice and
-  gamepads, directly or through USB 2.0 hubs. The core does one USB transaction at a time (`hdl/usbh`); the
+- **USB host with hubs.** The **left** USB-A socket is now a low- and full-speed USB host: keyboards, mice and
+  gamepads, directly or through USB 2.0 hubs. The **right** socket keeps the original low-speed host. The core does one USB transaction at a time (`hdl/usbh`); the
   helper runs the host stack, **TinyUSB** 0.21.0 (`tinyusb/`, unchanged, MIT), with a host controller driver for
   that engine (`src/ae350/hcd_usbh.c`) and the glue to FPGA-Companion's own `hid.c` / `hidparser.c`
   (`src/ae350/usbh_hid.c`). Keys, mouse movement and the joystick reach the core the way they did before.
@@ -116,7 +117,7 @@ JTAG/serial bridge and is never reflashed.
 
 Both make `Falcon030_rtl/helper/companion/output/helper_companion.bin` and print its SHA-256 and size. If you see
 **"WARNING: no .bootloader section. Do not flash."**, do not flash that file. Every build has a different
-checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon3, <date>)`
+checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon3+usbh7, <date>)`
 on its console when it starts.
 
 **3. Flash** (from the Gowin Programmer folder; find `LOC` with `./programmer_cli --scan-cables` first):

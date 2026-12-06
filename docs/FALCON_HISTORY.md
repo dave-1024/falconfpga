@@ -80,8 +80,11 @@ assistant.
   in `Falcon030_rtl/helper/`. The BL616 stays the USB JTAG/serial bridge and is never reflashed.
 - Flash map for the **Falcon** core: the FPGA design goes at address 0. TOS 4.04 comes from the SD
   card. The helper already on the board sits at 0x600000. See the
-  [build guide](../Falcon030_rtl/BUILD.md). Current flash is **DMA1b** (ends at `0x0497A00`, must stay
-  below `0x500000`) and helper **falcon1c**.
+  [build guide](../Falcon030_rtl/BUILD.md). Those mid-December flash addresses still apply in
+  principle (the core must end below `0x500000`). The current ready-to-flash pair is **USB1**
+  with helper **falcon3+usbh7**; see the [front page](../README.md) and
+  [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
+  at `0x0497A00`, and helper **falcon1c**.)
 - Flash map for the retired **ST** core: FPGA design at 0, TOS at 0x500000, helper at 0x600000.
 
 ## SOM DDR3 faults
@@ -137,7 +140,7 @@ lastcount, 1963.
 ## What was finished on the way (1–2 Dec 2026)
 
 This list used to sit under “Work in progress” on the front page once the work had already landed.
-It is all in the current DMA1b build unless noted.
+It is all in DMA1b and later builds, including the current one, unless noted.
 
 - **DDR3 frame buffer (F1b).** The GEM desktop, TOS alert boxes and FrontBench all display through
   it, with FrontBench's logo split correct. On-chip picture memory went from 185 blocks to 64 of 340.
@@ -153,11 +156,11 @@ It is all in the current DMA1b build unless noted.
 - **All the standard RGB and VGA screen modes** (M1b to M1f): 2/4/16/256 colours, 16-bit true colour,
   interlaced 400-line modes, ST low / medium / high, on both monitor settings. Fixed on the way: wrong
   height of interlaced modes, the VGA setting showing a stale picture, and the line-doubled 240-line VGA
-  modes showing every second row wrong. First flashed in M1f, still in DMA1b.
+  modes showing every second row wrong. First flashed in M1f, still in later builds.
 - **Processor timing fixes (F1b, M1e):** one slow path inside the processor core that got worse when
   the DDR3 picture buffer was added was fixed, and a second slow path that appeared with the faster
   screen reads was removed in M1e. The processor clock stays above the 16 MHz floor (17.35 MHz in F1b,
-  16.3 MHz in M1f, **16.056 MHz** in the current DMA1b build), and every instruction still takes
+  16.3 MHz in M1f, **16.056 MHz** in DMA1b), and every instruction still takes
   exactly the same number of clock ticks as before, MOVEM included. The fix is in the WF68K30L core.
 - **DDR3 write-port workaround:** two dummy words first, about 90 MB/s writes, even while reads run
   at the same time (see [SOM DDR3 faults](#som-ddr3-faults) above).
@@ -171,7 +174,7 @@ It is all in the current DMA1b build unless noted.
 - **YM2149 sound over HDMI** (YM1): JT49 at the usual $FF8800 ports, with the Sound out Off / HDMI
   switch. Checked on the board with a test tune and with FrontBench (Sound out Off still gives a
   normal DVI picture).
-- **Helper falcon1c:** the fragmented-image fix from FPGA-Companion, still the helper in flash.
+- **Helper falcon1c:** the fragmented-image fix from FPGA-Companion, then the helper in flash (later replaced by falcon3 and falcon3+usbh7).
 - **DMA sound and the sound crossbar** (DMA1b): see
   [Falcon030_rtl/docs/DMA_SOUND_PLAN.md](../Falcon030_rtl/docs/DMA_SOUND_PLAN.md). An earlier report
   of gaps in the sound was a fault in the recording script, not in the core.
