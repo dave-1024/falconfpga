@@ -538,6 +538,12 @@ module dsp56_core #(
         end
         endcase end endtask
 
+    // pass 39 step 8 (timing): wr24 without the stack destinations SP/SSH/SSL (6'h3B-3D), for the register-to-register
+    // and bit-op destinations whose stack side is done from the rrq_* flags registered at icyc_pre. Passing 6'h00 into
+    // wr24 left the c_rrdst == SP/SSH decode in the SP cone (synthesis cannot see that the mask covers it).
+    task wr24ns; input [5:0] c; input [23:0] v; begin
+        if (c != 6'h3B && c != 6'h3C && c != 6'h3D) wr24(c, v); end endtask
+
     // ---------------------------------------------------------------- memories
     function isint; input [1:0] s; input [15:0] ad; begin
         case (s)
@@ -906,7 +912,18 @@ module dsp56_core #(
 `ifndef DSP56_SYN
                 if (c_rr && c_bop != 2'd3 && rr_bm !== bitmod(rv, c_bop, c_bno)) begin dbg_ill_t0 = 1'b1; $display("P29 RRBM MISMATCH t=%0t", $time); end
 `endif
-                if (c_rr && c_bop != 2'd3) wr24(c_rrdst, rr_bm);
+                // pass 39 step 8: stack destination of a register bit op from the registered rrq_* flags (same effect
+                // as wr24: SP = value, SSH = push, SSL = write at SP; the bit form has no SSH source pop)
+                if (c_rr && c_bop != 2'd3) begin
+`ifndef DSP56_SYN
+                    if ({rrq_spw, rrq_shw, rrq_slw} !== {c_rrdst == 6'h3B, c_rrdst == 6'h3C, c_rrdst == 6'h3D}) begin
+                        dbg_ill_t0 = 1'b1; $display("P39 RRBS MISMATCH t=%0t", $time); end
+`endif
+                    if (rrq_spw) sp = rr_bm[3:0];
+                    else if (rrq_shw) begin sp = sp + 4'd1; sh_write(sp, rr_bm[15:0]); end
+                    else if (rrq_slw) sl_write(sp, rr_bm[15:0]);
+                    wr24ns(c_rrdst, rr_bm);
+                end
             end else if (c_rr) begin
                 // pass 38 step 6 (timing): the stack side of a register-to-register move (SSH source pop, SP / SSH / SSL
                 // destination) is precomputed at icyc_pre (rrq_*: c_rrsrc/c_rrdst/sp/rr_v only change on T0 edges and
@@ -920,7 +937,7 @@ module dsp56_core #(
                 end
 `endif
                 if (rrq_stk) begin sp = rrq_sp; if (rrq_shw) sh_write(rrq_sp, rv[15:0]); if (rrq_slw) sl_write(rrq_sp, rv[15:0]); end
-                wr24((rrq_shw | rrq_slw | rrq_spw) ? 6'h00 : c_rrdst, rv);   // stack destinations done above
+                wr24ns(c_rrdst, rv);   // stack destinations done above (pass 39 step 8: wr24ns, no 6'h00 mux)
             end
             if (c_imm) wr24(c_immdst, c_immv);
             if (c_lmove) begin
