@@ -35,7 +35,10 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
     input  wire        ssi_slot_stb, ssi_tx_frame, ssi_rx_frame, ssi_rx_en,
     input  wire [15:0] ssi_rx_data,
     output wire [15:0] ssi_tx_data,
-    output wire        ssi_tx_drv
+    output wire        ssi_tx_drv,
+    // Port C handshake pins (GPIO outputs): PC4 = DMA-play request pulse, PC5 = DSP-xmit data-valid level
+    output wire        ssi_hs_play_req,
+    output wire        ssi_tx_valid
 );
 `ifdef DSP_ENABLE
     // DSP reset: synchronised level, MODA/MODB presented through reset (MODB low = mode 1/2 boot from host)
@@ -100,8 +103,8 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
         .h_dsack0_n(h_dsack0_n), .h_iack_n(!iack6), .h_ieomfp(!mfp_int), .h_mfpint_n(!(mfp_int || !hreq_n)),
         .hreq_n(hreq_n), .ivr(ivr),
         .ssi_slot_stb(ssi_slot_stb), .ssi_tx_en(1'b1), .ssi_rx_en(ssi_rx_en), .ssi_tx_frame(ssi_tx_frame),
-        .ssi_rx_frame(ssi_rx_frame), .ssi_rx_data(ssi_rx_data), .ssi_tx_data(ssi_tx_data), .ssi_tx_valid(),
-        .ssi_hs_play_req(), .ssi_tx_drv(ssi_tx_drv),
+        .ssi_rx_frame(ssi_rx_frame), .ssi_rx_data(ssi_rx_data), .ssi_tx_data(ssi_tx_data), .ssi_tx_valid(ssi_tx_valid),
+        .ssi_hs_play_req(ssi_hs_play_req), .ssi_tx_drv(ssi_tx_drv),
         .ssi_bitmode(1'b0), .ssi_sck_i(1'b0), .ssi_sc0_i(1'b0), .ssi_sc1_i(1'b0), .ssi_sc2_i(1'b0), .ssi_srd_i(1'b0),
         .ssi_sck_o(), .ssi_sc0_o(), .ssi_sc1_o(), .ssi_sc2_o(), .ssi_std_o(),
         .ssi_sck_oe(), .ssi_sc0_oe(), .ssi_sc1_oe(), .ssi_sc2_oe(), .ssi_std_oe(),
@@ -112,7 +115,7 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
     assign irq = !hreq_n;
 `else
     reg done_r = 1'b0; always @(posedge clk_32) done_r <= sel; assign done = done_r; assign rdata = 8'hFF;
-    assign irq = 1'b0; assign ivr = 8'h0F; assign ssi_tx_data = 16'h0; assign ssi_tx_drv = 1'b0;
+    assign irq = 1'b0; assign ivr = 8'h0F; assign ssi_tx_data = 16'h0; assign ssi_tx_drv = 1'b0; assign ssi_hs_play_req = 1'b0; assign ssi_tx_valid = 1'b0;
 `endif
 endmodule
 `default_nettype wire

@@ -463,19 +463,21 @@ module falcon_soc (
         .out_l(snd_l), .out_r(snd_r), .out_tog(snd_tog)
 `ifdef DSP_ENABLE
         , .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
-        .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv)
+        .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
+        .ssi_hs_req(ssi_hsreq), .ssi_pc5(ssi_pc5)
 `endif
     );
 `ifdef DSP_ENABLE
     // BLI-58 (PRIVATE): DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
-    wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv; wire [15:0] ssi_rxd, ssi_txd;
+    wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv, ssi_hsreq, ssi_pc5; wire [15:0] ssi_rxd, ssi_txd;
     reg [7:0] dsp_wd32 = 8'hFF; always @(posedge clk_32) dsp_wd32 <= p_wdata[15:8];
     falcon_dsp dsp (
         .clk_32(clk_32), .reset(por | user_reset), .ym_rst(ym_porta[4]),
         .sel(p_sel_dsp), .a({p_a[5:1], !p_uds}), .rw(p_rw), .wdata(dsp_wd32), .rdata(dsp_rdata), .done(dsp_done),
         .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
-        .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv));
+        .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
+        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5));
 `endif
 
     // IDE1: Falcon IDE, two devices on SD image slots 2/3 (falcon_ide.v, docs/IDE_PLAN.md)
