@@ -102,6 +102,9 @@ module dsp56_core #(
     reg [15:0] r [0:7];
     reg [15:0] n [0:7];
     reg [15:0] m [0:7];
+    // pass 38 step 5 (timing): per-register modifier decode kept with Mn (written wherever Mn is written): mk = smear(Mn)
+    // (modulo mask), ml = linear (Mn = $FFFF or bit 15), mr = reverse carry (Mn = 0). The AGU skips the smear/compare.
+    reg [15:0] mk [0:7]; reg ml [0:7]; reg mr [0:7];
     reg [7:0]  rwmask;
     reg [15:0] sr;
     reg [7:0]  omr;
@@ -412,6 +415,22 @@ module dsp56_core #(
             rel = !r1[17] ? r1 : (r0[17] ? r2 : r0);
             agu = base + rel[15:0];
         end end endfunction
+    // pass 38 step 5: agu with the predecoded modifier (mask/lin/rev) and the three modulo results formed as rv + x
+    // in parallel (base + rel == rv + x whenever rel is the selected in-range value), so the last adder is not behind
+    // the r0/r1/r2 select. Sim check in agu_m: == agu() -> else ILL (P38 AGU MISMATCH).
+    function [15:0] agu2; input [15:0] rv; input [15:0] mag; input [15:0] mv; input [15:0] mask; input lin; input rev; input sub;
+        reg [17:0] mod, offs, sm, low, r0, r1, r2; reg [15:0] x0, x1, x2; reg hi; begin
+        if (lin) agu2 = sub ? rv - mag : rv + mag;
+        else if (rev) agu2 = sub ? brev(brev(rv) - brev(mag)) : brev(brev(rv) + brev(mag));
+        else begin
+            mod = {2'b00, mv} + 18'd1; low = {2'b00, rv & mask};
+            hi = mag[15] && (mag[14:0] != 15'h0); sm = {hi, hi, mag}; offs = {{2{mag[15]}}, mag};
+            if (sub) begin r0 = low - sm; r1 = low - (sm + mod); r2 = low - (sm - mod);
+                x0 = rv - sm[15:0]; x1 = rv - (sm[15:0] + mod[15:0]); x2 = rv - (sm[15:0] - mod[15:0]); end
+            else begin r0 = low + offs; r1 = low + (offs - mod); r2 = low + (offs + mod);
+                x0 = rv + offs[15:0]; x1 = rv + (offs[15:0] - mod[15:0]); x2 = rv + (offs[15:0] + mod[15:0]); end
+            agu2 = !r1[17] ? x1 : (r0[17] ? x2 : x0);
+        end end endfunction
     function cond; input [3:0] cc; input [7:0] s; reg C,V,Z,N,U,E,L; begin
         C=s[0]; V=s[1]; Z=s[2]; N=s[3]; U=s[4]; E=s[5]; L=s[6];
         case (cc)
@@ -512,7 +531,7 @@ module dsp56_core #(
         default: begin
             if (c[5:3] == 3'b010) begin r[c[2:0]] = v[15:0]; rwmask[c[2:0]] = 1'b1; end
             else if (c[5:3] == 3'b011) n[c[2:0]] = v[15:0];
-            else if (c[5:3] == 3'b100) m[c[2:0]] = v[15:0];
+            else if (c[5:3] == 3'b100) begin m[c[2:0]] = v[15:0]; mk[c[2:0]] = smear(v[15:0]); ml[c[2:0]] = (v[15:0] == 16'hFFFF) || v[15]; mr[c[2:0]] = (v[15:0] == 16'h0000); end
         end
         endcase end endtask
 
@@ -594,8 +613,14 @@ module dsp56_core #(
         3'd3: begin off = 16'h0001; sub = 1'b0; end
         default: begin off = 16'h0001; sub = 1'b1; end
         endcase
-        agu_m = agu(r[mode[2:0]], off, m[mode[2:0]], sub);
+        agu_m = agu2(r[mode[2:0]], off, m[mode[2:0]], mk[mode[2:0]], ml[mode[2:0]], mr[mode[2:0]], sub);
+`ifndef DSP56_SYN
+        if (agu_m !== agu(r[mode[2:0]], off, m[mode[2:0]], sub) || mk[mode[2:0]] !== smear(m[mode[2:0]])
+            || ml[mode[2:0]] !== (m[mode[2:0]] == 16'hFFFF || m[mode[2:0]][15]) || mr[mode[2:0]] !== (m[mode[2:0]] == 16'h0)) begin
+            agu_bad = 1'b1; $display("P38 AGU MISMATCH t=%0t", $time); end
+`endif
         end endfunction
+    reg agu_bad = 1'b0;
     reg [15:0] ag_pre;   // slot result handed to ea_calc by its caller
     task ea_calc; input [5:0] mode; input [15:0] ext; reg [15:0] R, ea_t; begin
         ea_rn = mode[2:0]; R = r[ea_rn];
@@ -1608,7 +1633,7 @@ module dsp56_core #(
         d_rs0 = d_asrcv[0] ? d_asrc[0] : d_op[13:8];   // pass 35: shared register read port select
         if (p_take && pd_dec && d_k == K_ILL) dec_ill <= 1'b1;
 `ifndef DSP56_SYN
-        if (p27_bad || p31_bad) dec_ill <= 1'b1;
+        if (p27_bad || p31_bad || agu_bad) dec_ill <= 1'b1;
 `endif   // was checked in the T0 block at the icyc_pre edge
     end
     // ================================================================== clocked process (T0 edge)
@@ -1616,7 +1641,7 @@ module dsp56_core #(
         if (!reset_n) pbc0_seen <= 1'b0;
         if (!reset_n) begin
             x0 = 0; x1 = 0; y0 = 0; y1 = 0; a = 0; b = 0;
-            for (i = 0; i < 8; i = i + 1) begin r[i] = 0; n[i] = 0; m[i] = 16'hFFFF; end
+            for (i = 0; i < 8; i = i + 1) begin r[i] = 0; n[i] = 0; m[i] = 16'hFFFF; mk[i] = 16'hFFFF; ml[i] = 1'b1; mr[i] = 1'b0; end
             hcr_v = 0; hrdf_v = 0; htde = 1; hcp = 0; hsf0 = 0; hsf1 = 0; hrx = 0; htx = 0; hi_rx_d_v = 0;
             hi_tx_take_v = 0; hi_rx_load_v = 0; hi_init_ack_v = 0; swrst_v = 0; hi_swrst = 0;
             cra = 0; crb = 0; pcc = 0; pcddr = 0; pcd = 0; s_rdf = 0; s_tde = 1; s_roe = 0; s_tue = 0; s_rfs = 0; s_tfs = 0;
