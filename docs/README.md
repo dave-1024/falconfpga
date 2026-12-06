@@ -31,7 +31,7 @@ kept as [README_ST_core_archive.md](README_ST_core_archive.md). How the Falcon c
 - [../Atarist_030_wip/README.md](../Atarist_030_wip/README.md): status of the retired ST core.
 
 ## Work in progress
-- Current Falcon work and what's next (an 800×600 HDMI output, a USB-gamepad joypad port, HDX test): top [README](../README.md).
+- Current Falcon work and what's next (a real 800×600 HDMI output, a USB-gamepad joypad port, HDX test): top [README](../README.md).
 - [../Atarist_030_wip/docs/TODO.md](../Atarist_030_wip/docs/TODO.md): ST-era open work, in order
   (historical; the ST core is retired for now).
 - [../CONTEXT.md](../CONTEXT.md): current engineering state. The older [../handoff/CONTEXT.md](../handoff/CONTEXT.md) is a historic ST-era record.

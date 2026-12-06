@@ -26,12 +26,11 @@ through the burst like a real 68030 (TT8), with no burst during PMMU table walks
 build **falcon_MAINTT**: Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, TNS=0 on every clock, clk_cpu030 Fmax **16.655 MHz** (16 MHz floor), bitstream md5 `a55a58d9afdd2b0d58aa8964649de930`; loaded into SRAM and tested on the board, not flashed.
 Main also has the register-driven picture placement and screen-mode work (falcon `5a62f5c`, board
 build **falcon_TIP1**): the Videl border registers place the picture on the HDMI screen, pictures
-bigger than 640x480 are cropped to the centre, and the screen base is reloaded at the picture start,
+wider than 640 columns (or line-doubled and taller than 480 rows) are shrunk to fit the 640x480 HDMI picture, other taller pictures are cropped to the centre, and the screen base is reloaded at the picture start,
 as on a real Falcon, which fixed Llamazap's flickering logo. Build: Gowin V1.9.12.03, 0 errors,
 `timing_pairs` rc=0, TNS=0 on every clock, clk_cpu030 Fmax **16.176 MHz** (16 MHz floor), bitstream
 md5 `ab0b26b0c052c8bc9a51a34cf8f3d4e7`; loaded into SRAM and tested on the board (TOS 4.04 desktop,
-a nine-mode test program, Llamazap), not flashed. Not in main yet, in progress: an 800x600 HDMI
-output, and a USB-gamepad joypad port at `$FF9200` / `$FF9202` (Jaguar-style pads). The sections below are older status entries, newest first.
+a nine-mode test program, Llamazap), not flashed. The shrink-to-fit change (falcon `ad19f9f`, board build **falcon_FIT1**): Gowin V1.9.12.03, 0 errors, `timing_pairs` rc=0, TNS=0, clk_cpu030 Fmax **16.768 MHz**, bitstream md5 `c7ae945094d8db36a3441c50f29f9780`; loaded into SRAM and tested on the board (nine-mode test, TOS 4.04 desktop, Llamazap), not flashed. A real 800x600 HDMI output did not work on the board, so the HDMI picture stays 640x480. Not in main yet, in progress: a USB-gamepad joypad port at `$FF9200` / `$FF9202` (Jaguar-style pads). The sections below are older status entries, newest first.
 
 ## Status (3 Dec 2026)
 

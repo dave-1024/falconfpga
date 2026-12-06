@@ -17,7 +17,7 @@ and HDMI video work, and the on-screen menu appears when you press **F12** (its 
 not work yet). All the standard Falcon screen modes work, including a true-colour GEM desktop.
 Screen modes that games and demos set up themselves (overscan and custom sizes) are now placed on
 the HDMI picture the way a real Falcon places them, and a picture too big for the screen is
-cropped to the middle. This also fixed the **flickering logo in Llamazap**.
+shrunk to fit it. This also fixed the **flickering logo in Llamazap**.
 **YM2149 sound** and the Falcon's own **DMA sound** (with the sound crossbar) play over HDMI, and
 sound is on by default. EmuTOS and FreeMiNT also boot, and FreeMiNT with the TeraDesk desktop runs
 from an IDE hard-disk image. New in this version: an **optional, experimental 16 MB of TT-RAM**
@@ -171,7 +171,8 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - **Llamazap's flickering logo, and custom screen sizes.** The picture is now placed on the screen
   from the Falcon's video border registers, as a real Falcon does, so the standard modes stay exactly
   where they are while custom and overscan modes sit in the right place. Pictures taller or wider
-  than the HDMI picture are cropped to the middle instead of going wrong or black. The screen start
+  than the HDMI picture are shrunk to fit the screen instead of going wrong or black (a little
+  detail is lost, and very tall ones are still cropped). The screen start
   address is now picked up at the right moment, which fixes the **flickering Llamazap logo**.
   Checked on the board in short runs (TOS 4.04 desktop, a test program that steps through nine
   modes, and Llamazap's title screen); none has had a long run. This is in main.
@@ -194,11 +195,11 @@ This is a map of the work, not a timetable.
 None of these is in main yet unless it says so. Some have passed board tests in short runs; none
 has had a long run.
 
-- **An 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture and
-  are cropped for now. The plan is for the HDMI picture to switch up to 800×600 by itself only for
-  those modes, with every normal mode staying at 640×480. This has not worked on the board yet, so
-  it is not in main; it is being investigated. A true-colour picture 800 pixels wide is also still
-  too much work for the video loader, so those stay cropped for now.
+- **A real 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture.
+  They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
+  Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
+  every mode stays at 640×480. A true-colour picture 800 pixels wide is also still too much work
+  for the video loader, so those stay cropped.
 - **A joypad port for a USB gamepad.** The Falcon's two joypad ports, as used by Jaguar-style pads
   (games such as Llamazap), are being driven from a normal USB gamepad: d-pad, A, B, C, Option and
   Pause. It passes simulation. It has not been tried on the board or played yet.
@@ -223,9 +224,10 @@ The Falcon's **DSP** is later (only a placeholder is there). The Falcon has no A
 
 - The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos
-  that program the video registers directly) now show, placed from the video registers and cropped
-  to the middle of the 640×480 HDMI picture when they are bigger. Anything bigger than 640×480 is
-  still cropped (the 800×600 output is in progress, above). The standard modes all work. A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes;
+  that program the video registers directly) now show, placed from the video registers and shrunk
+  to fit the 640×480 HDMI picture when they are wider than it (very tall ones are still cropped to
+  the middle, and the picture is slightly squeezed, with a little fine detail lost). The standard
+  modes all work. A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes;
   that is only cosmetic.
 - **Linux.** A Linux disk image was tried: the loader starts and shows its banner, then returns to
   the TOS 4.04 desktop. The kernel does not start.
