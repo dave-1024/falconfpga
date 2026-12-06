@@ -39,7 +39,18 @@ module tb_scanout_fb;
     parameter real RATE = 35.0;     // MB/s seen by the scanout (falcon_sdram_fast: ~74 alone, M0 target >= 35)
 `endif
     localparam integer WPG = (PLANES == 0) ? 16 : PLANES;
+    // BLI-55 S48: -DFITW=<geom_width> (RGB fb mode): a picture wider than 640 HDMI columns is fitted (GEOM_FIT):
+    // column x shows source display column FCOL(x) (Bresenham, 640 of DW kept, start DW/2); linebytes = the whole line
+`ifdef FITW
+    localparam integer GWF = `FITW;
+    localparam integer LB = (PLANES == 0) ? GWF * 2 : (GWF * PLANES) / 8;
+`else
+    localparam integer GWF = 640;
     localparam integer LB = HDBL ? WPG * 40 : WPG * 80;   // bytes per native line
+`endif
+    localparam integer DWF = HDBL ? GWF * 2 : GWF;
+    function integer FCOL; input integer k; begin
+        if (DWF > 640) FCOL = ((DWF * (k + 1) - DWF / 2) + 639) / 640 - 1; else FCOL = k; end endfunction
     localparam integer NROWS = 6;
     reg clk_32 = 0, clk_pixel = 0, reset = 1;
     always #15.625 clk_32 = ~clk_32;
@@ -77,7 +88,7 @@ module tb_scanout_fb;
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(BASE[23:0]), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VGA ? VDBLM[0] : 1'b1),
         .height(VGA ? (VDBLM ? 10'd240 : 10'd480) : 10'd200), .linebytes(LB[11:0]),
-        .lineoff_b(12'd0), .geom_width(`ifdef TGW `TGW `else 12'd640 `endif), .geom_height(11'd200), .geom_st_path(`ifdef TGST 1'b1 `else 1'b0 `endif),
+        .lineoff_b(12'd0), .geom_width(`ifdef TGW `TGW `else GWF[11:0] `endif), .geom_height(11'd200), .geom_st_path(`ifdef TGST 1'b1 `else 1'b0 `endif),
         .use_fb(VGA ? 1'b0 : 1'b1), .nat_go(nat_go), .nat_line(nat_line),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
@@ -150,8 +161,8 @@ module tb_scanout_fb;
                 repeat (2046) @(posedge clk_32);   // one native RGB line (64 us)
                 if (ln == 0) t0 = tlast - tgo; else if (tlast - tgo > tmax) tmax = tlast - tgo;
                 for (x = 0; x < 640; x = x + 1) begin
-                    if (cnt[x] != 1 || got[x] !== REF(ln, x)) begin
-                        if (errors < 12) $display("line %0d x %0d: writes %0d got %06h exp %06h", ln, x, cnt[x], got[x], REF(ln, x));
+                    if (cnt[x] != 1 || got[x] !== REF(ln, FCOL(x))) begin
+                        if (errors < 12) $display("line %0d x %0d: writes %0d got %06h exp %06h", ln, x, cnt[x], got[x], REF(ln, FCOL(x)));
                         errors = errors + 1;
                     end
                 end

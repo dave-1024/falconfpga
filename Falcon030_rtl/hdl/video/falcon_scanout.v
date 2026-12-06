@@ -34,7 +34,8 @@
 module falcon_scanout #(
     parameter integer GEOM_PLACE = 1,
     parameter integer GEOM_VCROP = 1,
-    parameter integer GEOM_POS = 1      // BLI-55 S27: position from the Videl border registers (geom_xsh/ysh)
+    parameter integer GEOM_POS = 1,     // BLI-55 S27: position from the Videl border registers (geom_xsh/ysh)
+    parameter integer GEOM_FIT = 1      // BLI-55 S48: fit (scale) pictures wider than 640 / taller than 480 instead of cropping
 ) (
     input  wire        clk_32,
     input  wire        clk_pixel,
@@ -158,11 +159,42 @@ module falcon_scanout #(
     // BLI-55 S21 (GEOM_VCROP): a picture taller than the 480 HDMI rows (e.g. 640x512/800x600 overscan or custom
     // modes) is centre-cropped vertically, as wide pictures are centre-cropped horizontally; before it showed the
     // top 480 rows. vskip is kept even so a vdbl line pair is never split. Pictures <= 480 rows: vskip 0 (unchanged).
+    // BLI-55 S48 (GEOM_FIT): a placed Falcon picture taller than 480 rows (disp_h > 480, e.g. BLOWUP 416x276 doubled
+    // = 552) is FITTED instead of cropped: HDMI row r (0..479) shows native line floor(r * nlines / 480), stepped by
+    // a per-row accumulator (vf_line/vf_acc = the line of the row fetched last, updated at cx == 0 for next_cy).
+    // Only for line-doubled pictures (nlines <= 480: every native line shown on 1 or 2 rows); taller undoubled ones
+    // (512/600 lines) would skip lines, defeat the next-line prefetch and decode late, so they stay centre-cropped.
+    // A row fetches when its native line differs from the previous row's. Line-buffer bank = a toggle per fetched
+    // line (vf_bank), not the line parity, because a step of 2 lines (nlines > 480) would reuse the bank being read.
+    // vfit32 comes from clk_32 (plc_f, quasi-static, frame value) and is re-registered here like ysh.
+    reg        vfit_p1 = 1'b0, vfit_p = 1'b0;
+    wire       vfit_c32;
+    always @(posedge clk_pixel) begin vfit_p1 <= vfit_c32; vfit_p <= vfit_p1; end
+    wire       vfit    = (GEOM_FIT != 0) && vfit_p && (disp_h > V_ACT) && (nlines <= V_ACT);   // no line skipping: line-doubled tall pictures only
+    reg  [9:0] vf_line = 10'd0;
+    reg  [9:0] vf_acc  = 10'd0;
+    reg        vf_bank = 1'b0, vf_rpar = 1'b0, vf_npar = 1'b0;
+    wire [10:0] vf_a1  = {1'b0, vf_acc} + {1'b0, nlines};
+    wire [1:0]  vf_inc = (vf_a1 >= 11'd960) ? 2'd2 : (vf_a1 >= 11'd480) ? 2'd1 : 2'd0;
+    wire [10:0] vf_a2  = vf_a1 - ((vf_inc == 2'd2) ? 11'd960 : (vf_inc == 2'd1) ? 11'd480 : 11'd0);
+    wire        vf_first = (next_cy == vtop);
+    wire [9:0]  vf_nline = vf_first ? 10'd0 : (vf_line + {8'd0, vf_inc});
+    wire        vf_new   = vf_first || (vf_inc != 2'd0);
+    wire        vf_nbank = vf_new ? ~vf_bank : vf_bank;
+    always @(posedge clk_pixel) begin
+        if (cx == 10'd0 && nin_pic) begin
+            vf_line <= vf_nline;
+            vf_acc  <= vf_first ? 10'd0 : vf_a2[9:0];
+            vf_bank <= vf_nbank;
+            vf_npar <= vf_nbank;          // bank of next_cy's line (read from cx = H_TOT-2 of this row on)
+        end
+        if (cx == H_TOT-10'd1) vf_rpar <= vf_npar;   // bank of the row being read
+    end
     wire [9:0] vskip_u = (disp_h > V_ACT) ? vsk_s[9:0] : 10'd0;   // S27: centre crop moved by ysh
-    wire [9:0] vskip   = (GEOM_VCROP != 0) ? {vskip_u[9:1], 1'b0} : 10'd0;
+    wire [9:0] vskip   = (GEOM_VCROP != 0 && !vfit) ? {vskip_u[9:1], 1'b0} : 10'd0;
     wire [9:0] ndrow   = nin_pic ? (next_cy - vtop + vskip) : 10'd0;
-    wire [9:0] nnline  = vdbl ? {1'b0, ndrow[9:1]} : ndrow;
-    wire       nfetch  = nin_pic && (!vdbl || !ndrow[0]);
+    wire [9:0] nnline  = vfit ? vf_nline : vdbl ? {1'b0, ndrow[9:1]} : ndrow;
+    wire       nfetch  = nin_pic && (vfit ? vf_new : (!vdbl || !ndrow[0]));
 
     reg        fetch_tgl;
     reg [9:0]  fetch_line;
@@ -183,7 +215,7 @@ module falcon_scanout #(
         if (reset) fetch_tgl <= 1'b0;
         else if (cx == 10'd0 && nfetch) begin
             fetch_line <= nnline;
-            fetch_odd  <= nnline[0];   // [M1d] bank = native line parity (vdbl: rows 2n/2n+1 share bank n&1)
+            fetch_odd  <= vfit ? vf_nbank : nnline[0];   // [M1d] bank = native line parity (vdbl: rows 2n/2n+1 share bank n&1); S48 fit: per-fetch toggle
             fetch_tgl  <= ~fetch_tgl;
         end
     end
@@ -348,8 +380,15 @@ module falcon_scanout #(
     wire [12:0] gpl_left_u  = gxl[12:0];
     wire [12:0] gpl_skip_u  = gxs[12:0];
     wire [9:0]  gpl_left    = !gpl_place || gpl_wide ? 10'd0 : (hdbl ? {gpl_left_u[9:1], 1'b0} : gpl_left_u[9:0]);
-    wire [9:0]  gpl_skip    = !gpl_place || !gpl_wide ? 10'd0 : (hdbl ? {gpl_skip_u[9:1], 1'b0} : gpl_skip_u[9:0]);
-    wire [10:0] gpl_act     = (!gpl_place || gpl_wide) ? 11'd640 : gpl_dw[10:0];
+    wire [9:0]  gpl_skip    = !gpl_place || !gpl_wide || gpl_fit ? 10'd0 : (hdbl ? {gpl_skip_u[9:1], 1'b0} : gpl_skip_u[9:0]);
+    // BLI-55 S48 (GEOM_FIT): a wide picture (pic_dw > 640, e.g. BLOWUP 416x276 doubled = 832, 768x480) is no longer
+    // centre-cropped but FITTED: the whole source line is decoded (plc_act = pic_dw source columns from column 0) and the
+    // writer keeps 640 of them, evenly spread (Bresenham on the write side, so the line buffer and the DDR3 fb mode both
+    // get 640 columns). Doubled modes keep every native pixel (each shown 1 or 2 columns wide); undoubled ones drop one
+    // column in pic_dw/(pic_dw-640). Only if the whole line fits the raw bank (<= 1536 B) and 6-bit group count (<= 1008).
+    wire [11:0] gpl_nbf     = nb_f(planes, hdbl, linebytes);
+    wire        gpl_fit     = (GEOM_FIT != 0) && gpl_place && gpl_wide && (gpl_dw <= 13'd1008) && (gpl_nbf <= 12'd1536);
+    wire [10:0] gpl_act     = gpl_fit ? gpl_dw[10:0] : (!gpl_place || gpl_wide) ? 11'd640 : gpl_dw[10:0];
     // native-pixel offset of the source start, in 16-pixel groups + remainder
     wire [9:0]  gpl_nat0    = hdbl ? {1'b0, gpl_skip[9:1]} : gpl_skip;
     wire [5:0]  gpl_gskip   = gpl_nat0[9:4];
@@ -361,16 +400,30 @@ module falcon_scanout #(
     // and only what 640 output columns decode plus one group (the sub-group start), not the whole line.
     reg         plc_wide = 1'b0;
     reg  [10:0] plc_gsb = 11'd0;          // bytes of the skipped whole groups (gskip * words_per_group * 2)
+    reg         plc_fit = 1'b0;           // S48: fitted wide picture this frame
+    assign      vfit_c32 = plc_f;         // S48: placed picture -> eligible for the vertical fit (clk_pixel re-registers)
+    reg  [5:0]  plc_ngrp = 6'd40;         // S48: 16-pixel groups to load per line when fitted
     always @(posedge clk_32) if (reset || vbl_rise) begin
+        plc_fit   <= gpl_fit;
+        plc_ngrp  <= hdbl ? (gpl_dw[10:5] + {5'd0, (gpl_dw[4:0] != 5'd0)}) : (gpl_dw[9:4] + {5'd0, (gpl_dw[3:0] != 4'd0)});
         plc_f     <= gpl_place;
         plc_left  <= gpl_left;
         plc_skip  <= gpl_skip;
         plc_act   <= gpl_act;
         plc_gskip <= gpl_gskip;
-        plc_wide  <= gpl_place && gpl_wide;
+        plc_wide  <= gpl_place && gpl_wide && !gpl_fit;
         plc_gsb   <= {5'd0, gpl_gskip} * {6'd0, wpg_f(planes)} * 11'd2;
     end
     reg         plc_l = 1'b0;             // per decoded line
+    // S48 GEOM_FIT per-line state: fit_l = this line is fitted; ocol = next output column (line-buffer / fb column);
+    // facc = Bresenham accumulator (source column s is kept when facc + 640 >= end_l, i.e. 640 of end_l columns kept)
+    reg         fit_l = 1'b0;
+    reg  [5:0]  ngrp_l = 6'd40;
+    reg  [9:0]  ocol = 10'd0;
+    reg  [10:0] facc = 11'd0;
+    wire [11:0] facc_n   = {1'b0, facc} + 12'd640;
+    wire        fit_keep = (facc_n >= {1'b0, end_l});
+    wire [9:0]  ocol_n   = fit_keep ? ocol + 10'd1 : ocol;   // output columns written after this source column
     reg  [9:0]  left_l = 10'd0, skip_l = 10'd0;
     reg  [10:0] end_l = 11'd640;          // first output column after the picture
     reg  [9:0]  src_off = 10'd0;          // source display column of output column left_l, mod 32/16 (sub-group)
@@ -537,6 +590,10 @@ module falcon_scanout #(
                     end_l    <= {1'b0, plc_left} + plc_act;
                     src_off  <= plc_skip - (hdbl ? {plc_gskip[4:0], 5'd0} : {plc_gskip, 4'd0});   // sub-group remainder
                     gs_l     <= plc_gskip;
+                    fit_l    <= plc_fit;
+                    ngrp_l   <= plc_ngrp;
+                    ocol     <= 10'd0;
+                    facc     <= {1'b0, plc_act[10:1]};   // start half way: kept columns centred in each step
                     if (!lb_ok) st <= S_FILL;
                     else begin
                         key_l  <= {st_now, nb_use};
@@ -560,7 +617,7 @@ module falcon_scanout #(
                             // more group (first group only 32-src_off / 16-src_off columns). Without it the line ran out of
                             // groups at column ~610 and S_GW waited for ever: the reset-state geometry (all Videl registers 0)
                             // is a 'wide' placed picture with src_off 2, so the FSM hung on the first line after reset = black.
-                            g_left   <= (hdbl_l ? 6'd20 : 6'd40) + {5'd0, (src_off != 10'd0)};
+                            g_left   <= fit_l ? ngrp_l : (hdbl_l ? 6'd20 : 6'd40) + {5'd0, (src_off != 10'd0)};
                             pwn_full <= 1'b0; ld_on <= 1'b0;
                             st       <= (left_l != 10'd0) ? S_BL : S_GW;   // GEOM_PLACE: left side border first
                         end
@@ -601,11 +658,24 @@ module falcon_scanout #(
                 // stage B: write dcol_w; if the group continues, also stage A for dcol
                 S_PIX: begin
                     if (nline_l == 10'd100 && dcol_w == 10'd320) dbg_probe <= {fpal_l, 3'b000, fpal_ra[3:0], rgb_final};
-                    rgb_we <= 1'b1;
-                    rgb_wa <= {wrbuf, dcol_w};
+                    rgb_we <= !fit_l || fit_keep;
+                    rgb_wa <= {wrbuf, fit_l ? ocol : dcol_w};
                     rgb_wd <= rgb_final;
+                    if (fit_l) begin
+                        ocol <= ocol_n;
+                        facc <= fit_keep ? (facc_n[10:0] - end_l) : facc_n[10:0];
+                    end
                     if ({1'b0, dcol_w} == end_l - 11'd1) begin   // GEOM_PLACE: end_l = 640 unless placed
-                        if (end_l == 11'd640) begin
+                        if (fit_l) begin
+                            // S48: fitted line done (640 columns written; any shortfall is filled with the border colour)
+                            if (ocol_n >= 10'd640) begin
+                                busy_line <= 1'b0;
+                                st        <= S_IDLE;
+                            end else begin
+                                dcol <= ocol_n;
+                                st   <= S_BR;
+                            end
+                        end else if (end_l == 11'd640) begin
                             busy_line <= 1'b0;
                             st        <= S_IDLE;
                         end else begin
@@ -684,7 +754,7 @@ module falcon_scanout #(
     // [M1d] VGA line-doubled modes (vdbl: 640x240, 320x240, ST low/medium on VGA): both HDMI rows of native line n
     // read bank n&1, the bank the decode wrote. drow_f[0] sent every odd row to the other, unwritten bank (board M1c:
     // alternate rows white / garbage; tb_scanout_fb -DVGAM -DVDB: 1920 errors = the 3 odd rows of 6).
-    wire       rsel   = vdbl ? drow_f[1] : drow_f[0];
+    wire       rsel   = vfit ? ((cx >= H_TOT-10'd2) ? vf_npar : vf_rpar) : vdbl ? drow_f[1] : drow_f[0];
     assign     rgb_ra = {rsel, hfetch};
     // Address is +2 ahead; rdata is registered in the SDP, q2 is the second
     // stage, so q2 at cx is the pixel for this cx (Hybrid / hdmi_640 contract:

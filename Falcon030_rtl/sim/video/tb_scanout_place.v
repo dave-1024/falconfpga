@@ -101,7 +101,20 @@ module tb_scanout_place;
 `ifndef VCROP
 `define VCROP 1
 `endif
-    localparam integer VSKIP = (`VCROP != 0 && DH > 480) ? (VK / 2) * 2 : 0;   // S21 vertical centre crop, S27 moved by YSH
+    // BLI-55 S48 GEOM_FIT (-DFIT=0 for the old crop): wide -> 640 columns kept of DW (Bresenham, start DW/2),
+    // tall -> HDMI row y shows native line floor(y * HGT / 480)
+`ifdef FIT
+    localparam integer FIT = `FIT;
+`else
+    localparam integer FIT = 1;
+`endif
+    localparam integer NBNEED = (HDBL ? 40 : 80) * WPG;
+    localparam integer NBF  = (LB > NBNEED) ? LB : NBNEED;
+    localparam integer HFIT = (FIT != 0) && PLACE && WIDE && (DW <= 1008) && (NBF <= 1536);
+    localparam integer VFIT = (FIT != 0) && PLACE && (DH > 480) && (HGT <= 480);
+    localparam integer VSKIP0 = (`VCROP != 0 && DH > 480) ? (VK / 2) * 2 : 0;   // S21 vertical centre crop, S27 moved by YSH
+    localparam integer VSKIP  = VFIT ? 0 : VSKIP0;
+    function integer FCOL; input integer k; begin FCOL = ((DW * (k + 1) - DW / 2) + 639) / 640 - 1; end endfunction
 
     // Line-fetch bandwidth seen by the scanout. tb_scanout_fb.v uses 35 MB/s (the M0 minimum target), but a 640-pixel
     // true-colour line is 1280 B and one 25.175 MHz HDMI line is 31.8 us, so it needs >= 40.3 MB/s; at 35 MB/s the
@@ -145,7 +158,7 @@ module tb_scanout_place;
     always @(posedge clk_pixel) if (cx == 10'd0 && cy == bl_row) bl_tgl <= ~bl_tgl;
     always @(posedge clk_32) bl_s <= {bl_s[1:0], bl_tgl};
     wire base_ld = bl_s[2] != bl_s[1];
-    falcon_scanout #(.GEOM_PLACE(GP), .GEOM_VCROP(`VCROP)) dut (
+    falcon_scanout #(.GEOM_PLACE(GP), .GEOM_VCROP(`VCROP), .GEOM_FIT(FIT)) dut (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(24'd0), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VDBL[0]),
         .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]),
@@ -184,8 +197,9 @@ module tb_scanout_place;
     function [23:0] EXP; input integer x, y; integer nl; begin
         if (y < VTOP || y >= VTOP + DHV) EXP = PLACE ? BORD : 24'd0;
         else begin
-            nl = VDBL ? (y - VTOP + VSKIP) / 2 : (y - VTOP + VSKIP);
-            if (x >= LEFT && x < LEFT + ACT) EXP = REF(nl, x - LEFT + SKIP);
+            nl = VFIT ? (y * HGT) / 480 : VDBL ? (y - VTOP + VSKIP) / 2 : (y - VTOP + VSKIP);
+            if (HFIT) EXP = REF(nl, FCOL(x));
+            else if (x >= LEFT && x < LEFT + ACT) EXP = REF(nl, x - LEFT + SKIP);
             else EXP = BORD;
         end
     end endfunction
@@ -246,6 +260,7 @@ module tb_scanout_place;
 `endif
         und_f3 = dut.und_cnt - und_s;
         errors = perr + und_f3 + (pchk != 640 * 480);
+        $display("FIT h%0d v%0d", HFIT, VFIT);
         $display("PLACE GP%0d P%0d HD%0d VD%0d h%0d geom %0dx%0d st%0d xsh%0d ysh%0d vskip%0d: place=%0d left=%0d skip=%0d act=%0d vtop=%0d rows=%0d | %0d px checked, errors=%0d, underrun=%0d held=%0d held_f3=%0d, border=%06h",
                  GP, PLANES, HDBL, VDBL, HGT, GW, GH, GST, XSH, YSH, VSKIP, PLACE, LEFT, SKIP, ACT, VTOP, DHV, pchk, perr, underrun, dut.und_cnt, und_f3, BORD);
         if (errors == 0) $display("PASS"); else $display("FAIL");
