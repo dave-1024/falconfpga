@@ -292,7 +292,9 @@ module tb_dsp_soc;
         else begin $display("BADW=%0d: error count %0d", badw, errsum); chk("nonzero DMA word detected as an error", errsum >= 1, 1); end
         chk("DMA fetched data (m_cnt)", m_cnt >= 16, 1);
         // +LATE: the first few words (before the first $8932 write arms the handshake) are free-running, so they are not counted
-        chk("handshake delivered >= 4096*nblk words (-64 when LATE)", hs_dl >= 4096 * nblk - (late ? 64 : 0), 1);
+        // +REPLAY: the DSP enables SSI RX while the crossbar is still free-running (before the first PC4 pulse arms the handshake); the last
+        // free-run word (0, 250 ns before pulse #1) sets RDF and is read as the DSP's first word, so the DSP counts it but hs_dl does not (P56)
+        chk("handshake delivered >= 4096*nblk words (-64 when LATE, -1 stale free-run word when REPLAY)", hs_dl >= 4096 * nblk - (late ? 64 : 0) - ($test$plusargs("REPLAY") ? 1 : 0), 1);
         chk("PC4 request pulses >= words delivered by handshake", pc4_n >= hs_dl, 1);
         chk("handshake mode active at the end (PC4 armed)", snd.hs_act, 1);
         $display("RESULT %s fails=%0d (DMA2DSP)", fails ? "FAIL" : "PASS", fails);
