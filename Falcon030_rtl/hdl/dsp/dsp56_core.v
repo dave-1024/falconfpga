@@ -105,6 +105,9 @@ module dsp56_core #(
     // pass 38 step 5 (timing): per-register modifier decode kept with Mn (written wherever Mn is written): mk = smear(Mn)
     // (modulo mask), ml = linear (Mn = $FFFF or bit 15), mr = reverse carry (Mn = 0). The AGU skips the smear/compare.
     reg [15:0] mk [0:7]; reg ml [0:7]; reg mr [0:7];
+    // pass 39 step 7 (timing): mq = Mn + 1 (the modulus M+1) kept with Mn, so the AGU has no 16-bit +1 (Gowin built it
+    // as a 12-LUT ripple on the m -> mod -> r1 -> d_aext path). Only used in the modulo case (Mn 1..$7FFF, mq <= $8000).
+    reg [15:0] mq [0:7];
     reg [7:0]  rwmask;
     reg [15:0] sr;
     reg [7:0]  omr;
@@ -418,12 +421,12 @@ module dsp56_core #(
     // pass 38 step 5: agu with the predecoded modifier (mask/lin/rev) and the three modulo results formed as rv + x
     // in parallel (base + rel == rv + x whenever rel is the selected in-range value), so the last adder is not behind
     // the r0/r1/r2 select. Sim check in agu_m: == agu() -> else ILL (P38 AGU MISMATCH).
-    function [15:0] agu2; input [15:0] rv; input [15:0] mag; input [15:0] mv; input [15:0] mask; input lin; input rev; input sub;
+    function [15:0] agu2; input [15:0] rv; input [15:0] mag; input [15:0] mq; input [15:0] mask; input lin; input rev; input sub;
         reg [17:0] mod, offs, sm, low, r0, r1, r2; reg [15:0] x0, x1, x2; reg hi; begin
         if (lin) agu2 = sub ? rv - mag : rv + mag;
         else if (rev) agu2 = sub ? brev(brev(rv) - brev(mag)) : brev(brev(rv) + brev(mag));
         else begin
-            mod = {2'b00, mv} + 18'd1; low = {2'b00, rv & mask};
+            mod = {2'b00, mq}; low = {2'b00, rv & mask};
             hi = mag[15] && (mag[14:0] != 15'h0); sm = {hi, hi, mag}; offs = {{2{mag[15]}}, mag};
             if (sub) begin r0 = low - sm; r1 = low - (sm + mod); r2 = low - (sm - mod);
                 x0 = rv - sm[15:0]; x1 = rv - (sm[15:0] + mod[15:0]); x2 = rv - (sm[15:0] - mod[15:0]); end
@@ -531,7 +534,7 @@ module dsp56_core #(
         default: begin
             if (c[5:3] == 3'b010) begin r[c[2:0]] = v[15:0]; rwmask[c[2:0]] = 1'b1; end
             else if (c[5:3] == 3'b011) n[c[2:0]] = v[15:0];
-            else if (c[5:3] == 3'b100) begin m[c[2:0]] = v[15:0]; mk[c[2:0]] = smear(v[15:0]); ml[c[2:0]] = (v[15:0] == 16'hFFFF) || v[15]; mr[c[2:0]] = (v[15:0] == 16'h0000); end
+            else if (c[5:3] == 3'b100) begin m[c[2:0]] = v[15:0]; mk[c[2:0]] = smear(v[15:0]); mq[c[2:0]] = v[15:0] + 16'd1; ml[c[2:0]] = (v[15:0] == 16'hFFFF) || v[15]; mr[c[2:0]] = (v[15:0] == 16'h0000); end
         end
         endcase end endtask
 
@@ -613,10 +616,11 @@ module dsp56_core #(
         3'd3: begin off = 16'h0001; sub = 1'b0; end
         default: begin off = 16'h0001; sub = 1'b1; end
         endcase
-        agu_m = agu2(r[mode[2:0]], off, m[mode[2:0]], mk[mode[2:0]], ml[mode[2:0]], mr[mode[2:0]], sub);
+        agu_m = agu2(r[mode[2:0]], off, mq[mode[2:0]], mk[mode[2:0]], ml[mode[2:0]], mr[mode[2:0]], sub);
 `ifndef DSP56_SYN
         if (agu_m !== agu(r[mode[2:0]], off, m[mode[2:0]], sub) || mk[mode[2:0]] !== smear(m[mode[2:0]])
-            || ml[mode[2:0]] !== (m[mode[2:0]] == 16'hFFFF || m[mode[2:0]][15]) || mr[mode[2:0]] !== (m[mode[2:0]] == 16'h0)) begin
+            || ml[mode[2:0]] !== (m[mode[2:0]] == 16'hFFFF || m[mode[2:0]][15]) || mr[mode[2:0]] !== (m[mode[2:0]] == 16'h0)
+            || mq[mode[2:0]] !== m[mode[2:0]] + 16'd1) begin
             agu_bad = 1'b1; $display("P38 AGU MISMATCH t=%0t", $time); end
 `endif
         end endfunction
@@ -1661,7 +1665,7 @@ module dsp56_core #(
         if (!reset_n) pbc0_seen <= 1'b0;
         if (!reset_n) begin
             x0 = 0; x1 = 0; y0 = 0; y1 = 0; a = 0; b = 0;
-            for (i = 0; i < 8; i = i + 1) begin r[i] = 0; n[i] = 0; m[i] = 16'hFFFF; mk[i] = 16'hFFFF; ml[i] = 1'b1; mr[i] = 1'b0; end
+            for (i = 0; i < 8; i = i + 1) begin r[i] = 0; n[i] = 0; m[i] = 16'hFFFF; mk[i] = 16'hFFFF; mq[i] = 16'h0000; ml[i] = 1'b1; mr[i] = 1'b0; end
             hcr_v = 0; hrdf_v = 0; htde = 1; hcp = 0; hsf0 = 0; hsf1 = 0; hrx = 0; htx = 0; hi_rx_d_v = 0;
             hi_tx_take_v = 0; hi_rx_load_v = 0; hi_init_ack_v = 0; swrst_v = 0; hi_swrst = 0;
             cra = 0; crb = 0; pcc = 0; pcddr = 0; pcd = 0; s_rdf = 0; s_tde = 1; s_roe = 0; s_tue = 0; s_rfs = 0; s_tfs = 0;
