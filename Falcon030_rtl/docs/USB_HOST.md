@@ -149,6 +149,39 @@ What the search showed (same tool; source `de895dd`, and the same with the recei
   pairs of `clk_cpu030` (with `clk32_core`, `clk_cpu030_n`, `clk_sd80`) prints "Nothing to
   report" or paths with positive slack only.
 
+### On upstream `main` of 6 Dec 2026 (`2abcdb9`): not met, and why
+
+The branch merges into that `main` without conflicts, and the merge builds, but with the
+same tool no placement setting meets the floor:
+
+| Source | place_option | clk_cpu030 | Negative setup slack |
+|---|---|---|---|
+| upstream `main` alone | 3 | 16.90 MHz | none |
+| merge | 0 | 13.36 MHz | 1409 endpoints |
+| merge | 1 | 12.84 MHz | 1895 |
+| merge | 2 | 14.34 MHz | 271 |
+| merge | 3 | 14.71 MHz | 675 |
+
+**The cause is the clock wires, not the logic.** The device has 8 primary and 8 long-wire
+(LW) global clock lines and the design uses all 16. Without the host, `clk_cpu030_n` has an
+LW line. With the host, `clk_usb48` gets that line and `clk_cpu030_n` goes to ordinary
+routing ("Global Clock Signals" in `falcon.rpt.txt`). This is so in every build with the
+host, the clean ones included: those are placements where it happened to work out.
+
+Tried on the merge, in the cst (`CLOCK_LOC`, SUG1018 section 2.7), place_option 3:
+
+| Constraint | Result |
+|---|---|
+| `CLOCK_LOC "clk_usb48" LOCAL_CLOCK;` | `clk_cpu030_n` is back on LW; clk_cpu030 15.23 MHz (224 endpoints); **hold violations on `clk_usb48`** (21 endpoints, 6.6 ns): 48 MHz on ordinary routing has too much skew |
+| the same plus `CLOCK_LOC "clk_cpu030_n" BUFG = CLK;` | `BUFG` is a primary line: it pushes `DDR3_CLK_IN` to LW and `clk_cpu030_n` off again; 14.79 MHz |
+| only `CLOCK_LOC "clk_cpu030_n" BUFG = CLK;` | `clk_cpu030` itself loses its line; worse |
+
+Not tried yet: the host's logic in an area group together with `LOCAL_CLOCK` (less skew);
+taking the line from another clock with few loads (`flash_clk`, `mspi_clk_pll`,
+`O_sdram_clk_d` all have fewer than 450, but their timing to the pads matters); one PLL
+output less elsewhere. The maintainer's tool version (V1.9.12.03) may assign the lines
+differently.
+
 How the search is run (outside the repository):
 `/Volumes/Storage/falcon-builds/timing-variants/` holds the patches and
 `run_variants.sh NAME[+NAME] ...` (builds in parallel from `$REF`, default `de895dd`);
