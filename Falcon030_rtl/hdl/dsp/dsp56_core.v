@@ -188,6 +188,18 @@ module dsp56_core #(
     reg [1:0]  ic_cnt, ic_vf;          // control cycles left / vector fetches left
     reg [15:0] iv_vec, iv_ret, ires, vaddr; reg [1:0] iv_lvl; reg [3:0] iv_src; reg vint, cy_fiv;
     reg        w_v; reg [15:0] w_vec; reg [1:0] w_lvl; reg [3:0] w_src;
+    // pass 41 step A (timing): arbitration out of the T0 cone. Its result (ic_cnt = 2, iv_*) is only read at the NEXT T0
+    // edge, so the T0 edge only SNAPSHOTS the arbitration inputs exactly as arb saw them (as_*, as_ok = arb ran and the
+    // vector-word gates passed); arb_s evaluates the snapshot at the T2 edge (ar_*) and the next T0 edge applies it first
+    // thing, i.e. with the same values the old code left in ic_cnt/iv_* (sim check P41 ARB -> ILL).
+    reg        as_ok, as_pa, as_pb, as_swi, as_nmi, as_sitim, as_siidle, as_sitx, as_sirx, as_sirxe, as_scirst, as_ssirst;
+    reg        as_te, as_re, as_tde, as_tue, as_rdf, as_roe, as_htde, as_hrdf, as_hcp; reg [2:0] as_hcr; reg [4:0] as_hv;
+    reg [15:0] as_ipr; reg [1:0] as_msk;
+    reg        ar_v; reg [15:0] ar_vec; reg [1:0] ar_lvl; reg [3:0] ar_src;
+    reg        aw_v; reg [15:0] aw_vec; reg [1:0] aw_lvl; reg [3:0] aw_src;
+`ifndef DSP56_SYN
+    reg        o_av; reg [15:0] o_avec; reg [1:0] o_alvl; reg [3:0] o_asrc;
+`endif
     reg [7:0]  q_sssr, q_ssrx; reg q_sirx, q_sirxe, q_sitx, q_siidle, q_sitim, q_rwuc, sci_srxr, sci_stxw;   // pass 17: SCI state sampled at T0
     reg        rep_arm; reg [15:0] rep_tmp;
 
@@ -500,6 +512,25 @@ module dsp56_core #(
         end
         if (pend_swi) begin w_v = 1; w_vec = 16'h0006; w_lvl = 3; w_src = 1; end
         if (pend_nmi) begin w_v = 1; w_vec = 16'h001E; w_lvl = 3; w_src = 0; end
+    end endtask
+    // pass 41 step A: arb on the T0 snapshot (same priority order as arb)
+    task arb_s; integer lv; begin
+        aw_v = 1'b0; aw_vec = 0; aw_lvl = 0; aw_src = 0;
+        for (lv = 0; lv < 3; lv = lv + 1) begin
+            if (as_sitim && as_ipr[15:14] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h001C; aw_lvl = lv; aw_src = 9; end
+            if (as_siidle && as_ipr[15:14] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h001A; aw_lvl = lv; aw_src = 8; end
+            if (!as_scirst && as_sitx && as_ipr[15:14] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h0018; aw_lvl = lv; aw_src = 10; end
+            if (!as_scirst && (as_sirx || as_sirxe) && as_ipr[15:14] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = as_sirxe ? 16'h0016 : 16'h0014; aw_lvl = lv; aw_src = 10; end
+            if (!as_ssirst && as_te && as_tde && as_ipr[13:12] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = as_tue ? 16'h0012 : 16'h0010; aw_lvl = lv; aw_src = 7; end
+            if (!as_ssirst && as_re && as_rdf && as_ipr[13:12] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = as_roe ? 16'h000E : 16'h000C; aw_lvl = lv; aw_src = 7; end
+            if (as_hcr[1] && as_htde && as_ipr[11:10] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h0022; aw_lvl = lv; aw_src = 6; end
+            if (as_hcr[0] && as_hrdf && as_ipr[11:10] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h0020; aw_lvl = lv; aw_src = 5; end
+            if (as_hcr[2] && as_hcp && as_ipr[11:10] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = {10'h0, as_hv, 1'b0}; aw_lvl = lv; aw_src = 4; end
+            if (as_pb && as_ipr[4:3] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h000A; aw_lvl = lv; aw_src = 3; end
+            if (as_pa && as_ipr[1:0] == lv + 1 && lv >= as_msk) begin aw_v = 1; aw_vec = 16'h0008; aw_lvl = lv; aw_src = 2; end
+        end
+        if (as_swi) begin aw_v = 1; aw_vec = 16'h0006; aw_lvl = 3; aw_src = 1; end
+        if (as_nmi) begin aw_v = 1; aw_vec = 16'h001E; aw_lvl = 3; aw_src = 0; end
     end endtask
     // ---------------------------------------------------------------- register file access (6-bit codes)
     // reads use the current (post-finish) values; A/B as 24-bit sources are limited (UM Sec. 3/4)
@@ -1438,15 +1469,26 @@ module dsp56_core #(
         cy_fetch = c_cond ? fetchT : fetchN;   // pass 33 step 2: = fl_free && (fint ? !pdata_int : !cy_pa)
         // ---- interrupt controller: 2 control cycles, then V and V+1 replace the next two fetches (UM Fig. 8-6);
         //      the fetch PC is not advanced while they are fetched (UM 8.2.6)
-        cy_fiv = 1'b0; ires = faddr;
+        cy_fiv = 1'b0; ires = faddr; as_ok = 1'b0;
+`ifndef DSP56_SYN
+        o_av = 1'b0; o_avec = 0; o_alvl = 0; o_asrc = 0;
+`endif
         if (ic_cnt != 2'd0) begin ic_cnt = ic_cnt - 2'd1; if (ic_cnt == 2'd0) ic_vf = 2'd2; end
         else if (ic_vf == 2'd0) begin
-            arb;
             // interrupt words still in the pipe block arbitration. Pass 6: REP / the repeated instruction no longer block
             // ARBITRATION (and the 2 control cycles); only the vector fetch waits for them (below). UM 8.2.3 rule 2 (p.8-19):
             // a REP combination counts as two instructions whatever the repeat count - faster end, see PROGRESS.md.
-            if (w_v && !fl_iw && !el_iw && !c_iw) begin
-                ic_cnt = 2'd2; iv_vec = w_vec; iv_lvl = w_lvl; iv_src = w_src; end
+            // pass 41 step A: snapshot only; ic_cnt = 2 / iv_* are applied at the start of the next T0 edge (ar_*)
+            as_ok = !fl_iw && !el_iw && !c_iw;
+            as_pa = ipr[2] ? edge_a : !irqa_q; as_pb = ipr[5] ? edge_b : !irqb_q; as_swi = pend_swi; as_nmi = pend_nmi;
+            as_sitim = q_sitim; as_siidle = q_siidle; as_sitx = q_sitx; as_sirx = q_sirx; as_sirxe = q_sirxe;
+            as_scirst = sci_rst; as_ssirst = ssi_rst; as_te = crb[14]; as_re = crb[15];
+            as_tde = s_tde; as_tue = s_tue; as_rdf = s_rdf; as_roe = s_roe;
+            as_hcr = hcr_v[2:0]; as_htde = htde; as_hrdf = hrdf_v; as_hcp = hcp; as_hv = hi_hv; as_ipr = ipr; as_msk = sr[9:8];
+`ifndef DSP56_SYN
+            arb;
+            if (w_v && as_ok) begin o_av = 1'b1; o_avec = w_vec; o_alvl = w_lvl; o_asrc = w_src; end
+`endif
         end
         if (ic_vf != 2'd0) begin
             vaddr = iv_vec + {15'h0, ic_vf == 2'd1}; vint = (vaddr < 16'd512);
@@ -1632,6 +1674,8 @@ module dsp56_core #(
     // multiply at the T0 edge; no clock count changes.
     always @(posedge clk) begin
         t2_edge <= reset_n & icyc_last;               // next rising edge is the T2 edge
+        if (!reset_n) ar_v <= 1'b0;
+        else if (t2_edge) begin arb_s; ar_v <= as_ok & aw_v; ar_vec <= aw_vec; ar_lvl <= aw_lvl; ar_src <= aw_src; end   // pass 41 step A
         if (t2_edge) begin
             case (c_alu[6:4])
             3'd0: begin ms1 = x0; ms2 = x0; end 3'd1: begin ms1 = y0; ms2 = y0; end
@@ -1694,6 +1738,10 @@ module dsp56_core #(
             pio_cra = 0; pio_crb = 0; pio_scr = 0; pio_sccr = 0; fl_iw = 0; el_iw = 0; c_iw = 0; c_tsel = 0; c_tgt_p1 = 0; c_jt_p1 = 0; c_pcl = 0; c_pcl_p1 = 0; hc_ack_v = 0; cy_fiv = 0;
             irqa_q = irqa_n; irqb_q = irqb_n; nmi_q = nmi_n; edge_a = 0;   // no edge from mode pins held low through reset
             edge_b = 0; pend_nmi = 0; pend_swi = 0;
+            as_ok = 0;
+`ifndef DSP56_SYN
+            o_av = 0;
+`endif
             ic_cnt = 0; ic_vf = 0; iv_vec = 0; iv_ret = 0; iv_lvl = 0; iv_src = 0; sh_wa = 0; sl_wa = 0; sh_wd = 0; sl_wd = 0;
             sr = 16'h0300; omr = {6'h0, modb, moda}; sp = 0; la = 0; lc = 0; bcr = 16'hFFFF; ipr = 0;   // OMR MB:MA = mode pins while in reset (UM 3.2.4)
             el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
@@ -1732,6 +1780,12 @@ module dsp56_core #(
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
             lc_b = lc; lq = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0;   // pass 25: count trackers (see lceq1)
+            // pass 41 step A: arbitration result of the previous T0 edge (as the old code left it in ic_cnt/iv_*)
+`ifndef DSP56_SYN
+            if (ar_v !== o_av || (ar_v && {ar_vec, ar_lvl, ar_src} !== {o_avec, o_alvl, o_asrc})) begin
+                dbg_ill_t0 = 1'b1; $display("P41 ARB MISMATCH t=%0t", $time); end
+`endif
+            if (ar_v) begin ic_cnt = 2'd2; iv_vec = ar_vec; iv_lvl = ar_lvl; iv_src = ar_src; end
             finish_cycle;
             // pass 17: SCI state for the next Icyc, sampled after this Icyc's accesses (the T2 pre-read must see the same
             // value as the access). An SRX read / STX write in this Icyc is reflected at once (the SCI module sees the toggle
