@@ -215,6 +215,7 @@ module dsp56_core #(
     reg        c_redir; reg [15:0] c_tgt;
     reg [7:0]  c_alu;
     reg [15:0] c_cnt;                  // DO/REP count
+    reg        c_cnt_e1;               // pass 38 step 4: c_cnt == 1 for K_DO (take: d_cnt; DO S: registered candidates)
     reg [15:0] c_lua;
     reg        c_bit; reg [1:0] c_bop; reg [4:0] c_bno; reg [23:0] jb_val; reg c_jb;
 
@@ -247,6 +248,7 @@ module dsp56_core #(
     reg        c_ccv, d_ccv, c_jbv, d_jbv; reg [3:0] c_cc, d_cc; reg [15:0] c_jt, d_jt;
     // pass 26 (timing): target +1 / fall-through candidates precomputed at icyc_pre (no adder after the condition)
     reg [15:0] c_tgt_p1, c_jt_p1, c_pcl, c_pcl_p1; reg [1:0] c_tsel; reg rsel, fa_eq;
+    reg c_p1x, nf_p1x;   // pass 38 step 3: RTS/RTI target +1 formed in fdecide (not at T0)
     reg        d_pv [0:1]; reg [2:0] d_prn [0:1]; reg [15:0] d_pr [0:1]; reg pidx;   // deferred AGU write-backs
     reg        d_istart; reg [15:0] d_dbgpc; reg [23:0] d_dbgop;
     reg        p_eliw, p_rpt, p_shift, p_elv, p_elext, p_ellast, p_take; reg [23:0] p_elw; reg [15:0] p_ela;
@@ -303,6 +305,12 @@ module dsp56_core #(
     // per pre-read source before the source select, so the 24:1 bit mux leaves the memory-read -> condition -> fetch cone
     reg [23:0] jm; reg ard0_b, jb_b;
     wire jbp0 = (qs0[0] & |(pq0 & jm)) | (qs0[1] & |(oq0 & jm)) | (qs0[2] & |(xr0 & jm)) | (qs0[3] & |(xq0 & jm)) | (qs0[4] & |(yr0 & jm)) | (qs0[5] & |(yq0 & jm));
+    // pass 38 step 2 (timing): "count word == 1" formed per memory register in parallel with the read mux, and
+    // ard0_e1 = (c_ard[0][15:0] == 1) tracked wherever c_ard[0] is written (like ard0_b). The DO memory-count exit
+    // (cy_fdo) and the K_DO LC==1 test use it instead of c_ard -> lc -> lq (sim checks P38 E1/FDO -> ILL).
+    wire e1p0 = (qs0[0] & (pq0[15:0] == 16'd1)) | (qs0[1] & (oq0[15:0] == 16'd1)) | (qs0[2] & (xr0[15:0] == 16'd1))
+              | (qs0[3] & (xq0[15:0] == 16'd1)) | (qs0[4] & (yr0[15:0] == 16'd1)) | (qs0[5] & (yq0[15:0] == 16'd1));
+    reg ard0_e1;
     wire [23:0] ard_pre0 = ({24{qs0[0]}} & pq0) | ({24{qs0[1]}} & oq0) | ({24{qs0[2]}} & xr0) | ({24{qs0[3]}} & xq0) | ({24{qs0[4]}} & yr0) | ({24{qs0[5]}} & yq0);
     wire [23:0] ard_pre1 = ({24{qs1[0]}} & pq1) | ({24{qs1[1]}} & oq1) | ({24{qs1[2]}} & xr1) | ({24{qs1[3]}} & xq1) | ({24{qs1[4]}} & yr1) | ({24{qs1[5]}} & yq1);
     reg [23:0] lg;
@@ -980,7 +988,7 @@ module dsp56_core #(
 `ifndef DSP56_SYN
                             if (v !== (ii ? ard_pre1 : ard_pre0)) begin dbg_ill_t0 = 1'b1; $display("PRE-READ MISMATCH data %0d", ii); end
 `endif
-                            c_ard[ii] = ii ? ard_pre1 : ard_pre0; if (!ii) ard0_b = jbp0;
+                            c_ard[ii] = ii ? ard_pre1 : ard_pre0; if (!ii) begin ard0_b = jbp0; ard0_e1 = e1p0; end
                         end
                         c_done[ii] = 1'b1;
                         if (c_seq) seq_brk = 1'b1;   // one sequential access per Icyc (pass 24: flag, was a loop-index break)
@@ -1005,7 +1013,7 @@ module dsp56_core #(
         if (cy_dead) c_dead = c_dead - 2'd1;
         else begin
             if (cy_pa) begin
-                if (!c_awr[cy_pa_idx]) begin c_ard[cy_pa_idx] = pa_rdata; if (cy_pa_idx == 1'b0) ard0_b = |(pa_rdata & jm); end
+                if (!c_awr[cy_pa_idx]) begin c_ard[cy_pa_idx] = pa_rdata; if (cy_pa_idx == 1'b0) begin ard0_b = |(pa_rdata & jm); ard0_e1 = (pa_rdata[15:0] == 16'd1); end end
                 c_done[cy_pa_idx] = 1'b1;
             end
             if (c_k == K_TW && c_jb && c_done[0]) begin jb_val = c_ard[0]; jb_b = ard0_b; end
@@ -1028,7 +1036,11 @@ module dsp56_core #(
         // (= the NEXT fetch address and fl_last) is taken here at the end of the Icyc from the count actually read
         // (lc was loaded by complete above). No clock changes for any form.
         if (cy_fdo) begin
-            if (lcq(1'b0)) begin ff_dec = 1'b0; ff_exit = 1'b1; ff_next = cy_faddr + 16'd1; fnx_p1 = cy_faddr + 16'd2; end
+`ifndef DSP56_SYN
+            if (ard0_e1 !== lcq(1'b0) || ard0_e1 !== (c_ard[0][15:0] == 16'd1)) begin dbg_ill_t0 = 1'b1; $display("P38 FDO MISMATCH t=%0t", $time); end
+`endif
+            // pass 38 step 2: ard0_e1 (was lcq: K_DO complete just loaded LC from c_ard[0])
+            if (ard0_e1) begin ff_dec = 1'b0; ff_exit = 1'b1; ff_next = cy_faddr + 16'd1; fnx_p1 = cy_faddr + 16'd2; end
             else begin ff_dec = 1'b1; ff_exit = 1'b0; ff_next = c_pc + 16'd2; fnx_p1 = c_pc + 16'd3; end
         end
         if (ff_dec) begin if (rep_arm || c_rep) begin rep_tmp = rep_tmp - 16'd1; rt_s = rt_s + 2'd1; end else begin lc = lc - 16'd1; lc_s = lc_s + 2'd1; end end   // loop count, decided at fetch of LA (the DO LC is in TEMP while a REP runs)
@@ -1159,12 +1171,13 @@ module dsp56_core #(
         for (k = 0; k < 2; k = k + 1) begin
             c_av[k] = d_av[k]; c_aext[k] = d_aext[k]; c_awr[k] = d_awr[k]; c_done[k] = 1'b0; c_asp[k] = d_asp[k];
             c_aa[k] = d_aa[k]; c_awd[k] = d_awd[k]; c_ard[k] = 24'h0; c_adst[k] = d_adst[k];
+            if (k == 0) ard0_e1 = 1'b0;   // pass 38: tracks c_ard[0] == 1
             c_asrcv[k] = d_asrcv[k]; c_asrc[k] = d_asrc[k];
         end
-        c_rs0 = d_rs0;
+        c_rs0 = d_rs0; c_p1x = 1'b0;
         c_intdone = 1'b0; c_lmove = d_lmove; c_lcode = d_lcode; c_lset = d_lset; c_imm = d_imm; c_immdst = d_immdst;
         c_immv = d_immv; c_rr = d_rr; c_rrsrc = d_rrsrc; c_rrdst = d_rrdst; c_redir = d_redir; c_tgt = d_tgt;
-        c_alu = d_alu; c_cnt = d_cnt; c_lua = d_lua; c_bit = d_bit; c_bop = d_bop; c_bno = d_bno; c_jb = d_jb;
+        c_alu = d_alu; c_cnt = d_cnt; c_cnt_e1 = (d_cnt == 16'd1); c_lua = d_lua; c_bit = d_bit; c_bop = d_bop; c_bno = d_bno; c_jb = d_jb;
         c_ccv = d_ccv; c_cc = d_cc; c_jt = d_jt; c_jbv = d_jbv; c_iw = d_iw;
         // pass 26: +1 / fall-through formed here from the d_* registers (in parallel with the condition logic; at the
         // icyc_pre edge they lengthened the decode -> AGU path by a 16-LUT ripple)
@@ -1223,10 +1236,29 @@ module dsp56_core #(
         // pass 26: candidates precomputed (c_pcl = c_pc + len, +1 forms) -> only a mux after the condition
         if (c_ccv || c_jbv) begin c_tgt = c_cond ? c_jt : c_pcl; c_tgt_p1 = c_cond ? c_jt_p1 : c_pcl_p1; c_tsel = c_cond ? 2'd1 : 2'd2;
             c_tgtT = c_jt; c_tgtN = c_pcl; c_tp1T = c_jt_p1; c_tp1N = c_pcl_p1; c_tselT = 2'd1; c_tselN = 2'd2; end
-        if (c_k == K_RTS || c_k == K_RTI) begin c_tgt = SSH(sp); c_tgt_p1 = SSH(sp) + 16'd1; c_tsel = 2'd0; c_tgtT = SSH(sp); c_tgtN = SSH(sp);
-            c_tp1T = SSH(sp) + 16'd1; c_tp1N = SSH(sp) + 16'd1; c_tselT = 2'd0; c_tselN = 2'd0; end
+        // pass 38 step 3 (timing): the +1 of the RTS/RTI target is formed in fdecide (m_fa + 1 when nf_p1x) instead of a
+        // 16-bit ripple after the forwarded SSH read here. Synthesis leaves c_tgt_p1/c_tp1* stale for RTS/RTI (only read
+        // through fa1T/N -> nf_fa1T/N, which fdecide ignores when nf_p1x); simulation keeps the old values for the checks
+        // and compares fdecide's m_fa + 1 with them (P38 P1X MISMATCH -> ILL).
+        if (c_k == K_RTS || c_k == K_RTI) begin c_tgt = SSH(sp); c_tsel = 2'd0; c_tgtT = SSH(sp); c_tgtN = SSH(sp);
+            c_tselT = 2'd0; c_tselN = 2'd0; c_p1x = 1'b1;
+`ifndef DSP56_SYN
+            c_tgt_p1 = SSH(sp) + 16'd1; c_tp1T = SSH(sp) + 16'd1; c_tp1N = SSH(sp) + 16'd1;
+`endif
+        end
         if ((c_k == K_DO || c_k == K_REP) && c_op[19:16] == 4'h6 && c_op[15:14] == 2'b11 && !c_op[7]) begin   // register form only (pass 8 fix: DO/REP #n with n[7:6]=11 was read as DO S)
-            c_cnt = v_op[15:0]; end
+            // pass 38 step 4 (timing): DO S (2-word, taken after its K_TW opcode Icyc, which completes nothing) uses the
+            // count registered at that Icyc's icyc_pre with the three loop-end candidates (like the pass-36 Jbit test);
+            // REP S (1 word) keeps the read port. Sim check P38 DOS MISMATCH -> ILL.
+            if (c_k == K_DO) begin
+`ifndef DSP56_SYN
+                if (!jbr_tw || cy_fdo || (cy_fexit ? dor_x : cy_fdec ? dor_d : dor_n) !== v_op[15:0]
+                    || (cy_fexit ? dor_ex : cy_fdec ? dor_ed : dor_en) !== (v_op[15:0] == 16'd1)) begin
+                    dbg_ill_t0 = 1'b1; $display("P38 DOS MISMATCH t=%0t", $time); end
+`endif
+                c_cnt = cy_fexit ? dor_x : cy_fdec ? dor_d : dor_n; c_cnt_e1 = cy_fexit ? dor_ex : cy_fdec ? dor_ed : dor_en;
+            end else c_cnt = v_op[15:0];   // REP S: c_cnt_e1 not updated (only read for K_DO, eLC1)
+        end
     end endtask
 
     // pass 28: next-fetch decision at the icyc_pre edge (inputs registered at the T0 edge, see plan_cycle)
@@ -1248,7 +1280,10 @@ module dsp56_core #(
 `endif
           if (icyc_pre) begin
             m_fetch = nf_cond ? nf_fetchT : nf_fetchN; m_tsel = nf_cond ? nf_tselT : nf_tselN; m_ires = nf_cond ? nf_iresT : nf_iresN;
-            m_fa = nf_cond ? nf_faT : nf_faN; m_fa1 = nf_cond ? nf_fa1T : nf_fa1N; m_tgt = nf_cond ? nf_tgtT : nf_tgtN;
+            m_fa = nf_cond ? nf_faT : nf_faN; m_fa1 = nf_p1x ? m_fa + 16'd1 : nf_cond ? nf_fa1T : nf_fa1N; m_tgt = nf_cond ? nf_tgtT : nf_tgtN;
+`ifndef DSP56_SYN
+            if (nf_p1x && m_fetch && !nf_fiv && m_fa1 !== (nf_cond ? nf_fa1T : nf_fa1N)) begin dbg_ill_p28 <= 1'b1; $display("P38 P1X MISMATCH t=%0t", $time); end   // (m_fa1 only used then)
+`endif
             fd_eq = nf_rsel ? (m_tsel == 2'd1 ? (nf_jt == nf_la) : m_tsel == 2'd2 ? (nf_pcl == nf_la) : (m_tgt == nf_la)) : (nf_fpc == nf_la);
             fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (nf_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
             cy_fnext <= fd_nx; cy_fnp1 <= fd_nx + 16'd1;
@@ -1383,7 +1418,12 @@ module dsp56_core #(
             end else begin cy_fetch = 1'b0; fetchT = 1'b0; fetchN = 1'b0; end
         end
         // zero-overhead DO loop: decided when the word at LA is fetched (UM Sec. 7, open issue on LC timing)
-        if (cy_cmp && c_k == K_DO) begin eLF = 1'b1; eLA = c_ext[15:0]; eLC = cnt_now(1); eLC1 = (cnt_now(1) == 16'd1); eSSH = c_pc + 16'd2; end
+`ifndef DSP56_SYN
+        if (ard0_e1 !== (c_ard[0][15:0] == 16'd1) || (c_k == K_DO && c_cnt_e1 !== (c_cnt == 16'd1))) begin dbg_ill_t0 = 1'b1; $display("P38 E1 MISMATCH t=%0t", $time); end
+`endif
+        // pass 38 step 2: eLC1 = (cnt_now(1) == 1) from the per-source compares (c_cnt / ard0_e1 / e1p0)
+        if (cy_cmp && c_k == K_DO) begin eLF = 1'b1; eLA = c_ext[15:0]; eLC = cnt_now(1);
+            eLC1 = (!c_av[0] || c_k == K_TW) ? c_cnt_e1 : c_done[0] ? ard0_e1 : e1p0; eSSH = c_pc + 16'd2; end
         else begin eLF = sr[15]; eLA = la; eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0); eSSH = SSH(sp); end
 `ifndef DSP56_SYN
         if (eLC1 !== (eLC == 16'd1)) begin dbg_ill_t0 = 1'b1; $display("P25 ELC MISMATCH"); end
@@ -1405,7 +1445,7 @@ module dsp56_core #(
         nf_fiv = cy_fiv; nf_lf = eLF; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
         nf_fetchT = fetchT; nf_fetchN = fetchN; nf_iresT = iresT; nf_iresN = iresN;
         nf_faT = faddrT; nf_faN = faddrN; nf_fa1T = fa1T; nf_fa1N = fa1N; nf_do = cy_cmp && c_k == K_DO && c_av[0] && c_k != K_TW;
-        nf_rsel = rsel; nf_tselT = c_tselT; nf_tselN = c_tselN; nf_jt = c_jt; nf_pcl = c_pcl; nf_tgtT = c_tgtT; nf_tgtN = c_tgtN;
+        nf_rsel = rsel; nf_p1x = rsel && c_p1x; nf_tselT = c_tselT; nf_tselN = c_tselN; nf_jt = c_jt; nf_pcl = c_pcl; nf_tgtT = c_tgtT; nf_tgtN = c_tgtN;
         nf_fpc = fpc; nf_la = eLA;
 `ifndef DSP56_SYN
         if ((c_cond ? {fetchT, iresT, faddrT, fa1T, c_tselT, c_tgtT, c_tp1T} : {fetchN, iresN, faddrN, fa1N, c_tselN, c_tgtN, c_tp1N})
@@ -1482,7 +1522,7 @@ module dsp56_core #(
     // cy_fdec (LC-1) and cy_fexit (loop_pop: SR LF, SP-2, LA, LC). The three candidate bits are formed here and
     // late_fix selects with cy_fdec/cy_fexit (cy_fdo is 0 after a K_TW plan). The complete() write -> register read ->
     // bit test -> c_cond chain leaves the T0 cone. Sim check P36 JBR MISMATCH -> ILL.
-    reg jbr_n, jbr_d, jbr_x, jbr_tw;
+    reg jbr_n, jbr_d, jbr_x, jbr_tw; reg [15:0] dor_n, dor_d, dor_x; reg dor_en, dor_ed, dor_ex;
     always @(posedge clk) if (icyc_pre) begin : jbpre
         reg [24:0] f; reg [23:0] vn, vd, vx, mk; reg [15:0] t1, t2, t3; reg [3:0] s1, s2;
         mk = 24'h1 << c_op[4:0];
@@ -1499,6 +1539,8 @@ module dsp56_core #(
         default: vx = vn;
         endcase
         jbr_n <= |(vn & mk); jbr_d <= |(vd & mk); jbr_x <= |(vx & mk);
+        dor_n <= vn[15:0]; dor_d <= vd[15:0]; dor_x <= vx[15:0];   // pass 38 step 4: DO S count candidates
+        dor_en <= (vn[15:0] == 16'd1); dor_ed <= (vd[15:0] == 16'd1); dor_ex <= (vx[15:0] == 16'd1);
         jbr_tw <= (c_k == K_TW);
     end
     // pass 32 step 1: DIV step result registered at icyc_pre (was a 56-bit carry chain in the T0 cone)
@@ -1592,7 +1634,7 @@ module dsp56_core #(
             take; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
-            nf_fetchT = 0; nf_fetchN = 0; nf_fiv = 0; nf_lf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
+            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
             nf_faT = RESET_PC; nf_faN = RESET_PC; nf_cond = 0;
             nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
             c_tgtT = c_tgt; c_tgtN = c_tgt; c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
