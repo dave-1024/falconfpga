@@ -259,6 +259,7 @@ module tb_dsp_soc;
                 re = re + 1;
             end
             $display("REPLAY done: %0d events, dsp pc=%h t=%0t", re, dsp.dsp.dbg_pc, $time);
+            if ($test$plusargs("REPSTOP")) begin $display("RESULT %s fails=%0d (REPLAY, +REPSTOP)", fails ? "FAIL" : "PASS", fails); $finish; end
         end else begin
         wr8(24'hFF8800, 8'h0E); wr8(24'hFF8802, 8'h10); gap(200); wr8(24'hFF8800, 8'h0E); wr8(24'hFF8802, 8'h00);
         for (i = 0; i < 512; i = i + 1) begin
@@ -300,9 +301,13 @@ module tb_dsp_soc;
     // +ITRACE=start_ps: print every instruction start (pc, opcode, r0/r1, LA/LC) from that time on (max 400 lines)
     integer its = -1, itn = 0;
     initial if ($value$plusargs("ITRACE=%d", its)) ;
-    always @(posedge clk_32) if (its >= 0 && $time >= its && itn < 400 && dsp.dsp.u_core.dbg_istart) begin
-        itn = itn + 1; $display("IT t=%0t pc=%h op=%h r0=%h r1=%h la=%h lc=%h", $time, dsp.dsp.u_core.dbg_pc, dsp.dsp.u_core.dbg_op,
-            dsp.dsp.u_core.r[0], dsp.dsp.u_core.r[1], dsp.dsp.u_core.la, dsp.dsp.u_core.lc);
+    // (dbg_istart is combinational inside plan_cycle; sample dbg_retire/dbg_pc/dbg_ir_e 1 ns after the edge at rcnt==0 like tb_dsp.v)
+    integer itmax = 400; initial if (!$value$plusargs("ITMAX=%d", itmax)) itmax = 400;
+    always @(posedge clk_32) begin #1;
+      if (its >= 0 && $time >= its && itn < itmax && dsp.dsp_rst_n && dsp.dsp.u_phase.rcnt == 0 && dsp.dsp.dbg_retire) begin
+        itn = itn + 1; $display("IT t=%0t pc=%h op=%h r0=%h r1=%h la=%h lc=%h sp=%h", $time, dsp.dsp.dbg_pc, dsp.dsp.dbg_ir_e,
+            dsp.dsp.u_core.r[0], dsp.dsp.u_core.r[1], dsp.dsp.u_core.la, dsp.dsp.u_core.lc, dsp.dsp.u_core.sp);
+      end
     end
     initial if ($test$plusargs("DBG")) forever begin #2000 $display("DBG t=%0t rst_n=%b pc=%h ym=%h hen=%b txde=%b hrdf=%b pbc=%h", $time, dsp.dsp_rst_n, dsp.dsp.dbg_pc, ym_pa, dsp_hen, dsp.dsp.u_hi.txde, dsp.dsp.u_core.hrdf_v, dsp.dsp.u_core.pio_pbc); end
     initial begin if ($test$plusargs("DMA2DSP")) #400000000; else #20000000; $display("FAIL global timeout"); $finish; end

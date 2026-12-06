@@ -286,6 +286,7 @@ module dsp56_core #(
     reg [15:0] d_lua;
     reg [5:0] d_rs0, c_rs0;   // pass 35: shared register read port select (late_fix)
     reg        d_bit; reg [1:0] d_bop; reg [4:0] d_bno; reg d_jb;
+    reg        d_twr, c_twr, f_doom;   // pass 54: K_TW opcode is a 2-word refill (isredir2); this Icyc's fetch is flushed later
 
     // pass 3: deferred (late) decode items, resolved at the T0 edge after finish (see predecode below)
     reg        c_asrcv [0:1]; reg [5:0] c_asrc [0:1]; reg d_asrcv [0:1]; reg [5:0] d_asrc [0:1];
@@ -533,6 +534,12 @@ module dsp56_core #(
         else if (op[23:18] == 6'b000011) isflow1 = 1'b1;                                     // short J/JS/Jcc/JScc
         else if (op[23:16] == 8'h06 && (op[7:4] == 4'hA || (op[15:14] == 2'b11 && op[7:0] == 8'h20) || (!op[15] && !op[7] && op[5:0] == 6'h20))) isflow1 = 1'b1; // REP
         else if (op[23:17] == 7'b0000101 && op[15:14] == 2'b11 && (op[7:5] == 3'b100 || op[7:4] == 4'hA)) isflow1 = 1'b1; // J ea
+        end endfunction
+    // pass 54: two-word instructions that refill the pipeline (DO, JCLR/JSET/JSCLR/JSSET all forms, JMP/JSR/Jcc/JScc ea
+    // long). Only asked in their K_TW opcode Icyc (the opcode is known to be 2 words there).
+    function isredir2; input [23:0] op; begin
+        isredir2 = (op[23:16] == 8'h06) ||
+                   (op[23:17] == 7'b0000101 && (op[15:14] != 2'b11 ? op[7] : (op[7:6] == 2'b00 || op[7:5] == 3'b100 || op[7:4] == 4'hA)));
         end endfunction
     // arbitration (UM 8.2.5, Table 8-3): highest IPL wins; level 3 NMI > SWI; levels 0-2 IRQA > IRQB > HC > HRX > HTX.
     // IPR (X:$FFFF): [1:0] IAL, [2] IAL2 edge mode, [4:3] IBL, [5] IBL2, [11:10] HPL; 00 = off, 01/10/11 = IPL 0/1/2.
@@ -1318,12 +1325,13 @@ module dsp56_core #(
         ag_pre = 16'h0;   // pass 35: no latch on the AGU slot temp
         d_istart = 1'b0;
         if (p_take) begin
+            d_twr = 1'b0;
             // pass 22: ONE decode instance (was two inlined copies): extension word of a 2-word instruction, or a
             // 1-word instruction / REP repeat. The K_TW opcode Icyc of a 2-word instruction does not decode.
             pd_ext = q_pdext; pd_dec = q_pddec;   // pass 27: registered at T0
             if (!p_elv) begin acc_clear; d_k = K_BUB; end
             else if (!pd_dec) begin
-                acc_clear; d_k = K_TW; d_op = p_elw; d_pc = p_ela; d_len = 2'd2;
+                acc_clear; d_k = K_TW; d_op = p_elw; d_pc = p_ela; d_len = 2'd2; d_twr = isredir2(p_elw);
                 if ((p_elw[23:17] == 7'b0000101) && p_elw[15:14] != 2'b11 && p_elw[7]) begin   // Jbit memory operand
                     d_jb = 1;
                     if (p_elw[15:14] == 2'b01) begin ag_pre = agu_m(p_elw[13:8]); ea_calc(p_elw[13:8], 16'h0); ea_commit; if (ea_extra) d_dead = 1; end   // pass 13: A-11 Jbit 6+ea
@@ -1341,7 +1349,7 @@ module dsp56_core #(
         d_iw = p_take & p_elv & p_eliw;
     end endtask
     task take; integer k; begin
-        c_k = d_k; c_op = d_op; c_ext = d_ext; c_pc = d_pc; c_len = d_len; c_cond = d_cond; c_dead = d_dead; c_seq = d_seq; c_pmv = d_pmv;
+        c_k = d_k; c_twr = d_twr; c_op = d_op; c_ext = d_ext; c_pc = d_pc; c_len = d_len; c_cond = d_cond; c_dead = d_dead; c_seq = d_seq; c_pmv = d_pmv;
         for (k = 0; k < 2; k = k + 1) begin
             c_av[k] = d_av[k]; c_aext[k] = d_aext[k]; c_awr[k] = d_awr[k]; c_done[k] = 1'b0; c_asp[k] = d_asp[k];
             c_aa[k] = d_aa[k]; c_awd[k] = d_awd[k]; c_ard[k] = 24'h0; c_adst[k] = d_adst[k];
@@ -1640,7 +1648,10 @@ module dsp56_core #(
         // pass 38 step 2: eLC1 = (cnt_now(1) == 1) from the per-source compares (c_cnt / ard0_e1 / e1p0)
         if (cy_cmp && c_k == K_DO) begin eLF = 1'b1; eLA = c_ext[15:0]; eLC = cnt_now(1);
             eLC1 = (!c_av[0] || c_k == K_TW) ? c_cnt_e1 : c_done[0] ? ard0_e1 : e1p0; eSSH = c_pc + 16'd2; end
-        else begin eLF = sr[15]; eLA = la; eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0); eSSH = SSHC(spl); end   // pass 41 C: eSSH from the control view
+        else begin eLF = sr[15]; eLA = la; eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0);
+            // pass 54: RTS/RTI fetch their target in the Icyc that pops the stack; if the target is LA, the loop start is the
+            // entry under the return address (before: the return address itself -> LA ran twice, LC counted twice)
+            eSSH = (c_k == K_RTS || c_k == K_RTI) ? SSHC(spl - 4'd1) : SSHC(spl); end   // pass 41 C: eSSH from the control view
 `ifndef DSP56_SYN
         if (eLC1 !== (eLC == 16'd1)) begin dbg_ill_t0 = 1'b1; $display("P25 ELC MISMATCH"); end
 `endif
@@ -1658,14 +1669,24 @@ module dsp56_core #(
         // cy_fetch was set), so the fetch-enable cone (fl_free/fl_v/LC compare/memory data) leaves the cy_faddr D input.
         cy_faddr = c_cond ? faddrT : faddrN;   // pass 33: = faddr
         cy_fext = c_cond ? (fetchT && !fintT) : (fetchN && !fintN);   // = cy_fetch && !fint
-        nf_fiv = cy_fiv; nf_lf = eLF; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
+        // pass 54 FIX (TOS Dsp_LoadProg stage-1 loader hang): a word fetched in the shadow of a pipeline refill (the
+        // refilling instruction is in its K_TW opcode Icyc, still executing, or is the next 1-word instruction in FL) is
+        // flushed before it executes. If that word is at LA it must not count as the loop end (LC-1 / exit / refetch
+        // from SSH): only the LA word that executes does (UM 7.5.4; Hatari decrements when LA executes). Before, every
+        // poll of JCLR #0,X:HSR,* at LA-2 ate one LC count (DO R1 with 152 words exited after ~10), and JSR / JMP / REP
+        // at LA-1 counted LA twice. The flushed fetch continues sequentially (its successor is flushed as well).
+        f_doom = (c_k == K_TW) ? c_twr : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
+        nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
 `ifndef DSP56_SYN
-        nf_sshx = (cy_cmp && c_k == K_DO) ? eSSH : SSH(sp);   // pass 41 C: exact view, checked in fdecide when used
+        nf_sshx = (cy_cmp && c_k == K_DO) ? eSSH : (c_k == K_RTS || c_k == K_RTI) ? SSH(sp - 4'd1) : SSH(sp);   // pass 41 C: exact view, checked in fdecide when used
 `endif
         nf_fetchT = fetchT; nf_fetchN = fetchN; nf_iresT = iresT; nf_iresN = iresN;
         nf_faT = faddrT; nf_faN = faddrN; nf_fa1T = fa1T; nf_fa1N = fa1N; nf_do = cy_cmp && c_k == K_DO && c_av[0] && c_k != K_TW;
         nf_rsel = rsel; nf_p1x = rsel && c_p1x; nf_tselT = c_tselT; nf_tselN = c_tselN; nf_jt = c_jt; nf_pcl = c_pcl; nf_tgtT = c_tgtT; nf_tgtN = c_tgtN;
         nf_fpc = fpc; nf_la = eLA;
+`ifdef FTRACE
+        if (reset_n) $display("FT t=%0t k=%0d cpc=%h cmp=%b redir=%b rsel=%b fetch=%b fa=%h fiv=%b flv=%b fla=%h flw=%h LF=%b LA=%h lc=%h faeq=%b doom=%b", $time, c_k, c_pc, cy_cmp, c_redir, rsel, cy_fetch, faddr, cy_fiv, fl_v, fl_a, fl_w, eLF, eLA, lc, fa_eq, f_doom);
+`endif
 `ifndef DSP56_SYN
         if ((c_cond ? {fetchT, iresT, faddrT, fa1T, c_tselT, c_tgtT, c_tp1T} : {fetchN, iresN, faddrN, fa1N, c_tselN, c_tgtN, c_tp1N})
             !== {cy_fetch, ires, faddr, faddr_p1, c_tsel, c_tgt, c_tgt_p1}) begin
@@ -1676,7 +1697,7 @@ module dsp56_core #(
         of_fdec = 0; of_fexit = 0; of_fdo = 0;
         if (cy_fetch) begin
             if (cy_fiv) of_fnext = ires;
-            else if (eLF && fa_eq) begin
+            else if (eLF && !f_doom && fa_eq) begin
                 of_fdo = cy_cmp && c_k == K_DO && c_av[0] && c_k != K_TW;
                 if (!eLC1) begin of_fnext = eSSH; of_fdec = 1; end
                 else begin of_fnext = faddr_p1; of_fexit = 1; end
@@ -1927,7 +1948,7 @@ module dsp56_core #(
 `endif
             ic_cnt = 0; ic_vf = 0; iv_vec = 0; iv_ret = 0; iv_lvl = 0; iv_src = 0; sh_wa = 0; sl_wa = 0; sh_wd = 0; sl_wd = 0;
             sr = 16'h0300; omr = {6'h0, modb, moda}; sp = 0; la = 0; lc = 0; bcr = 16'hFFFF; ipr = 0;   // OMR MB:MA = mode pins while in reset (UM 3.2.4)
-            el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fl_2w = 0; el_2w = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
+            el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fl_2w = 0; el_2w = 0; c_twr = 0; d_twr = 0; f_doom = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
             take; c_repS = 0; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
