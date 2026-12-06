@@ -128,6 +128,14 @@ module dsp56_core #(
     // before RTS/RTI/DO/ENDDO. In legal code spl == SP and SSHC == SSH there (sim check P41 STK -> ILL), so the move value
     // -> SP -> stack address -> pop -> LC/SR/target chain leaves the flow decision. Data readers (MOVE from SSH/SSL/SP)
     // keep the exact forwarding (MOVE x,SSH then MOVE SSH,y is legal).
+    // pass 41 step D (timing): spd = SP for the T0-edge DATA readers of SSH/SSL (late_fix move-source reads: MOVE/
+    // MOVEC/MOVEM/MOVEP from SSH/SSL, REP SSH). It follows every SP change of the edge except a MOVE-type / bit-op write
+    // TO SP (MOVEC/MOVEM to SP, BCHG/BCLR/BSET SP). UM 8.1.2 p.8-7: MOVEC/MOVEM to SP or BCHG/BCLR/BSET SP followed by
+    // MOVEC/MOVEM/MOVEP from SSH or SSL (or JCLR/JSET/JSCLR/JSSET SSH/SSL) is illegal, so in legal code spd == SP at every
+    // such read (sim check P41 SPD -> ILL). The move value -> SP -> stack address -> SSH/SSL -> move source chain leaves
+    // c_awd / acc_wd. DOCUMENTED CHOICE: REP SSH right after a write to SP (not listed by the UM) is treated the same way.
+    // Reading SP itself keeps the exact value.
+    reg [3:0]  spd; reg [3:0] rrq_spd;
     reg [3:0]  spl; reg shc_we, slc_we; reg [3:0] shc_wa, slc_wa; reg [15:0] shc_wd, slc_wd;
     reg [15:0] la, lc, bcr, ipr;
     // pass 8 SSI + Port C state (CRA X:$FFEC, CRB $FFED, SSISR/TSR $FFEE, RX/TX $FFEF, PCC $FFE1, PCDDR $FFE3, PCD $FFE5)
@@ -557,7 +565,7 @@ module dsp56_core #(
         6'h0E: begin v = lim24(a); lim = ext_used(a); end
         6'h0F: begin v = lim24(b); lim = ext_used(b); end
         6'h39: v = {8'h0, sr}; 6'h3A: v = {16'h0, omr}; 6'h3B: v = {20'h0, sp};
-        6'h3C: v = {8'h0, SSH(sp)}; 6'h3D: v = {8'h0, SSL(sp)}; 6'h3E: v = {8'h0, la}; 6'h3F: v = {8'h0, lc};
+        6'h3C: v = {8'h0, SSH(spd)}; 6'h3D: v = {8'h0, SSL(spd)}; 6'h3E: v = {8'h0, la}; 6'h3F: v = {8'h0, lc};   // pass 41 D: spd
         default: begin
             if (c[5:3] == 3'b010) v = {8'h0, r[c[2:0]]};
             else if (c[5:3] == 3'b011) v = {8'h0, n[c[2:0]]};
@@ -573,7 +581,7 @@ module dsp56_core #(
         6'h0C: a[47:24] = v; 6'h0D: b[47:24] = v;
         6'h0E: a = sx24(v); 6'h0F: b = sx24(v);
         6'h39: sr = v[15:0]; 6'h3A: omr = v[7:0]; 6'h3B: sp = v[3:0];
-        6'h3C: begin sp = sp + 4'd1; sh_write(sp, v[15:0]); end          // write SSH = push
+        6'h3C: begin sp = sp + 4'd1; spd = spd + 4'd1; sh_write(sp, v[15:0]); end          // write SSH = push (pass 41 D: spd)
         6'h3D: sl_write(sp, v[15:0]); 6'h3E: la = v[15:0]; 6'h3F: begin lc = v[15:0]; lc_b = v[15:0]; lq = lqv(v[15:0]); lc_s = 2'd0; end
         default: begin
             if (c[5:3] == 3'b010) begin r[c[2:0]] = v[15:0]; rwmask[c[2:0]] = 1'b1; end
@@ -923,7 +931,7 @@ module dsp56_core #(
         if (spl !== sp) begin dbg_ill_t0 = 1'b1; $display("P41 STK MISMATCH push t=%0t", $time); end
         if (sh_we || shc_we || sl_we || slc_we) begin dbg_ill_t0 = 1'b1; $display("SSH/SSL: second write in one edge (push)"); end
 `endif
-        sp = sp + 4'd1; spl = spl + 4'd1; shc_we = 1'b1; shc_wa = spl; shc_wd = h; slc_we = 1'b1; slc_wa = spl; slc_wd = l; end endtask
+        sp = sp + 4'd1; spl = spl + 4'd1; spd = spd + 4'd1; shc_we = 1'b1; shc_wa = spl; shc_wd = h; slc_we = 1'b1; slc_wa = spl; slc_wd = l; end endtask
     task stk_chk; input [3:0] ad; begin   // pass 41 C: control reader vs the exact view (illegal sequence -> ILL)
 `ifndef DSP56_SYN
         if (spl !== sp || SSHC(ad) !== SSH(ad) || SSLC(ad) !== SSL(ad)) begin dbg_ill_t0 = 1'b1; $display("P41 STK MISMATCH t=%0t", $time); end
@@ -931,8 +939,8 @@ module dsp56_core #(
     end endtask
     task loop_pop; begin
         stk_chk(spl); stk_chk(spl - 4'd1);   // pass 41 C: control view (spl, SSHC/SSLC)
-        v16 = SSLC(spl); sr[15] = v16[15]; sp = sp - 4'd1; spl = spl - 4'd1;            // pop PC/SR: restore LF
-        la = SSHC(spl); if (rep_arm || c_rep) begin rep_tmp = SSLC(spl); rt_b = SSLC(spl); rt_s = 2'd0; end else begin lc = SSLC(spl); lc_b = SSLC(spl); lq = lqv(SSLC(spl)); lc_s = 2'd0; end sp = sp - 4'd1; spl = spl - 4'd1;   // pop LA/LC (LC parked in TEMP while a REP runs)
+        v16 = SSLC(spl); sr[15] = v16[15]; sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1;            // pop PC/SR: restore LF
+        la = SSHC(spl); if (rep_arm || c_rep) begin rep_tmp = SSLC(spl); rt_b = SSLC(spl); rt_s = 2'd0; end else begin lc = SSLC(spl); lc_b = SSLC(spl); lq = lqv(SSLC(spl)); lc_s = 2'd0; end sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1;   // pop LA/LC (LC parked in TEMP while a REP runs)
     end endtask
     // DO/REP count: immediate/register (c_cnt) or the X:/Y: word read by this instruction (pass 7). In plan (pre=1)
     // an internal read is not done yet: use the pre-read word (same value, checked by PRE-READ MISMATCH).
@@ -981,7 +989,7 @@ module dsp56_core #(
                         dbg_ill_t0 = 1'b1; $display("P39 RRBS MISMATCH t=%0t", $time); end
 `endif
                     if (rrq_spw) sp = rr_bm[3:0];
-                    else if (rrq_shw) begin sp = sp + 4'd1; sh_write(sp, rr_bm[15:0]); end
+                    else if (rrq_shw) begin sp = sp + 4'd1; spd = spd + 4'd1; sh_write(sp, rr_bm[15:0]); end
                     else if (rrq_slw) sl_write(sp, rr_bm[15:0]);
                     wr24ns(c_rrdst, rr_bm);
                 end
@@ -997,7 +1005,7 @@ module dsp56_core #(
                         dbg_ill_t0 = 1'b1; $display("P38 RRSTK MISMATCH t=%0t", $time); end
                 end
 `endif
-                if (rrq_stk) begin sp = rrq_sp; if (rrq_shw) sh_write(rrq_sp, rv[15:0]); if (rrq_slw) sl_write(rrq_sp, rv[15:0]); end
+                if (rrq_stk) begin sp = rrq_sp; spd = rrq_spd; if (rrq_shw) sh_write(rrq_sp, rv[15:0]); if (rrq_slw) sl_write(rrq_sp, rv[15:0]); end
                 wr24ns(c_rrdst, rv);   // stack destinations done above (pass 39 step 8: wr24ns, no 6'h00 mux)
             end
             if (c_imm) wr24(c_immdst, c_immv);
@@ -1028,8 +1036,8 @@ module dsp56_core #(
                    end else push(c_pc + {14'h0, c_len}, sr);
                end
         K_SWI: pend_swi = 1'b1;
-        K_RTS: begin sp = sp - 4'd1; spl = spl - 4'd1; end   // pass 41 C
-        K_RTI: begin stk_chk(spl); sr = SSLC(spl); sp = sp - 4'd1; spl = spl - 4'd1; end
+        K_RTS: begin sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; end   // pass 41 C
+        K_RTI: begin stk_chk(spl); sr = SSLC(spl); sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; end
         K_DO: begin la = c_ext[15:0];   // LA/LC pushed when the DO opcode Icyc finished
                       lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lc_s = 2'd0; push(c_pc + 16'd2, sr); sr[15] = 1'b1; end
         K_REP: begin rep_tmp = lc; rt_b = lc_b; rt_s = lc_s; lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lc_s = 2'd0; rep_arm = 1'b1; end
@@ -1322,6 +1330,13 @@ module dsp56_core #(
             rd24(c_asrc[0], tv, tl);
             if (c_asrcv[0] && !(c_lmove && c_awr[0]) && {tv, tl} !== {v0, l0}) begin dbg_ill_t0 = 1'b1; $display("P35 RS0 MISMATCH src t=%0t", $time); end
         end
+`endif
+`ifndef DSP56_SYN
+        // pass 41 D: data read of SSH/SSL right after a MOVE-type / bit-op write to SP (UM 8.1.2: illegal) -> ILL
+        if (spd !== sp && ((((c_rs0 == 6'h3C || c_rs0 == 6'h3D) && ((c_asrcv[0] && !(c_lmove && c_awr[0])) || (c_jbv && c_op[15:14] == 2'b11)
+              || ((c_k == K_DO || c_k == K_REP) && c_op[19:16] == 4'h6 && c_op[15:14] == 2'b11 && !c_op[7]))))
+            || ((c_asrc[1] == 6'h3C || c_asrc[1] == 6'h3D) && c_asrcv[1] && !(c_lmove && c_awr[0])))) begin
+            dbg_ill_t0 = 1'b1; $display("P41 SPD MISMATCH t=%0t", $time); end
 `endif
         if (c_lmove && c_awr[0]) begin
             lim_flag = 0;
@@ -1662,6 +1677,7 @@ module dsp56_core #(
     always @(posedge clk) if (icyc_pre) begin : rrpre
         reg [3:0] t; reg [24:0] f; f = rd24f(c_rrsrc);
         t = sp; if (c_rrsrc == 6'h3C) t = t - 4'd1;
+        rrq_spd <= (c_rrdst == 6'h3C) ? t + 4'd1 : t;   // pass 41 D: without the SP write
         if (c_rrdst == 6'h3B) t = f[3:0]; else if (c_rrdst == 6'h3C) t = t + 4'd1;
         rrq_sp <= t; rrq_stk <= (c_rrsrc == 6'h3C || c_rrdst == 6'h3B || c_rrdst == 6'h3C || c_rrdst == 6'h3D);
         rrq_shw <= (c_rrdst == 6'h3C); rrq_slw <= (c_rrdst == 6'h3D); rrq_spw <= (c_rrdst == 6'h3B);
@@ -1779,7 +1795,7 @@ module dsp56_core #(
             sci_scr = 0; sci_sccr = 0; sci_stx_t = 0; sci_stx_a = 0; sci_ssr_t = 0; sci_srx_t = 0; sci_iack_t = 0; sci_tack_t = 0; sci_stx_d = 0;
             q_sssr = 8'h03; q_ssrx = 0; q_sirx = 0; q_sirxe = 0; q_sitx = 0; q_siidle = 0; q_sitim = 0; q_rwuc = 0; sci_srxr = 0; sci_stxw = 0;
             sp_tx = 0; sp_txf = 0; sp_rx = 0; sp_rxf = 0; sp_rxd = 0; sp_if0 = 0; sp_if1 = 0; s_if0 = 0; s_if1 = 0; sp_pin = 0; w_txhit = 0; ssi_txd = 0; ssi_tx_drv = 0; ssi_pc5 = 0; ssi_pc4p = 0; hi_ireset = 0;
-            sh_we = 0; sl_we = 0; shc_we = 0; slc_we = 0; shc_wa = 0; slc_wa = 0; shc_wd = 0; slc_wd = 0; spl = 0; pio_we = 0; pio_pbc = 0; pio_pbddr = 0; pio_pcc = 0; pio_pcddr = 0; pio_pcd = 0;
+            sh_we = 0; sl_we = 0; shc_we = 0; slc_we = 0; shc_wa = 0; slc_wa = 0; shc_wd = 0; slc_wd = 0; spl = 0; spd = 0; pio_we = 0; pio_pbc = 0; pio_pbddr = 0; pio_pcc = 0; pio_pcddr = 0; pio_pcd = 0;
             pio_cra = 0; pio_crb = 0; pio_scr = 0; pio_sccr = 0; fl_iw = 0; el_iw = 0; c_iw = 0; c_tsel = 0; c_tgt_p1 = 0; c_jt_p1 = 0; c_pcl = 0; c_pcl_p1 = 0; hc_ack_v = 0; cy_fiv = 0;
             irqa_q = irqa_n; irqb_q = irqb_n; nmi_q = nmi_n; edge_a = 0;   // no edge from mode pins held low through reset
             edge_b = 0; pend_nmi = 0; pend_swi = 0;
@@ -1821,7 +1837,7 @@ module dsp56_core #(
             if (ssi_ptx_ev) begin sp_tx = 1'b1; sp_txf = ssi_ptx_fr; sp_pin = 1'b1; end
             if (ssi_prx_ev) begin sp_rx = 1'b1; sp_rxf = ssi_prx_fr; sp_rxd = ssi_prx_d; sp_if0 = ssi_pif0; sp_if1 = ssi_pif1; end
         if (icyc_last) begin
-            sh_we = 1'b0; sl_we = 1'b0; shc_we = 1'b0; slc_we = 1'b0; spl = sp;   // pass 41 C
+            sh_we = 1'b0; sl_we = 1'b0; shc_we = 1'b0; slc_we = 1'b0; spl = sp; spd = sp;   // pass 41 C, D
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
             lc_b = lc; lq = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0;   // pass 25: count trackers (see lceq1)
