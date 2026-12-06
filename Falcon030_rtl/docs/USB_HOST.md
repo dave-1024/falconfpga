@@ -173,7 +173,12 @@ GROUP usbh_grp = { "st_helper_usbh/*" "u_por48_sync/*" };
 GRP_LOC usbh_grp R[84:104]C[160:178];
 ```
 
-It was not run on the board.
+On the board (loaded into SRAM, helper `falcon3+usbh7`): TOS starts, a full-speed mouse
+dongle in the socket works, and so do the same dongle and a low-speed keyboard behind the
+hub. No bad packets in 260 000 transactions. The hub, plugged in while the core was running,
+answered three control transfers with STALL while it was being set up (7 s); that was not
+seen with the core in flash, where the hub was there from power-on, and was not followed
+up.
 
 **The global clock lines.** The device has 8 primary and 8 long-wire (LW) global clock lines
 and the design uses all 16. Without the host, `clk_cpu030_n` has an LW line. With the host,
@@ -186,8 +191,32 @@ has a line again.
 
 **The lines are not the whole cause.** With all clocks on a line the merge still gives
 12.85 to 15.21 MHz. The host's logic changes the placement of the rest, and the paths of
-the 68030 are that sensitive (the same as in the table above for `de895dd`). The failing
-paths cannot be seen with this tool version.
+the 68030 are that sensitive (the same as in the table above for `de895dd`).
+
+**The failing paths cannot be seen with Education V1.9.11.03.** Its summary counts the
+endpoints with negative slack, but `report_timing` never lists them: in a build with 675 of
+them, `report_timing -setup -max_paths 60` without any filter prints 60 paths from
+`clk_cpu030` to `clk_cpu030`, the worst with 6.6 ns to spare, and not even the path of
+`clk32_core` that has 0.05 ns. Paths between two different clocks are left out of every
+list, and the failing ones must be among them.
+
+V1.9.12.04 lists them. A build of the merge with it (place_option 3; for the report only,
+its bitstreams hang the 68030) shows what these paths look like:
+
+| Paths | Window | Data | Clock skew | Slack |
+|---|---|---|---|---|
+| `clk_cpu030` to `clk_cpu030` | 62.5 ns | 56.3 ns | about 0 | 6.0 ns |
+| `clk_cpu030_n` to `clk_cpu030` | 31.25 ns | 17.8 ns | costs 6.9 ns | 6.5 ns |
+| `clk_cpu030` to `clk_cpu030_n` | 31.25 ns | 24.3 ns | gives 4.7 ns | 11.6 ns |
+| `clk_cpu030` to `clk32_core` | 31.25 ns | 24.4 ns | about 0 | 7.0 ns |
+| `clk_sd80` to `clk_cpu030` | 12.5 ns | 8.4 ns | about 0 | 4.2 ns |
+
+There too `clk_cpu030_n` has no global line and arrives about 7 ns late. On the half-period
+paths from `clk_cpu030_n` to `clk_cpu030` that is 7 of 31 ns: the likely place of the 1 to
+3 ns that are missing in the Education builds, but not proven, because the placement of the
+two versions differs and the builds with `clk_cpu030_n` on a line fail as well. (The paths
+from `clk_g` to `clk_cpu030` that V1.9.12.04 reports with up to 42 ns missing are static
+signals of the PLL start-up, not real ones.)
 
 What was tried on the merge (cst constraints; `CLOCK_LOC` is SUG1018 section 2.7):
 
@@ -252,7 +281,9 @@ edges; not needed by any device seen so far.
 - Cores for SRAM, in `/Volumes/Storage/falcon-builds/`: `falcon_de895dd_place0_rxse0_clean.fs`
   (the present source: receiver fix, place_option 0, 16.99 MHz, clean);
   `falcon_de895dd_place2_seed2_clean.fs` (clean, receiver before the fix);
-  `falcon_cf1935d-dirty_gowin1.9.11.03Education.fs` (14.15 MHz, used before).
+  `falcon_cf1935d-dirty_gowin1.9.11.03Education.fs` (14.15 MHz, used before);
+  `falcon_57577eb_place3_rtc_grp_clean.fs` (the merge with upstream `main` of 6 Dec 2026,
+  16.09 MHz, clean: see Timing).
 - `~/Desktop/falcon-tools/`: `helper_deploy.sh <helper.bin> <core.fs>` (flash helper, load
   core to SRAM), `helper_cmd.py` (console commands), `uh_watch.py` (failure counters over
   time), `uh_test.py` (enumeration by hand, stack off), `sd_put.py` (file to the SD card
