@@ -981,6 +981,9 @@ module dsp56_core #(
                 if ((c_rr ? rr_cb : ard0_b) !== rv[c_bno] || (!c_rr && jm !== (24'h1 << c_bno))) begin dbg_ill_t0 = 1'b1; $display("P41 BITC MISMATCH t=%0t", $time); end
 `endif
                 sr[0] = c_rr ? rr_cb : ard0_b;            // C = original bit (UM: bit manipulation)
+                // pass 42 FIX (UM A-48 BTST: "For destination operand SSH: SP - Decrement by 1"): BTST #n,SSH pops.
+                // (Hatari dsp_btst_reg does not pop = Hatari bug HQ12.)
+                if (c_rr && c_bop == 2'd3 && c_rrsrc == 6'h3C) begin sp = sp - 4'd1; spd = spd - 4'd1; end
                 // pass 29 step 2a (timing): register-form bit op result registered at icyc_pre (rr_bm = bitmod of the
                 // rd24f(c_rrsrc) value; c_bop/c_bno/c_rrsrc only change on T0 edges). Before, synthesis kept the
                 // c_ard/pa_rdata leg of rv in front of bitmod -> register -> Jbit register test -> c_cond.
@@ -1344,6 +1347,11 @@ module dsp56_core #(
             || ((c_asrc[1] == 6'h3C || c_asrc[1] == 6'h3D) && c_asrcv[1] && !(c_lmove && c_awr[0])))) begin
             dbg_ill_t0 = 1'b1; $display("P41 SPD MISMATCH t=%0t", $time); end
 `endif
+        // pass 42 FIX (UM A-152 MOVEC, A-159 MOVEM, A-165 MOVEP, A-186 REP): SSH as the source of a memory move or of
+        // REP S is read, then SP is post-decremented (the register-to-register form pops through rrq_*). Runs again for
+        // every REP repetition of a MOVE from SSH. (Hatari: MOVEC/M/P pop; REP SSH does not = Hatari bug HQ13.)
+        if (c_rs0 == 6'h3C && ((c_asrcv[0] && !(c_lmove && c_awr[0]))
+            || (c_k == K_REP && c_op[19:16] == 4'h6 && c_op[15:14] == 2'b11 && !c_op[7]))) begin sp = sp - 4'd1; spd = spd - 4'd1; end
         if (c_lmove && c_awr[0]) begin
             lim_flag = 0;
             case (c_lcode)
