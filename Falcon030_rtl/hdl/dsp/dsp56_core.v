@@ -356,6 +356,9 @@ module dsp56_core #(
     wire e1p0 = (qs0[0] & (pq0[15:0] == 16'd1)) | (qs0[1] & oq0_e1) | (qs0[2] & (xr0[15:0] == 16'd1))
               | (qs0[3] & (xq0[15:0] == 16'd1)) | (qs0[4] & (yr0[15:0] == 16'd1)) | (qs0[5] & (yq0[15:0] == 16'd1));
     reg ard0_e1;
+    // pass 50 (timing): ard0_m1 = c_ard[0][15:0] - 1 tracked like ard0_e1 (DO memory count: LC = count - 1 in the same
+    // edge without the 16-bit borrow ripple behind the read mux). Sim check P50 M1 -> ILL.
+    reg [15:0] ard0_m1; wire [15:0] m1p0 = ard_pre0[15:0] - 16'd1; wire [15:0] m1pa = pa_rdata[15:0] - 16'd1;
     // pass 43 (timing): oq0_e1 = (oq0[15:0] == 1) registered with oq0 at the T2 edge (compare on the memrd_io value
     // before the register), so the DO memory-count exit (cy_fdo -> loop_pop -> spd -> SSH/SSL -> acc_wd) starts at a
     // flop instead of oq0 + a 16-bit compare.
@@ -1141,7 +1144,7 @@ module dsp56_core #(
 `ifndef DSP56_SYN
                             if (v !== (ii ? ard_pre1 : ard_pre0)) begin dbg_ill_t0 = 1'b1; $display("PRE-READ MISMATCH data %0d", ii); end
 `endif
-                            c_ard[ii] = ii ? ard_pre1 : ard_pre0; if (!ii) begin ard0_b = jbp0; ard0_e1 = e1p0; ard0_e2 = e2p0; end
+                            c_ard[ii] = ii ? ard_pre1 : ard_pre0; if (!ii) begin ard0_b = jbp0; ard0_e1 = e1p0; ard0_e2 = e2p0; ard0_m1 = m1p0; end
                         end
                         c_done[ii] = 1'b1;
                         if (c_seq) seq_brk = 1'b1;   // one sequential access per Icyc (pass 24: flag, was a loop-index break)
@@ -1167,7 +1170,7 @@ module dsp56_core #(
         if (cy_dead) c_dead = c_dead - 2'd1;
         else begin
             if (cy_pa) begin
-                if (!c_awr[cy_pa_idx]) begin c_ard[cy_pa_idx] = pa_rdata; if (cy_pa_idx == 1'b0) begin ard0_b = |(pa_rdata & jm); ard0_e1 = (pa_rdata[15:0] == 16'd1); ard0_e2 = (pa_rdata[15:0] == 16'd2); end end
+                if (!c_awr[cy_pa_idx]) begin c_ard[cy_pa_idx] = pa_rdata; if (cy_pa_idx == 1'b0) begin ard0_b = |(pa_rdata & jm); ard0_e1 = (pa_rdata[15:0] == 16'd1); ard0_e2 = (pa_rdata[15:0] == 16'd2); ard0_m1 = m1pa; end end
                 c_done[cy_pa_idx] = 1'b1;
             end
             if (c_k == K_TW && c_jb && c_done[0]) begin jb_val = c_ard[0]; jb_b = ard0_b; end
@@ -1207,7 +1210,10 @@ module dsp56_core #(
             if (ard0_e1) begin ff_dec = 1'b0; ff_exit = 1'b1; ff_next = cy_faddr + 16'd1; fnx_p1 = cy_faddr + 16'd2; end
             else begin ff_dec = 1'b1; ff_exit = 1'b0; ff_next = c_pc + 16'd2; fnx_p1 = c_pc + 16'd3; end
         end
-        if (ff_dec) begin if (rep_arm || c_rep) begin rep_tmp = rep_tmp - 16'd1; rt_s = rt_s + 2'd1; end else begin lc = lc - 16'd1; lc_s = lc_s + 2'd1; end end   // loop count, decided at fetch of LA (the DO LC is in TEMP while a REP runs)
+`ifndef DSP56_SYN
+        if (cy_fdo && ff_dec && (rep_arm || c_rep || lc !== c_ard[0][15:0] || ard0_m1 !== c_ard[0][15:0] - 16'd1)) begin dbg_ill_t0 = 1'b1; $display("P50 M1 MISMATCH t=%0t", $time); end
+`endif
+        if (ff_dec) begin if (rep_arm || c_rep) begin rep_tmp = rep_tmp - 16'd1; rt_s = rt_s + 2'd1; end else begin lc = cy_fdo ? ard0_m1 : lc - 16'd1; lc_s = lc_s + 2'd1; end end   // loop count, decided at fetch of LA (the DO LC is in TEMP while a REP runs)
         if (ff_exit) loop_pop;                           // loop exit, decided at fetch of LA with LC=1
         // pipeline movement
         if (shift) begin
@@ -1339,7 +1345,7 @@ module dsp56_core #(
         for (k = 0; k < 2; k = k + 1) begin
             c_av[k] = d_av[k]; c_aext[k] = d_aext[k]; c_awr[k] = d_awr[k]; c_done[k] = 1'b0; c_asp[k] = d_asp[k];
             c_aa[k] = d_aa[k]; c_awd[k] = d_awd[k]; c_ard[k] = 24'h0; c_adst[k] = d_adst[k];
-            if (k == 0) begin ard0_e1 = 1'b0; ard0_e2 = 1'b0; end   // pass 38: tracks c_ard[0] == 1
+            if (k == 0) begin ard0_e1 = 1'b0; ard0_e2 = 1'b0; ard0_m1 = 16'hFFFF; end   // pass 38: tracks c_ard[0] == 1
             c_asrcv[k] = d_asrcv[k]; c_asrc[k] = d_asrc[k];
         end
         c_rs0 = d_rs0; c_p1x = 1'b0;
