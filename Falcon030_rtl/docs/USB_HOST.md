@@ -1,5 +1,7 @@
 # USB host with hubs (low and full speed)
 
+This is the design and work record. What to plug in where, for users: [USB.md](USB.md).
+
 Status on 6 Dec 2026, branch `usb-fs-host` (from `fix-usb-rx-sync`). Keyboards, mice and a
 pad behind a USB 2.0 hub drive the Falcon on the board, from a build that meets timing (see
 [Timing](#timing)). **In the board's flash since 6 Dec 2026.**
@@ -202,7 +204,7 @@ edges; not needed by any device seen so far.
 ## To do
 
 1. Decide what the second USB-A port becomes (TinyUSB: one root port).
-2. Documentation for users (README, BUILD.md) and a pull request; PR #27 upstream still
-   carries the fixes of the old core.
+2. A pull request; PR #27 upstream still carries the fixes of the old core. (The guide for
+   users is [USB.md](USB.md); README, BUILD.md and the helper README point to it.)
 3. Optional: measure the line edges; enhanced joypad ports; pendrive (the engine and
    TinyUSB allow it, the companion link limits it to about 100 kB/s, not measured).

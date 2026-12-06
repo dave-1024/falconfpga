@@ -176,6 +176,8 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 - `hdl/cpu030` — WF68K30L (local copy)
 - `hdl/atarist`, `hdl/fdc1772`, `hdl/ikbd`, `hdl/hdmi`, `hdl/misc`, `hdl/tang`,
   `hdl/helper` — local copies of the modules the Falcon build uses
+- `hdl/usbh` — USB host engine for low and full speed (hubs; keyboards, mice and gamepads). The host stack
+  is in the helper. See [docs/USB.md](docs/USB.md) and [docs/USB_HOST.md](docs/USB_HOST.md).
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and a copy of STE DMA sound (unused; Falcon DMA is `hdl/peri/falcon_dmasnd.v`)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
 - `helper/` — the AE350 helper firmware source ("falcon3", Falcon-only), plus `helper/osd/`.
@@ -188,6 +190,8 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   the crossbar (DMA1b), IDE (IDE1) and SCSI-2 (SCSI1b) are also real.
 - `docs/DMA_SOUND_PLAN.md` — DMA sound and the sound crossbar (what is implemented, board results, what is next).
 - `docs/IDE.md` / `docs/SCSI.md` — short user guides for hard-disk images on the IDE and SCSI ports.
+- `docs/USB.md` — user guide for USB keyboards, mice, gamepads and hubs. `docs/USB_HOST.md` — how the USB host
+  is built, its tests, and the build timing notes.
 - `docs/FALCON_LESSONS.md` — lessons and bugs found (ST-era list plus Falcon-era findings).
 - `BUILD.md` — step-by-step build, flash and SD card guide.
 
