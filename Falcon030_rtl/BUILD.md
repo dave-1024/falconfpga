@@ -32,7 +32,8 @@ Project overview: the top [README](../README.md). Technical status:
 2. **One** Tang SDRAM module, plugged into slot **J9**. Do not flash the board with J9 empty.
 3. A **USB cable** from your PC to the board (used for flashing and for the helper's text console).
 4. A **microSD card** formatted FAT.
-5. An **HDMI** screen, and a USB keyboard and mouse.
+5. An **HDMI** screen, and a USB keyboard and mouse. Optional: a USB 2.0 hub and a gamepad
+   (see [docs/USB.md](docs/USB.md) for what works in which USB socket).
 
 ### Software
 
@@ -111,7 +112,10 @@ QT_QPA_PLATFORM=offscreen /opt/gowin/IDE/bin/gw_sh Falcon030_rtl/build_falcon.tc
 Use Gowin V1.9.12.03 only. The build takes around 15 to 40 minutes. The output file is
 `impl/pnr/falcon.fs` (in the folder you ran the command from). The script also checks that
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
-fails, do not flash the result.
+fails, do not flash the result. Which placement setting meets the timing changes from one
+source change to the next: try another value of `set_option -place_option` in
+`build_falcon.tcl` (0, 1, 2 or 3; it is 0 since 6 Dec 2026) and build again. What was tried is
+in [docs/USB_HOST.md](docs/USB_HOST.md), "Timing".
 
 ---
 
@@ -125,6 +129,12 @@ many pieces on the card still mount reliably, IDE image mount, `mount tos`, and 
 adds SCSI image mount for IDs 0 to 6). If your board has an older helper, build and flash
 falcon3 once. The F12 menu itself needs a core from 30 Nov 2026 or later; IDE and SCSI need
 this helper and the SCSI1b core.
+
+Since 6 Dec 2026 the helper also holds the USB host for hubs, full-speed devices and gamepads
+(it identifies itself as **falcon3+usbh7**). That needs this helper **and** the core from the
+same tree: build and flash both. The USB code it uses (TinyUSB) is in the repository, under
+`helper/tinyusb/`; there is nothing extra to download. What to plug in where:
+[docs/USB.md](docs/USB.md).
 
 **On Linux:**
 
@@ -264,7 +274,9 @@ overwrite other images already on the card.
 
 ## 7. First boot
 
-1. Put the SD card in the board, connect HDMI, keyboard and mouse, and power on.
+1. Put the SD card in the board, connect HDMI, keyboard and mouse, and power on. A hub, a
+   wireless dongle or a gamepad must go in the **first** USB-A socket; the second one takes
+   one low-speed keyboard or mouse ([docs/USB.md](docs/USB.md)).
 2. You should get a picture at 640x480, and after TOS has been copied from the card, the GEM
    desktop. The first boot can take a little while.
 3. The on-screen menu can mount a floppy image and switch VGA 60 Hz / RGB 50 Hz (the change
@@ -286,6 +298,9 @@ in the F12 menu, or put `var A=0` in `falcon.ini`.
 - **"Can't find SPI flash":** power-cycle and try again. Never bulk-erase.
 - **TOS never starts:** check that `TOS404.IMG` is in the root of the SD card and that
   `falcon.ini` contains `drive4=/sd/TOS404.IMG`.
+- **A keyboard, mouse or gamepad does nothing:** try the other USB-A socket, then see
+  [docs/USB.md](docs/USB.md), "If a device does not work" (the helper console command `uh`
+  shows what the USB host sees).
 - **Helper console has gone after a flash (Linux):** `sudo modprobe ftdi_sio`. The port
   number may change (for example ttyUSB0 instead of ttyUSB1).
 

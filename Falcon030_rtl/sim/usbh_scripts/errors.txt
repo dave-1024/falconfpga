@@ -1,0 +1,87 @@
+# errors.txt - transactions no capture holds: bad CRC16, babble, no answer, STALL, longest
+# packets, heavy bit stuffing, the highest address and endpoint. Written by hand (see
+# tb_usbh_sie.v for the answers C and B). Runs in every +mode.
+S 5 0 0 8 80 06 00 01 00 00 40 00 A
+I 5 0 C 1 8 12 01 00 02 00 00 00 40
+I 5 0 D 1 8 12 01 00 02 00 00 00 40
+O 5 0 1 0 A
+I 5 0 B 0 0
+I 5 0 T 0 0
+I 5 0 S 0 0
+O 5 0 1 0 T
+O 5 0 1 0 S
+O 5 0 1 0 N
+S 5 0 0 8 21 09 00 02 00 00 01 00 T
+O 5 1 0 64 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff A
+O 5 1 1 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 A
+O 5 1 0 63 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e 7e A
+I 5 1 D 0 64 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+I 5 1 D 1 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+I 5 1 D 0 64 fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f fc 3f
+I 5 1 C 1 64 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff
+I 5 2 D 0 1 80
+I 5 15 D 1 0
+S 127 15 0 8 ff ff ff ff ff ff ff ff A
+I 127 15 N 0 0
+I 127 15 D 1 3 ff ff ff
+O 0 0 0 1 fe A
+O 31 7 0 9 fe ff 7f 1d ff fe ff ff ff N
+S 121 2 0 8 9e e4 91 c5 b1 0b ec b5 A
+I 20 7 S 0 0
+O 85 2 1 7 00 f7 fe ff fe fe fe A
+O 32 0 0 1 00 A
+O 46 8 0 64 4a 7f 4f ff ff fe 00 7f 7f 7b 7f 00 7f ea d7 42 4d fe 5d 00 00 f2 3d 7f ff 00 7f ff e7 ff 7f 7f e7 f4 7e 84 fe fe fe 7f 00 ff 7f 00 00 00 00 fe 00 00 dc 7f 00 7f 7f 7f fe fe a9 97 ff ff 7f ff T
+S 126 4 0 8 4a 16 db 47 08 75 2b 0f A
+O 12 0 0 2 ff fe A
+S 116 2 0 8 21 f2 81 26 87 78 69 76 T
+I 88 12 C 1 32 ff 7f 17 ff 7f 7f ff ff 7f 00 7f fe fe 3c 7f fe 7f ff 7f 00 ff 00 7f 43 ff 00 fe ff ff fe 7f fe
+I 83 10 D 1 0
+I 74 8 N 1 0
+I 87 2 C 1 31 7f 7f 7f ff 00 7f df 00 fe fe ff fe e6 7f ff 00 fe 7f 7f fe 7f f7 ff 00 00 fe fe fe 00 00 00
+I 55 2 N 1 0
+I 65 7 D 1 31 fe ff ff fe ff fe fe ff 00 4d fe 2b ff 00 7f 7f ff ff 99 fe 00 ff fe 7f fe 78 ff 7f ff fe ff
+I 53 12 N 1 0
+I 50 11 C 1 1 fe
+I 11 8 D 1 9 ff 00 ff ff ff 7f ff 7f 7f
+I 16 0 S 0 0
+I 16 12 T 1 0
+I 91 13 C 1 33 ff ff ff 00 7f 7f ff 00 ff be fe ff 36 00 7f 00 00 ff ff fe 00 ff ff fd ff ff ca 4f 00 7f 7f fe 7f
+I 36 8 B 1 0
+O 115 3 1 8 7f ff 00 00 7f 00 ff 7f S
+O 14 11 1 31 7f 7f 7f ff 00 5a 7f 7f ff 00 7f fe ff fe 74 ff ff 7f 36 b6 fe 9a 00 bb 00 ff 00 ff 00 fe ff N
+I 120 15 N 0 0
+I 36 0 D 0 7 00 c8 27 00 ff ff 7f
+I 26 6 D 1 64 ff ff 00 fe 00 00 ff ff fe 00 00 7f fe ff 7f ff 7f 7f fe fe 7f ff ff 00 ff 7f ff fe fe fe b1 85 7f 00 00 ff fb 7f ff fe fe 7f 7f fe fe fe 40 7f a7 fe 00 fe 83 00 fe 79 7f 9a 00 7f 00 7f 7f 00
+I 75 14 D 0 8 fe 00 ff 00 fe ff fe 71
+I 25 4 S 0 0
+O 107 7 0 9 00 ce 55 2e 00 00 fe 3b 7f A
+S 22 1 0 8 cf 19 cc 99 37 03 17 61 T
+O 10 9 0 63 1e c0 4b 00 fe ff ff ff 7f 7f 7f fe 7f fe fe ff d7 fe ff c6 fe d3 ff 00 ff ff ff 00 00 ff 8d fe ff 00 7f fe ff ff ff fe 7f fe 7f bc fe 00 7f fe fe 7f 7f ff aa 00 9e 00 fe c0 fe ff 7f fe 50 A
+O 2 12 1 8 7f 2b fe 00 9e fe 00 82 A
+S 81 7 0 8 c9 5d e5 51 bd 78 71 58 A
+I 120 10 N 1 0
+I 97 5 D 1 1 fe
+I 114 2 D 0 64 fe ff 00 27 00 ff ff fe 7f fe 7f 7f ff fe fe 7f fe 00 7f 7f 7f ff fe ff 4e 00 7f 7f 7f 7f 00 fe fe ff 00 fe ae fe 00 00 fe fe 7f 00 5c 00 64 ff 7f 00 46 62 00 ff ff 7f fe ff fe 7f 00 ff 7f 7f
+O 26 9 1 9 c3 7f fe e4 0d ff ff 72 00 T
+I 4 3 D 0 0
+I 101 0 D 1 63 ed fe 7f 00 7f fe fc ff ff 00 00 4b fe ff fe fe 7f fe 7f df fe 7f 7f fe 7f 37 ff fe 66 00 fe fe ff 11 88 8b 12 7f 3e fe ff ff 7f ff 1e ff ee fe 3f 7f d0 7f ff fe fe 67 fe 9b fe ff 7f 00 c4
+S 90 3 0 8 4f d5 ac b4 47 67 8d 30 T
+S 115 14 0 8 b4 95 b4 c8 c4 a4 03 ff T
+O 74 6 0 32 00 00 df c1 ff 7f 7f fe ff 7f 7f 9f df fe 7f 14 fe ff ff 7f cd 00 fe fe af 00 7f ff 9f ff 7f 00 A
+S 27 11 0 8 d2 05 01 9d 02 9b cb 32 A
+O 121 6 0 64 00 fe 88 49 fe 00 50 ff ff 57 fe ff 06 00 7f 00 7f 32 7f fe ff 00 ca fe 1b 00 ff 51 7f fe fe fe 00 c7 fe fe ff ff 00 fe ff fe ff ab 7f ff fe b3 fe fe 7f fe 7f 7f 00 ff 7f 41 fe 00 7f fe c0 7f S
+O 94 7 1 2 85 e1 N
+S 59 10 0 8 37 22 b9 98 62 21 9f 2d A
+I 102 11 D 0 8 fe 7f fe 7f ff 7f ff 00
+I 56 1 B 1 0
+S 97 1 0 8 5b 74 fe 82 de b2 00 39 A
+I 12 7 C 0 0
+S 13 6 0 8 41 fa 60 16 85 59 53 78 A
+S 1 14 0 8 b3 99 44 48 7b aa 3c d9 A
+O 117 13 0 64 4f fe ff ff fe ff 7f 00 7f ff 7f fe 7f 56 ff fe ff a9 ff fe 00 ff ff 92 00 00 ff 00 7f 5f ff 9e fe 7f 00 00 7f ff ff ff fe fe 7f 00 00 fe ff fe 00 7f ff 00 ff 1c 7f fe 00 fe ff e2 b2 fe 2b a5 N
+I 68 14 C 0 63 ff a9 98 7f 00 7f 00 fe 00 be 7f 7b fe ff 00 67 00 ff 60 fe 74 00 39 fe fe 44 3a fe c8 00 ff 7f fe ff ff 07 fe ff fe 2c 67 7f 7f ff ff 7f fe 16 ff b6 a7 ff 7f 00 ff ff fe ff 00 4c fe 49 80
+O 9 2 0 2 f9 ff T
+O 1 6 1 64 fe fe 00 7f a8 7f 43 00 7f 7f fe 7f 7f 7f ff fe 00 7f 7f 20 7f ff 00 da 7f 00 ff 7f b9 7f 7f 7f fe 00 7f 00 ff fe fe 00 00 7f 81 ff 61 28 7f fe fe fe 00 7f 00 00 00 fe 00 90 00 ff 42 ff 25 00 S
+I 82 0 C 0 0
+I 124 12 D 1 0
+I 45 5 D 0 31 ff fe 7f ff 7f ff d4 00 ff 00 49 7f fe b0 4e 00 fe 7f e8 7f 00 ff ff 00 fe ff ff 1e 68 7f 00

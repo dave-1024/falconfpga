@@ -14,7 +14,13 @@
 //   mouse buttons, mouse dx, mouse dy  (dx/dy summed since the last read,
 //   saturated to +-127, cleared by the read)
 // typ: 0 none, 1 keyboard, 2 mouse, 3 gamepad.
-module st_helper_usb (
+//
+// PORT0 = 0 (FalconFPGA USB host, 2026-12-06): the first port (usb1_dp/dn) is
+// left to st_helper_usbh.v, the new low/full-speed host engine. Command 0x40
+// then reports "no device" for port 0, and the usb1 pins are not used here.
+module st_helper_usb #(
+    parameter PORT0 = 1
+) (
     input            clk32,
     input            reset,
     inout            usb1_dp, usb1_dn,
@@ -39,6 +45,7 @@ module st_helper_usb (
     wire [7:0] m [0:1], k1 [0:1], k2 [0:1], k3 [0:1], k4 [0:1];
     wire [7:0] mb [0:1], dx [0:1], dy [0:1];
 
+    generate if (PORT0) begin : g_port0
     usb_hid_host u_usb0 (
         .usbclk(clk32), .usbce(ce), .usbrst_n(rst_n),
         .usb_dm(usb1_dn), .usb_dp(usb1_dp),
@@ -49,6 +56,11 @@ module st_helper_usb (
         .game_a(), .game_b(), .game_x(), .game_y(), .game_sel(), .game_sta(),
         .game_lb(), .game_rb(), .dbg_hid_report()
     );
+    end else begin : g_noport0
+        assign t[0] = 2'd0; assign r[0] = 1'b0; assign e[0] = 1'b0;
+        assign m[0] = 8'd0; assign k1[0] = 8'd0; assign k2[0] = 8'd0; assign k3[0] = 8'd0; assign k4[0] = 8'd0;
+        assign mb[0] = 8'd0; assign dx[0] = 8'd0; assign dy[0] = 8'd0;
+    end endgenerate
     usb_hid_host u_usb1 (
         .usbclk(clk32), .usbce(ce), .usbrst_n(rst_n),
         .usb_dm(usb2_dn), .usb_dp(usb2_dp),

@@ -502,7 +502,9 @@ void joystick_parse(const hid_report_t *report, struct hid_joystick_state_S *sta
     state->last_state_x = ax;
     state->last_state_y = ay;
     state->last_state_btn_extra = btn_extra;
+#ifndef HID_QUIET   // FalconFPGA (AE350 port): an analog stick at rest changes all the time; see hidparser.c
     usb_debugf("JOY%d: D %02x X %02x Y %02x EB %02x", state->js_index, joy, ax, ay, btn_extra);
+#endif
 
     if(osd_is_visible()) {	       
       // if OSD is visible, then process events locally
@@ -815,8 +817,10 @@ void parse_with_sdl_mapping(const hid_report_t *report,
     state->last_state_y = ay;
     state->last_state_btn_extra = btn_extra;
 
+#ifndef HID_QUIET   // FalconFPGA (AE350 port): see above
     usb_debugf("MAP%d: D %02x X %02x Y %02x EB %02x",
                state->js_index, joy, ax, ay, btn_extra);
+#endif
 
     mcu_hw_spi_begin();
     mcu_hw_spi_tx_u08(SPI_TARGET_HID);

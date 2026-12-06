@@ -104,6 +104,10 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   to true colour, including the ST-compatible modes).
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
   the SD card. The menu's Reset option does not work yet.
+- **USB hubs, full-speed devices and gamepads** (6 Dec 2026): the first USB-A socket takes
+  low-speed and full-speed keyboards, mice and gamepads, wireless dongles included, directly or
+  through a USB 2.0 hub. The first gamepad is the joystick in port 1. See
+  [Using USB keyboards, mice and gamepads](Falcon030_rtl/docs/USB.md).
 - A **Falcon-only helper** ("falcon3"), the small program that looks after the SD card, the menu
   and the keyboard. Floppy images that are split into many pieces on the card still mount reliably
   (a fix taken from the FPGA-Companion project). It can also attach a hard-disk image to the IDE
@@ -244,7 +248,8 @@ Later: more EmuTOS testing, and using NetBSD as another processor test.
 
 You need a Sipeed Tang Console with the 138K module, one Tang SDRAM module in slot **J9** (the
 plug-in board, not the DDR3 soldered on the module), a microSD card, an HDMI screen, and a USB
-keyboard and mouse. You also need your own TOS 4.04 image.
+keyboard and mouse (with a USB hub if you want more than two devices, or a gamepad as well;
+see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04 image.
 
 If you want to try the core without building it yourself, start with the
 [ready-to-flash build](falcon_built/) in this repository (bitstream, helper, a known-working
@@ -281,7 +286,7 @@ The ST/STE core in `Atarist_030_wip/` is retired for now. Its old front page is 
 - **IDE**: the Falcon's internal hard-disk port. **SCSI-2** is its external SCSI port. The Falcon
   has no ACSI (that was an ST interface).
 - **Helper**: a small extra processor on the board. It looks after the SD card, floppy images,
-  USB keyboard and mouse, and the on-screen menu.
+  USB keyboards, mice and gamepads, and the on-screen menu.
 - **YM2149**: the sound chip the Falcon shares with the ST. **DMA sound** is the Falcon's own
   sample playback, mixed by the **sound crossbar**.
 - **GEMBENCH / FrontBench**: well-known Atari speed tests.
