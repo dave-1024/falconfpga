@@ -1,0 +1,163 @@
+# USB host with hubs (low and full speed)
+
+Status on 6 Dec 2026, branch `usb-fs-host` (from `fix-usb-rx-sync`). Keyboards, mice and a
+pad behind a USB 2.0 hub drive the Falcon on the board. The work is **not ready for flash**:
+the build misses the `clk_cpu030` floor (see [Timing](#timing-open)).
+
+Commits: `3f2afd5` engine in simulation, `cf1935d` engine on the board, `de895dd` host stack
+in the helper, `6bf02f2` retry, log, joystick tester.
+
+## What it is
+
+The first USB-A port (`usb1`, pins H13/G13) is a USB 1.1 host for low- and full-speed
+devices, directly or behind hubs. The second port (`usb2`, M15/M16) keeps the old
+low-speed core (`usb_hid_host.v`), so a low-speed keyboard there works as before.
+
+| Layer | Where | What it does |
+|---|---|---|
+| Engine | `hdl/usbh/usbh_sie.v`, `usbh_rx.v`, `usbh_tx.v` (48 MHz) | One SETUP / OUT / IN transaction per request: token, data, handshake, CRC5 / CRC16, bit stuffing, gaps, timeout. SOF or keep-alive every millisecond. Attach, detach and speed of the root port, bus reset. PRE for a low-speed device behind a hub. |
+| Clock | `hdl/tang/console138k/gowin_pll_usb48/` | 48 MHz: 50 MHz x 24 / 25, VCO 1200 MHz (range of this FPGA 650 to 1300). Own PLL with `PLL_INIT` and a lock watchdog in `falcon_top.sv`. |
+| Bridge | `hdl/tang/console138k/st_helper_usbh.v` | The engine behind the companion link (HID target), with the clk32 / clk48 crossings. |
+| Engine access | `helper/fpga-companion/src/ae350/usbh.c`, `usbh.h` | `usbh_status`, `usbh_ctrl`, `usbh_xfer`, `usbh_control`, and the `uh` console commands. |
+| Host controller driver | `ae350/hcd_usbh.c` | TinyUSB's HCD on `usbh_xfer`: packets, data toggles, NAK, three tries, PRE flag, 100 ms pause after a failed interrupt transfer. |
+| Stack | `helper/tinyusb/` | TinyUSB 0.21.0 (commit `dae3f9a`), host side only, unchanged, MIT. |
+| HID glue | `ae350/usbh_hid.c`, `ae350/tusb_config.h` | HID interfaces to FPGA-Companion's `hid.c` / `hidparser.c` (from the rp2040 port's callbacks); retry of ports with a device that was not set up; event log. |
+
+Nothing changes below `hid.c`: events reach `hid.v` and the IKBD as before.
+
+### Companion link commands (HID target, first byte 0x01)
+
+| Command | Bytes |
+|---|---|
+| `0x41` status | every further byte clocks out: `0x5B`, status, rxinfo, frame low, frame high, RX buffer bytes 0..63. status: bit 7 attached, 6 low-speed, 5 busy, 4 SOF on, 3 bus reset, 2:0 result. rxinfo: bit 7 DATA1, 6:0 length. |
+| `0x42` control | one byte: bit 0 bus reset (while 1), bit 1 SOF / keep-alive on |
+| `0x43` transaction | flags, address, endpoint, length, then payload (SETUP / OUT). flags: 1:0 type (0 SETUP, 1 OUT, 2 IN), bit 6 DATA1, bit 7 low-speed device behind a hub |
+
+Result codes: 0 OK, 1 NAK, 2 STALL, 3 TIMEOUT, 4 ERROR (bad CRC16 / PID / stuffing),
+5 BABBLE (IN data over 64 bytes). An IN is ACKed whatever its toggle; the driver compares.
+
+### Constraints
+
+- `hdl/top/falcon.sdc`: `clk_usb48` (generated, x24 / 25), asynchronous to every other
+  clock, false path to the `u_por48_sync` preset pins.
+- `atarist_st_helper.cst`: `usb1_dp` / `usb1_dn` with `PULL_MODE=NONE DRIVE=4`. The board
+  has 15k pull-downs and **0 ohm series resistors**; at the default 8 mA a hub on a plain
+  cable missed 0.04 to 1.7 % of the host's tokens (TIMEOUT on IN, never a CRC error the
+  other way, none with an analyzer in line). At 4 mA: none in 138 000 transactions. This
+  FPGA has no slew-rate setting.
+
+### Console (`uh`)
+
+`uh` engine and stack status with the device list and failure counters; `uh log` the last
+48 events; `uh stack off|on`. With the stack off: `uh reset`, `uh sof`, `uh desc [l]`,
+`uh mps`, `uh ctl <addr>[l] <8 setup bytes> [data]`, `uh in`, `uh out`, `uh poll`
+(`l` = low-speed device behind a hub).
+
+## Tests
+
+| Test | Command | Covers |
+|---|---|---|
+| Engine | `sim/run_usbh_all.sh` (52 runs, about a minute) | `tb_usbh_sie.v`: a device model answers as seven recorded devices did (`sim/usbh_scripts/`), on the port (`+mode=0/1`) and behind a hub (`+mode=2`), device clock error, turnaround up to 17 bit times, error cases, attach bounce / unplug, and all of it again through the bridge (`BRIDGE=1`) |
+| Receiver | `sim/run_usbh_rx_replay.sh <dslogic .bin>` | recorded D+ / D- played into `usbh_rx.v`, compared packet by packet with `tools/usb/dsl_usb.py` (needs `uv` for numpy) |
+| Host stack | `helper/test/run.sh` (107 checks, needs Homebrew gcc) | TinyUSB + driver + glue + the real `hid.c`, natively, against devices emulated from the captures (`helper/test/devices/`) and a hub model: single devices with quirks, hub with four devices, hot plug, unplug during enumeration, devices silent through their first enumeration |
+
+Tools in `tools/usb/`: `dsl_usb.py` (decode a DSLogic recording, make stimulus),
+`upv_script.py` (capture to transaction script), `upv_device.py` (capture to device file).
+`tools/joytest/`: `JOYTEST.TOS` shows the joystick ports as the IKBD reports them
+(`build.sh` also makes a floppy image).
+
+Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures/`
+(`01`..`07` Mac as host; `10`..`12` this host with the hub; `dslogic/` raw line recordings).
+
+## Proven on the board (core in SRAM)
+
+- Full-speed and low-speed mouse on the port; USB 2.0 hub (TI 0451:8043, in a monitor)
+  runs at full speed; behind it a low-speed mouse (PRE: low-speed bit rate, full-speed
+  levels), a combo dongle, a full-speed keyboard dongle, a DualShock 4.
+- Through the stack: both mice and both keyboards drive the desktop, F12 opens the menu,
+  the pad is the joystick in port 1 (checked with JOYTEST), hot unplug / replug of devices
+  and of the hub.
+- A USB Packet Viewer between the board and the hub shows no bad host packet.
+
+## Things found on the way
+
+- **Devices.** Five of seven have more than one HID interface; mice use report IDs, one
+  has 16 bit axes. The MonsGeek dongle (3151:4011) ignores the first SETUP after a pause.
+  The DualShock 4 attaches 0.44 s after power and drops off the bus once after its first
+  enumeration. The SNES pad (081f:e401) answers every poll with data.
+- **TinyUSB on RISC-V.** A failed `TU_ASSERT` runs `ebreak`, which halts the AE350.
+  `CFG_TUSB_DEBUG_BREAKPOINT` is a counter (`usbh_tu_assert_failed`), shown by `uh`.
+- **TinyUSB enumerates once.** A device whose enumeration failed stays dead until it is
+  unplugged; `usbh_hid.c` re-posts the attach event for a port that has had a device for
+  5 s with nothing mounted (up to five times).
+- **TinyUSB host runs one root port.** That is why the second USB-A port keeps the old core.
+- **Console prints block.** `hid.c` / `hidparser.c` debug lines go to a blocking 115200 Bd
+  UART; the AE350 build uses `-DHID_QUIET` (two marked edits in those files).
+- **IKBD `$14`** (joystick event reporting) turns the mouse off; a program must send `$08`
+  when it ends.
+- **Only the first pad is used**, as the classic joystick in port 1. The Falcon's enhanced
+  joypad ports are not wired to USB pads in this core.
+- **Analyzer oddity, not resolved.** At forced full speed the UPV sometimes shows a missing
+  SOF or a garbage packet right after low-speed (PRE) traffic. Which side is wrong was not
+  established.
+- **Not measured:** edges on the lines (only the error counters were compared).
+
+## Timing (open)
+
+Builds with the new host miss the `clk_cpu030` floor of 16 MHz with Gowin Education
+V1.9.11.03, the only version that works on the development Mac. The last build before the
+host (`080b1ae`) had 16.56 MHz and was clean. This version of the tool does not list the
+failing paths (cross-clock pairs print "Nothing to report"); only the totals are known.
+Upstream builds with V1.9.12.03, where this may not happen at all.
+
+Same source (`de895dd`), tool options only:
+
+| Variant | clk_cpu030 | Negative setup slack |
+|---|---|---|
+| place_option 0 | 15.88 or 15.97 MHz | 7 endpoints / 1.0 ns, or 1 endpoint / 0.1 ns |
+| place_option 1 | 15.85 or 15.80 MHz | 5 / 1.1 ns, or 13 / 6.1 ns |
+| place_option 2 | 15.76 MHz | 25 / 11.1 ns |
+| place_option 0 or 1 + route_option 1 | 15.75, 15.77 MHz | 15, 18 endpoints |
+| place_option 4 | 14.92 MHz | 131 |
+| place_option 3 (the project's setting) | 14.15 or 14.38 MHz | 549 or 401 |
+| replicate_resources 0 | 12.42 MHz | 2323 |
+
+- place_option 0, 1 and 2 are clearly better than 3; route_option 1 does not help and
+  takes twice as long; `-opt_goal` does not exist in this version.
+- For one configuration the tool gives one of **two fixed results**; small neutral edits
+  (a constant in the USB code, a report line or a comment in the SDC) only pick which.
+  Getting past the last 0.1 ns needs a change that gives a new starting point.
+- Still running when this was written: place_option 0 / 1 with a second constant changed
+  (`rtlA`), more values of the first (`seed4..6`), route_option 2, clock_route_order 1,
+  two place_option 2 variants.
+
+How the search is run (outside the repository):
+`/Volumes/Storage/falcon-builds/timing-variants/` holds the patches and
+`run_variants.sh NAME[+NAME] ...` (builds in parallel from `$REF`, default `de895dd`);
+`~/Desktop/falcon-tools/timing_table.py '*_falcon_de895dd_*'` prints one line per build.
+Two patches that touch the same lines cannot be combined (`seed*` with `rtlA`).
+
+## Board and tools
+
+- Flash: helper `falcon3+usbh7` at 0x600000; the core in flash is still `080b1ae` (no new
+  host). The way back for the helper is `helper_companion_falcon3.bin` of the SCSI1b package.
+- Test core for SRAM: `falcon_cf1935d-dirty_gowin1.9.11.03Education.fs` (new host, 4 mA,
+  clk_cpu030 14.15 MHz).
+- `~/Desktop/falcon-tools/`: `helper_deploy.sh <helper.bin> <core.fs>` (flash helper, load
+  core to SRAM), `helper_cmd.py` (console commands), `uh_watch.py` (failure counters over
+  time), `uh_test.py` (enumeration by hand, stack off), `sd_put.py` (file to the SD card
+  through the console), `timing_table.py`, `build_falcon_mac.sh`.
+- Helper build: `colima start`, then `~/Desktop/falcon-helper-docker/build_helper.sh`.
+- The helper console's USB serial bridge can go dead (no echo while the helper still runs)
+  after many scripted readers; replugging the debugger cable brings it back.
+- Signal tap for a logic analyzer: the CH32H417QEU6 board (P1 USB-C and P4 USB-A share
+  D+ / D-; jumper P10 left or middle column; NRST to GND; probes on P5 pins 27 and 29).
+
+## To do
+
+1. A build that meets timing (above), then the new host can go to flash.
+2. Decide what the second USB-A port becomes (TinyUSB: one root port).
+3. Documentation for users (README, BUILD.md) and a pull request; PR #27 upstream still
+   carries the fixes of the old core.
+4. Optional: measure the line edges; enhanced joypad ports; pendrive (the engine and
+   TinyUSB allow it, the companion link limits it to about 100 kB/s, not measured).
