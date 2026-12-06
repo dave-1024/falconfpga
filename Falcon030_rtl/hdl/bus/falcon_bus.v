@@ -323,9 +323,12 @@ module falcon_bus #(
             S_MEM: if (cyc_tt) begin
                 // TT5b: TT-RAM read (TT writes are posted, never here): DSACK 00 on mem_eack, the long one clock later
                 if (mem_eack) begin if (!cyc_bst) cpu_dsack_n <= 2'b00; state <= S_TTD; end   // TT6 burst: STERM in S_TTD instead
-            end else if (mem_ack_s) begin
-                mem_req <= 1'b0; state <= S_END;
-                din_r <= {mem_rdata_s, mem_rdata_s}; cpu_dsack_n <= 2'b01;
+            end else begin
+                // BLI-58 P41: din_r follows mem_rdata on every S_MEM clock (not only on the ack clock), so the clk_sd80
+                // cpu_ack is no longer in the din_r CE cone (DSP15: cpu_ack -> din_r CE -0.231). The value on the
+                // ack clock, the DSACK and the cycle count are unchanged; before DSACK the 030 does not sample D.
+                din_r <= {mem_rdata_s, mem_rdata_s};
+                if (mem_ack_s) begin mem_req <= 1'b0; state <= S_END; cpu_dsack_n <= 2'b01; end
             end
             S_TTD: begin   // TT5b: mem_ack and both words are in (by construction of mem_eack): 32-bit port data
                 din_r <= {mem_rdata_s, mem_rdata2}; mem_req <= 1'b0;
