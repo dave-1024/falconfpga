@@ -249,6 +249,7 @@ module dsp56_core #(
     reg        c_av [0:1]; reg c_aext [0:1]; reg c_awr [0:1]; reg c_done [0:1];
     reg [1:0]  c_asp [0:1]; reg [15:0] c_aa [0:1]; reg [23:0] c_awd [0:1]; reg [23:0] c_ard [0:1];
     reg t2e; reg c_lfr, c_popL; reg [23:0] c_awd0 [0:1]; reg [23:0] c_awdL [0:1]; reg [23:0] acc_wd0;   // pass 45 (see p45t2)
+    reg c_repS; reg [15:0] c_cntL;   // pass 46: REP S count formed at the T2 edge (see p45t2)
     reg [5:0]  c_adst [0:1];
     reg        c_intdone;
     reg        c_lmove; reg [2:0] c_lcode;
@@ -956,7 +957,7 @@ module dsp56_core #(
     // DO/REP count: immediate/register (c_cnt) or the X:/Y: word read by this instruction (pass 7). In plan (pre=1)
     // an internal read is not done yet: use the pre-read word (same value, checked by PRE-READ MISMATCH).
     function [15:0] cnt_now; input pre; begin
-        if (!c_av[0] || c_k == K_TW) cnt_now = c_cnt;
+        if (!c_av[0] || c_k == K_TW) cnt_now = c_repS ? c_cntL : c_cnt;   // pass 46: REP S count from the T2 edge
         else if (c_done[0] || !pre) cnt_now = c_ard[0][15:0];
         else cnt_now = ard_pre0[15:0];
         end endfunction
@@ -1335,7 +1336,7 @@ module dsp56_core #(
         c_tgtT = c_tgt; c_tgtN = c_tgt;   // pass 33: no condition -> both candidates = c_tgt from take
         c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
         for (k = 0; k < 2; k = k + 1) if (d_pv[k] && !rwmask[d_prn[k]]) r[d_prn[k]] = d_pr[k];   // move to Rn wins
-        c_awd0[0] = c_awd[0]; c_awd0[1] = c_awd[1]; c_lfr = 1'b1; c_popL = 1'b0;   // pass 45
+        c_awd0[0] = c_awd[0]; c_awd0[1] = c_awd[1]; c_lfr = 1'b1; c_popL = 1'b0; c_repS = 1'b0;   // pass 45, 46
         rd24(c_rs0, v0, l0); v_op = v0; l_op = l0;   // pass 35: shared with slot 0 (was rd24(c_op[13:8]) + rd24(c_asrc[0]))
 `ifndef DSP56_SYN
         begin : p35chk reg [23:0] tv; reg tl;
@@ -1419,7 +1420,14 @@ module dsp56_core #(
                     dbg_ill_t0 = 1'b1; $display("P38 DOS MISMATCH t=%0t", $time); end
 `endif
                 c_cnt = cy_fexit ? dor_x : cy_fdec ? dor_d : dor_n; c_cnt_e1 = cy_fexit ? dor_ex : cy_fdec ? dor_ed : dor_en;
-            end else c_cnt = v_op[15:0];   // REP S: c_cnt_e1 not updated (only read for K_DO, eLC1)
+            end else begin   // REP S: c_cnt_e1 not updated (only read for K_DO, eLC1)
+                // pass 46 (timing): the count is read from the settled register file at the T2 edge (c_cntL, p45t2);
+                // it is only used by complete at the Icyc's end. The T0 read stays in simulation as the reference.
+                c_repS = 1'b1;
+`ifndef DSP56_SYN
+                c_cnt = v_op[15:0];
+`endif
+            end
         end
     end endtask
 
@@ -1806,7 +1814,7 @@ module dsp56_core #(
         if (c == 6'h3C) rd24L = {8'h0, SSH(spx)}; else if (c == 6'h3D) rd24L = {8'h0, SSL(spx)}; else rd24L = f[23:0];
     end endfunction
     always @(posedge clk) begin : p45t2 reg [23:0] h, l; reg [3:0] sx;
-        if (!reset_n) begin acc_wd <= 24'h0; dbg_ill_p45 <= 1'b0; c_awdL[0] <= 24'h0; c_awdL[1] <= 24'h0; end
+        if (!reset_n) begin acc_wd <= 24'h0; dbg_ill_p45 <= 1'b0; c_awdL[0] <= 24'h0; c_awdL[1] <= 24'h0; c_cntL <= 16'h0; end
         else if (t2e) begin
             sx = spd + {3'b0, c_popL};
             if (c_lfr) begin
@@ -1827,9 +1835,12 @@ module dsp56_core #(
                 end
             end else begin h = c_awdL[0]; l = c_awdL[1]; end
             c_awdL[0] <= h; c_awdL[1] <= l;
+            if (c_lfr && c_repS) begin : p46c reg [23:0] cv; cv = rd24L(c_rs0, sx); c_cntL <= cv[15:0]; end   // pass 46: REP S count (SSH: pre-pop, spd + c_popL)
             if (cy_pa && acc_v && acc_wr) acc_wd <= (c_seq && cy_pa_idx == 1) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0])
                                                   : (cy_pa_idx ? l : h);
 `ifndef DSP56_SYN
+            if (c_lfr && c_repS && (rd24L(c_rs0, sx) & 24'h00FFFF) !== {8'h0, c_cnt}) begin
+                dbg_ill_p45 <= 1'b1; $display("P46 CNT MISMATCH t=%0t", $time); end
             if (c_lfr && ({h, l} !== {c_awd0[0], c_awd0[1]})) begin
                 dbg_ill_p45 <= 1'b1; $display("P45 AWD MISMATCH t=%0t %h %h / %h %h", $time, h, l, c_awd0[0], c_awd0[1]); end
             if (cy_pa && acc_v && acc_wr && (((c_seq && cy_pa_idx == 1) ? (c_bit ? bitmod(c_ard[0], c_bop, c_bno) : c_ard[0]) : (cy_pa_idx ? l : h)) !== acc_wd0)) begin
@@ -1876,7 +1887,7 @@ module dsp56_core #(
             ic_cnt = 0; ic_vf = 0; iv_vec = 0; iv_ret = 0; iv_lvl = 0; iv_src = 0; sh_wa = 0; sl_wa = 0; sh_wd = 0; sl_wd = 0;
             sr = 16'h0300; omr = {6'h0, modb, moda}; sp = 0; la = 0; lc = 0; bcr = 16'hFFFF; ipr = 0;   // OMR MB:MA = mode pins while in reset (UM 3.2.4)
             el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fl_2w = 0; el_2w = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
-            take; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
+            take; c_repS = 0; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
             nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
