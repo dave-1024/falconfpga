@@ -1913,7 +1913,7 @@ module dsp56_core #(
 
     always @(posedge clk) if (!reset_n) dec_ill <= 1'b0; else if (icyc_pre) begin
         acc_clear; d_k = K_BUB; d_op = 24'h0; d_ext = 24'h0; d_pc = 16'h0; d_len = 2'd0; d_last = 1'b0; d_rep = 1'b0;
-        d_istart = 1'b0; d_dbgpc = 16'h0; d_dbgop = 24'h0; d_iw = 1'b0;
+        d_istart = 1'b0; d_dbgpc = 16'h0; d_dbgop = 24'h0; d_iw = 1'b0; d_twr = 1'b0;   // pass 54 (Gowin EX2000: d_twr only in the decode block)
         p_take = 1'b0; p_rpt = 1'b0; p_shift = 1'b0; pd_ext = 1'b0; pd_dec = 1'b0; pd_op = 24'h0; pd_x = 24'h0; pd_pc = 16'h0; pd_len = 2'd0;
         p_elv = 1'b0; p_elext = 1'b0; p_ellast = 1'b0; p_elw = 24'h0; p_ela = 16'h0; p_eliw = 1'b0;
         ea_addr = 16'h0; ea_newr = 16'h0; ea_rn = 3'd0; ea_upd = 1'b0; ea_abs = 1'b0; ea_imm = 1'b0; ea_extra = 1'b0; ea_bad = 1'b0;
@@ -1948,7 +1948,7 @@ module dsp56_core #(
 `endif
             ic_cnt = 0; ic_vf = 0; iv_vec = 0; iv_ret = 0; iv_lvl = 0; iv_src = 0; sh_wa = 0; sl_wa = 0; sh_wd = 0; sl_wd = 0;
             sr = 16'h0300; omr = {6'h0, modb, moda}; sp = 0; la = 0; lc = 0; bcr = 16'hFFFF; ipr = 0;   // OMR MB:MA = mode pins while in reset (UM 3.2.4)
-            el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fl_2w = 0; el_2w = 0; c_twr = 0; d_twr = 0; f_doom = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
+            el_v = 0; el_ext = 0; el_last = 0; fl_v = 0; fl_last = 0; fl_2w = 0; el_2w = 0; c_twr = 0; fpc = RESET_PC; rep_arm = 0; rep_tmp = 0; stop_st = 0; stop_cnt = 0;
             take; c_repS = 0; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block

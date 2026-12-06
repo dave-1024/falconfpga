@@ -1,15 +1,3 @@
-// BLI-58 PRIVATE: DSP56001 placement floorplan (DSP builds only; appended to a copy of main's .cst by build_falcon.tcl).
-// P43 / falcon_DSP23. DSP21 (DSP region R18-80 C116-178) pushed the SDRAM controller from R2-23 (next to its pads on the
-// right edge, IOR1-IOR55) down to R75-88, and clk_cpu030 fell to 14.5 MHz. Now:
-//  - DSP region R26-92 x C118-176 (3953 CFU tiles, same size as DSP21; BSRAM rows R28/R46/R64/R82 inside for the 61 DSP
-//    BSRAMs), below the SDRAM controller and clear of the right-edge SDRAM pad column, and right of the 030 (C36-117).
-//  - SDRAM controller fabric registers pinned top right R2-24 x C120-181 where DSP15 had them (R2-23, 10-90% C124-174).
-//    IOB-packed registers (dq_in, dq_out, dq_oen, sa_o, sb_o, sd_cmd, dqm) are NOT in the group (they live in IOR).
-//  - 030 bus interface pinned R4-60 x C36-90 where DSP15 had it (R9-54 C39-84).
-// Not exclusive: other logic may share these regions.
+// BLI-58 PRIVATE P45 falcon_DSP26: DSP-only region (DSP23's R26-92 C118-176), no SDRAM / 030 groups (DSP23 with them: 556 unrouted)
 GROUP grp_dsp56 = { "u_soc/dsp/*" };
 GRP_LOC grp_dsp56 R[26:92]C[118:176];
-GROUP grp_sdram = { "u_soc/sdram/cpu_*" "u_soc/sdram/ca_r*" "u_soc/sdram/da_*" "u_soc/sdram/cd_r*" "u_soc/sdram/cd2_r*" "u_soc/sdram/dd_*" "u_soc/sdram/la_*" "u_soc/sdram/ld_*" "u_soc/sdram/lf*" "u_soc/sdram/s_d*" "u_soc/sdram/icnt*" "u_soc/sdram/reftmr*" };
-GRP_LOC grp_sdram R[2:24]C[120:181];
-GROUP grp_030bus = { "u_soc/core/cpu/I_BUS_IF/*" };
-GRP_LOC grp_030bus R[4:60]C[36:90];
