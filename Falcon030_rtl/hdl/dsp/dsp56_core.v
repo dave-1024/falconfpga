@@ -1688,6 +1688,19 @@ module dsp56_core #(
             dbg_ill_t0 = 1'b1; $display("P33 PARTGT MISMATCH t=%0t", $time); end
 `endif
         {acc_v, acc_sp, pa_a, acc_wr, pa_xy, pa_ps_n, pa_ds_n, cur_w} = c_cond ? paT : paN;
+        // pass 50 (timing): cur_w formed apart from the tuple: the Port A slot wait count (plan registers) and the
+        // P-fetch wait count are ready early; only "external fetch" (fetch && !fint per candidate) and c_cond arrive late,
+        // so they feed the last two levels (was: late fetch -> v -> sp mux -> bcr field mux -> c_cond). Same value
+        // (sim check P50 CURW -> ILL).
+        begin : p50w reg [1:0] s50; reg [3:0] w50;
+            s50 = c_asp[cy_pa_idx];
+            w50 = (s50 == 2'd0) ? bcr[7:4] : (s50 == 2'd1) ? bcr[15:12] : bcr[11:8];
+`ifndef DSP56_SYN
+            if (cur_w !== (cy_pa ? w50 : ((c_cond ? (fetchT && !fintT) : (fetchN && !fintN)) ? bcr[7:4] : 4'd0))) begin
+                dbg_ill_t0 = 1'b1; $display("P50 CURW MISMATCH t=%0t", $time); end
+`endif
+            cur_w = cy_pa ? w50 : ((c_cond ? (fetchT && !fintT) : (fetchN && !fintN)) ? bcr[7:4] : 4'd0);
+        end
     end endtask
 
     // pass 23: data ALU / MAC (synthesis step 5)
