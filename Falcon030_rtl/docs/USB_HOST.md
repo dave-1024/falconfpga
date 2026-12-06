@@ -240,6 +240,8 @@ What was tried on the merge (cst constraints; `CLOCK_LOC` is SUG1018 section 2.7
 - The maintainer's tool version (V1.9.12.03) may assign the lines and place the logic
   differently: these numbers are for Education V1.9.11.03 only.
 
+On Gowin V1.9.12.03 (the main build), merged main with `place_option 3` alone meets timing (`clk_cpu030` 16.65 MHz) and was board-booted.
+
 How the search is run (outside the repository):
 `/Volumes/Storage/falcon-builds/timing-variants/` holds the patches and
 `run_variants.sh NAME[+NAME] ...` (builds in parallel from `$REF`, default `de895dd`);

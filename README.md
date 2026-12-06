@@ -303,7 +303,7 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
-- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code)
+- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); full-speed USB host with hub support
 - **György Szombathelyi** (gyurco) and the MiSTery authors: the STE FPGA core the Nano ports come from
 - **José Tejada** (jotego): JT49, the YM2149 sound chip
 - **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder
