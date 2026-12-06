@@ -126,6 +126,7 @@ module falcon_soc (
     output wire [31:0] loader_status     // flags[31:16], sect[9:0]
 );
     wire        mem_req, mem_we, mem_ack;
+    wire        mem_ack_b;            // P48: falcon_bus copy of the clk_sd ack (falcon_sdram_fast cpu_ack_b)
     wire [24:1] mem_a;            // TT1: A24 = TT-RAM (SDRAM banks 2-3), only from the CPU
     wire [1:0]  mem_be;
     wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
@@ -259,7 +260,7 @@ module falcon_soc (
         .cpu_w2(!blt_g_c && mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
         .cpu_eack(mem_eack),
         .cpu_rd4(!blt_g_c && cpu_run && mem_rd4), .cpu_bq1(mem_bq1), .cpu_bq2(mem_bq2), .cpu_bq3(mem_bq3),   // TT6
-        .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
+        .cpu_ack(mem_ack), .cpu_ack_b(mem_ack_b), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q)
     );
@@ -340,7 +341,7 @@ module falcon_soc (
     falcon_core core (
         .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset), .ttram_en(tt_en),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
-        .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
+        .mem_wdata(mem_wdata), .mem_ack(mem_ack_b), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_eack(mem_eack),
         .mem_rd4(mem_rd4), .mem_bq1(mem_bq1), .mem_bq2(mem_bq2), .mem_bq3(mem_bq3),   // TT6
