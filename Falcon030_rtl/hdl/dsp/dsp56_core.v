@@ -351,9 +351,13 @@ module dsp56_core #(
     // pass 38 step 2 (timing): "count word == 1" formed per memory register in parallel with the read mux, and
     // ard0_e1 = (c_ard[0][15:0] == 1) tracked wherever c_ard[0] is written (like ard0_b). The DO memory-count exit
     // (cy_fdo) and the K_DO LC==1 test use it instead of c_ard -> lc -> lq (sim checks P38 E1/FDO -> ILL).
-    wire e1p0 = (qs0[0] & (pq0[15:0] == 16'd1)) | (qs0[1] & (oq0[15:0] == 16'd1)) | (qs0[2] & (xr0[15:0] == 16'd1))
+    wire e1p0 = (qs0[0] & (pq0[15:0] == 16'd1)) | (qs0[1] & oq0_e1) | (qs0[2] & (xr0[15:0] == 16'd1))
               | (qs0[3] & (xq0[15:0] == 16'd1)) | (qs0[4] & (yr0[15:0] == 16'd1)) | (qs0[5] & (yq0[15:0] == 16'd1));
     reg ard0_e1;
+    // pass 43 (timing): oq0_e1 = (oq0[15:0] == 1) registered with oq0 at the T2 edge (compare on the memrd_io value
+    // before the register), so the DO memory-count exit (cy_fdo -> loop_pop -> spd -> SSH/SSL -> acc_wd) starts at a
+    // flop instead of oq0 + a 16-bit compare.
+    reg oq0_e1;
     wire [23:0] ard_pre0 = ({24{qs0[0]}} & pq0) | ({24{qs0[1]}} & oq0) | ({24{qs0[2]}} & xr0) | ({24{qs0[3]}} & xq0) | ({24{qs0[4]}} & yr0) | ({24{qs0[5]}} & yq0);
     wire [23:0] ard_pre1 = ({24{qs1[0]}} & pq1) | ({24{qs1[1]}} & oq1) | ({24{qs1[2]}} & xr1) | ({24{qs1[3]}} & xq1) | ({24{qs1[4]}} & yr1) | ({24{qs1[5]}} & yq1);
     reg [23:0] lg;
@@ -960,7 +964,7 @@ module dsp56_core #(
         K_PAR, K_MOV: begin
             if (c_k == K_PAR) begin alu_we = u_alu_we; alu_r = u_alu_r; ccr = u_alu_ccr; if (u_alu_ill) dbg_ill_t0 = 1'b1; end else alu_we = 1'b0;   // pass 23: dsp56_alu
 `ifndef DSP56_SYN
-            if (c_k == K_PAR && {u_alu_r, u_alu_we, u_alu_ccr, u_alu_ill} !== {chk_r, chk_we, chk_ccr, chk_ill}) begin dbg_ill_t0 = 1'b1; $display("P25 ALU MISMATCH t=%0t", $time); end   // pass 26: fuzz sees it as ILL
+            if (c_k == K_PAR && {u_alu_we ? u_alu_r : 56'h0, u_alu_we, u_alu_ccr, u_alu_ill} !== {chk_we ? chk_r : 56'h0, chk_we, chk_ccr, chk_ill}) begin dbg_ill_t0 = 1'b1; $display("P25 ALU MISMATCH t=%0t", $time); end   // pass 26: fuzz sees it as ILL
 `endif
             if (c_k == K_PAR) sr[7:0] = sr[7:0]; // CCR committed below (after moves)
             // pass 27 (timing): register-to-register move source registered at icyc_pre (rr_v/rr_l; all rd24 inputs only
@@ -1741,8 +1745,9 @@ module dsp56_core #(
     always @(posedge clk) if (icyc_pre) begin u_alu_r <= u_alu_rc; u_alu_we <= u_alu_wec; u_alu_ccr <= u_alu_ccrc; u_alu_ill <= u_alu_illc; end
 `ifndef DSP56_SYN
     // sim check: the registered result equals the old ALU on the T2-registered product at every T0 edge
+    // (pass 43: u_alu_chk = dsp56_alu_ref, the pre-restructure ALU; alu_r compared only when alu_we, as the core uses it)
     wire [55:0] chk_r; wire chk_we, chk_ill; wire [7:0] chk_ccr;
-    dsp56_alu u_alu_chk (.op(c_alu), .a(a), .b(b), .x0(x0), .x1(x1), .y0(y0), .y1(y1), .sr(sr), .mp_r(mp_r),
+    dsp56_alu_ref u_alu_chk (.op(c_alu), .a(a), .b(b), .x0(x0), .x1(x1), .y0(y0), .y1(y1), .sr(sr), .mp_r(mp_r),
                      .alu_r(chk_r), .alu_we(chk_we), .ccr(chk_ccr), .ill(chk_ill));
     // (checked in complete(): mismatch -> $display + ILL, so the fuzz reports it)
 `endif
@@ -1772,7 +1777,7 @@ module dsp56_core #(
             qs0 <= msel1h(c_asp[0], c_aa[0]); qs1 <= msel1h(c_asp[1], c_aa[1]);   // pass 28 step 3
             pq0 <= pram[c_aa[0][8:0]]; xq0 <= xram[c_aa[0][7:0]]; yq0 <= yram[c_aa[0][7:0]]; xr0 <= xrom[c_aa[0][7:0]]; yr0 <= yrom[c_aa[0][7:0]];
             pq1 <= pram[c_aa[1][8:0]]; xq1 <= xram[c_aa[1][7:0]]; yq1 <= yram[c_aa[1][7:0]]; xr1 <= xrom[c_aa[1][7:0]]; yr1 <= yrom[c_aa[1][7:0]];
-            memrd_io(c_aa[0], mtmp); oq0 <= mtmp;
+            memrd_io(c_aa[0], mtmp); oq0 <= mtmp; oq0_e1 <= (mtmp[15:0] == 16'd1);   // pass 43: DO-exit cut
             memrd_io(c_aa[1], mtmp); oq1 <= mtmp;
         end
     end

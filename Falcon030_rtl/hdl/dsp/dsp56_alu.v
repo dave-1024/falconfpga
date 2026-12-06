@@ -1,7 +1,25 @@
-// pass 23 (synthesis step 5): data ALU + MAC accumulate/round as its own combinational module (was task do_alu
-// inlined into the T0 process). Inputs are core state that only changes on T0 edges (mp_r: T2 edge), so the outputs
-// seen inside the T0 process (before its blocking updates propagate) equal what the old do_alu computed there.
+// pass 43 (timing): data ALU restructured around ONE shared 56-bit adder (X + Y + cin) plus one rounding incrementer,
+// both explicit carry chains (generate chains of Gowin ALU primitives in synthesis, '+' in simulation; inline, not a submodule, so
+// the chains stay inside dsp56_alu). Was (pass 23..42, now
+// rtl/dsp56_alu_ref.v, still simulated as u_alu_chk and compared every T0): one adder per case, the convergent rounding
+// increment and the CMPM/ABS negations synthesised by Gowin as ~16-LUT ripple chains (ccr cone 29-32 levels).
+//   subtract       d - s - c  = d + ~s + !c        (C = borrow = !cout)
+//   MPY/MAC        d + (frac ^ {56{neg}}) + neg    (d = 0 for MPY)
+//   ABS            (d ^ {56{sd}}) + sd
+//   NEG            0 + ~d + 1
+//   CMPM |d|-|m| = (d^Sd) + (m^~Sm) + sd + !sm: the extra sd at bit 0 goes through one carry-save layer
+//                  (S = Xd ^ Ym ^ Z, C = maj << 1, Z = {55'b0, sd}), the adder adds S + C + !sm; true 57-bit carry =
+//                  cout ^ maj[55] (the CSA carry shifted out), borrow = !(cout ^ maj[55]).
+//   round          t[55:22] = r[55:22] + (2^k >> 22), k = 22/23/24 per scaling mode; tie fix and low clear in parallel.
+// Same results/flags as the reference for every op (alu_r only matters when alu_we; the core ignores it otherwise and
+// the T0 check compares it only then). Scaling modes, E/U/L as UM 6.4.2 (see dsp56_alu_ref.v comments).
 `default_nettype none
+`ifdef SYNTHESIS
+`define DSP56_ALU_PRIM
+`elsif __ICARUS__
+`else
+`define DSP56_ALU_PRIM
+`endif
 module dsp56_alu (
     input  wire [7:0]  op,
     input  wire [55:0] a, b,
@@ -13,114 +31,152 @@ module dsp56_alu (
     output reg  [7:0]  ccr,
     output reg         ill
 );
-    reg [55:0] alu_d, alu_o, alu_s, t56, frac; reg [56:0] alu_t; reg alu_c, alu_v; reg [23:0] lg; reg [1:0] q;
-    reg signed [47:0] mp;
-    function [55:0] sx24;  input [23:0] v; sx24 = {{8{v[23]}}, v, 24'h0}; endfunction
-    function [55:0] sx48;  input [47:0] v; sx48 = {{8{v[47]}}, v}; endfunction
-    // pass 7: scaling modes S1:S0 = SR[11:10] (UM 6.4.2.9, p.6-12): 00 none (round bit 23), 01 scale down (1-bit
-    // arithmetic right shift, round bit 24), 10 scale up (1-bit left shift, round bit 22), 11 reserved (treated as 00).
-    // E bit / limiting use the scaled integer portion (UM 6.4.2.6), U bit the scaled MSP (6.4.2.5). Shifting and limiting
-    // only when the whole A or B goes out over XDB/YDB (UM 4.1.3); A0/A1/A2 reads are never shifted.
+    genvar gi;
+    localparam [55:0] MIN56 = 56'h80000000000000;
+    wire [1:0] sm = sr[11:10];
+    wire m01 = (sm == 2'b01), m10 = (sm == 2'b10), m00 = !m01 && !m10;   // 11 = reserved, as 00
     function ext_used;     input [55:0] v; begin
-        case (sr[11:10])
-        2'b01:   ext_used = !((v[55:48] == 8'h00) || (v[55:48] == 8'hFF));
-        2'b10:   ext_used = !((v[55:46] == 10'h000) || (v[55:46] == 10'h3FF));
-        default: ext_used = !((v[55:47] == 9'h000) || (v[55:47] == 9'h1FF));
-        endcase end endfunction
-    function [55:0] scl56; input [55:0] v; begin
-        case (sr[11:10]) 2'b01: scl56 = {v[55], v[55:1]}; 2'b10: scl56 = {v[54:0], 1'b0}; default: scl56 = v; endcase
-        end endfunction
+        ext_used = m01 ? !((v[55:48] == 8'h00) || (v[55:48] == 8'hFF)) :
+                   m10 ? !((v[55:46] == 10'h000) || (v[55:46] == 10'h3FF)) :
+                         !((v[55:47] == 9'h000) || (v[55:47] == 9'h1FF)); end endfunction
     function unorm; input [55:0] v; begin
-        case (sr[11:10]) 2'b01: unorm = !(v[48] ^ v[47]); 2'b10: unorm = !(v[46] ^ v[45]); default: unorm = !(v[47] ^ v[46]); endcase
-        end endfunction
-    function [23:0] lim24; input [55:0] v; reg [55:0] t; begin t = scl56(v);
-        lim24 = ext_used(v) ? (v[55] ? 24'h800000 : 24'h7FFFFF) : t[47:24]; end endfunction
-    function [47:0] lim48; input [55:0] v; reg [55:0] t; begin t = scl56(v);
-        lim48 = ext_used(v) ? (v[55] ? 48'h800000000000 : 48'h7FFFFFFFFFFF) : t[47:0]; end endfunction
-    function [55:0] rnd56; input [55:0] v; reg [55:0] t; begin   // convergent rounding at the scaling-mode bit
-        case (sr[11:10])
-        2'b01: begin t = v + 56'h1000000; if (v[24:0] == 25'h1000000) t[25] = 1'b0; t[24:0] = 25'h0; end
-        2'b10: begin t = v + 56'h400000;  if (v[22:0] == 23'h400000)  t[23] = 1'b0; t[22:0] = 23'h0; end
-        default: begin t = v + 56'h800000; if (v[23:0] == 24'h800000) t[24] = 1'b0; t[23:0] = 24'h0; end
-        endcase
-        rnd56 = t; end endfunction
-    task alu_flags; input [55:0] rr; input cflag; input vflag; begin
-        ccr[0] = cflag; ccr[1] = vflag; ccr[2] = (rr == 56'h0); ccr[3] = rr[55];
-        ccr[4] = unorm(rr); ccr[5] = ext_used(rr); ccr[6] = ccr[6] | vflag;
-    end endtask
-    task alu_add; input [55:0] d; input [55:0] s; input cin; begin
-        alu_t = {1'b0, d} + {1'b0, s} + {56'h0, cin}; alu_r = alu_t[55:0]; alu_c = alu_t[56];
-        alu_v = (d[55] == s[55]) && (alu_r[55] != d[55]); end endtask
-    task alu_sub; input [55:0] d; input [55:0] s; input cin; begin
-        alu_t = {1'b0, d} - {1'b0, s} - {56'h0, cin}; alu_r = alu_t[55:0]; alu_c = alu_t[56];
-        alu_v = (d[55] != s[55]) && (alu_r[55] != d[55]); end endtask
-    task logic_flags; input [23:0] v; begin ccr[3] = v[23]; ccr[2] = (v == 24'h0); ccr[1] = 1'b0; end endtask
+        unorm = m01 ? !(v[48] ^ v[47]) : m10 ? !(v[46] ^ v[45]) : !(v[47] ^ v[46]); end endfunction
+
+    // ---------------------------------------------------------------- operands (op-only decode is static)
+    wire [55:0] d = op[3] ? b : a;
+    wire [55:0] o = op[3] ? a : b;
+    wire [1:0]  q = op[5:4];
+    wire [23:0] lg = (q == 2'd0) ? x0 : (q == 2'd1) ? y0 : (q == 2'd2) ? x1 : y1;
+    wire [55:0] s24 = {{8{lg[23]}}, lg, 24'h0};
+    wire [55:0] s48 = op[4] ? {{8{y1[23]}}, y1, y0} : {{8{x1[23]}}, x1, x0};
+    wire [55:0] frac = {{7{mp_r[47]}}, mp_r, 1'b0};
+    wire mac = op[7];
+    wire [2:0] g = op[6:4], f = op[2:0];
+    wire g0 = !mac && g == 3'd0, g1 = !mac && g == 3'd1, gxy = !mac && g[2:1] == 2'b01, gr = !mac && g[2];
+    // adder op classes
+    wire o_addo  = (g1 && f == 3'd0);                          // ADD B,A
+    wire o_subo  = (g0 && f == 3'd5) || (g1 && f == 3'd4);     // CMP B,A / SUB B,A
+    wire o_addr  = (g0 && f == 3'd2), o_subr = (g0 && f == 3'd6);
+    wire o_addl  = (g1 && f == 3'd2), o_subl = (g1 && f == 3'd6);
+    wire o_rnd   = (g1 && f == 3'd1);
+    wire o_adds  = ((gxy || gr) && f == 3'd0) || (gxy && f == 3'd1);                // ADD S / ADC
+    wire o_subs  = ((gxy || gr) && f == 3'd4) || (gxy && f == 3'd5) || (gr && f == 3'd5);   // SUB S / SBC / CMP S
+    wire o_neg   = (gxy && f == 3'd6 && op[4]), o_abs = (gxy && f == 3'd6 && !op[4]);
+    wire o_cmpm  = (g0 && f == 3'd7) || (gr && f == 3'd7);
+    wire o_carry = gxy && (f == 3'd1 || f == 3'd5);            // ADC / SBC use C
+    wire [55:0] m = g0 ? o : s24;                              // CMPM source
+    wire sd = d[55], smm = m[55];
+    // CMPM carry-save layer
+    wire [55:0] xd = d ^ {56{sd}}, ym = m ^ {56{!smm}};
+    wire [55:0] csa_s = xd ^ ym ^ {55'h0, sd};
+    wire [55:0] csa_c = (xd & ym) | (xd & {55'h0, sd}) | (ym & {55'h0, sd});
+    reg  [55:0] X, Y; reg cin;
     always @* begin
-        ill = 1'b0; alu_c = 1'b0; alu_v = 1'b0; alu_t = 57'h0; t56 = 56'h0; frac = 56'h0; alu_s = 56'h0; lg = 24'h0; q = 2'd0; mp = 48'sh0;
-        alu_we = 1'b1; ccr = sr[7:0];
-        alu_d = op[3] ? b : a; alu_o = op[3] ? a : b; alu_r = alu_d;
-        if (op[7]) begin                                            // MPY/MPYR/MAC/MACR
-            mp = mp_r;                                                // registered at the T2 edge (below)
-            frac = {{7{mp[47]}}, mp, 1'b0};
-            if (op[2]) frac = -frac;
-            if (op[1]) alu_add(alu_d, frac, 1'b0); else begin alu_r = frac; alu_v = 1'b0; end
-            if (op[0]) begin t56 = rnd56(alu_r); if (!alu_v) alu_v = (alu_r[55] != t56[55]) && !alu_r[55]; alu_r = t56; end
-            alu_flags(alu_r, ccr[0], alu_v);                          // C not affected
-        end else case (op[6:4])
-            3'b000: case (op[2:0])
-                3'd0: alu_we = 1'b0;                                      // MOVE
-                3'd1: alu_r = alu_o;                                      // TFR B,A (no CCR change)
-                3'd2: begin t56 = {alu_d[55], alu_d[55:1]}; alu_add(t56, alu_o, 1'b0); alu_flags(alu_r, alu_c, alu_v); end // ADDR
-                3'd3: begin alu_we = 1'b0; alu_flags(alu_d, ccr[0], 1'b0); end // TST (C unchanged)
-                3'd5: begin alu_we = 1'b0; alu_sub(alu_d, alu_o, 1'b0); alu_flags(alu_r, alu_c, alu_v); end // CMP
-                3'd6: begin t56 = {alu_d[55], alu_d[55:1]}; alu_sub(t56, alu_o, 1'b0); alu_flags(alu_r, alu_c, alu_v); end // SUBR
-                3'd7: begin alu_we = 1'b0;                                // CMPM
-                      alu_sub(alu_d[55] ? -alu_d : alu_d, alu_o[55] ? -alu_o : alu_o, 1'b0); alu_flags(alu_r, alu_c, alu_v); end
-                default: begin alu_we = 1'b0; ill = 1'b1; end
+        X = d; Y = 56'h0; cin = 1'b0;
+        if (mac)                 begin X = op[1] ? d : 56'h0; Y = frac ^ {56{op[2]}}; cin = op[2]; end
+        else if (o_addo)         begin Y = o; end
+        else if (o_subo)         begin Y = ~o; cin = 1'b1; end
+        else if (o_addr)         begin X = {d[55], d[55:1]}; Y = o; end
+        else if (o_subr)         begin X = {d[55], d[55:1]}; Y = ~o; cin = 1'b1; end
+        else if (o_addl)         begin X = {d[54:0], 1'b0}; Y = o; end
+        else if (o_subl)         begin X = {d[54:0], 1'b0}; Y = ~o; cin = 1'b1; end
+        else if (o_adds)         begin Y = gr ? s24 : s48; cin = o_carry & sr[0]; end
+        else if (o_subs)         begin Y = ~(gr ? s24 : s48); cin = !(o_carry & sr[0]); end
+        else if (o_neg)          begin X = 56'h0; Y = ~d; cin = 1'b1; end
+        else if (o_abs)          begin X = xd; cin = sd; end
+        else if (o_cmpm)         begin X = csa_s; Y = {csa_c[54:0], 1'b0}; cin = !smm; end
+        // o_rnd and the rest: X = d, Y = 0, cin = 0 (sum = d)
+    end
+    wire [55:0] sum; wire cout;
+`ifdef DSP56_ALU_PRIM
+    // explicit carry chain: a bottom cell turns the carry-in into the chain carry (I0 = I1 = carry-in -> COUT), then
+    // one ADD cell per bit (SUM = I0 ^ I1 ^ CIN, COUT = I0 ^ I1 ? CIN : I0)
+    wire [56:0] ad_c; wire ad_c0u;
+    ALU #(.ALU_MODE(0)) ad_b0 (.I0(cin), .I1(cin), .I3(1'b0), .CIN(1'b0), .SUM(ad_c0u), .COUT(ad_c[0]));
+    generate for (gi = 0; gi < 56; gi = gi + 1) begin : ad_g
+        ALU #(.ALU_MODE(0)) u_b (.I0(X[gi]), .I1(Y[gi]), .I3(1'b0), .CIN(ad_c[gi]), .SUM(sum[gi]), .COUT(ad_c[gi+1]));
+    end endgenerate
+    assign cout = ad_c[56];
+`else
+    assign {cout, sum} = {1'b0, X} + {1'b0, Y} + {{56{1'b0}}, cin};
+`endif
+    wire ovf = (X[55] == Y[55]) && (sum[55] != X[55]);
+
+    // ---------------------------------------------------------------- convergent rounding of sum (MACR/MPYR/RND)
+    wire [33:0] inc; wire inc_co;
+    wire [33:0] rnd_x = sum[55:22], rnd_y = {31'h0, m01, m00, m10};
+`ifdef DSP56_ALU_PRIM
+    // explicit carry chain: a bottom cell turns the carry-in into the chain carry (I0 = I1 = carry-in -> COUT), then
+    // one ADD cell per bit (SUM = I0 ^ I1 ^ CIN, COUT = I0 ^ I1 ? CIN : I0)
+    wire [34:0] rn_c; wire rn_c0u;
+    ALU #(.ALU_MODE(0)) rn_b0 (.I0(1'b0), .I1(1'b0), .I3(1'b0), .CIN(1'b0), .SUM(rn_c0u), .COUT(rn_c[0]));
+    generate for (gi = 0; gi < 34; gi = gi + 1) begin : rn_g
+        ALU #(.ALU_MODE(0)) u_b (.I0(rnd_x[gi]), .I1(rnd_y[gi]), .I3(1'b0), .CIN(rn_c[gi]), .SUM(inc[gi]), .COUT(rn_c[gi+1]));
+    end endgenerate
+    assign inc_co = rn_c[34];
+`else
+    assign {inc_co, inc} = {1'b0, rnd_x} + {1'b0, rnd_y} + {{34{1'b0}}, 1'b0};
+`endif
+    wire z21 = (sum[21:0] == 22'h0);
+    wire tie = m01 ? (sum[24] && !sum[23] && !sum[22] && z21) : m10 ? (sum[22] && z21) : (sum[23] && !sum[22] && z21);
+    wire [55:0] t = {inc[33:4], inc[3] & !(m01 && tie), inc[2] & !m01 & !(m00 && tie), inc[1] & m10 & !tie, 23'h0};
+    wire rnd_v = inc[33] && !sum[55];                          // (r55 != t55) && !r55
+    wire do_rnd = (mac && op[0]) || o_rnd;
+    wire [55:0] rar = do_rnd ? t : sum;
+
+    // ---------------------------------------------------------------- results and flags
+    wire dm = (d == MIN56), mmin = g0 && (o == MIN56);
+    reg c_ar, v_ar;
+    always @* begin
+        // carry / overflow of the arithmetic class
+        c_ar = sr[0]; v_ar = 1'b0;
+        if (mac)                          begin v_ar = op[1] & ovf; end
+        else if (o_addo || o_addr || o_addl || o_adds) begin c_ar = cout; v_ar = ovf; end
+        else if (o_subo || o_subr || o_subl || o_subs) begin c_ar = !cout; v_ar = ovf; end
+        else if (o_neg)                   begin v_ar = ovf; end
+        else if (o_abs)                   begin v_ar = dm; end
+        else if (o_cmpm)                  begin c_ar = !(cout ^ csa_c[55]); v_ar = (dm != mmin) && (sum[55] != dm); end
+        if (o_addl || o_subl) v_ar = v_ar | (d[55] ^ d[54]);
+        if (do_rnd) v_ar = v_ar | rnd_v;
+    end
+    wire arith = mac || o_addo || o_subo || o_addr || o_subr || o_addl || o_subl || o_rnd || o_adds || o_subs || o_neg || o_abs || o_cmpm;
+    task flags56; input [55:0] rr; input cflag; input vflag; begin
+        ccr[0] = cflag; ccr[1] = vflag; ccr[2] = (rr == 56'h0); ccr[3] = rr[55];
+        ccr[4] = unorm(rr); ccr[5] = ext_used(rr); ccr[6] = sr[6] | vflag;
+    end endtask
+    task logic_flags; input [23:0] v; begin ccr[3] = v[23]; ccr[2] = (v == 24'h0); ccr[1] = 1'b0; end endtask
+    reg [23:0] lr;
+    always @* begin
+        ill = 1'b0; alu_we = 1'b1; ccr = sr[7:0]; alu_r = d; lr = d[47:24];
+        if (arith) begin
+            alu_r = rar; flags56(rar, c_ar, v_ar);
+            if ((g0 && (f == 3'd5 || f == 3'd7)) || (gr && (f == 3'd5 || f == 3'd7))) alu_we = 1'b0;   // CMP / CMPM
+        end else case (g)
+            3'd0: case (f)
+                3'd0: alu_we = 1'b0;                                                       // MOVE
+                3'd1: alu_r = o;                                                           // TFR B,A
+                3'd3: begin alu_we = 1'b0; flags56(d, sr[0], 1'b0); end                    // TST
+                default: begin alu_we = 1'b0; ill = 1'b1; end                              // 4
                 endcase
-            3'b001: case (op[2:0])
-                3'd0: begin alu_add(alu_d, alu_o, 1'b0); alu_flags(alu_r, alu_c, alu_v); end     // ADD
-                3'd1: begin alu_r = rnd56(alu_d); alu_v = (alu_d[55] != alu_r[55]) && !alu_d[55]; alu_flags(alu_r, ccr[0], alu_v); end // RND
-                3'd2: begin alu_add({alu_d[54:0], 1'b0}, alu_o, 1'b0); alu_v = alu_v | (alu_d[55] ^ alu_d[54]); alu_flags(alu_r, alu_c, alu_v); end // ADDL
+            3'd1: case (f)
                 3'd3: begin alu_r = 56'h0; ccr[1] = 0; ccr[2] = 1; ccr[3] = 0; ccr[4] = 1; ccr[5] = 0; end // CLR
-                3'd4: begin alu_sub(alu_d, alu_o, 1'b0); alu_flags(alu_r, alu_c, alu_v); end     // SUB
-                3'd6: begin alu_sub({alu_d[54:0], 1'b0}, alu_o, 1'b0); alu_v = alu_v | (alu_d[55] ^ alu_d[54]); alu_flags(alu_r, alu_c, alu_v); end // SUBL
-                3'd7: begin alu_r[47:24] = ~alu_d[47:24]; logic_flags(alu_r[47:24]); end         // NOT
-                default: begin alu_we = 1'b0; ill = 1'b1; end
+                3'd7: begin lr = ~d[47:24]; alu_r[47:24] = lr; logic_flags(lr); end           // NOT
+                default: begin alu_we = 1'b0; ill = 1'b1; end                              // 5
                 endcase
-            3'b010, 3'b011: begin
-                alu_s = op[4] ? sx48({y1, y0}) : sx48({x1, x0});
-                case (op[2:0])
-                3'd0: begin alu_add(alu_d, alu_s, 1'b0); alu_flags(alu_r, alu_c, alu_v); end     // ADD X/Y
-                3'd1: begin alu_add(alu_d, alu_s, ccr[0]); alu_flags(alu_r, alu_c, alu_v); end   // ADC
-                3'd2: if (op[4]) begin alu_r = {alu_d[54:0], 1'b0}; alu_flags(alu_r, alu_d[55], alu_d[55] ^ alu_d[54]); end // ASL
-                      else begin alu_r = {alu_d[55], alu_d[55:1]}; alu_flags(alu_r, alu_d[0], 1'b0); end                 // ASR
-                3'd3: if (op[4]) begin alu_r[47:24] = {alu_d[46:24], 1'b0}; ccr[0] = alu_d[47]; logic_flags(alu_r[47:24]); end // LSL
-                      else begin alu_r[47:24] = {1'b0, alu_d[47:25]}; ccr[0] = alu_d[24]; logic_flags(alu_r[47:24]); end    // LSR
-                3'd4: begin alu_sub(alu_d, alu_s, 1'b0); alu_flags(alu_r, alu_c, alu_v); end     // SUB X/Y
-                3'd5: begin alu_sub(alu_d, alu_s, ccr[0]); alu_flags(alu_r, alu_c, alu_v); end   // SBC
-                3'd6: if (op[4]) begin alu_sub(56'h0, alu_d, 1'b0); alu_flags(alu_r, ccr[0], alu_v); end // NEG: C not affected (UM A-174 CCR list; pass 9 FIX, Hatari diff)
-                      else begin alu_r = alu_d[55] ? -alu_d : alu_d; alu_flags(alu_r, ccr[0], alu_d == 56'h80000000000000); end // ABS
-                default: if (op[4]) begin alu_r[47:24] = {alu_d[46:24], ccr[0]}; ccr[0] = alu_d[47]; logic_flags(alu_r[47:24]); end // ROL
-                      else begin alu_r[47:24] = {ccr[0], alu_d[47:25]}; ccr[0] = alu_d[24]; logic_flags(alu_r[47:24]); end         // ROR
+            3'd2, 3'd3: case (f)
+                3'd2: if (op[4]) begin alu_r = {d[54:0], 1'b0}; flags56({d[54:0], 1'b0}, d[55], d[55] ^ d[54]); end // ASL
+                      else begin alu_r = {d[55], d[55:1]}; flags56({d[55], d[55:1]}, d[0], 1'b0); end             // ASR
+                3'd3: begin lr = op[4] ? {d[46:24], 1'b0} : {1'b0, d[47:25]}; alu_r[47:24] = lr;               // LSL/LSR
+                      ccr[0] = op[4] ? d[47] : d[24]; logic_flags(lr); end
+                default: begin lr = op[4] ? {d[46:24], sr[0]} : {sr[0], d[47:25]}; alu_r[47:24] = lr;          // ROL/ROR
+                      ccr[0] = op[4] ? d[47] : d[24]; logic_flags(lr); end
                 endcase
-            end
-            default: begin                                            // 1xx: X0 Y0 X1 Y1 sources
-                q = op[5:4];
-                lg = (q == 2'd0) ? x0 : (q == 2'd1) ? y0 : (q == 2'd2) ? x1 : y1;
-                alu_s = sx24(lg);
-                case (op[2:0])
-                3'd0: begin alu_add(alu_d, alu_s, 1'b0); alu_flags(alu_r, alu_c, alu_v); end
-                3'd1: alu_r = alu_s;                                      // TFR S,D
-                3'd2: begin alu_r[47:24] = alu_d[47:24] | lg; logic_flags(alu_r[47:24]); end
-                3'd3: begin alu_r[47:24] = alu_d[47:24] ^ lg; logic_flags(alu_r[47:24]); end
-                3'd4: begin alu_sub(alu_d, alu_s, 1'b0); alu_flags(alu_r, alu_c, alu_v); end
-                3'd5: begin alu_we = 1'b0; alu_sub(alu_d, alu_s, 1'b0); alu_flags(alu_r, alu_c, alu_v); end
-                3'd6: begin alu_r[47:24] = alu_d[47:24] & lg; logic_flags(alu_r[47:24]); end
-                default: begin alu_we = 1'b0;
-                      alu_sub(alu_d[55] ? -alu_d : alu_d, alu_s[55] ? -alu_s : alu_s, 1'b0); alu_flags(alu_r, alu_c, alu_v); end
+            default: case (f)                                                              // 1xx (gr)
+                3'd1: alu_r = s24;                                                         // TFR S,D
+                3'd2: begin lr = d[47:24] | lg; alu_r[47:24] = lr; logic_flags(lr); end
+                3'd3: begin lr = d[47:24] ^ lg; alu_r[47:24] = lr; logic_flags(lr); end
+                default: begin lr = d[47:24] & lg; alu_r[47:24] = lr; logic_flags(lr); end // 6
                 endcase
-            end
         endcase
     end
 endmodule
