@@ -904,8 +904,19 @@ module dsp56_core #(
 `endif
                 if (c_rr && c_bop != 2'd3) wr24(c_rrdst, rr_bm);
             end else if (c_rr) begin
-                if (c_rrsrc == 6'h3C) sp = sp - 4'd1;     // reading SSH pops
-                wr24(c_rrdst, rv);
+                // pass 38 step 6 (timing): the stack side of a register-to-register move (SSH source pop, SP / SSH / SSL
+                // destination) is precomputed at icyc_pre (rrq_*: c_rrsrc/c_rrdst/sp/rr_v only change on T0 edges and
+                // this is the first SP change of the edge), so the source/destination decode leaves the SP cone.
+`ifndef DSP56_SYN
+                begin : p38rr reg [3:0] osp; osp = sp; if (c_rrsrc == 6'h3C) osp = osp - 4'd1;
+                    if (c_rrdst == 6'h3B) osp = rv[3:0]; else if (c_rrdst == 6'h3C) osp = osp + 4'd1;
+                    if (rrq_sp !== osp || rrq_stk !== (c_rrsrc == 6'h3C || c_rrdst == 6'h3B || c_rrdst == 6'h3C || c_rrdst == 6'h3D)
+                        || rrq_shw !== (c_rrdst == 6'h3C) || rrq_slw !== (c_rrdst == 6'h3D)) begin
+                        dbg_ill_t0 = 1'b1; $display("P38 RRSTK MISMATCH t=%0t", $time); end
+                end
+`endif
+                if (rrq_stk) begin sp = rrq_sp; if (rrq_shw) sh_write(rrq_sp, rv[15:0]); if (rrq_slw) sl_write(rrq_sp, rv[15:0]); end
+                wr24((rrq_shw | rrq_slw | rrq_spw) ? 6'h00 : c_rrdst, rv);   // stack destinations done above
             end
             if (c_imm) wr24(c_immdst, c_immv);
             if (c_lmove) begin
@@ -1538,6 +1549,15 @@ module dsp56_core #(
         end
         endcase end endfunction
     reg [23:0] rr_v; reg rr_l;
+    // pass 38 step 6: stack effect of the register-to-register move, precomputed at icyc_pre (see complete)
+    reg rrq_stk, rrq_shw, rrq_slw, rrq_spw; reg [3:0] rrq_sp;
+    always @(posedge clk) if (icyc_pre) begin : rrpre
+        reg [3:0] t; reg [24:0] f; f = rd24f(c_rrsrc);
+        t = sp; if (c_rrsrc == 6'h3C) t = t - 4'd1;
+        if (c_rrdst == 6'h3B) t = f[3:0]; else if (c_rrdst == 6'h3C) t = t + 4'd1;
+        rrq_sp <= t; rrq_stk <= (c_rrsrc == 6'h3C || c_rrdst == 6'h3B || c_rrdst == 6'h3C || c_rrdst == 6'h3D);
+        rrq_shw <= (c_rrdst == 6'h3C); rrq_slw <= (c_rrdst == 6'h3D); rrq_spw <= (c_rrdst == 6'h3B);
+    end
     always @(posedge clk) if (icyc_pre) {rr_l, rr_v} <= rd24f(c_rrsrc);
     reg [23:0] rr_bm; reg [24:0] rr_f;   // (not a continuous assign: iverilog would only re-evaluate rd24f on c_rrsrc changes)
     always @(posedge clk) if (icyc_pre) begin rr_f = rd24f(c_rrsrc); rr_bm <= bitmod(rr_f[23:0], c_bop, c_bno); end   // pass 29 step 2a
