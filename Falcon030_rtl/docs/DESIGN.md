@@ -45,7 +45,7 @@ at the top.
 | Blitter | stub | $FF8A00-$FF8A3D latch (TOS 4.04 probes it; no blits) |
 | IDE | real (IDE1) | `hdl/peri/falcon_ide.v`, one interface at $F00000-$F0003F, two ATA devices, SD image slots 2/3; IDENTIFY strings from the helper (sysctrl command 11). Blueprint: Hybrid030 `falcon_ide.c`. Other IDE addresses BERR |
 | SCSI-2 | real (SCSI1b) | NCR 5380 via the floppy DMA chip (`hdl/peri/falcon_scsi.v`): write `$FF8606` with bit 3 set, then read/write `$FF8604`. Up to seven disk targets (IDs 0-6). `$FF8780` bus-errors (TT 5380; a real Falcon has none). The Falcon has no ACSI port (that was an ST interface) |
-| DSP 56001 | **real (DSP39, 7 Dec 2026)** | `hdl/dsp/`: the DSP core, host port at $FFA200-$FFA23F (U44 equations), SSI to the sound crossbar. Still being debugged: [DSP.md](DSP.md). (Earlier: a stub, ISR reads TXDE/TRDY) |
+| DSP 56001 | **real (DSP46, 7 Dec 2026)** | `hdl/dsp/`: the DSP core, host port at $FFA200-$FFA23F (U44 equations), SSI to the sound crossbar. Still being debugged: [DSP.md](DSP.md). (Earlier: a stub, ISR reads TXDE/TRDY) |
 | Sound DMA / codec / crossbar | stub | $FF8900-$FF897F latch, no playback |
 | SCC, joypads | stub | latch / reads $FF |
 | AE350 | helper only | OSD, SD, TOS load, as in the ST build |
@@ -71,7 +71,7 @@ at the top.
 | $FF8C80-$FF8C87 | SCC | stub |
 | $FF9200-$FF921F | joypads, DIP | stub |
 | $FF9800-$FF9BFF | 256 x Falcon palette | VIDEL |
-| $FFA200-$FFA23F | DSP host port | real (DSP39), see [DSP.md](DSP.md) |
+| $FFA200-$FFA23F | DSP host port | real (DSP46), see [DSP.md](DSP.md) |
 | $FFFA00-$FFFA3F | MFP | real |
 | $FFFC00-$FFFC07 | keyboard + MIDI ACIA | kbd: Hybrid030 M5 stub (TDRE, $F1 reset reply); MIDI: ST acia.v TDRE only |
 | rest of $FF8000-$FFFFFF and all other space | **BUS ERROR** | - |
