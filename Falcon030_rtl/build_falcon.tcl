@@ -20,6 +20,10 @@ puts $fh "`define ST_HELPER_USB"
 puts $fh "`define ST_HELPER_OSD"
 # HG-1 debug only: FALCON_HELPER_GATE=1 freezes helper HID inputs 2 s after each mouse-button edge
 if {[info exists ::env(FALCON_HELPER_GATE)] && $::env(FALCON_HELPER_GATE) eq "1"} { puts $fh "`define FALCON_HELPER_GATE" }
+# The DSP56001 is built in by default (DSP_ENABLE). FALCON_DSP=0 builds the Falcon without it (the old, DSP-free core).
+set DSP 1
+if {[info exists ::env(FALCON_DSP)] && $::env(FALCON_DSP) eq "0"} { set DSP 0 }
+if {$DSP} { puts $fh "`define DSP_ENABLE" }
 # no TTRAM (v1), no ST chipset, no 68000, no GSTMCU
 close $fh
 
@@ -58,6 +62,18 @@ add_file $F/hdl/jt49/jt49_noise.v
 add_file $F/hdl/jt49/filter/jt49_dcrm2.v
 add_file $F/hdl/peri/falcon_fdc.v
 add_file $F/hdl/peri/falcon_blitter.v
+if {$DSP} {
+  foreach f {falcon_dsp dsp56_top dsp56_core dsp56_alu dsp56_phase dsp56_porta dsp56_hi dsp56_u44 dsp56_ssi_pins dsp56_sci} {
+    add_file $F/hdl/dsp/$f.v
+  }
+  # dsp56_core $readmemh: bare names when DSP_ENABLE is seen in that unit, else rtl/...; both relative to the gw_sh
+  # cwd (as falcon_xml.hex), so put the ROM images in both places.
+  file mkdir rtl
+  foreach h {dsp56_xrom.hex dsp56_yrom.hex} {
+    file copy -force $F/hdl/dsp/$h $h
+    file copy -force $F/hdl/dsp/$h rtl/$h
+  }
+}
 add_file $F/osd/falcon_xml.hex
 # sysctrl.v $readmemh("falcon_xml.hex") searches the gw_sh cwd, not add_file's
 # path. 85ca498: WARN EX3988, empty XML ROM, helper config[0]=00.
@@ -156,7 +172,17 @@ add_file $F/hdl/usbh/usbh_sie.v
 add_file $F/hdl/usbh/usbh_tx.v
 add_file $F/hdl/usbh/usbh_rx.v
 add_file $F/hdl/tang/console138k/usb_hid_host_rom.hex
-add_file $F/hdl/tang/console138k/atarist_st_helper.cst
+if {$DSP} {
+  # DSP builds only (the default). Main's .cst is copied unchanged into dsp_build.cst and the
+  # DSP placement region (hdl/dsp/dsp_region.cst) is appended, so main's constraints file is never edited.
+  set ofh [open dsp_build.cst w]
+  set ifh [open $F/hdl/tang/console138k/atarist_st_helper.cst r]; puts -nonewline $ofh [read $ifh]; close $ifh
+  set ifh [open $F/hdl/dsp/dsp_region.cst r]; puts -nonewline $ofh "\n[read $ifh]"; close $ifh
+  close $ofh
+  add_file dsp_build.cst
+} else {
+  add_file $F/hdl/tang/console138k/atarist_st_helper.cst
+}
 add_file $F/hdl/top/falcon.sdc
 
 set_option -synthesis_tool gowinsynthesis
@@ -187,7 +213,9 @@ set_option -cst_warn_to_error 1
 set_option -rpt_auto_place_io_info 1
 set_option -convert_sdp32_36_to_sdp16_18 1
 set_option -correct_hold_violation 1
-set_option -place_option 3
+# DSP builds (the default) use place_option 1 (2 never routed; 3 is for the DSP-free build) unless FALCON_PLACE_OPT overrides.
+if {[info exists ::env(FALCON_PLACE_OPT)]} { set PO $::env(FALCON_PLACE_OPT) } elseif {$DSP} { set PO 1 } else { set PO 3 }
+set_option -place_option $PO
 set_option -loading_rate 70.000
 set_option -ireg_in_iob 1
 set_option -oreg_in_iob 1

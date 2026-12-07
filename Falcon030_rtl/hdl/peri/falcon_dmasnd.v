@@ -16,6 +16,8 @@
 // (MFP GPIP7) / SOUNDINT (MFP TAI) per $8900. Crossbar DAC source DMA play or ADC (PSG), adder
 // $8937, ADC (PSG) gain $8939, DAC attenuation $893A, DAC mute rules. Stubbed (registers read back,
 // no data): DMA record, DSP, external port, microphone, external clock, handshake modes.
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
+`include "build_sel.vh"
 module falcon_dmasnd (
     input  wire        clk,            // clk_32
     input  wire        reset,
@@ -42,6 +44,18 @@ module falcon_dmasnd (
     output reg  [15:0] out_l,
     output reg  [15:0] out_r,
     output reg         out_tog
+`ifdef DSP_ENABLE
+    // DSP SSI word link (dsp56_top slot interface, word level). Two slots (L, R) per crossbar sample
+    // tick; at each slot boundary: TX side = start of the next slot (tx_frame = slot 0), RX side = word of the ended slot.
+    , output reg       ssi_slot_stb, output reg ssi_tx_frame, output reg ssi_rx_frame, output reg ssi_rx_en,
+    output reg  [15:0] ssi_rx_data,
+    input  wire [15:0] ssi_tx_data,
+    input  wire        ssi_tx_drv,
+    // DSP Port C handshake pins (falcon_dsp): PC4 pulse = "send the next DMA-play word" (DMA play -> DSP RX handshake,
+    // $8932 bits 6:4 = 000); PC5 = DSP-xmit data valid (DSP TX -> DMA record handshake; record is a stub here, unused)
+    input  wire        ssi_hs_req,
+    input  wire        ssi_pc5
+`endif
 );
     // ---------------- registers ----------------
     reg [7:0]  r8900, r8901;
@@ -124,6 +138,7 @@ module falcon_dmasnd (
     // the write itself happens one clock after R_DO (wr_go), with the latched lanes
     wire w_hi = wr_go && wu, w_lo = wr_go && wl;
     reg [15:0] wa;
+    wire xdst_wr = (w_hi || w_lo) && wa == 16'h8932;     // any $FF8932/3 write restarts the handshake state
     always @(posedge clk) if (r_st == R_DO) wa <= ra;
 
     // ---- sample clock ----
@@ -296,6 +311,20 @@ module falcon_dmasnd (
     wire [2:0] mon2  = {r8920[5:4], 1'b0};           // monitored track: units mon2 (L) and mon2+1 (R)
     reg        c_busy = 1'b0, bsel = 1'b0;
     reg [3:0]  u = 4'd0;
+`ifdef DSP_ENABLE
+    // DMA play -> DSP RX handshake (Hatari crossbar.c Crossbar_DmaPlayInHandShakeMode; Atari Falcon "DMA play -> DSP with
+    // handshake" = $8932 bits 6:4 == 000). The DSP's PC4 write (PCDDR4=1, PCD4 0->1, i.e. ssi_hs_req) asks for ONE
+    // crossbar word; the crossbar then moves one DMA frame (L+R) into the DSP RX register pair, one slot (word) per
+    // request pair. Before the first PC4 pulse the link free-runs on the sample clock (non-handshake); a $8932 write
+    // returns to that state. The request is a flag (a second PC4 before service is not counted, as in Hatari).
+    // hs_have = a DMA frame (dl/dr) is loaded and waiting; hs_ph = next word is R (0 = L); hs_req = pending PC4 request.
+    reg        hs_on = 1'b0, hs_req = 1'b0, hs_ph = 1'b0, hs_have = 1'b0;
+    wire       hs_act = hs_on && (xdst[6:4] == 3'b000);
+    wire       tick_c = hs_act ? (p_run && !hs_have) : tick;      // consumer start: one frame per handshake pair, else per tick
+    wire       fr_done = c_busy && !pop && !f_empty && (u + 4'd1 == nunit) && !reset;   // the cycle c_busy falls
+`else
+    wire       tick_c = tick;
+`endif
     reg signed [15:0] dl, dr;
     wire [7:0] byte_v = bsel ? f_head[7:0] : f_head[15:8];
     wire signed [15:0] v16 = is16 ? f_head : {{2{byte_v[7]}}, byte_v, 6'd0};   // 8-bit x 64 (Hatari)
@@ -305,7 +334,7 @@ module falcon_dmasnd (
             c_busy <= 1'b0; bsel <= 1'b0; u <= 4'd0;
             if (reset || !c_busy) begin dl <= 16'sd0; dr <= 16'sd0; end
         end else if (!c_busy) begin
-            if (tick) begin c_busy <= 1'b1; u <= 4'd0; end
+            if (tick_c) begin c_busy <= 1'b1; u <= 4'd0; end
         end else if (!pop && !f_empty) begin
             if (mono) begin dl <= v16; dr <= v16; end
             else if (u == {1'b0, mon2})        dl <= v16;
@@ -350,8 +379,50 @@ module falcon_dmasnd (
         sat = (v > 21'sd32767) ? 16'h7FFF : (v < -21'sd32768) ? 16'h8000 : v[15:0];
     endfunction
     // crossbar -> DAC source ($8932 bits 14:13): 00 DMA play, 11 ADC, 01 DSP / 10 external (not present)
+`ifdef DSP_ENABLE
+    // DSP receive source = $FF8932 bits 6:5 (00 DMA play, 01 DSP TX (loop), 10 external = 0, 11 ADC); the DAC takes the
+    // DSP TX words when $8932 bits 14:13 = 01. Slot boundary 0 at the tick, boundary 1 32 clk_32 later (word level:
+    // the crossbar bit clock / $8934-$8935 prescalers are not modelled; PC4 handshake: see hs_* above).
+    reg signed [15:0] dsp_l = 16'sd0, dsp_r = 16'sd0; reg [5:0] ss_c = 6'd0; reg ss_slot = 1'b1, ss_run = 1'b0;
+    wire [15:0] rx_l = (xdst[6:5] == 2'b00) ? dl : (xdst[6:5] == 2'b01) ? dsp_l : (xdst[6:5] == 2'b11) ? adc_l[18:3] : 16'h0;
+    wire [15:0] rx_r = (xdst[6:5] == 2'b00) ? dr : (xdst[6:5] == 2'b01) ? dsp_r : (xdst[6:5] == 2'b11) ? adc_r[18:3] : 16'h0;
+    wire hs_go = hs_act && hs_req && hs_have && p_run;                 // deliver one word at this slot boundary
+    always @(posedge clk) begin                                          // handshake state
+        if (reset || xdst_wr) begin hs_on <= 1'b0; hs_req <= 1'b0; hs_ph <= 1'b0; hs_have <= 1'b0; end
+        else begin
+            if (!p_run) hs_have <= 1'b0;
+            else if (hs_act && fr_done) hs_have <= 1'b1;
+            if ((tick || ss_c == 6'd32) && ss_run && hs_go) begin
+                hs_req <= 1'b0; hs_ph <= !hs_ph; if (hs_ph) hs_have <= 1'b0;
+            end
+            if (ssi_hs_req) begin hs_on <= 1'b1; hs_req <= 1'b1; end   // last: a PC4 pulse at a delivery stays pending
+        end
+    end
+    always @(posedge clk) begin
+        ssi_slot_stb <= 1'b0;
+        if (reset) begin ss_c <= 6'd0; ss_slot <= 1'b1; ss_run <= 1'b0; ssi_rx_en <= 1'b0; ssi_tx_frame <= 1'b0; ssi_rx_frame <= 1'b0;
+                         ssi_rx_data <= 16'h0; dsp_l <= 16'sd0; dsp_r <= 16'sd0; end
+        else if (tick || ss_c == 6'd32) begin
+            if (ss_run) begin       // the slot that ends now: DSP TX word in, crossbar word to the DSP RX
+                if (ss_slot == 1'b0) begin if (ssi_tx_drv) dsp_l <= ssi_tx_data; end
+                else begin if (ssi_tx_drv) dsp_r <= ssi_tx_data; end
+                if (hs_act) begin   // handshake: a word only when the DSP asked (PC4) and a DMA frame is ready
+                    ssi_rx_data <= hs_ph ? dr : dl; ssi_rx_frame <= !hs_ph; ssi_rx_en <= hs_go;
+                end else begin
+                    ssi_rx_data <= (ss_slot == 1'b0) ? rx_l : rx_r;
+                    ssi_rx_frame <= (ss_slot == 1'b0); ssi_rx_en <= 1'b1;
+                end
+            end
+            ss_run <= 1'b1; ss_slot <= !ss_slot; ssi_tx_frame <= ss_slot; ssi_slot_stb <= 1'b1;
+            ss_c <= tick ? 6'd1 : 6'd0;
+        end else if (ss_c != 6'd0) ss_c <= ss_c + 6'd1;
+    end
+    wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dl[15]}}, dl} : (xdst[14:13] == 2'b11) ? adc_l : (xdst[14:13] == 2'b01) ? {{3{dsp_l[15]}}, dsp_l} : 19'sd0;
+    wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dr[15]}}, dr} : (xdst[14:13] == 2'b11) ? adc_r : (xdst[14:13] == 2'b01) ? {{3{dsp_r[15]}}, dsp_r} : 19'sd0;
+`else
     wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dl[15]}}, dl} : (xdst[14:13] == 2'b11) ? adc_l : 19'sd0;
     wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dr[15]}}, dr} : (xdst[14:13] == 2'b11) ? adc_r : 19'sd0;
+`endif
     always @(posedge clk) begin
         if (reset) begin
             mcnt <= 9'd0; out_l <= 16'h0000; out_r <= 16'h0000; out_tog <= 1'b0;

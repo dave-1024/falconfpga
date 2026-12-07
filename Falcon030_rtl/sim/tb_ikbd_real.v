@@ -61,7 +61,12 @@ module tb_ikbd_real;
         .mfp_cs(mfp_cs), .mfp_ds_n(mfp_ds_n), .acia_cs(acia_cs), .dma_cs(dma_cs),
         .E(acia_E), .rdata(p_rdata), .done(p_done)
     );
+`ifdef PA32
+    reg  [15:1] p_a = 15'd0;                // BLI-58 CDC: falcon_soc p_a32 (clk_32 copy of io_a)
+    always @(posedge clk32) p_a <= io_a;
+`else
     wire [15:1] p_a = io_a;
+`endif
     wire kbd_acia_irq, midi_acia_irq, ikbd_tx, ikbd_rx;
     wire acia_irq = kbd_acia_irq | midi_acia_irq;
     wire gpip4 = !acia_irq;                   // MFP GPIP4 pin, active low

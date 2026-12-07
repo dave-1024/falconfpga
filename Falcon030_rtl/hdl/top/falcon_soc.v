@@ -10,6 +10,8 @@
 // defaults to 0 (Hybrid stock). st_rd2 is used only by the scanout.
 // MFP/ACIA/FDC run on clk_32 with the ST core's enables; falcon_pbus holds a
 // 68000-style select so each access is seen once (MFP UDR / ACIA RDR).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
+`include "build_sel.vh"
 module falcon_soc (
     input  wire        clk_32,
     input  wire        clk_sd,           // SDR-1: 80 MHz SDRAM clock (pll_160m CLKOUT0, same VCO as clk_32 / clk_cpu)
@@ -124,6 +126,7 @@ module falcon_soc (
     output wire [31:0] loader_status     // flags[31:16], sect[9:0]
 );
     wire        mem_req, mem_we, mem_ack;
+    wire        mem_ack_b;            // P48: falcon_bus copy of the clk_sd ack (falcon_sdram_fast cpu_ack_b)
     wire [24:1] mem_a;            // TT1: A24 = TT-RAM (SDRAM banks 2-3), only from the CPU
     wire [1:0]  mem_be;
     wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
@@ -257,7 +260,7 @@ module falcon_soc (
         .cpu_w2(!blt_g_c && mem_w2), .cpu_d2(mem_wdata2), .cpu_be2(mem_be2),
         .cpu_eack(mem_eack),
         .cpu_rd4(!blt_g_c && cpu_run && mem_rd4), .cpu_bq1(mem_bq1), .cpu_bq2(mem_bq2), .cpu_bq3(mem_bq3),   // TT6
-        .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
+        .cpu_ack(mem_ack), .cpu_ack_b(mem_ack_b), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2),
         .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q)
     );
@@ -301,6 +304,9 @@ module falcon_soc (
     wire        p_done;
     wire [7:0]  mfp_vector;
     wire        mfp_dtack, mfp_irq;
+`ifdef DSP_ENABLE
+    wire        p_sel_dsp, dsp_done, dsp_irq, p_iack6; wire [7:0] dsp_rdata, dsp_ivr;
+`endif
     wire        tb_de;      // MFP TBI = native DE from falcon_videl_timing (VID-SPLIT; FB-1 had it from the scanout)
     wire [15:0] nat_vdb;
     wire        nat_vdbl;
@@ -335,13 +341,16 @@ module falcon_soc (
     falcon_core core (
         .clk_cpu(clk_cpu), .clk_cpu_n(clk_cpu_n), .reset(core_reset), .ttram_en(tt_en),
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be),
-        .mem_wdata(mem_wdata), .mem_ack(mem_ack), .mem_rdata(mem_rdata),
+        .mem_wdata(mem_wdata), .mem_ack(mem_ack_b), .mem_rdata(mem_rdata),
         .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
         .mem_w2(mem_w2), .mem_wdata2(mem_wdata2), .mem_be2(mem_be2), .mem_eack(mem_eack),
         .mem_rd4(mem_rd4), .mem_bq1(mem_bq1), .mem_bq2(mem_bq2), .mem_bq3(mem_bq3),   // TT6
         .p_sel_mfp(p_sel_mfp), .p_sel_acia(p_sel_acia), .p_sel_dma(p_sel_dma), .p_sel_dmaaddr(p_sel_dmaaddr),
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
+`ifdef DSP_ENABLE
+        .p_sel_dsp(p_sel_dsp), .dsp_rdata(dsp_rdata), .dsp_done(dsp_done), .dsp_irq(dsp_irq), .dsp_ivr(dsp_ivr), .p_iack6(p_iack6),
+`endif
         .p_sel_ide(p_sel_ide), .ide_rdata(ide_rdata), .ide_done(ide_done),
         .p_sel_blt(p_sel_blt), .p_uds(p_uds), .p_lds(p_lds), .blt_rdata(blt_rdata), .blt_done(blt_done),
         .blt_br(blt_br), .blt_bg(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
@@ -394,6 +403,13 @@ module falcon_soc (
     );
 
     // ---- peripheral sub-bus (clk_32) ----
+    // BLI-58 CDC: the clk_32 peripherals (MFP, ACIAs, floppy DMA) take the IO address from a clk_32 copy of io_a
+    // (p_a32), not the clk_cpu flop through their read muxes (DSP13: io_a_1 -> pbus rdata / dma_d_r -0.66 ns).
+    // io_a is latched on the same clk_cpu edge that raises io_cyc (and so the p_sel_* levels falcon_pbus samples
+    // in its idle state), so p_a32 holds the new address from that same clk_32 edge on: mfp_cs / acia_cs / dma_cs
+    // rise one clk_32 later and see it exactly as before - no added cycle. io_a only changes on the next cycle start.
+    reg  [15:1] p_a32 = 15'd0;
+    always @(posedge clk_32) p_a32 <= p_a;
     // MFP_CLK=24 / DMA_CLK=16: enough 4/8 MHz enables for dtack and the dma.v edge.
     wire        mfp_cs, mfp_ds_n, acia_cs, dma_cs, acia_E;
     wire [7:0]  mfp_d, acia_d;
@@ -445,7 +461,24 @@ module falcon_soc (
         .sndint(sndint), .soundint(soundint),
         .ym_sample(ym_sample), .ym_tog(ym_tog),
         .out_l(snd_l), .out_r(snd_r), .out_tog(snd_tog)
+`ifdef DSP_ENABLE
+        , .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
+        .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
+        .ssi_hs_req(ssi_hsreq), .ssi_pc5(ssi_pc5)
+`endif
     );
+`ifdef DSP_ENABLE
+    // DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
+    wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv, ssi_hsreq, ssi_pc5; wire [15:0] ssi_rxd, ssi_txd;
+    reg [7:0] dsp_wd32 = 8'hFF; always @(posedge clk_32) dsp_wd32 <= p_wdata[15:8];
+    falcon_dsp dsp (
+        .clk_32(clk_32), .reset(por | user_reset), .ym_rst(ym_porta[4]),
+        .sel(p_sel_dsp), .a({p_a[5:1], !p_uds}), .rw(p_rw), .wdata(dsp_wd32), .rdata(dsp_rdata), .done(dsp_done),
+        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr),
+        .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
+        .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
+        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5));
+`endif
 
     // IDE1: Falcon IDE, two devices on SD image slots 2/3 (falcon_ide.v, docs/IDE_PLAN.md)
     wire        p_sel_ide, ide_done, ide_irq;
@@ -469,8 +502,8 @@ module falcon_soc (
     wire [7:0] scsi_reg_wdata, scsi_reg_rdata, scsi_dack_wdata, scsi_dack_rdata;
     falcon_fdc fdc (
         .clk_32(clk_32), .clk8_en(clk8_en), .reset(por | user_reset),
-        .sel_dma(dma_cs && p_sel_dma), .sel_addr(dma_cs && p_sel_dmaaddr),
-        .a(p_a[3:1]), .rw(p_rw), .wr_stb(dma_wr_stb), .din(p_wdata), .dout(fdc_cpu_d),
+        .sel_dma(dma_cs && !p_a32[3]), .sel_addr(dma_cs && p_a32[3]),
+        .a(p_a32[3:1]), .rw(p_rw), .wr_stb(dma_wr_stb), .din(p_wdata), .dout(fdc_cpu_d),
         .irq(fdc_irq), .ym_porta(ym_porta),
         .ram_req(fdc_req), .ram_we(fdc_we), .ram_a(fdc_a), .ram_wdata(fdc_d),
         .ram_ack(fdc_ack), .ram_rdata(dma_q),
@@ -501,7 +534,7 @@ module falcon_soc (
     wire [7:0]  kbd_acia_d, midi_acia_d;
     wire        ikbd_tx, ikbd_rx;
     wire        acia_irq = kbd_acia_irq | midi_acia_irq;
-    assign acia_d = p_a[2] ? midi_acia_d : kbd_acia_d;
+    assign acia_d = p_a32[2] ? midi_acia_d : kbd_acia_d;
 
     // Keyboard ACIA + IKBD: the ST core's real path (atarist.v), unchanged modules.
     // ikbd.sv (HD63701 + MCU_BIROM ikbd.hex) on clk_32 with DIV=4 (2 MHz enables,
@@ -519,7 +552,7 @@ module falcon_soc (
 
     acia #(.INPUT_FILTER(0)) kbd_acia (
         .clk(clk_32), .E(acia_E), .reset(por | user_reset),
-        .din(p_wdata[15:8]), .sel(acia_cs && !p_a[2]), .rs(p_a[1]), .rw(p_rw),
+        .din(p_wdata[15:8]), .sel(acia_cs && !p_a32[2]), .rs(p_a32[1]), .rw(p_rw),
         .dout(kbd_acia_d), .irq(kbd_acia_irq),
         .rxtxclk_sel(1'b0), .dout_strobe(),
         .rx(ikbd_tx), .tx(ikbd_rx)
@@ -527,7 +560,7 @@ module falcon_soc (
 
     // HUD: keyboard ACIA traffic (clk_32). RX = CPU reads of RDR ($FFFC02),
     // TX = CPU writes of TDR. joy_chg counts changes of the helper mouse/joy0 bits.
-    wire kacc = acia_cs && !p_a[2] && p_a[1];
+    wire kacc = acia_cs && !p_a32[2] && p_a32[1];
     reg  kacc_d;
     reg [15:0] k_rxc;
     reg [11:0] k_txc;
@@ -550,7 +583,7 @@ module falcon_soc (
 
     acia midi_acia (
         .clk(clk_32), .E(acia_E), .reset(por | user_reset),
-        .din(p_wdata[15:8]), .sel(acia_cs && p_a[2]), .rs(p_a[1]), .rw(p_rw),
+        .din(p_wdata[15:8]), .sel(acia_cs && p_a32[2]), .rs(p_a32[1]), .rw(p_rw),
         .dout(midi_acia_d), .irq(midi_acia_irq),
         .rxtxclk_sel(1'b0), .dout_strobe(),
         .rx(1'b1), .tx()
@@ -565,7 +598,7 @@ module falcon_soc (
 
     mfp mfp (
         .clk(clk_32), .clk_en(mhz4_en), .reset(por | user_reset),
-        .din(p_wdata[7:0]), .sel(mfp_cs), .addr(p_a[5:1]), .ds(mfp_ds_n), .rw(p_rw),
+        .din(p_wdata[7:0]), .sel(mfp_cs), .addr(p_a32[5:1]), .ds(mfp_ds_n), .rw(p_rw),
         .dout(mfp_d), .irq(mfp_int), .iack(p_iack_mfp), .dtack(mfp_dtack),
         .serial_status_out(),
         .serial_data_out_available(), .serial_strobe_out(1'b0), .serial_data_out(),

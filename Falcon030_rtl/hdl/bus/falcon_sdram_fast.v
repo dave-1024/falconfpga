@@ -86,7 +86,8 @@ module falcon_sdram_fast #(
     output reg  [31:0] cpu_bq2,
     output reg  [31:0] cpu_bq3,
     output reg         cpu_eack,        // TT5b: TT read early ack, 5 clk_sd before cpu_q2/cpu_ack (falcon_bus early DSACK)
-    output reg         cpu_ack,         // clk_sd (falcon_bus)
+    output reg         cpu_ack,         // clk_sd (arbiter-internal take_cpu, clk_cpu copy for the blitter port)
+    output wire        cpu_ack_b,       // P48: register copy of cpu_ack for falcon_bus only (same value every clk_sd)
     output reg  [15:0] cpu_q,           // clk_sd, valid with cpu_ack
     output reg  [15:0] cpu_q2,          // clk_sd, valid one clk_sd after cpu_ack (TT-RAM read: valid with cpu_ack)
     output reg         cpu_ack_32,      // clk32 copies (blitter, debug write watch)
@@ -188,6 +189,15 @@ module falcon_sdram_fast #(
     // TT5b: early DSACK lets the CPU start the next request before this slot's cpu_ack, so block a second TT slot.
     reg  tt_inslot = 1'b0;
     wire take_cpu = creq_r && !cpu_ack && !tt_inslot;
+    // P48 (6 Dec 2026): cpu_ack_bq is a second register with the same assignments as cpu_ack (same value every clk_sd), used
+    // only by falcon_bus. cpu_ack fans out to take_cpu here and to the clk_cpu copy; in DSP26 its single Q net crossed the chip
+    // to the falcon_bus state CE cone (clk_sd80 -> clk_cpu030 -0.029, 85% route). syn_preserve keeps synthesis from merging
+    // the copy back, so the placer can put it next to falcon_bus. No cycle changes (sim check below).
+    (* syn_preserve = 1 *) reg cpu_ack_bq;
+    assign cpu_ack_b = cpu_ack_bq;
+`ifdef __ICARUS__
+    always @(posedge clk_sd) if (cpu_ack_bq !== cpu_ack) begin $display("P48 CPU_ACK_B MISMATCH t=%0t", $time); $fatal; end
+`endif
 
     // ---- init / refresh / slot state ----
     reg [14:0] icnt = 15'd0;
@@ -265,14 +275,14 @@ module falcon_sdram_fast #(
         if (vack && !vreq_r) vack <= 1'b0;
         if (dack && !dreq_r) dack <= 1'b0;
         if (lack && !lreq_r) lack <= 1'b0;
-        if (cpu_ack && !creq_r) cpu_ack <= 1'b0;
+        if (cpu_ack && !creq_r) begin cpu_ack <= 1'b0; cpu_ack_bq <= 1'b0; end
         if (cpu_eack && !creq_r) cpu_eack <= 1'b0;
 
         if (rst) begin
             icnt <= 15'd0; istep <= 4'd0; ready <= 1'b0; busy <= 1'b0; sc <= 3'd0;
             reftmr <= 9'd0; ref_pend <= 1'b0; win <= W_NONE; rp0 <= 5'd0; rp1 <= 5'd0;
             lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wo <= 3'd0; lf_pdone <= 1'b0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
-            vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; ext_wr_tog <= 1'b0;
+            vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; cpu_ack_bq <= 1'b0; ext_wr_tog <= 1'b0;
             ttp <= 5'd0; s_ttr <= 1'b0; tt_n <= 3'd0; s_rd4 <= 1'b0; tt_inslot <= 1'b0; cpu_eack <= 1'b0;
         end else if (!ready) begin
             // power-up: NOP wait, PRECHARGE ALL, 2 x AUTO REFRESH, LOAD MODE
@@ -382,7 +392,7 @@ module falcon_sdram_fast #(
                     tt_n <= 3'd0; s_rd4 <= !cwe_r && ca_r[24] && crd4_r;
                     cmd_f <= CMD_ACT; sa <= rowof(ca_r[23:1]); sb <= ca_r[24:23];   // TT1: bank = {A24, A23}
                     s_col <= colof(ca_r[23:1]); s_ba <= ca_r[24:23];
-                    if (cwe_r) cpu_ack <= 1'b1;   // posted write
+                    if (cwe_r) begin cpu_ack <= 1'b1; cpu_ack_bq <= 1'b1; end   // posted write
                 end
             end
 
@@ -400,7 +410,7 @@ module falcon_sdram_fast #(
                 tt_n <= tt_n + 3'd1;
                 case (tt_n)
                 3'd0: cpu_q <= dq_in;
-                3'd1: begin cpu_q2 <= dq_in; cpu_ack <= 1'b1; if (!s_rd4) tt_inslot <= 1'b0; end
+                3'd1: begin cpu_q2 <= dq_in; cpu_ack <= 1'b1; cpu_ack_bq <= 1'b1; if (!s_rd4) tt_inslot <= 1'b0; end
                 3'd2: cpu_bq1[31:16] <= dq_in;
                 3'd3: cpu_bq1[15:0]  <= dq_in;
                 3'd4: cpu_bq2[31:16] <= dq_in;
@@ -414,7 +424,7 @@ module falcon_sdram_fast #(
                 case (dwin)
                 W_VID: begin vq <= dq_in; if (!d_rd2) vack <= 1'b1; end
                 W_DMA: begin dq <= dq_in; dack <= 1'b1; end
-                W_CPU: begin cpu_q <= dq_in; cpu_ack <= 1'b1; end
+                W_CPU: begin cpu_q <= dq_in; cpu_ack <= 1'b1; cpu_ack_bq <= 1'b1; end
                 default: ;
                 endcase
             end

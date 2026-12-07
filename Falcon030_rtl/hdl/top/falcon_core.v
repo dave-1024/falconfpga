@@ -7,6 +7,8 @@
 //
 // The CPU is the WF68K30L (hdl/cpu030/wf68k30L_*.vhd, local copy) with the
 // same generics as the ST build's board bitstreams (CLK_N_EXT 1, FAST_HANDOFF 1). No ST bridge.
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
+`include "build_sel.vh"
 module falcon_core (
     input  wire        clk_cpu,
     input  wire        clk_cpu_n,
@@ -56,6 +58,14 @@ module falcon_core (
     input  wire [7:0]  mfp_vector,
     input  wire        mfp_dtack,
     input  wire        mfp_irq,          // level 6
+`ifdef DSP_ENABLE
+    output wire        p_sel_dsp,        // DSP host byte cycle (clk_32 io_ext, falcon_dsp in falcon_soc)
+    input  wire [7:0]  dsp_rdata,
+    input  wire        dsp_done,
+    input  wire        dsp_irq,          // HREQ, clk_32 level: level 6 with the MFP
+    input  wire [7:0]  dsp_ivr,
+    output wire        p_iack6,
+`endif
     input  wire        vbl, hbl,         // level 4 / level 2 autovector
     // video
     input  wire [23:0] vcount,
@@ -119,7 +129,16 @@ module falcon_core (
     // are untested). Hybrid030 (Musashi) has no cache model. Re-enable ROM caching once TOS boots.
     // BUS-1 (25 Nov 2026): CIIN now comes from falcon_bus (ROM I+D, ST-RAM instruction fetches only).
     wire cpu_ciin_n;
-    always @(posedge clk_cpu) ipl_r <= mfp_irq ? 3'b001 : vbl ? 3'b011 : hbl ? 3'b101 : 3'b111;
+`ifdef DSP_ENABLE
+    wire sel_dsp; wire dsp_hen;
+    reg [1:0] dsp_irq_s; always @(posedge clk_cpu) dsp_irq_s <= {dsp_irq_s[0], dsp_irq};
+    wire lvl6 = mfp_irq || dsp_irq_s[1];
+    assign p_iack6 = (cpu_fc == 3'b111) && !cpu_as_n && cpu_a[19:16] == 4'hF && cpu_a[3:1] == 3'd6;
+`else
+    wire lvl6 = mfp_irq;
+    wire sel_dsp = 1'b0; wire dsp_done = 1'b0; wire [7:0] dsp_rdata = 8'hFF;
+`endif
+    always @(posedge clk_cpu) ipl_r <= lvl6 ? 3'b001 : vbl ? 3'b011 : hbl ? 3'b101 : 3'b111;
 
     assign dbg_reset_out = cpu_reset_out;
     // Sample on the falling edge of AS (address is valid). Program space is FC x10.
@@ -286,7 +305,7 @@ module falcon_core (
     // IDE1: falcon_bus passes $F00000-$F0003F as an IO cycle with io_a = A15:1 = $0000-$001F; every
     // $FF8000 register has A15 set, so io_a[15:6] == 0 is the IDE window.
     wire sel_ide = io_cyc && (io_a[15:6] == 10'h000);
-    wire io_ext = sel_mfp || sel_acia || sel_dma || sel_blt || sel_snd || sel_ide;
+    wire io_ext = sel_mfp || sel_acia || sel_dma || sel_blt || sel_snd || sel_ide || sel_dsp;
     wire io_cyc, io_uds, io_lds, io_wr, io_rw; wire [15:1] io_a; wire [15:0] io_wdata, io_rdata;
     falcon_bus bus (
         .clk(clk_cpu), .reset(reset), .ttram_en(ttram_en),
@@ -299,8 +318,12 @@ module falcon_core (
         .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be), .mem_wdata(mem_wdata),
         .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .io_cyc(io_cyc), .io_a(io_a), .io_uds(io_uds), .io_lds(io_lds), .io_rw(io_rw), .io_wr(io_wr), .io_wdata(io_wdata),
-        .io_rdata(sel_blt ? blt_rdata : sel_snd ? snd_rdata : sel_ide ? ide_rdata : io_ext ? p_rdata : io_rdata), .io_ext(io_ext),
-        .io_done(sel_blt ? blt_done : sel_snd ? snd_done : sel_ide ? ide_done : p_done), .br_want(blt_br), .bus_grant(blt_bg), .cyc_tog(cpu_cyc_tog), .iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack));
+        .io_rdata(sel_dsp ? {dsp_rdata, dsp_rdata} : sel_blt ? blt_rdata : sel_snd ? snd_rdata : sel_ide ? ide_rdata : io_ext ? p_rdata : io_rdata), .io_ext(io_ext),
+        .io_done(sel_dsp ? dsp_done : sel_blt ? blt_done : sel_snd ? snd_done : sel_ide ? ide_done : p_done), .br_want(blt_br), .bus_grant(blt_bg), .cyc_tog(cpu_cyc_tog), .iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack)
+`ifdef DSP_ENABLE
+        , .mfp_irq_i(mfp_irq), .dsp_irq(dsp_irq_s[1]), .dsp_ivr(dsp_ivr), .dsp_hen(dsp_hen), .dsp_hrd(dsp_rdata)
+`endif
+        );
 
     wire [15:0] videl_d; wire [7:0] nv_d, ym_d;
     falcon_io io (
@@ -309,10 +332,21 @@ module falcon_core (
         .sel_videl(sel_videl), .sel_nvram_a(sel_nv_a), .sel_nvram_d(sel_nv_d), .sel_ym(sel_ym),
         .sel_mfp(sel_mfp), .sel_acia(sel_acia), .sel_dma(sel_dma),
         .videl_d(videl_d), .nvram_d(nv_d), .ym_d(ym_d), .mfp_d(8'hFF), .acia_d(8'hFF), .dma_d(16'hFFFF),
-        .fdc_hd(fdc_hd));
+        .fdc_hd(fdc_hd)
+`ifdef DSP_ENABLE
+        , .sel_dsp(sel_dsp)
+`endif
+        );
     assign p_sel_mfp = sel_mfp; assign p_sel_acia = sel_acia; assign p_sel_dma = sel_dma && !io_a[3];
     assign p_sel_dmaaddr = sel_dma && io_a[3];
     assign p_a = io_a; assign p_rw = io_rw; assign p_wdata = io_wdata;
+`ifdef DSP_ENABLE
+`ifdef DSP_HI_SYNC
+    assign p_sel_dsp = sel_dsp;      // pass 18 io_ext path
+`else
+    assign p_sel_dsp = dsp_hen;      // pass 19: HEN straight from falcon_bus (zero-wait host port)
+`endif
+`endif
     assign p_sel_blt = sel_blt; assign p_sel_snd = sel_snd; assign p_sel_ide = sel_ide; assign p_uds = io_uds; assign p_lds = io_lds;
 
     falcon_nvram nvram (.clk(clk_cpu), .reset(reset), .sel_addr(sel_nv_a), .sel_data(sel_nv_d), .wr(io_wr),
