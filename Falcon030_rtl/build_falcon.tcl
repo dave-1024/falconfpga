@@ -140,6 +140,7 @@ add_file $F/hdl/misc/sd_card.v
 add_file $F/hdl/misc/sd_rw.v
 add_file $F/hdl/misc/sdcmd_ctrl.v
 add_file $F/hdl/misc/sysctrl.v
+add_file $F/hdl/misc/floppy_click.v
 add_file $F/hdl/misc/atarist_keymap.v
 # SDR-1: sdram.v (32 MHz) replaced by hdl/bus/falcon_sdram_fast.v (80 MHz)
 add_file $F/hdl/tang/mega138kpro/gowin_dpb/fdc_dpram.v

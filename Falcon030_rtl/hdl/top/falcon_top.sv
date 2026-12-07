@@ -1118,6 +1118,7 @@ falcon_soc u_soc (
     .snd_l           ( snd_l        ),
     .snd_r           ( snd_r        ),
     .snd_tog         ( snd_tog      ),
+    .floppy_step     ( floppy_step  ),   // BLI-70
     .dbg_mnt         ( sd_img_mounted[4] ),
     .dbg_mnt_size    ( sd_img_mounted[4] ? sd_img_size[31:0] : tos_img_size_r ),
     .dbg_hold        ( soc_reset ),
@@ -1177,7 +1178,7 @@ sysctrl sysctrl (
     .system_chipset(), .system_memory(system_ttram_h), .system_video(system_video_h), .system_reset(system_reset),
     .system_scanlines(), .system_volume(system_audio_h), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
-    .system_port_mouse(), .system_port_joy(), .system_tos_slot(),
+    .system_port_mouse(), .system_port_joy(), .system_tos_slot(), .system_fdd_snd(system_fdd_snd),
     .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap),
     .scsi_cfg_we(scsi_cfg_we), .scsi_cfg_addr(scsi_cfg_addr), .scsi_cfg_d(scsi_cfg_d), .scsi_cfg_id_we(scsi_cfg_id_we),
     .scsi_cfg_unit(scsi_cfg_unit), .scsi_cfg_id(scsi_cfg_id), .scsi_cfg_wp(scsi_cfg_wp)
@@ -1453,8 +1454,23 @@ always @(posedge clk_hdmi) begin
 end
 wire hdmi_audio_en = hdmi_aen_sync[1];
 wire [15:0] hdmi_audio [1:0];
-assign hdmi_audio[0] = hdmi_audio_en ? hdmi_snd_l : 16'h0000;   // left
-assign hdmi_audio[1] = hdmi_audio_en ? hdmi_snd_r : 16'h0000;   // right
+// BLI-70: floppy head-step click (option "E", floppy_click.v) added to both channels with saturation.
+// fdd_click is 0 while the option is off, so hdmi_audio is then bit-identical to the old value.
+wire        floppy_step;        // clk32, fdc1772 step pulse (1 ms per head step)
+wire        system_fdd_snd;     // clk32, sysctrl option E
+wire signed [15:0] fdd_click;
+floppy_click u_floppy_click (
+    .clk_hdmi    ( clk_hdmi ),
+    .sample_tick ( hdmi_aclk_cnt == 10'd262 ),
+    .step        ( floppy_step ),
+    .enable      ( system_fdd_snd ),
+    .click       ( fdd_click )
+);
+wire signed [15:0] fdd_mix_l, fdd_mix_r;
+floppy_click_mix u_fdd_mix_l ( .audio(hdmi_snd_l), .click(fdd_click), .mixed(fdd_mix_l) );
+floppy_click_mix u_fdd_mix_r ( .audio(hdmi_snd_r), .click(fdd_click), .mixed(fdd_mix_r) );
+assign hdmi_audio[0] = hdmi_audio_en ? fdd_mix_l : 16'h0000;   // left
+assign hdmi_audio[1] = hdmi_audio_en ? fdd_mix_r : 16'h0000;   // right
 
 wire [2:0] tmds;
 wire       tmds_clock;

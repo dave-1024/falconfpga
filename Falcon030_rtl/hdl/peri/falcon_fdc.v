@@ -59,7 +59,9 @@ module falcon_fdc (
     output wire        scsi_dack,
     output wire [7:0]  scsi_dack_wdata,
     input  wire [7:0]  scsi_dack_rdata,
-    output wire        scsi_dma_busy
+    output wire        scsi_dma_busy,
+    // BLI-70: head-step pulse from fdc1772 (1 ms high per step, clk_32) for the HDMI floppy click
+    output wire        floppy_step
 );
     wire fdc_drq, fdc_sel, fdc_rw; wire [1:0] fdc_addr; wire [7:0] fdc_din, fdc_dout;
     wire rdy_o; wire rdy_i;
@@ -110,7 +112,7 @@ module falcon_fdc (
     fdc1772 #(.FD_NUM(1)) fdc1772 (
         .clkcpu(clk_32), .clk8m_en(clk8_en),
         .floppy_drive(ym_porta[1]), .floppy_side(ym_porta[0]), .floppy_reset(~reset),
-        .floppy_step(), .floppy_motor(1'b0), .floppy_ready(),
+        .floppy_step(floppy_step), .floppy_motor(1'b0), .floppy_ready(),
         .irq(irq), .drq(fdc_drq),
         .cpu_addr(fdc_addr), .cpu_sel(fdc_sel), .cpu_rw(fdc_rw), .cpu_din(fdc_din), .cpu_dout(fdc_dout),
         .img_type(3'd1), .img_mounted(img_mounted), .img_wp(img_wp), .img_ds(1'b0), .img_size(img_size),

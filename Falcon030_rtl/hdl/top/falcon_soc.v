@@ -117,6 +117,7 @@ module falcon_soc (
     output wire        ym_tog,
     output wire [15:0] snd_l, snd_r,     // DMA1: Falcon DAC mix (DMA sound + PSG via the crossbar), clk_32, held 512 clk after snd_tog
     output wire        snd_tog,
+    output wire        floppy_step,      // BLI-70: FDC head-step pulse (clk_32, 1 ms per step)
     // raw mount path (clk_32), for the colour-bar debug tray / helper port_status
     input  wire        dbg_mnt,          // sd_card image_mounted[4] pulse
     input  wire [31:0] dbg_mnt_size,
@@ -513,7 +514,8 @@ module falcon_soc (
         .sd_din(fdc_sd_din), .sd_dout_strobe(fdc_sd_dout_strobe),
         .scsi_reg_wr(scsi_reg_wr), .scsi_reg_rd(scsi_reg_rd), .scsi_reg_a(scsi_reg_a), .scsi_reg_wdata(scsi_reg_wdata),
         .scsi_reg_rdata(scsi_reg_rdata), .scsi_drq(scsi_drq), .scsi_dack(scsi_dack), .scsi_dack_wdata(scsi_dack_wdata),
-        .scsi_dack_rdata(scsi_dack_rdata), .scsi_dma_busy(scsi_dma_busy)
+        .scsi_dack_rdata(scsi_dack_rdata), .scsi_dma_busy(scsi_dma_busy),
+        .floppy_step(floppy_step)
     );
 
     // SCSI1: Falcon SCSI-2 port, NCR 5380 + disk targets (SCSI ID 0-6) on SD image slots 5/6/7/1/8/9/10 (falcon_scsi.v)
