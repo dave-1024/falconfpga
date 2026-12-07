@@ -262,3 +262,12 @@ create_generated_clock -name clk_usb48 -source [get_ports {clk}] -master_clock c
 set_clock_groups -asynchronous -group [get_clocks {clk_usb48}] -group [get_clocks {clk_osc clk_g clk_32 clk_spi sdram_pll_clk st_sck_pll clk32_core clk_sd80 clk_cpu030 clk_cpu030_n i2s_bclk_d ds2_clk_spi st_flash_clk}]
 set_false_path -to [get_pins {u_por48_sync/sync_*_s0/PRESET}]
 report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_usb48}] -to_clock [get_clocks {clk_usb48}]
+
+// ---------------------------------------------------------------------------
+// IKBD HD63701 microcode ROM chain (7 Dec 2026, headroom pass): ikbd.sv enables the whole 6301 core one clk32 cycle in 32
+// (en = &clk_cnt, DIV=4). The microcode ROM output registers (mcr/r*/mc*) and the mcode registers (mcr/r*/mcode_*) only change
+// in that enable cycle, so a path from one to the other (ROM -> address -> bus read -> opcode -> next ROM lookup, 35 LUT levels)
+// really has 31 clk32 cycles. It is given two instead of 32 (conservative). All other ikbd paths, incl. the negedge PHASE
+// register and clk_cnt/en, stay timed in one cycle.
+set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]

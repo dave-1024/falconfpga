@@ -9,13 +9,13 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (7 Dec 2026):** building from `main` makes the **DSP39** bitstream: the **DSP56001**
+> **What you get (7 Dec 2026):** building from `main` makes the **DSP46** bitstream: the **DSP56001**
 > (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)) plus everything in the earlier USB1 build: the new
 > full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
 > original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
 > HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
-> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.31 MHz** (with the DSP).
-> Keep the bitstream end below `0x500000`; this core ends at `0x04FF900`, only about 1.8 KB below
+> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.30 MHz** (with the DSP).
+> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at `0x4F7D00`, about 1 MB below
 > that limit. The matching helper is
 > **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
@@ -121,7 +121,7 @@ without the DSP, which uses `place_option 3`.) The output file is
 `impl/pnr/falcon.fs` (in the folder you ran the command from). The script also checks that
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
 fails, do not flash the result. Which placement setting meets the timing changes from one
-source change to the next. On current main the DSP build uses **1** (16.31 MHz on Gowin
+source change to the next. On current main the DSP build uses **1** (16.30 MHz on Gowin
 V1.9.12.03, and timing met on every clock, including hold). The DSP-free build (`FALCON_DSP=0`)
 uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
 DSP area did not route at all. What was tried for the USB host is in
@@ -177,7 +177,8 @@ Andes SDK and Gowin BSP, not the IDE. See section 1 for `FALCON_TC` and `FALCON_
 | `0x600000` | the helper firmware (already on the board) |
 
 TOS 4.04 does **not** go in flash. It goes on the SD card (next section). The old ST core used
-a TOS slot at `0x500000`; the Falcon core does not need it.
+a TOS slot at `0x500000`; the Falcon core does not use it, so the bitstream may grow into that
+area, up to the helper at `0x600000`.
 
 ### Safety rules
 
@@ -219,8 +220,8 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x500000`. For the DSP39 build it is `0x04FF900`, only a little below the limit: if it is
-   at or above `0x500000`, do not use the result.
+   `0x600000`. For the DSP46 build it is `0x4F7D00`, about 1 MB below the limit: if it is
+   at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA
    without a power-cycle:

@@ -2,7 +2,7 @@
 
 > **falcon3+usbh7** (6 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
 > `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
-> matching core (USB1, DSP39 / current main). The DSP build uses this same helper. It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
+> matching core (USB1, DSP46 / current main). The DSP build uses this same helper. It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
 > mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
 > the USB host stack for hubs, full-speed devices and gamepads on the **left** USB socket (see below).
 > It was preceded by **falcon3** (3 Dec 2026), **falcon2** (3 Dec 2026), **falcon1c** (2 Dec 2026),
@@ -128,7 +128,7 @@ on its console when it starts.
 ```
 
 - Helper: op **56** at **0x600000** (leading zero; not 0x6000000). **Never 0x500000.**
-- Core: op **53** at address 0. Its end address must stay below 0x500000. The F12 menu needs a core from
+- Core: op **53** at address 0. Its end address must stay below 0x600000 (the helper). The F12 menu needs a core from
   30 Nov 2026 or later.
 - **No bulk erase** (never ops 10, 14, 47, 52, 64). **Never flash the BL616** (the board's USB chip).
 - Keep a copy of the old `.bin` / `.fs` so you can go back if the console doesn't come up.

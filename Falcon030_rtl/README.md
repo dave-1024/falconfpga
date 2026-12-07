@@ -13,25 +13,28 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (7 Dec 2026): the DSP is in main
+## Status (7 Dec 2026): the DSP is in main (DSP46)
 
-Main now has the **DSP56001** (the Falcon's DSP), build **DSP39**, together with the USB host below.
+Main now has the **DSP56001** (the Falcon's DSP), build **DSP46**, together with the USB host below.
 It is our own design, written from scratch for this project from the Motorola manuals, not a port
 of an existing core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (one
 MULT27X36 on the GW5AST; the add that finishes a MAC is ordinary logic).
 It is built in by default: `build_falcon.tcl` uses `place_option 1` and a DSP placement area
-(`hdl/dsp/dsp_region.cst`); `FALCON_DSP=0` builds without the DSP. Gowin V1.9.12.03: timing met on every clock including hold, clk32_core **32.622 MHz**,
-clk_cpu030 **16.312 MHz** (16 MHz floor), USB 96.1 MHz, DDR3 51.3 MHz. Booted from flash on the board with the
+(`hdl/dsp/dsp_region.cst`); `FALCON_DSP=0` builds without the DSP. Gowin V1.9.12.03: timing met on every clock including hold, clk32_core **32.945 MHz**,
+clk_cpu030 **16.295 MHz** (16 MHz floor), USB 102.0 MHz, DDR3 52.0 MHz. Booted from flash on the board with the
 `falcon3+usbh7` helper: TOS 4.04 desktop, our DSP self-test **DSPT1 passes**, our DSP sound-DMA test (DMA2DSP) runs
-without hanging, a tone from the DSP is heard on the HDMI sound, and Steven Tattersall's (Avena) 3K Fish demo runs. The bitstream ends at `0x04FF900`,
-about 1.8 KB below the `0x500000` limit. **Known problems and what we are chasing:** the 3D picture of Maggie 26, which the DSP draws, stays black, and a DSP
-tone kept playing after our test ended. We are now tracking down DSP bugs with real Falcon demos, comparing against Hatari.
+without hanging, a tone from the DSP is heard on the HDMI sound, Steven Tattersall's (Avena) 3K Fish demo runs,
+**Maggie 26's DSP-rendered 3D intro now displays correctly** (it used to stay black), a **DSP-mixed MOD player
+plays music** on the board, and **Binliner's DSP plasma effect** runs. The bitstream ends at `0x4F7D00`,
+about 1 MB below the `0x600000` limit (the helper firmware). **Still being worked on:** we are testing demanding demos that
+push the system, and DSP bug-hunting continues. A DSP tone kept playing after our test ended. Some
+Some VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into).
 The USB keyboard and mouse have not been tried on this build yet. Everything about the DSP is on the page
 [docs/DSP.md](docs/DSP.md).
 
 ## Status (6 Dec 2026)
 
-Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting then: `place_option 3` in `build_falcon.tcl` (now only used with `FALCON_DSP=0`; the default DSP build uses `place_option 1`) (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; this was build USB1 (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`); the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) now holds the DSP39 build, which has the same USB host. User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
+Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting then: `place_option 3` in `build_falcon.tcl` (now only used with `FALCON_DSP=0`; the default DSP build uses `place_option 1`) (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; this was build USB1 (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`); the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) now holds the DSP46 build, which has the same USB host. User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
 
 Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
 off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:

@@ -30,7 +30,8 @@ is retired for now.
   single reported location; wrap in `timeout -k 10`. Then `--run 1` to reload.
 - **Flash map (Falcon):** core at 0 (op 53 `--fsFile`); helper firmware at 0x600000 (op 56 `--mcuFile --spiaddr 0x600000`).
   TOS 4.04 is loaded from the SD card (default `TOS404.IMG`), not from flash. The 0x500000 slot is the unused ST TOS
-  area; the core image must end below 0x500000, and that slot must not be overwritten. Never bulk-erase; never touch the BL616.
+  area and is no longer reserved: the core image may grow up to the helper at 0x600000 (6 MB, 6,291,456 bytes).
+  David's board has 8 MB flash (XTX, JEDEC ID 0x0B4017, read 2026-12-07), so flash ends at 0x800000; the helper stays at 0x600000. Never bulk-erase; never touch the BL616.
 - **USB quirks:** after a reload ttyUSB can vanish: `sudo modprobe ftdi_sio`. The helper port can come back as
   ttyUSB0 instead of ttyUSB1 (hc.py/up2.py still hard-code ttyUSB1). Helper serial: 115200 baud.
 - **Box quirks:** userspace tailscaled can get stuck (ping works, TCP 22 times out at the SOCKS proxy): restart it with
@@ -63,7 +64,7 @@ playback, checked on the board). Analogue out and 48 kHz resampling are parked (
 is HDMI only; revisit 48 kHz only if a display has problems. Next: SCSI-2 (the Falcon's SCSI-2 port,
 same approach as IDE), then the HDX/AHDI test on TOS 4.04, then recording with a built-in test tone
 (500 Hz / 1 kHz, one tone per channel, F12 option to swap left/right); the board has no audio input.
-(Update 7 Dec 2026: the DSP is now in main, see Falcon030_rtl/docs/DSP.md.) At the time the DSP was separate, later, then overscan and custom resolutions. The Falcon has no ACSI port.
+(Update 7 Dec 2026: the DSP is now in main as DSP46, see Falcon030_rtl/docs/DSP.md.) At the time the DSP was separate, later, then overscan and custom resolutions. The Falcon has no ACSI port.
 User guide: `Falcon030_rtl/docs/IDE.md`. Ready-to-flash zip:
 `falcon_built/falconfpga_tang138k_IDE1_2026-12-03.zip`. Earlier: **DMA1b** (2 Dec 2026, md5
 `b5dec0914827cabbc52c3103f3b66763`, helper falcon1c, Fmax 16.056 MHz, end `0x0497A00`); **YM1** (md5
