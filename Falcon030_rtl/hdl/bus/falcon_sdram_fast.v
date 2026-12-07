@@ -237,6 +237,7 @@ module falcon_sdram_fast #(
     reg        lf_act = 1'b0, lf_yield = 1'b0, lf_bk = 1'b0;
     reg [23:4] lf_ca;                // next burst address (8-word aligned)
     reg [6:0]  lf_left = 7'd0;       // bursts not yet issued
+    reg        lf_inc  = 1'b0;       // timing: the lf_ca/lf_left/lf_lnz step of a line-fetch slot start is applied one clk_sd later (they are first read again >= 5 clk_sd on), so the slot-start arbitration no longer drives their CE
     reg        lf_lnz  = 1'b0;       // registered (lf_left != 0), updated with every lf_left write (timing: keeps the 7-bit compare off the lf_go CE paths)
     reg [6:0]  lf_bi = 7'd0;         // burst index of the slot in progress
     reg [9:0]  lf_wleft = 10'd0;     // words still to arrive
@@ -282,7 +283,7 @@ module falcon_sdram_fast #(
         if (rst) begin
             icnt <= 15'd0; istep <= 4'd0; ready <= 1'b0; busy <= 1'b0; sc <= 3'd0;
             reftmr <= 9'd0; ref_pend <= 1'b0; win <= W_NONE; rp0 <= 5'd0; rp1 <= 5'd0;
-            lf_act <= 1'b0; lf_yield <= 1'b0; lfp <= 5'd0; lf_wo <= 3'd0; lf_pdone <= 1'b0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
+            lf_act <= 1'b0; lf_yield <= 1'b0; lf_inc <= 1'b0; lfp <= 5'd0; lf_wo <= 3'd0; lf_pdone <= 1'b0; lf_wleft <= 10'd0; lf_fin <= 1'b0;
             vack <= 1'b0; dack <= 1'b0; lack <= 1'b0; cpu_ack <= 1'b0; cpu_ack_bq <= 1'b0; ext_wr_tog <= 1'b0;
             ttp <= 5'd0; s_ttr <= 1'b0; tt_n <= 3'd0; s_rd4 <= 1'b0; tt_inslot <= 1'b0; cpu_eack <= 1'b0;
         end else if (!ready) begin
@@ -300,6 +301,7 @@ module falcon_sdram_fast #(
             reftmr <= reftmr + 9'd1;
             if (reftmr == REF_INT[8:0] - 9'd1) begin reftmr <= 9'd0; ref_pend <= 1'b1; end
 
+            if (lf_inc) begin lf_inc <= 1'b0; lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1; lf_lnz <= (lf_left != 7'd1); end
             if (lf_start && !lf_act && lf_wleft == 10'd0) begin
                 lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_lnz <= (lfn_p != 7'd0); lf_bk <= lfb_p; lf_wo <= 3'd0;
                 lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
@@ -368,7 +370,7 @@ module falcon_sdram_fast #(
                     busy <= 1'b1; win <= W_LF; lf_yield <= 1'b1; s_rd4 <= 1'b0;
                     cmd_f <= CMD_ACT; sa <= rowof({lf_ca, 3'b000}); sb <= bankof({lf_ca, 3'b000});
                     s_col <= colof({lf_ca, 3'b000}); s_ba <= bankof({lf_ca, 3'b000});
-                    lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1; lf_lnz <= (lf_left != 7'd1);
+                    lf_inc <= 1'b1;
                     lf_rdi <= {1'b0, lf_wo}; lf_swo <= lf_wo; lf_pdone <= 1'b0;
                 end else if (take_vid) begin
                     busy <= 1'b1; win <= W_VID; s_we <= 1'b0; s_w2 <= 1'b0; s_ttr <= 1'b0; s_rd4 <= 1'b0; s_rd2 <= (va_r[9:1] != 9'h1FF);
