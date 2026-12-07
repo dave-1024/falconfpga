@@ -88,9 +88,9 @@ helper, on 7 December 2026.
   the DSP and plays them through the Falcon's DMA sound. On the board this is real music, with a
   beat and harmonics, not a buzz, at a similar level to the same disk in Hatari.
 - **Binliner's FREAKY part runs.** This Avena preview's DSP plasma effect animates on the board
-  and matches Hatari. It has no music. The part uses a 100 Hz VGA screen mode, which currently
-  appears letterboxed on HDMI (bars above and below the picture). That is a video-mode issue, not
-  the DSP. The LAND part of the same preview also starts and sits on its text screen, as in Hatari.
+  and matches Hatari. It has no music. This part is made for a VGA monitor, and on our test board
+  (set to an RGB monitor at the time) it appears letterboxed on HDMI, with bars above and below
+  the picture. That is a screen-mode issue we are still looking into, not the DSP. The LAND part of the same preview also starts and sits on its text screen, as in Hatari.
 
 Not tried yet on this build: a USB keyboard and mouse. The USB host is the same as in the earlier USB1 build
 (and the helper starts its USB stack), but no keyboard or mouse was plugged in during the DSP tests.
@@ -114,7 +114,7 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
 - After DSPT1 finished and returned to the desktop, the DSP's tone kept playing until the core was
   reloaded. It may be that the test does not switch the DSP's sound off, or that the core does not
   stop it when a program ends. This has not been compared with Hatari yet.
-- Some 100 Hz VGA modes show letterboxed on HDMI (see Binliner, above). The demo itself runs.
+- Binliner's VGA-only part shows letterboxed on HDMI (see above); the cause is still being looked into. The demo itself runs.
 - The DSP is only as good as the test programs we have: we have not yet run a wide range of real software.
 - Fitting the DSP in was hard. Several builds with smaller placement areas did not route. The
   flash image must stay below `0x500000` (see above).

@@ -251,9 +251,9 @@ short run only.
   They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
   Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
   every mode stays at 640×480. A true-colour picture 800 pixels wide is also still too much work
-  for the video loader, so those stay cropped. Some **100 Hz VGA** modes (used by a few Falcon
-  demos to show a 320×200 picture on a VGA monitor) currently appear letterboxed on HDMI, with
-  bars above and below the picture. The demo itself runs; this is a video-mode issue, not the DSP.
+  for the video loader, so those stay cropped. Some demos made only for a VGA monitor
+  (Binliner, for example) currently appear letterboxed on HDMI, with bars above and below the
+  picture. The demo itself runs; we are still working out the cause, and it is not the DSP.
 - **The Falcon's Jaguar-style joypad ports.** A USB gamepad already works as the ordinary joystick
   in port 1 (see [the USB guide](Falcon030_rtl/docs/USB.md)). The Falcon's two enhanced joypad
   ports, as used by Jaguar-style pads (games such as Llamazap), are being driven from a normal USB

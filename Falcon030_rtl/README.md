@@ -28,7 +28,7 @@ without hanging, a tone from the DSP is heard on the HDMI sound, Steven Tattersa
 plays music** on the board, and **Binliner's DSP plasma effect** runs. The bitstream ends at `0x4F7D00`,
 about 33 KB below the `0x500000` limit. **Still being worked on:** we are testing demanding demos that
 push the system, and DSP bug-hunting continues. A DSP tone kept playing after our test ended. Some
-100 Hz VGA modes appear letterboxed on HDMI (the demo itself runs; this is a video-mode issue).
+Some VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into).
 The USB keyboard and mouse have not been tried on this build yet. Everything about the DSP is on the page
 [docs/DSP.md](docs/DSP.md).
 
