@@ -1,4 +1,4 @@
-// dsp56_porta.v - pin-level Port A strobes. PRIVATE. (BLI-58 pass 2)
+// dsp56_porta.v - pin-level Port A strobes. (BLI-58 pass 2)
 // Address, PS, DS, X/Y are registered by dsp56_core on the T0 rising edge of clk_dsp.
 // Clocks: clk_dsp = EXTAL 32 MHz, rising edge starts T0/T2, falling edge starts T1/T3 (one T phase = half a clock).
 //         clk_q   = the same 32 MHz shifted +90 deg (Gowin PLL phase output). Its edges fall at the MIDDLE of

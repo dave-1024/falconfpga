@@ -1,4 +1,4 @@
-// tb_dsp_soc.v - BLI-58 pass 19 (PRIVATE, local only, never push): DSP56001 inside falconfpga, SoC-level bench.
+// tb_dsp_soc.v - BLI-58 pass 19 (DSP56001): DSP56001 inside falconfpga, SoC-level bench.
 // iverilog -g2012 -DDSP_ENABLE [-DDSP_HI_SYNC = pass-18 host path, for the before/after byte-cycle numbers].
 // RTL under test: falcon_bus + falcon_io + falcon_dsp (dsp56_*) + falcon_dmasnd; the falcon_core/falcon_soc DSP glue
 // (io_ext/io_rdata mux, HREQ 2-FF sync -> level 6, p_iack6, dsp_wd32, YM PA4 -> ym_rst) is copied 1:1 below because

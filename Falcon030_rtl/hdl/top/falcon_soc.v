@@ -10,7 +10,7 @@
 // defaults to 0 (Hybrid stock). st_rd2 is used only by the scanout.
 // MFP/ACIA/FDC run on clk_32 with the ST core's enables; falcon_pbus holds a
 // 68000-style select so each access is seen once (MFP UDR / ACIA RDR).
-// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 module falcon_soc (
     input  wire        clk_32,
@@ -468,7 +468,7 @@ module falcon_soc (
 `endif
     );
 `ifdef DSP_ENABLE
-    // BLI-58 (PRIVATE): DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
+    // DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
     wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv, ssi_hsreq, ssi_pc5; wire [15:0] ssi_rxd, ssi_txd;
     reg [7:0] dsp_wd32 = 8'hFF; always @(posedge clk_32) dsp_wd32 <= p_wdata[15:8];
     falcon_dsp dsp (

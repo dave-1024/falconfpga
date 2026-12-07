@@ -1,4 +1,4 @@
-// dsp56_top.v - DSP56001 candidate for falconfpga. PRIVATE, never push.
+// dsp56_top.v - DSP56001 candidate for falconfpga.
 // BLI-58 first attempt: core + phase + Port A wired; host port, SSI, interrupts still TODO. Written from the Motorola UM; no third-party code.
 // Clocking: clk_dsp = clk_32 (32 MHz). Logic uses BOTH edges; each edge is one T phase
 // (T0/T2 start on rising edges, T1/T3 on falling edges). See DSP56001_CANDIDATE.md Sec. 2.

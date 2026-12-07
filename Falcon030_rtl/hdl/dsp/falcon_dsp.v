@@ -1,4 +1,4 @@
-// falcon_dsp.v - BLI-58 (PRIVATE, local only, never push): DSP56001 core (dsp56_top) inside falconfpga.
+// falcon_dsp.v - BLI-58 (DSP56001): DSP56001 core (dsp56_top) inside falconfpga.
 // Compiled only with `define DSP_ENABLE (else the module is empty and the Falcon keeps the $FFA202 stub).
 // All in clk_32 (= DSP EXTAL). No clk_q: the no-clk_q fallback of docs/INTEGRATION.md (Port A RD/WR on the
 // clk_32 edges; Port A is the internal BSRAM below, so the quarter-phase pin detail is invisible).
@@ -11,7 +11,7 @@
 // HACK -> IVR (ivr output, DSACK0). Reset: POR/user reset OR YM port A bit 4 (Dsp_ExecBoot / Dsp_Reset).
 // Mode pins: MODA high, MODB low at reset release = bootstrap from the host port (Falcon wiring, see candidate 15.x).
 // SSI: word-level slot link to falcon_dmasnd (ssi_bitmode = 0). SCI pins tied off (not bonded out on the Falcon part).
-// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 `default_nettype none
 module falcon_dsp #(parameter integer DS_CLKS = 4) (

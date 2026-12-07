@@ -1,4 +1,4 @@
-// dsp56_phase.v - T-phase tracker. PRIVATE. (BLI-58 first attempt)
+// dsp56_phase.v - T-phase tracker. (BLI-58 first attempt)
 // clk_dsp = EXTAL (32 MHz). EXTAL high in T0/T2, low in T1/T3 (UM Fig. 9-7 p. 9-8):
 // rising edges start T0, T2 and the rising TW phases; falling edges start T1, falling TWs and T3.
 // One wait state = two TW phases (UM Sec. 9.2, Fig. 9-8). rcnt counts rising edges inside the Icyc:

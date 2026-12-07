@@ -1,5 +1,5 @@
 // dsp56_ssi_pins.v - BLI-58 pass 16: SSI bit-level pin engine (DSP56000/56001 UM ch. 11, DSP56001A datasheet Table 2-12).
-// PRIVATE. Written from the Motorola documents; no third-party code.
+// Written from the Motorola documents; no third-party code.
 // The core keeps the word-level SSI (TX/RX/TSR registers, TDE/RDF/TUE/ROE/TFS/RFS, interrupts); this module owns the
 // pins: bit clock, frame sync, transmit/receive shift registers, output flags, internal clock + frame generation.
 // Timing model (32 MHz EXTAL, clk = clk_dsp): input pins are sampled on BOTH clock edges (15.6 ns grain); all actions

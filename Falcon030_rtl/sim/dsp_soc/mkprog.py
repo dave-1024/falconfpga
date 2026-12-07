@@ -1,4 +1,4 @@
-# mkprog.py - BLI-58 (PRIVATE): DSP program for tb_dsp_soc, built with the private assembler (/workspace/falcon_dsp_private).
+# mkprog.py - DSP program for tb_dsp_soc. It needs the DSP assembler and test sources, which are not in this repository yet (the .hex files next to it are the results).
 import sys; sys.path[:0] = ['/workspace/falcon_dsp_private/tools', '/workspace/falcon_dsp_private/tests']
 from dsp56asm import *
 from tests import _perq, halt

@@ -7,7 +7,7 @@
 //
 // The CPU is the WF68K30L (hdl/cpu030/wf68k30L_*.vhd, local copy) with the
 // same generics as the ST build's board bitstreams (CLK_N_EXT 1, FAST_HANDOFF 1). No ST bridge.
-// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 module falcon_core (
     input  wire        clk_cpu,
@@ -59,7 +59,7 @@ module falcon_core (
     input  wire        mfp_dtack,
     input  wire        mfp_irq,          // level 6
 `ifdef DSP_ENABLE
-    output wire        p_sel_dsp,        // BLI-58 (PRIVATE): DSP host byte cycle (clk_32 io_ext, falcon_dsp in falcon_soc)
+    output wire        p_sel_dsp,        // DSP host byte cycle (clk_32 io_ext, falcon_dsp in falcon_soc)
     input  wire [7:0]  dsp_rdata,
     input  wire        dsp_done,
     input  wire        dsp_irq,          // HREQ, clk_32 level: level 6 with the MFP

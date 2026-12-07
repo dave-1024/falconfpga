@@ -1,4 +1,4 @@
-// dsp56_core.v - DSP56001 candidate core, first RTL attempt (BLI-58). PRIVATE, never push.
+// dsp56_core.v - DSP56001 candidate core, first RTL attempt (BLI-58).
 // Written from the Motorola DSP56000/DSP56001 User's Manual (UM). No third-party code.
 //
 // Structure (see DSP56001_CANDIDATE.md Sec. 0, 3, 4 and PROGRESS.md):

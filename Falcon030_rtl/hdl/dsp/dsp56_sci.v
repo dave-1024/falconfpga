@@ -1,4 +1,4 @@
-// dsp56_sci.v - BLI-58 pass 17: SCI (DSP56000/56001 UM 11.2), written from the Motorola UM only. PRIVATE.
+// dsp56_sci.v - BLI-58 pass 17: SCI (DSP56000/56001 UM 11.2), written from the Motorola UM only.
 // Falcon note: the Falcon's 80-pin DSP part has no RXD/TXD/SCLK pins (SCI not bonded out), so in falconfpga the pins
 // are tied off (RXD = 1, SCLK in = 0, TXD/SCLK out unused). The registers, flags, interrupts and the SCI timer still
 // behave as on the die, which is what DSP software can see. Pins are kept here for verification.

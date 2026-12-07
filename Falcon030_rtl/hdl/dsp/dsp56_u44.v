@@ -1,4 +1,4 @@
-// dsp56_u44.v - Falcon U44 GAL20V8 (Atari C014386) equations. PRIVATE.
+// dsp56_u44.v - Falcon U44 GAL20V8 (Atari C014386) equations.
 // From board/U44_C014386.lcr (read out by Lyndon Amsdon, supplied by David). Pure gating, no clock.
 `default_nettype none
 module dsp56_u44 (

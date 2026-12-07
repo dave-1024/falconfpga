@@ -20,9 +20,10 @@ puts $fh "`define ST_HELPER_USB"
 puts $fh "`define ST_HELPER_OSD"
 # HG-1 debug only: FALCON_HELPER_GATE=1 freezes helper HID inputs 2 s after each mouse-button edge
 if {[info exists ::env(FALCON_HELPER_GATE)] && $::env(FALCON_HELPER_GATE) eq "1"} { puts $fh "`define FALCON_HELPER_GATE" }
-# BLI-58 PRIVATE: FALCON_DSP=1 builds the DSP56001 in (DSP_ENABLE; off = Falcon unchanged)
-set DSP 0
-if {[info exists ::env(FALCON_DSP)] && $::env(FALCON_DSP) eq "1"} { set DSP 1; puts $fh "`define DSP_ENABLE" }
+# The DSP56001 is built in by default (DSP_ENABLE). FALCON_DSP=0 builds the Falcon without it (the old, DSP-free core).
+set DSP 1
+if {[info exists ::env(FALCON_DSP)] && $::env(FALCON_DSP) eq "0"} { set DSP 0 }
+if {$DSP} { puts $fh "`define DSP_ENABLE" }
 # no TTRAM (v1), no ST chipset, no 68000, no GSTMCU
 close $fh
 
@@ -172,7 +173,7 @@ add_file $F/hdl/usbh/usbh_tx.v
 add_file $F/hdl/usbh/usbh_rx.v
 add_file $F/hdl/tang/console138k/usb_hid_host_rom.hex
 if {$DSP} {
-  # BLI-58 PRIVATE (P42, David OK 6 Dec): DSP builds only. Main's .cst is copied unchanged into dsp_build.cst and the
+  # DSP builds only (the default). Main's .cst is copied unchanged into dsp_build.cst and the
   # DSP placement region (hdl/dsp/dsp_region.cst) is appended, so main's constraints file is never edited.
   set ofh [open dsp_build.cst w]
   set ifh [open $F/hdl/tang/console138k/atarist_st_helper.cst r]; puts -nonewline $ofh [read $ifh]; close $ifh
@@ -212,7 +213,7 @@ set_option -cst_warn_to_error 1
 set_option -rpt_auto_place_io_info 1
 set_option -convert_sdp32_36_to_sdp16_18 1
 set_option -correct_hold_violation 1
-# BLI-58 PRIVATE: DSP builds use place_option 1 (po2 never routed; po3 = main's default) unless FALCON_PLACE_OPT overrides.
+# DSP builds (the default) use place_option 1 (2 never routed; 3 is for the DSP-free build) unless FALCON_PLACE_OPT overrides.
 if {[info exists ::env(FALCON_PLACE_OPT)]} { set PO $::env(FALCON_PLACE_OPT) } elseif {$DSP} { set PO 1 } else { set PO 3 }
 set_option -place_option $PO
 set_option -loading_rate 70.000

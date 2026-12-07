@@ -13,7 +13,7 @@
 //   $FF8900-$FF897F, $FF8C80, $FF8000-$FF800F (except $8006): byte latches
 //   $FF9200   joypads/DIP: $FF
 //   $FFA200   DSP host: ISR ($A202) reads $06 (TXDE|TRDY), others $FF
-// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 module falcon_io #(
     parameter [1:0] MONITOR = 2'b10,   // VGA
@@ -35,7 +35,7 @@ module falcon_io #(
     input  wire [15:0] dma_d,
     output reg  [1:0]  fdc_hd
 `ifdef DSP_ENABLE
-    , output wire      sel_dsp         // BLI-58 (PRIVATE): DSP host port $FFA200-$FFA23F -> falcon_dsp (io_ext)
+    , output wire      sel_dsp         // DSP host port $FFA200-$FFA23F -> falcon_dsp (io_ext)
 `endif
 );
     wire [15:0] r = {a, 1'b0};

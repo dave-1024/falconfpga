@@ -1,4 +1,4 @@
-// dsp56_hi.v - DSP56001 host interface, 68030 (host) side. PRIVATE, never push. (BLI-58 pass 3)
+// dsp56_hi.v - DSP56001 host interface, 68030 (host) side.
 // From the Motorola DSP56000/DSP56001 UM ch. 10. Host registers (HA2-HA0 = 030 A2-A0, 8-bit port on Falcon DATA15-8):
 //   0 ICR  1 CVR  2 ISR  3 IVR  4 (reads 0)  5 RXH/TXH  6 RXM/TXM  7 RXL/TXL
 // The DSP-side registers (HCR, HSR, HRX, HTX) live in dsp56_core; transfers between the two sides happen at the

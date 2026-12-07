@@ -16,7 +16,7 @@
 // (MFP GPIP7) / SOUNDINT (MFP TAI) per $8900. Crossbar DAC source DMA play or ADC (PSG), adder
 // $8937, ADC (PSG) gain $8939, DAC attenuation $893A, DAC mute rules. Stubbed (registers read back,
 // no data): DMA record, DSP, external port, microphone, external clock, handshake modes.
-// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 module falcon_dmasnd (
     input  wire        clk,            // clk_32
@@ -45,7 +45,7 @@ module falcon_dmasnd (
     output reg  [15:0] out_r,
     output reg         out_tog
 `ifdef DSP_ENABLE
-    // BLI-58 (PRIVATE): DSP SSI word link (dsp56_top slot interface, word level). Two slots (L, R) per crossbar sample
+    // DSP SSI word link (dsp56_top slot interface, word level). Two slots (L, R) per crossbar sample
     // tick; at each slot boundary: TX side = start of the next slot (tx_frame = slot 0), RX side = word of the ended slot.
     , output reg       ssi_slot_stb, output reg ssi_tx_frame, output reg ssi_rx_frame, output reg ssi_rx_en,
     output reg  [15:0] ssi_rx_data,

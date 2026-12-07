@@ -16,7 +16,7 @@
 //   $FF8000-$FFFFFF  IO: decoded selects below; whitelisted stubs latch; anything else BERR
 //   everything else  BERR  (unmapped space must bus-error: that is how TOS tells the machine)
 // Interrupt acknowledge (FC=7, A19:16=F): level 6 = MFP (vectored, iack_mfp), others autovector.
-// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; FALCON_DSP=1 adds it).
+// BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 module falcon_bus #(
     parameter integer IO_WAIT = 2     // clocks from AS to DSACK for IO (Falcon IO is slow; tune later)
@@ -73,7 +73,7 @@ module falcon_bus #(
     input  wire [7:0]  mfp_vector,
     input  wire        mfp_dtack,     // MFP supplies its vector
 `ifdef DSP_ENABLE
-    // BLI-58 (PRIVATE): DSP56001 host port $FFA200-$FFA23F = 8-bit port (DSACK0 only, U44), IVR on a level-6 IACK
+    // DSP56001 host port $FFA200-$FFA23F = 8-bit port (DSACK0 only, U44), IVR on a level-6 IACK
     input  wire        mfp_irq_i,     // MFP requesting: it wins the level-6 IACK (daisy chain)
     input  wire        dsp_irq,       // HREQ (synchronised)
     input  wire [7:0]  dsp_ivr,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# BLI-58 pass 19 (PRIVATE): SoC DSP bench. ./run.sh [extra iverilog defines e.g. -DDSP_HI_SYNC] [+GAP=n]
+# BLI-58 pass 19 (DSP): SoC DSP bench. ./run.sh [extra iverilog defines e.g. -DDSP_HI_SYNC] [+GAP=n]
 cd "$(dirname "$0")"; IV=${IVERILOG:-/workspace/tools/iverilog/bin/iverilog}; VVP=${VVP:-/workspace/tools/iverilog/bin/vvp}
 [ -x "$IV" ] || IV=iverilog; [ -x "$VVP" ] || VVP=vvp
 D=(); P=(); for x in "$@"; do case $x in -D*) D+=("$x");; +*) P+=("$x");; esac; done
