@@ -10,7 +10,7 @@ helper (**falcon3+usbh7**) at 0x600000. The core and the helper must be updated
 together. Never touch the BL616, and do not use a bulk erase.
 
 Overview and current status: the top [`README.md`](../README.md). A ready-to-flash
-USB1 build is in [`falcon_built/`](../falcon_built/).
+DSP39 build (DSP and USB host) is in [`falcon_built/`](../falcon_built/). The default build now includes the DSP; the core ends at `0x04FF900`, only about 1.8 KB below the `0x500000` limit.
 
 The older step-by-step guide for the retired ST/STE 68030 core is kept as a record
 at [`history/HOWTO_BUILD_ST_retired.md`](history/HOWTO_BUILD_ST_retired.md).

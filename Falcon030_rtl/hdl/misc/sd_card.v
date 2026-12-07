@@ -150,6 +150,11 @@ always @(posedge clk) begin
 end
 
 wire [31:0] rsec = !HARDEN ? rsector : (start_any && !hs_startD) ? rsector : hs_latch;
+// BLI-58 integ: MCU status bytes read a registered copy of rsec / rsector[7] (one clk later). The MCU reads
+// these bytes several strobes after the request starts, so the value is the same; this only cuts the long
+// clk_cpu030 (YM port A -> FDC LBA) -> clk32 data_out path out of the data_out mux.
+reg [31:0] rsec_q; reg rs7_q;
+always @(posedge clk) begin rsec_q <= rsec; rs7_q <= rsector[7]; end
 
 // drive index for the current request
 // (SCSI1b: lowest set bit of the 16 sources; 15 when none)
@@ -386,16 +391,16 @@ always @(posedge clk) begin
 
 			   // only forward request if direct_enable has not been enabled by MCU
 			   if(byte_cnt == 4'd0) data_out <= direct_enable?8'h00:rw_any[7:0];
-			   if(byte_cnt == 4'd1) data_out <= rsec[31:24];
-			   if(byte_cnt == 4'd2) data_out <= rsec[23:16];
-			   if(byte_cnt == 4'd3) data_out <= rsec[15: 8];
+			   if(byte_cnt == 4'd1) data_out <= rsec_q[31:24];
+			   if(byte_cnt == 4'd2) data_out <= rsec_q[23:16];
+			   if(byte_cnt == 4'd3) data_out <= rsec_q[15: 8];
 			   if(byte_cnt == 4'd4) begin
-				  data_out <= rsec[ 7: 0];
+				  data_out <= rsec_q[ 7: 0];
 				  $display("sd_card.v: MCU status request");
 			   end  
 
                // this command can optionally send additional (debug) data
-               if(byte_cnt == 4'd5) data_out <= { ~rsector[7], 7'd0 };   // indicate that more data is valid
+               if(byte_cnt == 4'd5) data_out <= { ~rs7_q, 7'd0 };   // indicate that more data is valid
                if(byte_cnt == 4'd6) data_out <= { 7'b0000000, |wstart};  // optional data to indicate writes
                // SCSI1b: byte 7 = request bits 15:8 (slots 8-15), same direct_enable rule as byte 0
                if(byte_cnt == 4'd7) data_out <= direct_enable?8'h00:rw_any[15:8];

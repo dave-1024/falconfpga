@@ -9,12 +9,14 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (6 Dec 2026):** building from `main` makes the **USB1** bitstream: the new
+> **What you get (7 Dec 2026):** building from `main` makes the **DSP39** bitstream: the **DSP56001**
+> (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)) plus everything in the earlier USB1 build: the new
 > full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
 > original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
 > HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
-> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.65 MHz**. Keep the
-> bitstream end below `0x500000`; this core ends at about `0x498000`. The matching helper is
+> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.31 MHz** (with the DSP).
+> Keep the bitstream end below `0x500000`; this core ends at `0x04FF900`, only about 1.8 KB below
+> that limit. The matching helper is
 > **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
@@ -111,13 +113,19 @@ On Linux, if you installed Gowin under `/opt/gowin`:
 QT_QPA_PLATFORM=offscreen /opt/gowin/IDE/bin/gw_sh Falcon030_rtl/build_falcon.tcl
 ```
 
-Use Gowin V1.9.12.03 only. The build takes around 15 to 40 minutes. The output file is
+Use Gowin V1.9.12.03 only. The build takes around 15 to 40 minutes. This builds the core **with the
+DSP** (the default), using `place_option 1` and the placement area in `hdl/dsp/dsp_region.cst`, which
+gives the DSP its own part of the chip. Without that area the design did not route. Do not change
+those two things unless you know why. (`FALCON_DSP=0` in the environment builds the older core
+without the DSP, which uses `place_option 3`.) The output file is
 `impl/pnr/falcon.fs` (in the folder you ran the command from). The script also checks that
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
 fails, do not flash the result. Which placement setting meets the timing changes from one
-source change to the next: try another value of `set_option -place_option` in
-`build_falcon.tcl` (0, 1, 2 or 3; it is **3** on current main, which gives 16.65 MHz on Gowin
-V1.9.12.03) and build again. What was tried is in [docs/USB_HOST.md](docs/USB_HOST.md), "Timing".
+source change to the next. On current main the DSP build uses **1** (16.31 MHz on Gowin
+V1.9.12.03, and timing met on every clock, including hold). The DSP-free build (`FALCON_DSP=0`)
+uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
+DSP area did not route at all. What was tried for the USB host is in
+[docs/USB_HOST.md](docs/USB_HOST.md), "Timing"; the DSP build is in [docs/DSP.md](docs/DSP.md).
 
 ---
 
@@ -149,7 +157,8 @@ bash Falcon030_rtl/helper/companion/build_companion.sh
 Falcon030_rtl\helper\companion\build_companion.bat
 ```
 
-The result is `Falcon030_rtl/helper/companion/output/helper_companion.bin`. The script prints
+The result is `Falcon030_rtl/helper/companion/output/helper_companion.bin`. The DSP build needs
+the same **falcon3+usbh7** helper as the USB1 build, flashed at `0x600000`; there is no new helper. The script prints
 the size and a checksum. If it warns that the `.bootloader` section is missing, do not flash
 the file.
 
@@ -210,7 +219,8 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x500000`.
+   `0x500000`. For the DSP39 build it is `0x04FF900`, only a little below the limit: if it is
+   at or above `0x500000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA
    without a power-cycle:

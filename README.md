@@ -12,7 +12,14 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (6 Dec 2026).** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
+**Where it stands (7 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
+the core and running real software**, and it is in main. It is our own design, written from
+scratch for this project, and its multiplier uses two of the FPGA's built-in DSP blocks. It passes our own DSP self-test, runs our
+DSP sound-DMA test, and runs a real demo that uses it (the 3K Fish demo by Steven Tattersall /
+Avena). It is new, though, and **we are now tracking down its bugs** with real Falcon demos: in
+Maggie 26 the scroller runs but the 3D picture the DSP draws is still missing. The details, with
+what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+The rest, as before: TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
 and HDMI video work. The **left** USB socket is a new full-speed USB host with hub support (written
 by **laoo**): it takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads.
 The **right** socket keeps the original low-speed host (one keyboard or mouse, no hub). This needs
@@ -27,17 +34,18 @@ from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RA
 switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
 programs such as Treasure Island Dizzy (through GameX) and Paula 2.5. The processor runs at 16 MHz
-(the current build measures 16.65 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
+(the current DSP build measures 16.31 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
 HDDRIVER has not been tried yet.
 
-**[Download a ready-to-flash build](falcon_built/)** — the USB1 bitstream, the falcon3+usbh7 helper, a
+**[Download a ready-to-flash build](falcon_built/)** — the DSP39 bitstream (USB host and DSP), the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
 [USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
-image. This ready-made zip is built from main of 6 December 2026, so it includes the new USB host,
+image. This ready-made zip is built from main of 7 December 2026, so it includes the DSP, the USB host,
 the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
-together: flash both. To build it yourself, build from **main** (see
+together: flash both. The DSP core is bigger than the previous one and ends about 1.8 KB below
+the flash limit, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)).
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some
@@ -51,6 +59,12 @@ together: flash both. To build it yourself, build from **main** (see
 > NanoMig cores. Details are in the [build guide](Falcon030_rtl/BUILD.md).
 
 ## Screenshots
+
+![DSPT1, our DSP self-test, printing DSPT1 RESULT PASS on the board](docs/img/dspt1_pass_DSP39.jpg)
+
+DSPT1, our own DSP self-test, passing on the board with the DSP core running from flash. It boots
+the DSP, sends eight words through its host port and gets them back right, then plays a 4 second
+tone from the DSP. Taken from the HDMI output on 7 December 2026.
 
 ![The Falcon core's GEM desktop in 320x200 true colour, with a window showing a colour grid](docs/img/falcon_truecolour_desktop.png)
 
@@ -99,6 +113,14 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 
 ## What works now
 
+- **The DSP (DSP56001).** New, in main from 7 Dec 2026 (build DSP39). This is our own design,
+  written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
+  core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
+  built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
+  (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, plays a tone from the DSP out of
+  the HDMI sound, and runs Steven Tattersall's 3K Fish demo (it ran for the whole 50 seconds we recorded, with no
+  hang). **It still has bugs**: for example, the DSP-drawn 3D picture in Maggie 26 does not show yet.
+  What was and was not checked is on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
 - **TOS alert boxes** (the small message boxes with buttons, such as "Save Desktop?") show their
@@ -207,11 +229,17 @@ This is a map of the work, not a timetable.
 
 ### In progress
 
-None of these is in main yet unless it says so. Where a board test is mentioned, it has been a
+Some of these are not in main yet; each item says so where that is the case. Where a board test is mentioned, it has been a
 short run only.
 
-- **The DSP (DSP56001).** Just started work on the DSP, the Falcon's sound and maths chip, as of
-  6 December 2026.
+- **DSP bug-hunting.** The DSP is in main and runs, but it is not finished. We are now tracking
+  down its bugs by running real Falcon demos on the board and in simulation and comparing them
+  with Hatari. First target: **Maggie 26**, whose 3D picture (drawn by the DSP) stays black, while
+  its scroller runs. The demos and their source code are by Steven Tattersall (Avena). After the
+  DSP settles, more of his demos are queued. Also open: a DSP tone that kept playing after our test
+  program had ended (we do not yet know whether the test or the core is at fault). See the
+  [DSP page](Falcon030_rtl/docs/DSP.md). The USB keyboard and mouse have not yet been tried on
+  this DSP build.
 - **A real 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture.
   They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
   Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
@@ -318,6 +346,11 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
 - **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide
+- **Steven Tattersall** (Avena): his Falcon demos (3K Fish, Maggie 26, Sonolumineszenz and more, at
+  [clarets.org/steve/demos](https://clarets.org/steve/demos/index.html)) and their published source code are used as test
+  material for the DSP. The demos stay his work; they are not in this repository.
+- **Motorola**: the DSP56000 / DSP56001 manuals the DSP was written from
+- **Lyndon Amsdon**: read out the Falcon's U44 gate chip (the equations behind the DSP host port)
 - **Ha Thach** and the TinyUSB contributors: TinyUSB (MIT licence), the USB host stack inside the helper
 - **nand2mario**, based on work by **hi631**: usb_hid_host, the original low-speed USB host that still runs the right USB socket
 - **György Szombathelyi** (gyurco) and the MiSTery authors: the STE FPGA core the Nano ports come from
