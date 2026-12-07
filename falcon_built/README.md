@@ -222,7 +222,7 @@ More status, including what works and what is planned, is on the [project front 
 - **Individual Computers**: the ACA1230-55N used as the real-030 instruction oracle
 - **exxos**: GEMBENCH and the ST536 TOS 2.06 images used as test references
 - **agranlund**: `tftools` (fastram, maprom, blitfix) referenced for the ST536/TF536 TOS notes
-- **Łukasz Jokiel**: bug testing on his own Tang Console 138K, finding that Gowin V1.9.12.04 builds give no HDMI sync, finding the bug where the TOS 2.06 menu bar text was squashed up (stacked), finding that unpacking the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`), and inviting David into the Discord where the SD card fix was found, which led directly to that fix
+- **Łukasz Jokiel**: bug testing on his own Tang Console 138K, finding that Gowin V1.9.12.04 builds give no HDMI sync, finding the bug where the TOS 2.06 menu bar text was squashed up (stacked), finding that unpacking the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`), inviting David into the Discord where the SD card fix was found, which led directly to that fix, and suggesting floppy drive sounds
 
 If a name is missing or something is credited wrongly, please say so and it will be fixed.
 

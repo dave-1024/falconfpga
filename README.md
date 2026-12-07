@@ -271,6 +271,9 @@ short run only.
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
 
+**To do:** floppy drive sounds, a short click in the HDMI sound each time the floppy drive head
+steps, with an F12 menu option to switch it on or off. Requested by **Łukasz Jokiel**.
+
 **Parked:** analogue (headphone / line) output, and 48 kHz conversion into HDMI. Sound is HDMI
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
 worth revisiting if a display has problems.
@@ -377,8 +380,8 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **agranlund**: `tftools` (fastram, maprom, blitfix) referenced for the ST536/TF536 TOS notes
 - **Łukasz Jokiel**: bug testing on his own Tang Console 138K, finding that Gowin V1.9.12.04 builds give no HDMI sync,
   finding the bug where the TOS 2.06 menu bar text was squashed up (stacked), finding that unpacking
-  the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`), and inviting
-  David into the Discord where the SD card fix was found, which led directly to that fix
+  the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`), inviting
+  David into the Discord where the SD card fix was found, which led directly to that fix, and suggesting floppy drive sounds
 
 If a name is missing or something is credited wrongly, please say so and it
 will be fixed.
