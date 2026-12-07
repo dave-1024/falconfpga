@@ -176,6 +176,9 @@
 --     UNLK_WAIT_ALU use a flip flop (UNLK_FO_Q) set in SWITCH / FETCH_OPERAND so the ready clock
 --     only ANDs the flop with RD_RDY / DATA_VALID / ALU_BSY / fault guards (as F166 WR_OLAP_Q).
 --     (F168_LU_Q).
+--   2026-12-07 STORE_DISPL for MOVEP memory to register from MOVEP_M2R_GO (MOVEP's START_OP leave condition written
+--     out) instead of NEXT_FETCH_STATE: the false path ALU flags -> BCC_EARLY / BCC_INIT -> NEXT_FETCH_STATE ->
+--     STORE_DISPL -> ADR_EFF is gone (timing, same cycles). Sim check P_MOVEP_CHK.
 --   2026-11-24 F171: MOVE <ea>,(An)/(An)+/-(An) (not #imm) presents its write in the EXECUTE clock instead of WRITE_DEST
 --   2026-11-24 F172: MOVEM_RA2: MOVEM memory to register, CALC_AEFF of a register that is not the last (F172_RA_IGO).
 --     (F171_MV_WX). In the INIT clock (ADR_MARK_USED) the destination address goes straight into ADR_WB
@@ -522,6 +525,7 @@ signal MOVEM_INH_WR         : boolean := false;  -- [F54] measured warm-boot val
 signal MOVEM_PNTR           : std_logic_vector(3 downto 0) := x"F";  -- [F54] measured warm-boot value
 signal MOVEM_PVAR           : std_logic_vector(3 downto 0) := x"0";  -- [T10] registered pointer (was a process variable)
 signal MOVEP_PNTR_I         : integer range 0 to 3 := 0;  -- [F54] measured warm-boot value
+signal MOVEP_M2R_GO         : bit; -- MOVEP memory to register leaves START_OP in this clock.
 signal OD_REQ_16            : std_logic;
 signal OD_REQ_32            : std_logic;
 signal OP_SIZE_I            : OP_SIZETYPE := BYTE;  -- [F54] measured warm-boot value
@@ -999,7 +1003,22 @@ begin
     STORE_D32_LO <= '1' when FETCH_STATE = FETCH_D_LO and EW_ACK = '1' else '0';
     STORE_D32_HI <= '1' when FETCH_STATE = FETCH_D_HI and EW_ACK = '1' else '0';
 
-	STORE_DISPL <= '1' when OP = MOVEP and FETCH_STATE = START_OP and NEXT_FETCH_STATE /= START_OP and BIW_0(7 downto 6) < "10" else -- Memory to register.
+    -- MOVEP memory to register leaves START_OP: the MOVEP arm of FETCH_DEC written out (same function, fewer inputs),
+    -- as [T7] did for ALU_INIT_C2. NEXT_FETCH_STATE /= START_OP carries the early Bcc / DBcc and BCC_INIT terms (live
+    -- CCR from the ALU adder, DR_DNZ), which STA then timed through STORE_DISPL -> BASE_DISPL -> three adders ->
+    -- ADR_EFF_I (the worst clk_cpu030 path, 46 levels), although OP cannot be Bcc / DBcc and MOVEP at once.
+    MOVEP_M2R_GO <= '1' when (OPD_ACK = '1' or OW_RDY = '1') and PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' and
+                             AR_IN_USE = '0' and BIW_0(7 downto 6) < "10" else '0';
+    -- synthesis translate_off
+    P_MOVEP_CHK: process(CLK) begin -- Sampled at the edge (no delta glitches).
+        if CLK = '1' and CLK'event then
+            assert not (OP = MOVEP and FETCH_STATE = START_OP and BIW_0(7 downto 6) < "10" and
+                        (MOVEP_M2R_GO = '1') /= (NEXT_FETCH_STATE /= START_OP))
+                report "MOVEP_M2R_GO /= (NEXT_FETCH_STATE /= START_OP)" severity failure;
+        end if;
+    end process P_MOVEP_CHK;
+    -- synthesis translate_on
+	STORE_DISPL <= '1' when OP = MOVEP and FETCH_STATE = START_OP and MOVEP_M2R_GO = '1' else -- Memory to register.
                    '1' when OP = MOVEP and FETCH_STATE = SWITCH_STATE else '0'; -- Register to memory.
 
     STORE_OD_HI <= '1' when FETCH_STATE = FETCH_OD_HI and EW_ACK = '1' else '0';
