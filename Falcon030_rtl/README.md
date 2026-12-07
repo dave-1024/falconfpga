@@ -26,7 +26,7 @@ clk_cpu030 **16.295 MHz** (16 MHz floor), USB 102.0 MHz, DDR3 52.0 MHz. Booted f
 without hanging, a tone from the DSP is heard on the HDMI sound, Steven Tattersall's (Avena) 3K Fish demo runs,
 **Maggie 26's DSP-rendered 3D intro now displays correctly** (it used to stay black), a **DSP-mixed MOD player
 plays music** on the board, and **Binliner's DSP plasma effect** runs. The bitstream ends at `0x4F7D00`,
-about 33 KB below the `0x500000` limit. **Still being worked on:** we are testing demanding demos that
+about 1 MB below the `0x600000` limit (the helper firmware). **Still being worked on:** we are testing demanding demos that
 push the system, and DSP bug-hunting continues. A DSP tone kept playing after our test ended. Some
 Some VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into).
 The USB keyboard and mouse have not been tried on this build yet. Everything about the DSP is on the page

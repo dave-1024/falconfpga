@@ -27,7 +27,7 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x500000`. For this core it is `0x4F7D00`, about 33 KB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
+The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it is `0x4F7D00`, about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -49,9 +49,9 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_DSP46.fs`). It must end **below** `0x500000`. **This core ends at `0x4F7D00`, about 33 KB below that limit.** If the programmer reports an end address at or above `0x500000`, something is wrong: do not use that result. |
+| `0x000000` | the FPGA design (`falcon_DSP46.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at `0x4F7D00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
 | `0x600000` | the helper (`helper_companion_falcon3_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
-| *(do not use `0x500000`)* | **Deprecated.** The old ST core kept a TOS image here. The Falcon core does **not** use this slot. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. Leave that area alone. Never flash the helper or TOS here. |
+| *(old ST TOS slot `0x500000`)* | **Not used by the Falcon core.** The old ST core kept a TOS image here. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. This area is no longer reserved: the core may grow into it. Never flash the helper or a TOS image here. |
 
 ## Flashing with Gowin Programmer
 
@@ -93,7 +93,7 @@ This takes a few minutes (often around two or three):
 programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_DSP46.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x500000` (this file ends at `0x4F7D00`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file ends at `0x4F7D00`).
 
 You can optionally check the core was written correctly:
 

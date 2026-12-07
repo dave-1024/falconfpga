@@ -52,7 +52,7 @@ Build numbers for DSP46 (Gowin V1.9.12.03, all clocks meet timing including hold
 | DDR3 (`ddr3_rw`) | 52.0 MHz |
 
 The bitstream ends at `0x4F7D00` in flash (about 5,209,290 bytes programmed). The core must stay
-below `0x500000`, so there are about 33 KB to spare.
+below the helper firmware at `0x600000`, so there is about 1 MB to spare.
 
 ## What has been tried on the board
 
@@ -117,7 +117,7 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
 - Binliner's VGA-only part shows letterboxed on HDMI (see above); the cause is still being looked into. The demo itself runs.
 - The DSP is only as good as the test programs we have: we have not yet run a wide range of real software.
 - Fitting the DSP in was hard. Several builds with smaller placement areas did not route. The
-  flash image must stay below `0x500000` (see above).
+  flash image must stay below `0x600000` (see above).
 
 ## Where the tests are
 

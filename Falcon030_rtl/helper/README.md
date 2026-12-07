@@ -128,7 +128,7 @@ on its console when it starts.
 ```
 
 - Helper: op **56** at **0x600000** (leading zero; not 0x6000000). **Never 0x500000.**
-- Core: op **53** at address 0. Its end address must stay below 0x500000. The F12 menu needs a core from
+- Core: op **53** at address 0. Its end address must stay below 0x600000 (the helper). The F12 menu needs a core from
   30 Nov 2026 or later.
 - **No bulk erase** (never ops 10, 14, 47, 52, 64). **Never flash the BL616** (the board's USB chip).
 - Keep a copy of the old `.bin` / `.fs` so you can go back if the console doesn't come up.

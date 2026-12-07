@@ -30,7 +30,8 @@ is retired for now.
   single reported location; wrap in `timeout -k 10`. Then `--run 1` to reload.
 - **Flash map (Falcon):** core at 0 (op 53 `--fsFile`); helper firmware at 0x600000 (op 56 `--mcuFile --spiaddr 0x600000`).
   TOS 4.04 is loaded from the SD card (default `TOS404.IMG`), not from flash. The 0x500000 slot is the unused ST TOS
-  area; the core image must end below 0x500000, and that slot must not be overwritten. Never bulk-erase; never touch the BL616.
+  area and is no longer reserved: the core image may grow up to the helper at 0x600000 (6 MB, 6,291,456 bytes).
+  Flash is nominally 16 MB (some early Console units have 8 MB); the helper stays at 0x600000. Never bulk-erase; never touch the BL616.
 - **USB quirks:** after a reload ttyUSB can vanish: `sudo modprobe ftdi_sio`. The helper port can come back as
   ttyUSB0 instead of ttyUSB1 (hc.py/up2.py still hard-code ttyUSB1). Helper serial: 115200 baud.
 - **Box quirks:** userspace tailscaled can get stuck (ping works, TCP 22 times out at the SOCKS proxy): restart it with

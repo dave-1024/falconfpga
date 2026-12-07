@@ -15,7 +15,7 @@ You only need to type the commands shown in the grey boxes.
 > original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
 > HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
 > the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.30 MHz** (with the DSP).
-> Keep the bitstream end below `0x500000`; this core ends at `0x4F7D00`, about 33 KB below
+> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at `0x4F7D00`, about 1 MB below
 > that limit. The matching helper is
 > **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
@@ -177,7 +177,8 @@ Andes SDK and Gowin BSP, not the IDE. See section 1 for `FALCON_TC` and `FALCON_
 | `0x600000` | the helper firmware (already on the board) |
 
 TOS 4.04 does **not** go in flash. It goes on the SD card (next section). The old ST core used
-a TOS slot at `0x500000`; the Falcon core does not need it.
+a TOS slot at `0x500000`; the Falcon core does not use it, so the bitstream may grow into that
+area, up to the helper at `0x600000`.
 
 ### Safety rules
 
@@ -219,8 +220,8 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x500000`. For the DSP46 build it is `0x4F7D00`, about 33 KB below the limit: if it is
-   at or above `0x500000`, do not use the result.
+   `0x600000`. For the DSP46 build it is `0x4F7D00`, about 1 MB below the limit: if it is
+   at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA
    without a power-cycle:

@@ -45,7 +45,7 @@ known-working config file, and a README with flashing instructions, SD card setu
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
 image. This ready-made zip is built from main of 7 December 2026, so it includes the DSP, the USB host,
 the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
-together: flash both. The DSP core must stay below the flash limit; this build ends about 33 KB
+together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends about 1 MB
 below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)).
 
