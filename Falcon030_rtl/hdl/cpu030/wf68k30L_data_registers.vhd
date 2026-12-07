@@ -36,6 +36,8 @@
 --   2026-11-18 F161: DR_DEC port: read-port-2 register .W - 1 (early taken DBcc); DR_DNZ: that register .W /= 0 and
 --     not written this clock (a same-clock write would make the unforwarded value stale and lose the decrement).
 --   2026-11-04 F141: a new in-use mark wins over a release in the same clock.
+--   2026-12-07 DR_DNZ and DR_DEC take their register from DR_SEL_ADH_2 (read port 2 without the BFINS INIT_ENTRY arm):
+--     the false path INIT_ENTRY -> DR_SEL_RD_2 -> DR_DNZ -> DBCC_EARLY -> NEXT_FETCH_STATE is gone (timing, same cycles).
 -- 
 
 library work;
@@ -67,8 +69,8 @@ entity WF68K30L_DATA_REGISTERS is
         DR_FC_OUT           : out std_logic_vector(2 downto 0);
         DR_WR_1             : in bit;
         DR_WR_2             : in bit;
-        DR_DEC              : in bit := '0'; -- [F161] DR(read port 2)(15 downto 0) - 1.
-        DR_DNZ              : out bit; -- [F161] DR(read port 2)(15 downto 0) /= 0 and no write to it this clock.
+        DR_DEC              : in bit := '0'; -- [F161] DR(DR_SEL_ADH_2)(15 downto 0) - 1.
+        DR_DNZ              : out bit; -- [F161] DR(DR_SEL_ADH_2)(15 downto 0) /= 0 and no write to it this clock.
         DR_MARK_USED        : in bit;
         USE_DPAIR           : in boolean;
         DR_IN_USE           : out bit;
@@ -91,6 +93,7 @@ signal DR_PNTR_WR_1     : integer range 0 to 7;
 signal DR_PNTR_WR_2     : integer range 0 to 7;
 signal DR_PNTR_RD_1     : integer range 0 to 7;
 signal DR_PNTR_RD_2     : integer range 0 to 7;
+signal DR_PNTR_DBCC     : integer range 0 to 7; -- The DBcc counter register (DR_SEL_ADH_2).
 signal DR_SEL_WR_I1     : std_logic_vector(2 downto 0);
 signal DR_SEL_WR_I2     : std_logic_vector(2 downto 0);
 signal DR_USED_1        : std_logic_vector(3 downto 0);
@@ -110,6 +113,12 @@ begin
     DR_PNTR_WR_2 <= conv_integer(DR_SEL_WR_I2);
     DR_PNTR_RD_1 <= conv_integer(DR_SEL_RD_1);
     DR_PNTR_RD_2 <= conv_integer(DR_SEL_RD_2);
+    -- DR_DNZ and DR_DEC serve the early DBcc only (DBCC_EARLY needs OP = DBcc), and for DBcc read port 2 is
+    -- DR_SEL_ADH_2. With DR_SEL_RD_2 as their selector its BFINS arm (INIT_ENTRY, decoded from NEXT_FETCH_STATE) sat in
+    -- front of them: NEXT_FETCH_STATE -> INIT_ENTRY -> DR_SEL_RD_2 -> DR_DNZ -> DBCC_EARLY -> NEXT_FETCH_STATE -> ADR_EFF.
+    -- That path needs OP = BFINS and OP = DBcc at once, so it never runs, but it was timed: the worst clk_cpu030 path
+    -- (56 levels). Same function, same cycles.
+    DR_PNTR_DBCC <= conv_integer(DR_SEL_ADH_2);
 
     P_IN_USE: process
     begin
@@ -161,9 +170,9 @@ begin
                 DR(DR_PNTR_RD_2)(31 downto 8) & DR_IN_1(7 downto 0) when DR_WR_1 = '1' and DR_SEL_WR_I1 = DR_SEL_RD_2 and OP_SIZE = Byte else
                 DR_IN_2 when DR_WR_2 = '1' and DR_SEL_WR_I2 = DR_SEL_RD_2 and OP_SIZE = LONG else
                 DR(DR_PNTR_RD_2);
-    DR_DNZ <= '0' when DR(DR_PNTR_RD_2)(15 downto 0) = x"0000" else
-              '0' when DR_WR_1 = '1' and DR_PNTR_WR_1 = DR_PNTR_RD_2 else
-              '0' when DR_WR_2 = '1' and DR_PNTR_WR_2 = DR_PNTR_RD_2 else '1'; -- [F161]
+    DR_DNZ <= '0' when DR(DR_PNTR_DBCC)(15 downto 0) = x"0000" else
+              '0' when DR_WR_1 = '1' and DR_PNTR_WR_1 = DR_PNTR_DBCC else
+              '0' when DR_WR_2 = '1' and DR_PNTR_WR_2 = DR_PNTR_DBCC else '1'; -- [F161]
     DR_FC_OUT <= DR(conv_integer(DR_FC_SEL))(2 downto 0); -- [PMMU3] MC68030UM p. 9-64: FC = Dn bits 2-0
 
     REGISTERS: process
@@ -187,7 +196,7 @@ begin
             end case;
         end if;
         if DR_DEC = '1' then -- [F161] Only with DR_DNZ = '1' (no other write to this register this clock).
-            DR(DR_PNTR_RD_2)(15 downto 0) <= DR(DR_PNTR_RD_2)(15 downto 0) - 1;
+            DR(DR_PNTR_DBCC)(15 downto 0) <= DR(DR_PNTR_DBCC)(15 downto 0) - 1;
         end if;
     end process REGISTERS;
 end BEHAVIOUR;
