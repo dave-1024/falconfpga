@@ -13,11 +13,22 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Status (7 Dec 2026): the DSP is in main
+
+Main now has the **DSP56001** (the Falcon's DSP), build **DSP39**, together with the USB host below.
+It is built in by default: `build_falcon.tcl` uses `place_option 1` and a DSP placement area
+(`hdl/dsp/dsp_region.cst`); `FALCON_DSP=0` builds without the DSP. Gowin V1.9.12.03: timing met on every clock including hold, clk32_core **32.622 MHz**,
+clk_cpu030 **16.312 MHz** (16 MHz floor), USB 96.1 MHz, DDR3 51.3 MHz. Booted from flash on the board with the
+`falcon3+usbh7` helper: TOS 4.04 desktop, our DSP self-test **DSPT1 passes**, our DSP sound-DMA test (DMA2DSP) runs
+without hanging, a tone from the DSP is heard on the HDMI sound, and Steven Tattersall's (Avena) 3K Fish demo runs. The bitstream ends at `0x04FF900`,
+about 1.8 KB below the `0x500000` limit. **Known problems and what we are chasing:** the 3D picture of Maggie 26, which the DSP draws, stays black, and a DSP
+tone kept playing after our test ended. We are now tracking down DSP bugs with real Falcon demos, comparing against Hatari.
+The USB keyboard and mouse have not been tried on this build yet. Everything about the DSP is on the page
+[docs/DSP.md](docs/DSP.md).
+
 ## Status (6 Dec 2026)
 
-Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting: `place_option 3` in `build_falcon.tcl` (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is this build (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`). User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
-
-Just started work on the DSP (the DSP56001 sound and maths chip), as of 6 December 2026.
+Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting then: `place_option 3` in `build_falcon.tcl` (now only used with `FALCON_DSP=0`; the default DSP build uses `place_option 1`) (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; this was build USB1 (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`); the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) now holds the DSP39 build, which has the same USB host. User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
 
 Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
 off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
@@ -254,8 +265,8 @@ tall ones are still cropped). A true 800×600 HDMI output did not work on the bo
 HDMI picture stays 640×480. Leftover work: a few leftover pixels on the top HDMI line in
 some modes, and true-colour pictures 800 pixels wide, which are still cropped.
 
-**Falcon hardware still to add:** recording with a built-in test tone (see Sound below).
-Just started work on the DSP (the DSP56001 sound and maths chip), as of 6 December 2026.
+**Falcon hardware still to add:** recording with a built-in test tone (see Sound below). The DSP
+(the DSP56001 sound and maths chip) is now in and being debugged: [docs/DSP.md](docs/DSP.md).
 The Falcon has no ACSI port. Analogue output and 48 kHz resampling are parked
 (2 Dec 2026). YM2149 over HDMI is in YM1. DMA sound and the sound crossbar are in DMA1b
 (playback done). IDE is in IDE1 and SCSI-2 is in SCSI1b (EmuTOS tested; TOS 4.04 + HDX /
@@ -288,7 +299,7 @@ ground to ground) with no RS-232 level-shifter chip, such as a MAX232, which wou
 - *Test plan.* With `off`, the picture must look unchanged on the capture device. With `hdmi`, record
   the capture device's audio while a YM test program plays.
 - *DMA sound and the sound crossbar (done, DMA1b, 2 Dec 2026).* Falcon games, demos and trackers
-  use DMA playback (`$FFFF8900`). The crossbar routes DMA playback (and later the DSP and the
+  use DMA playback (`$FFFF8900`). The crossbar routes DMA playback (and, since 7 Dec 2026, the DSP; later the
   sound inputs) to the output, mixed with the YM, over HDMI. Board checks: isolation test clean;
   MODs play at the correct tempo and pitch at 25 kHz; 50 kHz with interpolation overloads the
   16 MHz 030 (expected); rates match a real Falcon; PSG digi at 8/16 kHz was clean, pitch within

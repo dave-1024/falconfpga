@@ -63,7 +63,7 @@ playback, checked on the board). Analogue out and 48 kHz resampling are parked (
 is HDMI only; revisit 48 kHz only if a display has problems. Next: SCSI-2 (the Falcon's SCSI-2 port,
 same approach as IDE), then the HDX/AHDI test on TOS 4.04, then recording with a built-in test tone
 (500 Hz / 1 kHz, one tone per channel, F12 option to swap left/right); the board has no audio input.
-The DSP is separate, later, then overscan and custom resolutions. The Falcon has no ACSI port.
+(Update 7 Dec 2026: the DSP is now in main, see Falcon030_rtl/docs/DSP.md.) At the time the DSP was separate, later, then overscan and custom resolutions. The Falcon has no ACSI port.
 User guide: `Falcon030_rtl/docs/IDE.md`. Ready-to-flash zip:
 `falcon_built/falconfpga_tang138k_IDE1_2026-12-03.zip`. Earlier: **DMA1b** (2 Dec 2026, md5
 `b5dec0914827cabbc52c3103f3b66763`, helper falcon1c, Fmax 16.056 MHz, end `0x0497A00`); **YM1** (md5
