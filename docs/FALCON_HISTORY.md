@@ -81,7 +81,7 @@ assistant.
 - Flash map for the **Falcon** core: the FPGA design goes at address 0. TOS 4.04 comes from the SD
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those mid-December flash addresses still apply in
-  principle (the core must end below `0x500000`). The current ready-to-flash pair is **DSP39** (USB host and DSP, ends at `0x04FF900`)
+  principle (the core must end below `0x500000`). The current ready-to-flash pair is **DSP46** (USB host and DSP, ends at `0x4F7D00`)
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)

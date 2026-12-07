@@ -286,6 +286,7 @@ module dsp56_core #(
     reg [15:0] d_lua;
     reg [5:0] d_rs0, c_rs0;   // pass 35: shared register read port select (late_fix)
     reg        d_bit; reg [1:0] d_bop; reg [4:0] d_bno; reg d_jb;
+    reg        jlr_v; reg [15:0] jlr_s;   // pass 67: JSR long at LA-1 return select (see jlr block)
     reg        d_twr, c_twr, f_doom;   // pass 54: K_TW opcode is a 2-word refill (isredir2); this Icyc's fetch is flushed later
 
     // pass 3: deferred (late) decode items, resolved at the T0 edge after finish (see predecode below)
@@ -1070,7 +1071,17 @@ module dsp56_core #(
                        push(iv_ret, sr); // clears LF, T, S1/S0 and masks the same and lower levels: I1:I0 = level+1
                        sr[15] = 1'b0; sr[13] = 1'b0; sr[11:10] = 2'b00;   // (UM p.8-19 item 4, p.8-24 rule 2; Table 8-3 p.8-19)
                        sr[9:8] = (iv_lvl == 2'd3) ? 2'd3 : iv_lvl + 2'd1;
-                   end else push(c_pc + {14'h0, c_len}, sr);
+                   end else begin
+`ifndef DSP56_SYN
+                       if (jlr_v !== (sr[15] && c_len == 2'd2 && la == c_pc + 16'd1) || (jlr_v && jlr_s !== SSH(sp))) begin
+                           dbg_ill_t0 = 1'b1; $display("P67 JLR MISMATCH t=%0t", $time); end
+`endif
+                       // pass 67: 2-word JSR/JScc/JSCLR/JSSET at LA-1 with its extension word AT LA (Maggie 26 OBJ
+                       // handler). The LA fetch was the loop end (LC-1, refetch from SSH); the return address is
+                       // the loop start (= SSH), as the PC already points there. On the final pass the loop has
+                       // exited at that fetch (LF/LA from the outer level), so the return is LA+1 = c_pc+2.
+                       push(jlr_v ? jlr_s : c_pc + {14'h0, c_len}, sr);
+                   end
                end
         K_SWI: pend_swi = 1'b1;
         K_RTS: begin sp = sp - 4'd1; spl = spl - 4'd1; splt = splt - 4'd1; spd = spd - 4'd1; end   // pass 41 C
@@ -1785,6 +1796,9 @@ module dsp56_core #(
     // cy_fdec (LC-1) and cy_fexit (loop_pop: SR LF, SP-2, LA, LC). The three candidate bits are formed here and
     // late_fix selects with cy_fdec/cy_fexit (cy_fdo is 0 after a K_TW plan). The complete() write -> register read ->
     // bit test -> c_cond chain leaves the T0 cone. Sim check P36 JBR MISMATCH -> ILL.
+    // pass 67 (timing): JSR-long-at-LA-1 return select, registered at icyc_pre of the JSR's executing Icyc (sr, la,
+    // c_pc, c_len and the stack only change on T0 edges). Sim check P67 JLR MISMATCH -> ILL.
+    always @(posedge clk) if (icyc_pre) begin jlr_v <= sr[15] && c_len == 2'd2 && la == c_pc + 16'd1; jlr_s <= SSHC(spl); end
     reg jbr_n, jbr_d, jbr_x, jbr_tw; reg [15:0] dor_n, dor_d, dor_x; reg dor_en, dor_ed, dor_ex;
     always @(posedge clk) if (icyc_pre) begin : jbpre
         reg [24:0] f; reg [23:0] vn, vd, vx, mk; reg [15:0] t1, t2, t3; reg [3:0] s1, s2;

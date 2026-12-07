@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 7 December 2026. Build: **DSP39**, in main.*
+*Status as of 7 December 2026. Build: **DSP46**, in main.*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -13,12 +13,13 @@ manuals are the reference for what each instruction must do, and the Hatari emul
 second reference.
 
 The DSP's 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's built-in
-multipliers). In the DSP39 build this maps to one MULT27X36, which the tools count as two of the
+multipliers). In the DSP46 build this maps to one MULT27X36, which the tools count as two of the
 chip's 298 DSP blocks. The add that finishes a multiply-accumulate is done in ordinary logic next
 to that multiplier.
 
-**This is new and still being debugged.** It runs real Falcon software, but it has bugs. The
-list is at the end of this page.
+**This is new and still being debugged.** It runs real Falcon software, including demos with 3D
+and DSP-mixed music, but it still has bugs. We are testing demanding demos that push the system.
+The open list is at the end of this page.
 
 ## What is in
 
@@ -41,25 +42,25 @@ constraint that gives the DSP its own area of the chip (`hdl/dsp/dsp_region.cst`
 columns 106 to 178). Without that area the design did not route. The build is still done with
 Gowin V1.9.12.03 only; see [BUILD.md](../BUILD.md).
 
-Build numbers for DSP39 (Gowin V1.9.12.03, all clocks meet timing including hold):
+Build numbers for DSP46 (Gowin V1.9.12.03, all clocks meet timing including hold):
 
 | Clock | Result |
 |---|---|
-| `clk32_core` | 32.622 MHz (target 32) |
-| `clk_cpu030` | 16.312 MHz (we keep this at or above 16 MHz) |
-| USB (`clk_usb48`) | 96.1 MHz |
-| DDR3 (`ddr3_rw`) | 51.3 MHz |
+| `clk32_core` | 32.945 MHz (target 32) |
+| `clk_cpu030` | 16.295 MHz (we keep this at or above 16 MHz) |
+| USB (`clk_usb48`) | 102.0 MHz |
+| DDR3 (`ddr3_rw`) | 52.0 MHz |
 
-The bitstream is 5,241,034 bytes and ends at `0x04FF900` in flash. The core must stay below
-`0x500000`, so there are only about 1.8 KB to spare. Any more logic means something else has to
-shrink first.
+The bitstream ends at `0x4F7D00` in flash (about 5,209,290 bytes programmed). The core must stay
+below `0x500000`, so there are about 33 KB to spare.
 
 ## What has been tried on the board
 
 All of this was done on a Tang Console 138K, with the core running from flash and the **falcon3+usbh7**
 helper, on 7 December 2026.
 
-- **Boots.** The helper's banner shows, and TOS 4.04 reaches the desktop from a cold start.
+- **Boots.** The helper's banner shows, and TOS 4.04 reaches the desktop from a cold start. The SD
+  card mounts as usual.
 - **DSPT1, our own DSP self-test, passes.** It loads a small program into the DSP, sends eight
   test words through the host port and checks what comes back, then plays a 4 second tone from the
   DSP out of the sound output. All eight words came back right and the test printed `DSPT1 RESULT PASS`.
@@ -73,34 +74,50 @@ helper, on 7 December 2026.
   an animated bar and no hang. An earlier build hung here.
 - **3K Fish runs.** Steven Tattersall's (Avena) 3K Fish demo ran for the whole 50 seconds we
   recorded, with no hang or glitch, and looked the same as in Hatari. It has no music.
+- **Maggie 26's 3D intro now displays correctly.** In the first public DSP build the scroller at
+  the bottom ran, but the 3D view in the middle, which the DSP draws, stayed black. That was a
+  real DSP bug: a long subroutine call placed one instruction before the end of a DSP hardware
+  loop must return to the start of the loop, and the core was returning to the wrong address.
+  That is fixed in DSP46, and the 3D picture now matches what Hatari shows.
+
+  ![Maggie 26's DSP-rendered 3D intro running on the core](../../docs/img/maggie26_DSP46.jpg)
+
+  Maggie 26's diskmag intro, with the DSP-rendered 3D view running on the core. Captured from the
+  HDMI output on 7 December 2026 with the core running from flash.
+- **DSP-mixed music plays.** A DSP MOD player (also by Steven Tattersall) mixes four channels on
+  the DSP and plays them through the Falcon's DMA sound. On the board this is real music, with a
+  beat and harmonics, not a buzz, at a similar level to the same disk in Hatari.
+- **Binliner's FREAKY part runs.** This Avena preview's DSP plasma effect animates on the board
+  and matches Hatari. It has no music. The part uses a 100 Hz VGA screen mode, which currently
+  appears letterboxed on HDMI (bars above and below the picture). That is a video-mode issue, not
+  the DSP. The LAND part of the same preview also starts and sits on its text screen, as in Hatari.
 
 Not tried yet on this build: a USB keyboard and mouse. The USB host is the same as in the earlier USB1 build
 (and the helper starts its USB stack), but no keyboard or mouse was plugged in during the DSP tests.
 
-## What is being worked on now: bug-hunting with real demos
+## What is being worked on now: testing demos that push the system
 
 We are using real Falcon demos as test material, because they use the DSP in ways our own tests
 do not. The demos are by Steven Tattersall (Avena) and their source code is published, which makes
 it possible to see what they ask the DSP to do:
 [clarets.org/steve/demos](https://clarets.org/steve/demos/index.html).
 
-- **Maggie 26** (an Avena intro). The scroller at the bottom runs, but the 3D view in the middle,
-  which the DSP draws, stays black. That is a real DSP bug and is the one we are chasing first. The
-  plan is to run the same DSP program in the simulation and compare it with Hatari step by step, to
-  find the first place where they differ.
+Maggie 26's missing 3D picture was the first of these and is now fixed. We are continuing to run
+demanding demos, and to compare the DSP against Hatari, to find whatever is still wrong.
+
 - **Sonolumineszenz** and others have not been run on the board yet. The first attempt at a disk image of
   Sonolumineszenz did not start in Hatari either, so it needs more setting up.
 - Later: more demos from the same page.
 
 ## Known problems
 
-- The DSP's 3D drawing in Maggie 26 does not show (above).
 - After DSPT1 finished and returned to the desktop, the DSP's tone kept playing until the core was
   reloaded. It may be that the test does not switch the DSP's sound off, or that the core does not
   stop it when a program ends. This has not been compared with Hatari yet.
+- Some 100 Hz VGA modes show letterboxed on HDMI (see Binliner, above). The demo itself runs.
 - The DSP is only as good as the test programs we have: we have not yet run a wide range of real software.
-- Fitting the DSP in was hard. Several builds with smaller placement areas did not route, and the
-  flash image has very little room left (see above).
+- Fitting the DSP in was hard. Several builds with smaller placement areas did not route. The
+  flash image must stay below `0x500000` (see above).
 
 ## Where the tests are
 
