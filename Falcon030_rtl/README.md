@@ -16,6 +16,9 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 ## Status (7 Dec 2026): the DSP is in main
 
 Main now has the **DSP56001** (the Falcon's DSP), build **DSP39**, together with the USB host below.
+It is our own design, written from scratch for this project from the Motorola manuals, not a port
+of an existing core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (one
+MULT27X36 on the GW5AST; the add that finishes a MAC is ordinary logic).
 It is built in by default: `build_falcon.tcl` uses `place_option 1` and a DSP placement area
 (`hdl/dsp/dsp_region.cst`); `FALCON_DSP=0` builds without the DSP. Gowin V1.9.12.03: timing met on every clock including hold, clk32_core **32.622 MHz**,
 clk_cpu030 **16.312 MHz** (16 MHz floor), USB 96.1 MHz, DDR3 51.3 MHz. Booted from flash on the board with the

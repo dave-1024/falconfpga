@@ -13,7 +13,8 @@ before you buy any hardware because of this repository. Please also read the [Cr
 this work stands on cores and tools written by other people.
 
 **Where it stands (7 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
-the core and running real software**, and it is in main. It passes our own DSP self-test, runs our
+the core and running real software**, and it is in main. It is our own design, written from
+scratch for this project, and its multiplier uses two of the FPGA's built-in DSP blocks. It passes our own DSP self-test, runs our
 DSP sound-DMA test, and runs a real demo that uses it (the 3K Fish demo by Steven Tattersall /
 Avena). It is new, though, and **we are now tracking down its bugs** with real Falcon demos: in
 Maggie 26 the scroller runs but the 3D picture the DSP draws is still missing. The details, with
@@ -112,8 +113,10 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 
 ## What works now
 
-- **The DSP (DSP56001).** New, in main from 7 Dec 2026 (build DSP39). Written from the Motorola
-  manuals; Hatari is our second reference. On the board it boots, passes our DSP self-test
+- **The DSP (DSP56001).** New, in main from 7 Dec 2026 (build DSP39). This is our own design,
+  written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
+  core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
+  built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
   (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, plays a tone from the DSP out of
   the HDMI sound, and runs Steven Tattersall's 3K Fish demo (it ran for the whole 50 seconds we recorded, with no
   hang). **It still has bugs**: for example, the DSP-drawn 3D picture in Maggie 26 does not show yet.

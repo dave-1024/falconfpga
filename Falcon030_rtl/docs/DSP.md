@@ -6,10 +6,16 @@ The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Fal
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
 through that port. Many Falcon demos, music players and games depend on it.
 
-This core now has a DSP56001 built in. It was written from the Motorola manuals (the DSP56000 /
-DSP56001 User's Manual and the DSP56001 data sheet), with **no third-party code**. The Motorola
+This core now has a DSP56001 built in. It is **our own design**, written from scratch for
+FalconFPGA from the Motorola manuals (the DSP56000 / DSP56001 User's Manual and the DSP56001
+data sheet), with **no third-party code**. It is not a port of an existing DSP core. The Motorola
 manuals are the reference for what each instruction must do, and the Hatari emulator is the
 second reference.
+
+The DSP's 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's built-in
+multipliers). In the DSP39 build this maps to one MULT27X36, which the tools count as two of the
+chip's 298 DSP blocks. The add that finishes a multiply-accumulate is done in ordinary logic next
+to that multiplier.
 
 **This is new and still being debugged.** It runs real Falcon software, but it has bugs. The
 list is at the end of this page.
@@ -18,7 +24,8 @@ list is at the end of this page.
 
 - The DSP core itself (`hdl/dsp/dsp56_core.v` and friends): the instruction set, the address
   units, loops (`DO`, `REP`), the stack, interrupts, the on-chip X and Y memory and ROM tables,
-  the host port, the serial ports (SSI and SCI) and the Port A bus.
+  the host port, the serial ports (SSI and SCI) and the Port A bus. The 24×24 multiplier is
+  implemented with two of the FPGA's hard DSP blocks, as above.
 - The Falcon's glue around it: the host port at `$FFA200` to `$FFA23F`, built from the equations of
   the Falcon's U44 gate chip (`hdl/dsp/dsp56_u44.v`), and the DSP reset line on YM2149 port A.
 - The sound link. The DSP's serial output (SSI) goes into the sound crossbar, and from there to
