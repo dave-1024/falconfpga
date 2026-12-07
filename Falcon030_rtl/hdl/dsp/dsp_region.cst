@@ -1,0 +1,3 @@
+// BLI-58 PRIVATE P58 falcon_DSP39: DSP-only region R26-100 C106-178 (DSP37 R26-98 C112-178 routed, clk32 30.7)
+GROUP grp_dsp56 = { "u_soc/dsp/*" };
+GRP_LOC grp_dsp56 R[26:100]C[106:178];
