@@ -1295,22 +1295,35 @@ module dsp56_core #(
     // recomputed at icyc_pre and compared (P27 PRESEL MISMATCH -> ILL).
     reg p27_bad = 1'b0;
     reg q_rpt, q_shift, q_elv, q_elext, q_ellast, q_eliw, q_pdext, q_pddec; reg [23:0] q_elw, q_pdop, q_pdx; reg [15:0] q_ela, q_pdpc; reg [1:0] q_pdlen;
-    task pre_sel; begin
-        q_rpt = 1'b0; q_shift = 1'b0;
-        if (!cy_dead && cy_cmp) begin if (c_rep && !lcq(1'b0)) q_rpt = 1'b1; else q_shift = 1'b1; end
+    // pass 99 (timing, same cycle): pre_sel built as late selects. The LC == 1 repeat term (rr, the deep one: memory data ->
+    // REP/MOVE count -> lq) is the LAST select of the decode operand muxes, the K_TW select uses pz_tw (no fl_free), and
+    // cy_cmp/cy_dead (plan_cycle) are not in the q_pd* cone at all: q_pd* are only read when p_take (q_rpt | q_shift), where
+    // the old function gives exactly these values. q_rpt/q_shift/q_el* are unchanged functions. Sim: P27 (old function) and
+    // P99 PZ (shadows) -> ILL.
+    reg pz_tw, pz_cmp, pz_flv, pz_ab1, pz_ab2;
+    task pre_sel; reg rr, tk, rd; begin
+        rr = c_rep && !lcq(1'b0);           // repeat again (LC != 1)
+        tk = !cy_dead && pz_cmp;            // = !cy_dead && cy_cmp
+        rd = c_redir && !pz_tw;             // redirect flushes FL (except an interrupt word)
+`ifndef DSP56_SYN
+        if (pz_tw !== (c_k == K_TW) || pz_cmp !== cy_cmp || (tk && !rr && pz_flv !== fl_v)) begin
+            p27_bad = 1'b1; $display("P99 PZ MISMATCH t=%0t", $time); end
+`endif
+        q_rpt = tk && rr; q_shift = tk && !rr;
         if (q_shift) begin
-            if (c_redir && c_k != K_TW && fl_v && fl_iw) begin q_elv = 1'b1; q_elext = 1'b0; q_ellast = 1'b0; q_elw = fl_w; q_ela = fl_a; q_eliw = 1'b1; end
-            else if (c_redir && c_k != K_TW) begin q_elv = 1'b0; q_elext = 1'b0; q_ellast = 1'b0; q_elw = fl_w; q_ela = fl_a; q_eliw = 1'b0; end
-            else begin q_elv = fl_v; q_elw = fl_w; q_ela = fl_a; q_ellast = fl_last; q_elext = (c_k == K_TW); q_eliw = fl_iw; end
-            q_el2w = fl_2w;
+            q_elv = pz_flv && (fl_iw || !rd); q_elext = pz_tw; q_ellast = !rd && fl_last; q_eliw = fl_iw && (pz_flv || !rd);
+            q_elw = fl_w; q_ela = fl_a; q_el2w = fl_2w;
         end else begin q_elv = el_v; q_elw = el_w; q_ela = el_a; q_ellast = el_last; q_elext = el_ext; q_eliw = el_iw; q_el2w = el_2w; end
-        q_pdext = q_elext && !q_rpt;
 `ifndef DSP56_SYN
         if (q_elv && q_el2w !== op2w(q_elw)) begin p27_bad = 1'b1; $display("P41 OP2W MISMATCH t=%0t", $time); end
 `endif
-        q_pddec = q_elv && (q_pdext || q_rpt || !q_el2w);   // pass 41 B2: op2w carried with the word (was op2w(q_elw))
-        if (q_pdext) begin q_pdop = c_op; q_pdx = q_elw; q_pdpc = c_pc; q_pdlen = 2'd2; end
-        else begin q_pdop = q_elw; q_pdx = 24'h0; q_pdpc = q_ela; q_pdlen = 2'd1; end
+        // decode operand select (valid when q_rpt | q_shift): rr last
+        q_pdext = pz_tw && !rr;
+        q_pddec = rr ? el_v : (pz_flv && (fl_iw || !rd) && (pz_tw || !fl_2w));   // pass 41 B2: op2w carried with the word
+        q_pdop  = rr ? el_w : (pz_tw ? c_op : fl_w);
+        q_pdx   = (pz_tw && !rr) ? fl_w : 24'h0;
+        q_pdpc  = rr ? el_a : (pz_tw ? c_pc : fl_a);
+        q_pdlen = (pz_tw && !rr) ? 2'd2 : 2'd1;
     end endtask
     task predecode; begin
         p_rpt = q_rpt; p_shift = q_shift;
@@ -1603,6 +1616,9 @@ module dsp56_core #(
         // ---- interrupt controller: 2 control cycles, then V and V+1 replace the next two fetches (UM Fig. 8-6);
         //      the fetch PC is not advanced while they are fetched (UM 8.2.6)
         cy_fiv = 1'b0; ires = faddr; as_ok = 1'b0;
+        // pass 99 (timing): pre_sel inputs without the fl_free (LC == 1) term. Abort rule 1 (K_TW, FL empty) has fl_free = 1
+        // by construction (!fl_v); abort rule 2 (FL word refetched) is only read by pre_sel on a shift, where fl_free = 1 too.
+        pz_tw = (c_k == K_TW); pz_cmp = cy_cmp; pz_flv = fl_v; pz_ab1 = 1'b0; pz_ab2 = 1'b0;
 `ifndef DSP56_SYN
         o_av = 1'b0; o_avec = 0; o_alvl = 0; o_asrc = 0;
 `endif
@@ -1625,6 +1641,8 @@ module dsp56_core #(
         end
         if (ic_vf != 2'd0) begin
             vaddr = iv_vec + {15'h0, ic_vf == 2'd1}; vint = (vaddr < 16'd512);
+            pz_ab1 = (ic_vf == 2'd2) && pz_tw && !fl_v && (vint ? !pdata_int : !cy_pa);
+            pz_ab2 = (ic_vf == 2'd2) && !pz_tw && c_k != K_REP && fl_v && !rep_arm && (fl_2w || isflow1(fl_w)) && (vint ? !pdata_int : !cy_pa);
             // ii1 may not take the fetch slot of a repeated instruction: REP is executing (or its repeat runs), so
             // the vector fetch waits and the normal fetch goes ahead (UM 8.2.3: REP + repeated instruction not interruptable)
             // pass 7: the block is only while REP itself executes (its 2nd Icyc refetches the repeated word, iab072;
@@ -1652,6 +1670,7 @@ module dsp56_core #(
                     3'd4: hc_ack_v = 1'b1; 4'd8: sci_iack_t = !sci_iack_t; 4'd9: sci_tack_t = !sci_tack_t; default: ; endcase
             end else begin cy_fetch = 1'b0; fetchT = 1'b0; fetchN = 1'b0; end
         end
+        pz_tw = pz_tw && !pz_ab1; pz_cmp = pz_cmp || pz_ab1; pz_flv = pz_flv && !pz_ab2;   // pass 99
         // zero-overhead DO loop: decided when the word at LA is fetched (UM Sec. 7, open issue on LC timing)
 `ifndef DSP56_SYN
         if (ard0_e1 !== (c_ard[0][15:0] == 16'd1) || ard0_e2 !== (c_ard[0][15:0] == 16'd2) || (c_k == K_DO && c_cnt_e1 !== (c_cnt == 16'd1))) begin dbg_ill_t0 = 1'b1; $display("P38 E1 MISMATCH t=%0t", $time); end
@@ -1975,6 +1994,7 @@ module dsp56_core #(
 `endif
             acc_v = 0; acc_sp = 0; acc_wr = 0; acc_wd0 = 0; pa_a = 0; pa_ps_n = 1; pa_ds_n = 1; pa_xy = 1;
             cur_w = 0; dbg_istart = 0; dbg_pc = 0; dbg_op = 0; dbg_ill_t0 = 0;
+            pz_tw = (c_k == K_TW); pz_cmp = cy_cmp; pz_flv = fl_v;   // pass 99
             pre_sel;   // pass 27: decode operand select for the first Icyc after reset
         end else begin
             // external interrupt pins, sampled on every rising edge (UM: synchronised in "up to three T cycles";
