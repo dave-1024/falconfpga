@@ -169,7 +169,7 @@ CERN OHL v1.2) via the TF534-based bridge, plus the AE350 RISC-V helper (OSD, SD
 ## Build
 - Core: `cd Atarist_030_wip && QT_QPA_PLATFORM=offscreen /opt/gowin/IDE/bin/gw_sh build_st_helper.tcl` -> `impl/pnr/st_helper.fs`;
   check timing (TNS 0) before flashing; name the copy `st_helper_<tag>_<hash>_p<place>.fs`.
-- Helper: `bash helper_fw/companion/build_companion.sh` -> `output/helper_companion.bin`.
+- Helper (ST era): `bash helper_fw/companion/build_companion.sh` -> `output/helper_companion.bin`. That folder was removed on 30 Nov 2026; the Falcon helper source is `Falcon030_rtl/helper/`.
 - Tests: `hdl/cpu030/sim/rtl/run_rtl.sh` (must PASS, `GHDL=` to point at ghdl), `hdl/cpu030/sim/st/run_bus.sh`,
   `hdl/misc/sim/tb_sd_*.v`, `hdl/fdc1772/sim/run_sim.sh`.
 
@@ -178,9 +178,9 @@ README.md (top, beginner-friendly) · docs/README.md (index) · docs/HOWTO_BUILD
 Atarist_030_wip/README.md (status) · Atarist_030_wip/docs/: BUILD.md (build, switches, flash), TODO.md (order),
 FALCON_LESSONS.md (rules learnt + Bugs found), HISTORY.md, design notes (PHASE2, CACHE_PLAN, ICACHE, DCACHE,
 FAULT_FIXES, MOVEM_TIMING_F1_F2, TTRAM_DESIGN, ST_HELPER, SD_WRITE_DEBUG), notes/ · Atarist_030_wip/hdl/cpu030/README.md
-+ license/ · Atarist_030_wip/helper_fw/README.md · docs/history/ (agent/ retired workflow files, handoffs/, patches/,
++ license/ · (Atarist_030_wip/helper_fw/ was removed on 30 Nov 2026; see git history) · docs/history/ (agent/ retired workflow files, handoffs/, patches/,
 investigations/ float_panic, prefetch_cof, phase2, ttram logs) · reference/ (rigsdram, misterynano_tc138k, Hybrid030) ·
-tools/ · LICENSE, NOTICE.md, LICENSE-ORIGINAL.md · handoff/ (this file).
+tools/ · LICENSE, NOTICE.md, LICENSE-ORIGINAL.md · docs/history/handoff/ (this file; moved there from `handoff/` on 8 Dec 2026).
 
 ## Next-fix order as of 2026-10-17 (history; current order in docs/TODO.md and "Next steps" above)
 1. Warm-reset halt: PINNED (TODO.md; branch warm-reset 65e8b32). Includes the halt on a bare reload without `c`, and

@@ -14,8 +14,8 @@ purpose (most people have only one). The SDRAM is 16 bits wide, so each 32-bit T
 > ST-era status (22 Oct 2026): [Atarist_030_wip/README.md](../../Atarist_030_wip/README.md) (tt26 was the board build then). Bring-up logs moved to [docs/history/investigations/ttram/](../history/investigations/ttram/).
 
 - Built in by default: `TTRAM` is set in `build_st_helper.tcl` / `build_st_helper_hdn.tcl`; there is no switch to set.
-  The I and D caches are on by default too. An on/off option for TT-RAM will be added to the helper later (the HDL
-  already has a `TTRAM_ON` / `tt_en` input for it).
+  The I and D caches are on by default too. At the time an on/off option was planned for the helper (the HDL
+  already had a `TTRAM_ON` / `tt_en` input for it); on the Falcon core it now exists as F12 > Settings > TT-RAM, off by default.
 - Works with caches on and off since [C10] (71624aa). Release build **tt20** (`build_st_helper_hdn.tcl` + `TTRAM`,
   no debug ring): clk32 33.38 MHz, clk_cpu030 22.42 MHz (rule: at least 17 MHz), worst slack -4.89 ns,
   41127 LUT + 5036 ALU.

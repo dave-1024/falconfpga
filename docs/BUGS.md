@@ -76,7 +76,7 @@ say something, it is marked **TODO** or **(unsure)**.
 | Operand idle clocks | Slower than a real 68030 in some instructions | E.g. memory-indirect ~10 idle clocks after the operand read (JSR ([bd,An]) 77 vs 28 clocks); CAS2 has idle clocks inside its locked sequence | Exact-timing work in TODO.md |
 
 
-Current flashed build is the Falcon build F1b (main, 1 Dec 2026): clk_cpu030 17.35 MHz, 64 of 340 BSRAM, timing_pairs passes. The rest of this paragraph is the ST-era note, kept for history. The older flashed build f121a (main, 31 Oct 2026): clk_cpu030 20.185 MHz, clk32_core 34.207 MHz, 45636 LUT + 5317 ALU, timing_pairs passes. The PMMU is merged (9fe250b), so the old "PMMU opcodes trap to Line F" row is closed. GEMBENCH and disk write/read-back are not yet rechecked on f121a.
+(Historical note, 1 Dec 2026: the Falcon build then was F1b: clk_cpu030 17.35 MHz, 64 of 340 BSRAM, timing_pairs passes. The current Falcon build is FDSND, 16.46 MHz; see the root README.) The rest of this paragraph is the ST-era note, kept for history. The older flashed build f121a (main, 31 Oct 2026): clk_cpu030 20.185 MHz, clk32_core 34.207 MHz, 45636 LUT + 5317 ALU, timing_pairs passes. The PMMU is merged (9fe250b), so the old "PMMU opcodes trap to Line F" row is closed. GEMBENCH and disk write/read-back are not yet rechecked on f121a.
 
 History: release build tt20 (71624aa, 21 Oct 2026): clk32 33.38 MHz, clk_cpu030 22.42 MHz, worst slack -4.89 ns, 41127 LUT + 5036 ALU. The tt20 rows above are from that build.
 | [P1] TOS 2.06 desktop stops taking clicks in Set Preferences when choosing ST Medium (parked) | Pointer still moves; Medium, OK and Cancel ignored (`docs/img/pmmu/pmmu5_tos206_prefs_hang.png`, 27 Oct 2026). Clicks work elsewhere on the desktop, so the helper's click injection is fine | **Unknown.** David: seen before the PMMU work; probably the same medium-res fault as the older medium-res DESKTOP.INF crash (medium-res addressing, blitter or cache). May also explain the GEMBENCH VDI/display scores below 100%. Investigate all three together after the PMMU | Plan: pmmu2 vs pmmu5, BLITON on/off, caches off, TT-RAM off, EmuTOS vs TOS 2.06. Note: pmmu2 did not come up with TOS 2.06 in flash (serial dead, no HDMI) (open, 27 Oct 2026) |
@@ -85,4 +85,4 @@ History: release build tt20 (71624aa, 21 Oct 2026): clk32 33.38 MHz, clk_cpu030 
 
 | Item | Notes |
 |---|---|
-| Helper TT-RAM on/off option | TT-RAM is built in by default (`TTRAM` in the build script, no switch to set). An on/off option will be added to the helper (OSD/console) later |
+| Helper TT-RAM on/off option | ST core: TT-RAM was built in by default (`TTRAM` in the build script, no switch). Done on the Falcon core: the optional 16 MB TT-RAM is off by default and is switched on in the F12 menu |

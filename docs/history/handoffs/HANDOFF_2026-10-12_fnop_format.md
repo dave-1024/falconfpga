@@ -127,7 +127,7 @@ touch the bus error and address error frames, which use the same write.
 
 ## What the bot should do
 
-1. Read this file and `handoff/HANDOVER_2026-10-09_cpu_rework.md`.
+1. Read this file and `HANDOVER_2026-10-09_cpu_rework.md` (now in this folder; it was in `handoff/`).
 2. Find why `STACK_FORMAT` is not `0`, `A` or `B` when the frame for an `FNOP`
    is written. The selection in `STACK_CTRL` is right. The board result says
    the value at the write is not. Look at the stacking sequence, not the

@@ -18,7 +18,7 @@ and the helper never comes up. Since the helper also owns the OSD and the compan
 (SRAM load), or just unplug and replug the board. Do not bulk-erase. TOS (0x500000) and the helper firmware (0x600000) do not need rewriting.
 
 **Fix (F70, on main since 28 Oct 2026; merged with the PMMU work on 31 Oct):** `hdl/tang/console138k/flash_unstick.v` (in `Atarist_030_wip/`). Before the AE350 is released, the fabric sends the
-mode-bit exit and 0x66/0x99 to the flash, so a reload without a power cycle boots the helper again. With older builds use the workaround above.
+mode-bit exit and 0x66/0x99 to the flash, so a reload without a power cycle boots the helper again. With older builds use the workaround above. The Falcon core carries the same fix (`Falcon030_rtl/hdl/tang/console138k/flash_unstick.v`, used by `build_falcon.tcl`).
 
 **Other notes from the comparison:**
 - The USB serial deregistering seen on the friend's Linux box is a host driver problem there (Windows is fine), not the design.

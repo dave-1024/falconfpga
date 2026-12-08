@@ -93,7 +93,7 @@ went differently (see boot_code); to recheck.
 **Recovery procedure (no replug):** `pop.sh 66 --fsFile <the .fs that is in flash at 0>` (read-only verify, puts the flash back in normal mode),
 then `pop.sh 2 --fsFile <build>` (SRAM). Proven 09:30 with f69. (`op 1` alone does not help: it reconfigures from flash without resetting it.)
 
-**Fix (proposed, for pmmu first, main after David's review):** before releasing the AE350 (st_helper_ctrl / top.sv, while the fabric owns
+**Fix (proposed at the time; it was built as F70 `flash_unstick.v`, on main from 28 Oct 2026, and is also in the Falcon core):** before releasing the AE350 (st_helper_ctrl / top.sv, while the fabric owns
 the flash pads at power-up), the fabric sends the flash a mode-bit exit (CS# low, 16 clocks with IO0 = IO1 = 1, CS# high), then
 0x66 + 0x99 (reset enable/reset), and waits 30 µs. That is the same as what the ST controller does for itself, and what the programmer's ops do implicitly.
 
@@ -101,4 +101,4 @@ the flash pads at power-up), the fabric sends the flash a mode-bit exit (CS# low
 MAIN built on Linux and flashed with the Linux programmer: black screen, LEDs yellow and purple, serial ports do not come up
 (the FTDI-style device deregisters after modprobe), and a 256K TOS gave an error. PnR warning PR1014 for `clk_d`. To check: main uses the
 same flash_dspi continuous read, so a reconfigure without a power cycle would also leave the flash in mode-bit state (same cause).
-The deregistering USB device is the BL616 (Sipeed "USB Debugger" FT2232 emulation): see the pin notes below.
+The deregistering USB device is the BL616 (Sipeed "USB Debugger" FT2232 emulation). (The pin notes this line used to point to were never added to this file.)
