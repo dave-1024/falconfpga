@@ -3,7 +3,7 @@
 # SPI_SDC.md: AE350 helper flash/SPI constraints (proposal, NOT committed, NOT flashed)
 
 9 Oct 2026, 11:00 BST. Scope: task A from David (09:15). Source: F62d = falconfpga 92a0a6a, Atarist_030_wip,
-copied to /tmp/bSDC; the only change in the copy is tang/console138k/atarist_st_helper.sdc (diff below).
+copied to /tmp/bSDC; the only change in the copy is tang/console138k/atarist_st_helper.sdc (now under `hdl/tang/console138k/`; diff below).
 The repo SDC is unchanged. Nothing was flashed. The board is on F63 (see DEBUG2.md, 9 Oct 09:15-10:30).
 
 ## TL;DR
@@ -189,7 +189,7 @@ Notes:
    original p1 on sth_frel). sth_frel is benign (its D input is 0 at release). The same pattern into other helper
    FSMs is pre-existing in every build.
 
-## 7. Proposed diff (against falconfpga 92a0a6a Atarist_030_wip/tang/console138k/atarist_st_helper.sdc)
+## 7. Proposed diff (against falconfpga 92a0a6a Atarist_030_wip/hdl/tang/console138k/atarist_st_helper.sdc)
 Part 1 = blocks (1) first create_clock, st_flash_clk + exclusive, (2), (3), (4), groups. Part 2 = the
 ae350_flash_sck generated clock, source latency and the set_input/output_delay lines. The report_timing lines at the
 end only add reports.

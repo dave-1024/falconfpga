@@ -1,6 +1,8 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # debug_builds/
 
-Current, still-useful build variants. The main build is `../build_st_helper.tcl`.
+These were the still-useful build variants of the retired ST build. The main build is `../build_st_helper.tcl`.
 Retired scripts are in `../build_legacy/`.
 
 Every script here `cd`s to `Atarist_030_wip/` itself, so run it from there:

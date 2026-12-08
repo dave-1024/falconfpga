@@ -25,7 +25,7 @@ Branch `prefetch-cof` (off main 9e27c24). Unconditional correctness/behaviour fi
   START_OP and the IPIPE_FLUSH) the queue keeps starting long fetches past the instruction. An in-flight
   fetch must finish before the target fetch can start (INFL_STALE just discards the data), so a branch
   typically costs 1-2 extra long fetches = 2-4 ST cycles (1-2 us) on top of the refill.
-- Bus trace (docs/BUSTRACE.md): the 030 issues 1.2-1.5x the ST cycles of a 68000 on the slow display
+- Bus trace (docs/BUSTRACE.md, which existed only on the deleted bus-trace branch; see [BRANCH_ARCHIVE.md](BRANCH_ARCHIVE.md)): the 030 issues 1.2-1.5x the ST cycles of a 68000 on the slow display
   tests, 72-87% of them program fetches.
 
 ## Change
