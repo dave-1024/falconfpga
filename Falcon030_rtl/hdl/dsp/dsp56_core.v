@@ -144,7 +144,7 @@ module dsp56_core #(
     reg [3:0]  splt;
     reg [3:0]  spl; reg shc_we, slc_we; reg [3:0] shc_wa, slc_wa; reg [15:0] shc_wd, slc_wd;
     reg [15:0] la, lc, bcr, ipr;
-    reg [15:0] p109_ssl;   // pass 110: RTI loop-end LF (stacked SSL)
+    reg [15:0] p109_ssl, p111_ssl; reg eLFr;   // pass 110/111: RTI loop-end LF (stacked SSL); p109_ssl/eLFr = P110 reference (sim only)
     // pass 8 SSI + Port C state (CRA X:$FFEC, CRB $FFED, SSISR/TSR $FFEE, RX/TX $FFEF, PCC $FFE1, PCDDR $FFE3, PCD $FFE5)
     reg [15:0] cra, crb; reg [8:0] pcc, pcddr, pcd;
     reg        s_rdf, s_tde, s_roe, s_tue, s_rfs, s_tfs, s_tsr, s_txrun, s_rxrun, s_srtue, s_srroe, pc4p_v;
@@ -1493,6 +1493,7 @@ module dsp56_core #(
     end endtask
 
     // pass 28: next-fetch decision at the icyc_pre edge (inputs registered at the T0 edge, see plan_cycle)
+    reg nf_rti, nf_rlf;   // pass 111: RTI flag + stacked LF for the loop-end test (fdecide)
     reg nf_fiv, nf_lf, nf_lc1, nf_do, nf_rsel, nf_cond, nf_fetchT, nf_fetchN; reg [1:0] nf_tselT, nf_tselN;
     reg [15:0] nf_sshx;   // pass 41 C (sim only)
     reg [15:0] nf_ssh, nf_jt, nf_pcl, nf_fpc, nf_la, nf_iresT, nf_iresN, nf_faT, nf_faN, nf_fa1T, nf_fa1N, nf_tgtT, nf_tgtN;
@@ -1500,7 +1501,7 @@ module dsp56_core #(
     reg of_fdec, of_fexit, of_fdo; reg [15:0] of_fnext;
     // pass 28b: own always block (reads only the nf_* FLOP outputs; in the T0 block a same-edge blocking read made
     // synthesis build T0 cone -> cy_f* paths). icyc_pre is never a T0 edge, so no same-edge race in simulation.
-    reg dbg_ill_p28; reg fd_eq; reg [15:0] fd_nx;
+    reg dbg_ill_p28; reg fd_eq, fd_lf; reg [15:0] fd_nx;
     always @(posedge clk) begin
         if (!reset_n) begin
             cy_fdec <= 1'b0; cy_fexit <= 1'b0; cy_fdo <= 1'b0; cy_fnext <= RESET_PC; cy_fnp1 <= RESET_PC + 16'd1; dbg_ill_p28 <= 1'b0;
@@ -1516,18 +1517,19 @@ module dsp56_core #(
 `ifndef DSP56_SYN
             if (nf_p1x && m_fetch && !nf_fiv && m_fa1 !== (nf_cond ? nf_fa1T : nf_fa1N)) begin dbg_ill_p28 <= 1'b1; $display("P38 P1X MISMATCH t=%0t", $time); end   // (m_fa1 only used then)
 `endif
+            fd_lf = nf_rti ? nf_rlf : nf_lf;   // pass 111: two flops, one mux
             fd_eq = nf_rsel ? (m_tsel == 2'd1 ? (nf_jt == nf_la) : m_tsel == 2'd2 ? (nf_pcl == nf_la) : (m_tgt == nf_la)) : (nf_fpc == nf_la);
-            fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (nf_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
+            fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
 `ifndef DSP56_SYN
-            if (m_fetch && !nf_fiv && nf_lf && fd_eq && !nf_lc1 && nf_ssh !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
+            if (m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1 && nf_ssh !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
 `endif
             cy_fnext <= fd_nx; cy_fnp1 <= fd_nx + 16'd1;
-            cy_fdec  <= m_fetch && !nf_fiv && nf_lf && fd_eq && !nf_lc1;
-            cy_fexit <= m_fetch && !nf_fiv && nf_lf && fd_eq && nf_lc1;
-            cy_fdo   <= m_fetch && !nf_fiv && nf_lf && fd_eq && nf_do;   // memory count: decided at the end of the Icyc
+            cy_fdec  <= m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1;
+            cy_fexit <= m_fetch && !nf_fiv && fd_lf && fd_eq && nf_lc1;
+            cy_fdo   <= m_fetch && !nf_fiv && fd_lf && fd_eq && nf_do;   // memory count: decided at the end of the Icyc
 `ifndef DSP56_SYN
-            if ({fd_nx, m_fetch && !nf_fiv && nf_lf && fd_eq && !nf_lc1, m_fetch && !nf_fiv && nf_lf && fd_eq && nf_lc1,
-                 m_fetch && !nf_fiv && nf_lf && fd_eq && nf_do} !== {of_fnext, of_fdec, of_fexit, of_fdo}) begin
+            if ({fd_nx, m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1, m_fetch && !nf_fiv && fd_lf && fd_eq && nf_lc1,
+                 m_fetch && !nf_fiv && fd_lf && fd_eq && nf_do} !== {of_fnext, of_fdec, of_fexit, of_fdo}) begin
                 dbg_ill_p28 <= 1'b1; $display("P28 FNEXT MISMATCH t=%0t", $time); end
 `endif
           end
@@ -1682,7 +1684,13 @@ module dsp56_core #(
         // pass 109/110: RTI fetches its target in the Icyc that pops PC:SR, before SR is restored. If the target is
         // LA, the loop-end decision must use the LF of the SR being restored (stacked SSL), not the ISR's SR (LF=0 after the
         // long-interrupt JSR). Before: LA ran once without the loop test, the next RTS popped the DO's PC:SR -> PC $0000.
-        else begin p109_ssl = SSLC(spl); eLF = (c_k == K_RTI) ? p109_ssl[15] : sr[15]; eLA = la;
+        // pass 111 (timing): eLF/nf_lf stay sr[15] as before P110; the stacked LF goes to its own flop nf_rlf (from
+        // SSLC(splt), splt == spl for RTI, sim check P41 FDOT) with the flag nf_rti, and fdecide picks between the two flops.
+        // Same value as P110 (sim check P111 RTILF -> ILL, P28 FNEXT against the P110 reference eLFr).
+        else begin eLF = sr[15]; eLA = la;
+`ifndef DSP56_SYN
+                   p109_ssl = SSLC(spl);
+`endif
                    eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0);
             // pass 54: RTS/RTI fetch their target in the Icyc that pops the stack; if the target is LA, the loop start is the
             // entry under the return address (before: the return address itself -> LA ran twice, LC counted twice)
@@ -1712,6 +1720,12 @@ module dsp56_core #(
         // at LA-1 counted LA twice. The flushed fetch continues sequentially (its successor is flushed as well).
         f_doom = (c_k == K_TW) ? c_twr : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
         nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
+        nf_rti = (c_k == K_RTI); p111_ssl = SSLC(splt); nf_rlf = p111_ssl[15] && !f_doom;   // pass 111
+`ifndef DSP56_SYN
+        eLFr = (c_k == K_RTI) ? p109_ssl[15] : eLF;   // pass 111: the P110 eLF
+        if (c_k == K_RTI && (splt !== spl || p111_ssl[15] !== p109_ssl[15])) begin dbg_ill_t0 = 1'b1; $display("P111 RTILF MISMATCH t=%0t", $time); end
+        if ((nf_rti ? nf_rlf : nf_lf) !== (eLFr && !f_doom)) begin dbg_ill_t0 = 1'b1; $display("P111 NFLF MISMATCH t=%0t", $time); end
+`endif
 `ifndef DSP56_SYN
         nf_sshx = (cy_cmp && c_k == K_DO) ? eSSH : (c_k == K_RTS || c_k == K_RTI) ? SSH(sp - 4'd1) : SSH(sp);   // pass 41 C: exact view, checked in fdecide when used
 `endif
@@ -1720,7 +1734,7 @@ module dsp56_core #(
         nf_rsel = rsel; nf_p1x = rsel && c_p1x; nf_tselT = c_tselT; nf_tselN = c_tselN; nf_jt = c_jt; nf_pcl = c_pcl; nf_tgtT = c_tgtT; nf_tgtN = c_tgtN;
         nf_fpc = fpc; nf_la = eLA;
 `ifdef FTRACE
-        if (reset_n) $display("FT t=%0t k=%0d cpc=%h cmp=%b redir=%b rsel=%b fetch=%b fa=%h fiv=%b flv=%b fla=%h flw=%h LF=%b LA=%h lc=%h faeq=%b doom=%b", $time, c_k, c_pc, cy_cmp, c_redir, rsel, cy_fetch, faddr, cy_fiv, fl_v, fl_a, fl_w, eLF, eLA, lc, fa_eq, f_doom);
+        if (reset_n) $display("FT t=%0t k=%0d cpc=%h cmp=%b redir=%b rsel=%b fetch=%b fa=%h fiv=%b flv=%b fla=%h flw=%h LF=%b LA=%h lc=%h faeq=%b doom=%b", $time, c_k, c_pc, cy_cmp, c_redir, rsel, cy_fetch, faddr, cy_fiv, fl_v, fl_a, fl_w, eLFr, eLA, lc, fa_eq, f_doom);
 `endif
 `ifndef DSP56_SYN
         if ((c_cond ? {fetchT, iresT, faddrT, fa1T, c_tselT, c_tgtT, c_tp1T} : {fetchN, iresN, faddrN, fa1N, c_tselN, c_tgtN, c_tp1N})
@@ -1732,7 +1746,7 @@ module dsp56_core #(
         of_fdec = 0; of_fexit = 0; of_fdo = 0;
         if (cy_fetch) begin
             if (cy_fiv) of_fnext = ires;
-            else if (eLF && !f_doom && fa_eq) begin
+            else if (eLFr && !f_doom && fa_eq) begin   // pass 111: P110 reference
                 of_fdo = cy_cmp && c_k == K_DO && c_av[0] && c_k != K_TW;
                 if (!eLC1) begin of_fnext = eSSH; of_fdec = 1; end
                 else begin of_fnext = faddr_p1; of_fexit = 1; end
@@ -1990,7 +2004,7 @@ module dsp56_core #(
             take; c_repS = 0; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
-            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
+            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_rti = 0; nf_rlf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
             nf_faT = RESET_PC; nf_faN = RESET_PC; nf_cond = 0;
             nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
             c_tgtT = c_tgt; c_tgtN = c_tgt; c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
