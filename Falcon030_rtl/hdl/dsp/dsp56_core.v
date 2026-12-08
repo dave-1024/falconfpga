@@ -1493,7 +1493,7 @@ module dsp56_core #(
     end endtask
 
     // pass 28: next-fetch decision at the icyc_pre edge (inputs registered at the T0 edge, see plan_cycle)
-    reg nf_rti, nf_rlf;   // pass 111: RTI flag + stacked LF for the loop-end test (fdecide)
+    reg nf_rti, nf_rlf, nf_nd;   // pass 111: RTI flag + stacked LF (raw) + !f_doom for the loop-end test (fdecide)
     reg nf_fiv, nf_lf, nf_lc1, nf_do, nf_rsel, nf_cond, nf_fetchT, nf_fetchN; reg [1:0] nf_tselT, nf_tselN;
     reg [15:0] nf_sshx;   // pass 41 C (sim only)
     reg [15:0] nf_ssh, nf_jt, nf_pcl, nf_fpc, nf_la, nf_iresT, nf_iresN, nf_faT, nf_faN, nf_fa1T, nf_fa1N, nf_tgtT, nf_tgtN;
@@ -1517,7 +1517,7 @@ module dsp56_core #(
 `ifndef DSP56_SYN
             if (nf_p1x && m_fetch && !nf_fiv && m_fa1 !== (nf_cond ? nf_fa1T : nf_fa1N)) begin dbg_ill_p28 <= 1'b1; $display("P38 P1X MISMATCH t=%0t", $time); end   // (m_fa1 only used then)
 `endif
-            fd_lf = nf_rti ? nf_rlf : nf_lf;   // pass 111: two flops, one mux
+            fd_lf = nf_rti ? (nf_rlf && nf_nd) : nf_lf;   // pass 111: flops only, one mux
             fd_eq = nf_rsel ? (m_tsel == 2'd1 ? (nf_jt == nf_la) : m_tsel == 2'd2 ? (nf_pcl == nf_la) : (m_tgt == nf_la)) : (nf_fpc == nf_la);
             fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
 `ifndef DSP56_SYN
@@ -1720,11 +1720,11 @@ module dsp56_core #(
         // at LA-1 counted LA twice. The flushed fetch continues sequentially (its successor is flushed as well).
         f_doom = (c_k == K_TW) ? c_twr : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
         nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
-        nf_rti = (c_k == K_RTI); p111_ssl = SSLC(splt); nf_rlf = p111_ssl[15] && !f_doom;   // pass 111
+        nf_rti = (c_k == K_RTI); p111_ssl = SSLC(splt); nf_rlf = p111_ssl[15]; nf_nd = !f_doom;   // pass 111 (P111b: f_doom in its own flop)
 `ifndef DSP56_SYN
         eLFr = (c_k == K_RTI) ? p109_ssl[15] : eLF;   // pass 111: the P110 eLF
         if (c_k == K_RTI && (splt !== spl || p111_ssl[15] !== p109_ssl[15])) begin dbg_ill_t0 = 1'b1; $display("P111 RTILF MISMATCH t=%0t", $time); end
-        if ((nf_rti ? nf_rlf : nf_lf) !== (eLFr && !f_doom)) begin dbg_ill_t0 = 1'b1; $display("P111 NFLF MISMATCH t=%0t", $time); end
+        if ((nf_rti ? (nf_rlf && nf_nd) : nf_lf) !== (eLFr && !f_doom)) begin dbg_ill_t0 = 1'b1; $display("P111 NFLF MISMATCH t=%0t", $time); end
 `endif
 `ifndef DSP56_SYN
         nf_sshx = (cy_cmp && c_k == K_DO) ? eSSH : (c_k == K_RTS || c_k == K_RTI) ? SSH(sp - 4'd1) : SSH(sp);   // pass 41 C: exact view, checked in fdecide when used
@@ -2004,7 +2004,7 @@ module dsp56_core #(
             take; c_repS = 0; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
-            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_rti = 0; nf_rlf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
+            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_rti = 0; nf_rlf = 0; nf_nd = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
             nf_faT = RESET_PC; nf_faN = RESET_PC; nf_cond = 0;
             nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
             c_tgtT = c_tgt; c_tgtN = c_tgt; c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
