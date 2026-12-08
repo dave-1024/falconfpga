@@ -40,7 +40,7 @@ sound is on by default. EmuTOS and FreeMiNT also boot, and FreeMiNT with the Ter
 from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RAM** (off unless you
 switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
-programs such as Treasure Island Dizzy (through GameX) and Paula 2.5. The processor runs at 16 MHz
+programs such as Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. The processor runs at 16 MHz
 (the current build, FDSND, measures 16.46 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
 HDDRIVER has not been tried yet.
@@ -214,6 +214,9 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 - **GEMBENCH** and **FrontBench** both run. Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
+- **ACE Tracker 2** (New Beat's Falcon music tracker) runs on the board: it loads, takes mouse
+  clicks, and played the song "Thats a First" by Skuggemannen all the way through with sound
+  (checked on the board, 7 December 2026).
 
 ### Fixed recently
 
