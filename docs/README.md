@@ -41,7 +41,7 @@ the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
 - [../Atarist_030_wip/docs/TODO.md](../Atarist_030_wip/docs/TODO.md): ST-era open work, in order
   (historical; the ST core is retired for now).
 - Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and
-  [`../handoff/`](../handoff/). They are not a user guide.
+  [`../handoff/`](history/handoff/). They are not a user guide.
 - PMMU (done 31 Oct 2026, on the ST test bed): [PMMU_DESIGN.md](PMMU_DESIGN.md), [PMMU_TESTING.md](PMMU_TESTING.md), [PMMU_PROGRESS.md](PMMU_PROGRESS.md).
 - [../Falcon030_rtl/docs/FALCON_LESSONS.md](../Falcon030_rtl/docs/FALCON_LESSONS.md): living Falcon lessons and bugs found.
 - [FALCON_LESSONS.md](FALCON_LESSONS.md): short historical file of pad-timing lessons from the PMMU/FreeMiNT work (F70, F102-F104, F112, F116, F121).

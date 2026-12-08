@@ -1,6 +1,6 @@
 # CONTEXT: external memory for catching up after a context reset
 
-**Update this file whenever the project state changes.** Current state is in this file and the front [`README.md`](README.md). The older agent handoff at [`handoff/CONTEXT.md`](handoff/CONTEXT.md) is historic.
+**Update this file whenever the project state changes.** Current state is in this file and the front [`README.md`](README.md). The older agent handoff at [`handoff/CONTEXT.md`](docs/history/handoff/CONTEXT.md) is historic.
 
 ## Goal
 A cycle-exact 68030 (WF68K30L, Wolfgang Foerster) as a full Atari Falcon on the Tang Console 138K
@@ -13,7 +13,7 @@ is retired for now.
 - `Falcon030_rtl/`: the Falcon core. Build and flash from **main** (`gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only). Other branches are in-flight development and are not for building. Helper source (falcon2, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
 - `Atarist_030_wip/`: the ST/STE 68030 core, retired for now. Main build was `build_st_helper.tcl` (cart off, no SD debug);
   `debug_builds/` (e.g. `build_st_helper_hdn.tcl` = main + `SD_WRITE_DEBUG`), `build_legacy/` (retired scripts).
-- Docs: [`handoff/CONTEXT.md`](handoff/CONTEXT.md) (state, next steps) · `Atarist_030_wip/docs/TODO.md` (work order) ·
+- Docs: [`handoff/CONTEXT.md`](docs/history/handoff/CONTEXT.md) (state, next steps) · `Atarist_030_wip/docs/TODO.md` (work order) ·
   `Atarist_030_wip/docs/HISTORY.md` · `Atarist_030_wip/docs/FALCON_LESSONS.md` (lessons, bugs found) · `docs/TOS_COMPAT.md` (top-level `docs/`) ·
   `Atarist_030_wip/docs/BUILD.md` (switches, defaults, flash map).
 - Docs index: `docs/README.md`; Falcon build guide `Falcon030_rtl/BUILD.md`; how the core got here `docs/FALCON_HISTORY.md`;
@@ -88,7 +88,7 @@ The 68030 PMMU is done. FreeMiNT with memory protection + XaAES 1.7.0 + TeraDesk
 image; desktop menus work after F121. Flash 0 holds **f121a**: clk_cpu030 20.19 / clk32 34.21 MHz, 45636 LUT + 5317 ALU.
 Rule: timing_pairs must pass before any board load. Next: 64 MHz SDRAM / TT-RAM speedup on branch `sdram64`
 (based on d270586; rebase onto main first, see `docs/sdram64/REBASE_NOTE.md` on that branch).
-Details: [`handoff/CONTEXT.md`](handoff/CONTEXT.md); fixes: [`docs/BUGS.md`](docs/BUGS.md).
+Details: [`handoff/CONTEXT.md`](docs/history/handoff/CONTEXT.md); fixes: [`docs/BUGS.md`](docs/BUGS.md).
 
 ## Still-true background (from the Sept 2026 file)
 - SOM DDR3 faults (see `docs/FALCON_HISTORY.md` and `reference/Hybrid030/AE350_ERRATA.md`): 64-bit

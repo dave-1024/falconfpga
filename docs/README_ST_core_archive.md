@@ -440,7 +440,7 @@ the header in each file wins.
 | [`Atarist_030_wip/`](../Atarist_030_wip/) | ST(E) core with the 68030 via a TF534-style bridge. **Retired for now** (left untouched). If the Falcon needs another module from it, that module is copied into `Falcon030_rtl/`. Status in its [README](../Atarist_030_wip/README.md). |
 | [`docs/`](.) | Project-wide docs ([index](README.md)), images, and [`history/`](history/README.md) (old workflow files, handovers, patches, investigations). |
 | [`reference/`](../reference/) | Older trees kept for comparison: `rigsdram/`, `misterynano_tc138k/`, `Hybrid030/` ([what each is for](../reference/README.md)). |
-| [`handoff/`](../handoff/) | Current engineering state and next steps ([`handoff/CONTEXT.md`](../handoff/CONTEXT.md)). |
+| [`handoff/`](history/handoff/) | Current engineering state and next steps ([`handoff/CONTEXT.md`](history/handoff/CONTEXT.md)). |
 | [`tools/`](../tools/) | Small board scripts (helper console `hc.sh`, uploader `up2.py`). |
 | `CONTEXT.md` | Short briefing used to catch up after a break. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |

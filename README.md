@@ -425,7 +425,7 @@ ST/STE front page is kept as a record: [ST core front page (archive)](docs/READM
 | [`Atarist_030_wip/`](Atarist_030_wip/) | The ST/STE 68030 core. **Retired for now.** Status in its [README](Atarist_030_wip/README.md). Old front page: [archive](docs/README_ST_core_archive.md). |
 | [`docs/`](docs/) | Project-wide docs ([index](docs/README.md)), images, [history](docs/FALCON_HISTORY.md), and the [ST front-page archive](docs/README_ST_core_archive.md). |
 | [`reference/`](reference/) | Older trees kept for comparison ([what each is for](reference/README.md)). |
-| [`handoff/`](handoff/) | Engineering notes. |
+| [`handoff/`](docs/history/handoff/) | Engineering notes. |
 | [`tools/`](tools/) | Small board scripts. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |
 
