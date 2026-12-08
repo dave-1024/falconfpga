@@ -4,6 +4,8 @@
 
 # TODO (in priority order)
 
+> Branch names in this file (`warm-reset`, `sd-write`, `sdram64`, `f65-handoff`, `fix1-write-handoff` and others) were deleted on 9 Nov 2026 or earlier; see [BRANCH_ARCHIVE.md](BRANCH_ARCHIVE.md) and [SDRAM64_NOTES.md](SDRAM64_NOTES.md). `docs/RESET_PATHS.md` existed only on the deleted `warm-reset` branch and was never copied to main.
+
 ## Status 18 Nov 2026
 main = speed + F163 (`fb91331`). Board: F163 in flash (clk_cpu030 Fmax 17.196 MHz, 46553 LUT + 5462 ALU; Gowin
 V1.9.12.03). LOOPTEST TT I-cache 1960784 (F161/F162 1739130), ST-RAM 325203 (was 216684), Linux BogoMIPS 2.94 (F162

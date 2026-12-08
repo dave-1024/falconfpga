@@ -2,7 +2,7 @@
 
 > **History note (Nov 2026).** Much of this file records the first bring-up (`helper_fw/mailbox/`, `helper_mailbox.bin`, "FPGA-Companion not ported yet"). That is out of date: main now uses the AE350 FPGA-Companion port, `helper_fw/companion/` -> `helper_companion.bin` at 0x600000. `helper_fw/` was removed on 30 Nov 2026 (git history has it). The current Falcon helper is `Falcon030_rtl/helper/` (falcon3+usbh7); build and flash it with [`Falcon030_rtl/BUILD.md`](../../Falcon030_rtl/BUILD.md) on `main`. For the retired ST core, the old step-by-step is [`docs/history/HOWTO_BUILD_ST_retired.md`](../../docs/history/HOWTO_BUILD_ST_retired.md) and [BUILD.md](BUILD.md); read the rest here as history.
 
-> **URGENT / REQUIRED (TODO, wanted, not optional): WF68K30L bus request handoff rework** so the next bus cycle
+> **(Historical: this item was DONE on 16 Oct 2026 by F65 and CPU rework phase 2, see HISTORY.md.) URGENT / REQUIRED (TODO, wanted, not optional): WF68K30L bus request handoff rework** so the next bus cycle
 > starts straight after S5 like a real 68030 (cycle-correct; also a speedup).
 > - Today a new transfer costs 2 extra clocks: DATA_C1C4 -> IDLE -> START_CYCLE (wf68k30L_bus_interface.vhd:530-568,
 >   back to IDLE at :565-566). Requests are masked while BUS_BSY (wf68k30L_top.vhd:744-764). DATA_RDY is strobed on the

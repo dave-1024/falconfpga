@@ -101,7 +101,7 @@ display 90%. The `subq.l #1,Dn; bcc` loop is now 8 clocks, as in MC68030UM Secti
 Board build: **F157x** (`3ff7c63`): clk_cpu030 Fmax 22.079 MHz, 46633 LUT + 5464 ALU, Gowin V1.9.12.03. EmuTOS 1.4
 GEM with icons and working clicks; LOOPTEST TT-RAM I+D 1428571 loops/s (same as F156); Linux to BusyBox, 2.13 BogoMIPS;
 GEMBench 4.03 (EmuTOS, ST Medium) Display 73% / CPU 198% / Average 107%. Phase A (F157a 2-clock MOVEQ/MOVEA/CMP/TST)
-is off pending a fix (it emptied the desktop and broke clicks). What each F157 change does and fixes: front
+is off pending a fix (it emptied the desktop and broke clicks). What each F157 change does and fixes:
 [ST front-page archive](../docs/README_ST_core_archive.md#what-works-now-9-nov-2026) and [`docs/BUGS.md`](../docs/BUGS.md).
 
 Known issues / next (order of work in [docs/TODO.md](docs/TODO.md)): Phase A first, then the BogoMIPS /
@@ -144,7 +144,7 @@ Known issues (order of work in [docs/TODO.md](docs/TODO.md)):
 - Placement sensitivity: always run timing_pairs before loading a build on the board.
 
 Next: the **64 MHz SDRAM / TT-RAM speedup** on branch `sdram64` (started from d270586; it must be rebased onto main,
-which has the F110 `sdram.v` fix, before work goes on; see `docs/sdram64/` on that branch).
+which has the F110 `sdram.v` fix, before work goes on; the branch was deleted on 9 Nov 2026; see [docs/SDRAM64_NOTES.md](docs/SDRAM64_NOTES.md)).
 
 Fixes since 24 Oct 2026, in plain English: [../docs/BUGS.md](../docs/BUGS.md). Full history: [docs/HISTORY.md](docs/HISTORY.md).
 
