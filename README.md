@@ -288,6 +288,10 @@ short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
+- **More demos for a standard Falcon.** Once Sonolumineszenz runs all the way through, the next
+  demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
+  the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost Blubb** (Lazer) and the
+  Doom-style game **BadMooD**. Each will be compared with the Hatari emulator.
 
 **Parked:** analogue (headphone / line) output, and 48 kHz conversion into HDMI. Sound is HDMI
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
