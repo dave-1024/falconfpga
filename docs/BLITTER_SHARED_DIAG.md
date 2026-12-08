@@ -1,3 +1,5 @@
+> **Historical (ST core, 22 Oct 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../README.md).
+
 # Blitter shared-mode hang diagnosis (worktree /workspace/wt_blit, branch blitfix-shared off movem-path 0e8a2dc)
 - netlist: /workspace/blsim/wf030_e0e6.vg (fresh wf030_syn.tcl of e0e6d5b core)
 - test ROM: sim/st/prog_blt.s (BLTTEST test 4 replica, code in ST-RAM $4000, CACR/SR/MFPT via ASFLAGS --defsym); run_bus.sh gained $ASFLAGS

@@ -12,14 +12,20 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (7 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
-the core and running real software**, and it is in main (build **DSP46**). It is our own design, written from
+**Where it stands (8 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
+the core and running real software**, and it is in main. The current build is **FDSND** (the DSP46
+build plus the floppy drive sound). The DSP is our own design, written from
 scratch for this project, and its multiplier uses two of the FPGA's built-in DSP blocks. It passes our own DSP self-test, runs our
 DSP sound-DMA test, and runs real software that uses it: the 3K Fish demo by Steven Tattersall /
 Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black);
 a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
 The DSP is still new, and **we are testing demanding demos that push the system** while we keep
-tracking down remaining bugs. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+tracking down remaining bugs; the demo now being chased is Sonolumineszenz (see below). The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+
+**New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
+each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
+Settings > **Floppy sound**). It is off after power-on. Requested by **Łukasz Jokiel**.
+
 The rest, as before: TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
 and HDMI video work. The **left** USB socket is a new full-speed USB host with hub support (written
 by **laoo**): it takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads.
@@ -34,17 +40,17 @@ sound is on by default. EmuTOS and FreeMiNT also boot, and FreeMiNT with the Ter
 from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RAM** (off unless you
 switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
-programs such as Treasure Island Dizzy (through GameX) and Paula 2.5. The processor runs at 16 MHz
-(the current DSP build measures 16.30 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
+programs such as Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. The processor runs at 16 MHz
+(the current build, FDSND, measures 16.46 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
 HDDRIVER has not been tried yet.
 
-**[Download a ready-to-flash build](falcon_built/)** — the DSP46 bitstream (USB host and DSP), the falcon3+usbh7 helper, a
+**[Download a ready-to-flash build](falcon_built/)** — the FDSND bitstream (floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
 [USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
-image. This ready-made zip is built from main of 7 December 2026, so it includes the DSP, the USB host,
-the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
+image. This ready-made zip is built from main of 8 December 2026, so it includes the floppy drive sound,
+the DSP, the USB host, the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
 together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends about 1 MB
 below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)).
@@ -110,7 +116,7 @@ desktop, booted from a hard-disk image on the IDE port, with memory protection o
 
 FrontBench's result screen at the end of a full run: **1963 Frames / 1963 lastcount**. Taken from
 the HDMI output on 2 December 2026, on the YM1 build (YM2149 sound over HDMI; that sound path is
-still in later builds, including SCSI1b).
+still in later builds, up to the current FDSND).
 
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
@@ -119,7 +125,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 
 ## What works now
 
-- **The DSP (DSP56001).** In main from 7 Dec 2026 (current build **DSP46**). This is our own design,
+- **The DSP (DSP56001).** In main from 7 Dec 2026 (in the current build, **FDSND**). This is our own design,
   written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
   core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
   built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
@@ -198,12 +204,19 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   **HDMI sound** (the default, `var A=1`) or **Off** (`var A=0`: the picture is sent as a plain
   DVI stream, with no sound). See the note at the top if your screen has no picture. Analogue
   sound from the headphone socket is parked for now; sound is HDMI only.
+- **Floppy drive sound.** The floppy drive makes a short click in the HDMI sound each time its
+  head steps, like a real drive. It can be switched on or off in the on-screen menu (F12,
+  Settings > **Floppy sound**: On/Off). It is off after power-on. Checked on the board, 8 December
+  2026. Requested by **Łukasz Jokiel**.
 - **14 MB** of the Falcon's main memory (ST-RAM). The processor's instruction and data caches are
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
 - **GEMBENCH** and **FrontBench** both run. Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
+- **ACE Tracker 2** (New Beat's Falcon music tracker) runs on the board: it loads, takes mouse
+  clicks, and played the song "Thats a First" by Skuggemannen all the way through with sound
+  (checked on the board, 7 December 2026).
 
 ### Fixed recently
 
@@ -243,10 +256,16 @@ short run only.
 - **DSP bug-hunting.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
   DSP-mixed music, and Binliner's plasma effect, but it is not finished. We are now **testing
   demanding demos that push the system**, on the board and in simulation, and comparing them with
-  Hatari. The demos and their source code are by Steven Tattersall (Avena). Also open: a DSP tone
+  Hatari. The demos and their source code are by Steven Tattersall (Avena). The demo now being
+  chased is **Sonolumineszenz** (Avena). On the board it loads, plays its music and shows the
+  first 3D landscape scene, but the picture then stops on that scene while the music carries on
+  (Hatari moves on). A full replay of the DSP's work through that scene matched Hatari exactly, so
+  the DSP itself looks right there, and we are now looking at how the 68030 and the DSP talk to
+  each other. Also open: a DSP tone
   that kept playing after our test program had ended (we do not yet know whether the test or the
-  core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). The USB keyboard and mouse have
-  not yet been tried on this DSP build.
+  core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). ACE Tracker 2 (a Falcon music
+  tracker) took mouse clicks on the board and played a song (checked 7 December); a USB keyboard
+  has not yet been re-checked on this DSP build. Next demo queued after Sonolumineszenz: **hmmm**.
 - **A real 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture.
   They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
   Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
@@ -270,9 +289,10 @@ short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-
-**To do:** floppy drive sounds, a short click in the HDMI sound each time the floppy drive head
-steps, with an F12 menu option to switch it on or off. Requested by **Łukasz Jokiel**.
+- **More demos for a standard Falcon.** Once Sonolumineszenz runs all the way through, the next
+  demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
+  the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost Blubb** (Lazer) and the
+  Doom-style game **BadMooD**. Each will be compared with the Hatari emulator.
 
 **Parked:** analogue (headphone / line) output, and 48 kHz conversion into HDMI. Sound is HDMI
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
@@ -324,7 +344,13 @@ cd falconfpga
 
 Then follow that guide. Never use a bulk erase, and never reflash the board's BL616 USB chip.
 
-The ST/STE core in `Atarist_030_wip/` is retired for now. Its old front page is the
+A build takes a while: often around 15 to 40 minutes, and sometimes longer. The timing margins
+are tight, so whether the timing is met can depend on how the tools place the design on the chip
+for that build. The same source can meet its timing on one placement and miss it on another.
+If the timing check fails, do not flash that build.
+
+The ST/STE core in `Atarist_030_wip/` is retired for now. It, the older reference trees and the
+history notes are kept in one zip in [`Historic_retired_workbench/`](Historic_retired_workbench/README.md). Its old front page is the
 [archive](docs/README_ST_core_archive.md).
 
 ## Glossary
@@ -353,7 +379,7 @@ bench is built from, and they deserve full credit for that work. Licences stay
 in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 
 - **Wolfgang Foerster** (Inventronik): wf68k30L, the 68030 core this project started from
-- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him. See the credits at the top of `Atarist_030_wip/README.md`.
+- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him. See the credits at the top of `Atarist_030_wip/README.md` (in the archive).
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
@@ -370,7 +396,7 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder
 - **The EmuTOS developers**: the optional GPL TOS image
 - **The Hatari developers**: the hybrid debug method (state saves and disassembly)
-- The IDE register model follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (the earlier
+- The IDE register model follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (in the archive; the earlier
   hybrid Falcon), cross-checked against Hatari and EmuTOS
 - The SCSI port was checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c` (register-level
   behaviour; nothing was copied from those files)
@@ -403,10 +429,9 @@ ST/STE front page is kept as a record: [ST core front page (archive)](docs/READM
 |---|---|
 | [`Falcon030_rtl/`](Falcon030_rtl/) | The Falcon core. See its [README](Falcon030_rtl/README.md) and [BUILD.md](Falcon030_rtl/BUILD.md). |
 | [`falcon_built/`](falcon_built/) | A [ready-to-flash build](falcon_built/) of the core, helper and a known-working config, with flashing and SD card instructions. |
-| [`Atarist_030_wip/`](Atarist_030_wip/) | The ST/STE 68030 core. **Retired for now.** Status in its [README](Atarist_030_wip/README.md). Old front page: [archive](docs/README_ST_core_archive.md). |
+| [`Historic_retired_workbench/`](Historic_retired_workbench/) | **Retired, kept for the record** (one zip and a short [README](Historic_retired_workbench/README.md)): the ST/STE 68030 core (`Atarist_030_wip/`), the older reference trees (`reference/`) and the history notes (`docs/history/`). Old ST front page: [archive](docs/README_ST_core_archive.md). |
 | [`docs/`](docs/) | Project-wide docs ([index](docs/README.md)), images, [history](docs/FALCON_HISTORY.md), and the [ST front-page archive](docs/README_ST_core_archive.md). |
-| [`reference/`](reference/) | Older trees kept for comparison ([what each is for](reference/README.md)). |
-| [`handoff/`](handoff/) | Engineering notes. |
+| [`CONTEXT.md`](CONTEXT.md) | The project's current state, for people and tools picking the work up. Older engineering notes are in the archive above. |
 | [`tools/`](tools/) | Small board scripts. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |
 

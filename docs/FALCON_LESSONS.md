@@ -1,7 +1,7 @@
 > **Historical (ST-era PMMU/FreeMiNT work, late October 2026).** This short file is only the
 > pad-timing and placement lessons from that work. The living lessons and bug list for the Falcon
 > core is [`Falcon030_rtl/docs/FALCON_LESSONS.md`](../Falcon030_rtl/docs/FALCON_LESSONS.md). The
-> original ST-era lessons file is [`Atarist_030_wip/docs/FALCON_LESSONS.md`](../Atarist_030_wip/docs/FALCON_LESSONS.md).
+> original ST-era lessons file is `Atarist_030_wip/docs/FALCON_LESSONS.md` (in the archive zip in `Historic_retired_workbench/`).
 
 ## Untimed SDRAM/flash pads: a different failure on every build (branch pmmu, F102-F104, 30 Oct 2026)
 **Symptom:** the same MiNT image failed in a new way after each rebuild, while every build passed timing: an XaAES MEMORY VIOLATION,

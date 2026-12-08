@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 7 December 2026. Build: **DSP46**, in main.*
+*Status as of 8 December 2026. Build: **FDSND** (the DSP46 build plus the optional floppy drive sound), in main. The DSP itself is unchanged since DSP46 (7 December); the numbers and test results below were measured on DSP46, and the FDSND build meets timing too (clk_cpu030 16.46 MHz, bitstream ends at `0x4FBC00`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -39,7 +39,7 @@ The open list is at the end of this page.
 The build script (`build_falcon.tcl`) now builds the DSP in. `FALCON_DSP=0` in the environment
 builds the Falcon without it. A build with the DSP uses `place_option 1` and a placement
 constraint that gives the DSP its own area of the chip (`hdl/dsp/dsp_region.cst`, rows 26 to 100,
-columns 106 to 178). Without that area the design did not route. The build is still done with
+columns 106 to 178). Without that area the design did not route. (Note, 8 December 2026: that box overlaps the 68030's own area, so the tools silently drop it. The placement is being corrected (David approved the fix on 8 December): a new box, rows 2 to 62 and columns 2 to 80, is in progress on a local branch and has not reached main; this page describes main as it is today.) The build is still done with
 Gowin V1.9.12.03 only; see [BUILD.md](../BUILD.md).
 
 Build numbers for DSP46 (Gowin V1.9.12.03, all clocks meet timing including hold):
@@ -92,8 +92,9 @@ helper, on 7 December 2026.
   (set to an RGB monitor at the time) it appears letterboxed on HDMI, with bars above and below
   the picture. That is a screen-mode issue we are still looking into, not the DSP. The LAND part of the same preview also starts and sits on its text screen, as in Hatari.
 
-Not tried yet on this build: a USB keyboard and mouse. The USB host is the same as in the earlier USB1 build
-(and the helper starts its USB stack), but no keyboard or mouse was plugged in during the DSP tests.
+**ACE Tracker 2** (a Falcon music tracker) also runs on the board: it takes mouse clicks and played a song all the way through (checked 7 December 2026).
+
+Not re-checked yet on this build: a USB keyboard, hubs and gamepads. The USB host is the same as in the 6 December 2026 build that came before the DSP (and the helper starts its USB stack), but no keyboard was plugged in during the DSP tests.
 
 ## What is being worked on now: testing demos that push the system
 
@@ -105,8 +106,13 @@ it possible to see what they ask the DSP to do:
 Maggie 26's missing 3D picture was the first of these and is now fixed. We are continuing to run
 demanding demos, and to compare the DSP against Hatari, to find whatever is still wrong.
 
-- **Sonolumineszenz** and others have not been run on the board yet. The first attempt at a disk image of
-  Sonolumineszenz did not start in Hatari either, so it needs more setting up.
+- **Sonolumineszenz** (Avena) is the demo now being chased. It has been run on the board: it loads,
+  plays its music and shows the first 3D landscape scene, but the picture then stops on that scene
+  while the music carries on. In Hatari the demo moves on from that scene. To find out whether the
+  DSP was at fault, we replayed the DSP's work through that scene and compared it with Hatari:
+  519,559 DSP operations matched Hatari exactly (checked 8 December 2026). So the DSP itself looks
+  right there, and we are now looking at how the 68030 and the DSP talk to each other.
+- **hmmm** (Avena) is queued next. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
 ## Known problems

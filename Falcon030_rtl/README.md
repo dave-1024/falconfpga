@@ -2,7 +2,7 @@
 
 RTL for the **Atari Falcon030** core on a Sipeed Tang Console 138K. This folder is self-contained: the WF68K30L
 CPU, reused ST peripherals, board support, helper HDL, and a copy of the helper firmware source all live here.
-The ST core in [`Atarist_030_wip/`](../Atarist_030_wip/) is retired for now and is left untouched; if something
+The ST core in `Atarist_030_wip/` is retired for now and is left untouched, and now sits in the archive zip in [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); if something
 else is needed from it later, the module is copied in.
 
 Build and flash from **main**. Project overview and credits: the root [`README.md`](../README.md).
@@ -13,7 +13,33 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Status (8 Dec 2026): FDSND, the current build
+
+Main builds **FDSND**: the DSP46 build (below) plus the optional **floppy drive sound** (BLI-70, suggested by
+Łukasz Jokiel). The floppy drive makes a short click in the HDMI sound each time its head steps. It is switched
+on in the F12 menu (Settings > **Floppy sound**: On/Off, helper option `E`) and is off after power-on. The click is a
+10 ms, 250 Hz square wave mixed into the HDMI audio (`hdl/misc/floppy_click.v`). On the board (8 Dec) the clicks were
+heard with the option on, with silence when it was off.
+Gowin V1.9.12.03: timing met on every clock, clk_cpu030 **16.46 MHz** (16 MHz floor). The bitstream is
+`falcon_FDSND.fs`, md5 `31dacbd3f4693c90a58f9e2b2c259ab9`, and ends at `0x4FBC00` (about 1 MB below the helper at
+`0x600000`). The helper is unchanged: **falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`. The ready-to-flash zip in
+[`../falcon_built/`](../falcon_built/) holds exactly this pair, and it is the only prebuilt download kept in the
+repository (earlier zips are gone; the DSP-free USB1 one was removed on 8 Dec 2026; a DSP-free core can still be built
+from main with `FALCON_DSP=0`).
+
+Also checked on the board: **ACE Tracker 2** (New Beat's Falcon tracker) loads, takes mouse clicks and played a song
+all the way through with sound (7 Dec). **Sonolumineszenz** (Avena) is the demo now being chased: it loads, plays its
+music and shows the first 3D landscape scene, then the picture stops while the music carries on (Hatari moves on). A
+replay of the DSP's work through that scene matched Hatari exactly (519,559 operations), so the suspicion has moved to
+how the 68030 and the DSP talk to each other. Next demo queued after it: **hmmm**. See [docs/DSP.md](docs/DSP.md).
+
+**DSP placement area (note, 8 Dec 2026).** The DSP placement box in `hdl/dsp/dsp_region.cst` (R26-100 C106-178) sits on
+top of the 68030, so the tools could not honour it and quietly dropped it. The placement is being corrected (David approved the fix on 8 Dec): a new box (R2-62 C2-80) is in progress on a local
+branch and has not reached main yet, so the description in this file and in [BUILD.md](BUILD.md) still shows the old one.
+
 ## Status (7 Dec 2026): the DSP is in main (DSP46)
+
+*This was the status of the DSP46 build, which FDSND (above) extends; the numbers below are DSP46's.*
 
 Main now has the **DSP56001** (the Falcon's DSP), build **DSP46**, together with the USB host below.
 It is our own design, written from scratch for this project from the Motorola manuals, not a port
@@ -28,13 +54,13 @@ without hanging, a tone from the DSP is heard on the HDMI sound, Steven Tattersa
 plays music** on the board, and **Binliner's DSP plasma effect** runs. The bitstream ends at `0x4F7D00`,
 about 1 MB below the `0x600000` limit (the helper firmware). **Still being worked on:** we are testing demanding demos that
 push the system, and DSP bug-hunting continues. A DSP tone kept playing after our test ended. Some
-Some VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into).
-The USB keyboard and mouse have not been tried on this build yet. Everything about the DSP is on the page
+VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into).
+On this DSP build, mouse clicks worked in ACE Tracker 2 (checked 7 Dec); a USB keyboard, hubs and gamepads have not been re-checked on it yet. Everything about the DSP is on the page
 [docs/DSP.md](docs/DSP.md).
 
 ## Status (6 Dec 2026)
 
-Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting then: `place_option 3` in `build_falcon.tcl` (now only used with `FALCON_DSP=0`; the default DSP build uses `place_option 1`) (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; this was build USB1 (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`); the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) now holds the DSP46 build, which has the same USB host. User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
+Main now has laoo's **full-speed USB host with hub support** (PR 28): the **left** USB-A socket takes low- and full-speed keyboards, mice and gamepads, directly or through hubs; the **right** socket keeps the old low-speed host. The host engine is in `hdl/usbh/` and the USB stack (TinyUSB, MIT) is in the helper, which now identifies itself as `falcon3+usbh7`; the core and the helper must be updated together. Build setting then: `place_option 3` in `build_falcon.tcl` (now only used with `FALCON_DSP=0`; the default DSP build uses `place_option 1`) (Gowin V1.9.12.03: clk_cpu030 Fmax **16.65 MHz**, `timing_pairs` rc=0, TNS=0; `place_option 0` gave 15.15 MHz on this tool version and misses the 16 MHz floor). Booted on the board with the usbh7 helper; this was build USB1 (bitstream md5 `dd6f2f60ab2896211ced778512615dfc`); the ready-to-flash zip in [`../falcon_built/`](../falcon_built/) was the USB1 core then, and now holds the current FDSND build, which has the same USB host (the USB1 zip itself was removed on 8 Dec 2026). User guide: [docs/USB.md](docs/USB.md); design and tests: [docs/USB_HOST.md](docs/USB_HOST.md).
 
 Main now includes the optional, **experimental 16 MB TT-RAM** (falcon `c4fd38b`, core build **TT8c**),
 off by default: switch it on with F12 > Settings > TT-RAM (exp) and restart. User notes:
@@ -55,7 +81,7 @@ a nine-mode test program, Llamazap), not flashed. The shrink-to-fit change (falc
 
 ## Status (3 Dec 2026)
 
-Flash 0 holds **SCSI1b** (falcon `ce60a66`, 3 Dec 2026): IDE1 plus the Falcon SCSI-2 port
+Flash 0 then held **SCSI1b** (falcon `ce60a66`, 3 Dec 2026; the board has moved on since, see the status at the top): IDE1 plus the Falcon SCSI-2 port
 (an NCR 5380 reached through the floppy DMA chip, `hdl/peri/falcon_scsi.v`). Up to seven
 disk images, SCSI IDs 0-6 (the Falcon itself is ID 7). INQUIRY vendor/product/revision
 come from `falcon.ini` (`scsi0_vendor=` and friends). The register-level behaviour was
@@ -64,7 +90,7 @@ bus-errors, as on a real Falcon. EmuTOS 1.4 UK, with SCSI ID 0 (`/sd/scsi0_48m.i
 IDE0 both mounted, listed D: next to C:, read README.TXT, and copied a file from C: to D:
 (byte-exact when read back from the image; still there after a cold boot from flash).
 TOS 4.04 boots with SCSI present; HDX / HDDRIVER has not been tried yet. User guides:
-[docs/IDE.md](docs/IDE.md), [docs/SCSI.md](docs/SCSI.md). The helper in flash is
+[docs/IDE.md](docs/IDE.md), [docs/SCSI.md](docs/SCSI.md). The helper in flash then was
 **falcon3** (it identifies itself as `falcon3, Dec  3 2026 07:14:22`): `mount scsi0`..`scsi6`,
 `eject`, `scsi`, plus falcon2's IDE mount, `mount tos` and `zfill`. Written 3 Dec 2026,
 07:53-07:56 UK with op 53 (start `0x000000`, end `0x049EB00`, `< 0x500000`, no bulk erase),
@@ -148,7 +174,7 @@ unchanged (the simulation regression and the speed run are identical to before).
 `main` makes exactly this bitstream. Previous flash 0 was AX2b (`84f068f`, md5 `85de0bc4...`).
 
 FrontBench on F1b (RGB mode, full run, DDR3 frame buffer): first pass lastcount **1956**, end-of-run
-screen **1945 Frames / 1945 lastcount** (`docs/img/frontbench_result_F1b.png` on the front page);
+screen **1945 Frames / 1945 lastcount** (`docs/img/frontbench_result_F1b.png`, shown in [docs/FALCON_HISTORY.md](../docs/FALCON_HISTORY.md); the front page shows the later YM1 run, `frontbench_result_YM1.png`);
 S8f scored 1954 on the same test.
 
 **Done in F1b**
@@ -187,8 +213,7 @@ S8f scored 1954 on the same test.
 - Done (1-2 Dec 2026): the other Falcon screen modes through DDR3 and the SDRAM line-fetch port: 8-word bursts into a
   2-bank line buffer with the next line prefetched (about 10 MB/s to over 35 MB/s). A waiting CPU request goes
   ahead of any screen burst that has not started, and a burst in progress stops at the next word for it; CPU cycle
-  counts are identical. All standard RGB and VGA modes work (M1f, still in SCSI1b). Open: overscan and custom resolutions
-  (register-driven geometry, still on the list).
+  counts are identical. All standard RGB and VGA modes work (M1f, still in SCSI1b). Overscan and custom resolutions were still open then; they are done now (register-driven picture placement, in main).
 - Done (YM1): YM2149 sound over HDMI with a Sound out Off / HDMI switch (`var A`, F12 Settings).
 - Done (DMA1b): Falcon DMA sound and the sound crossbar (`falcon_dmasnd.v`), mixed with the YM into HDMI,
   at the Falcon rates 49170 / 24585 / 12292 Hz; YM sample playback also checked on the board.
@@ -321,7 +346,8 @@ ground to ground) with no RS-232 level-shifter chip, such as a MAX232, which wou
 
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`),
 falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26), falcon2 (IDE image
-mount, `mount tos`, `zfill`) and **falcon3** (SCSI image mount, IDs 0-6) are in flash.
+mount, `mount tos`, `zfill`) and falcon3 (SCSI image mount, IDs 0-6) came first. The current helper is
+**falcon3+usbh7** (6 Dec 2026), which keeps all of those and adds the USB host stack; FDSND uses the same helper.
 The F12 menu's Reset option still does not work.
 
 ## Known issues
@@ -346,7 +372,7 @@ fills the whole block.
 
 Video caveats still open: a few leftover pixels can appear on HDMI line 0, above the Falcon picture (cosmetic, also
 present on the old block-RAM buffer); the picture size and position still come from the standard mode list rather
-than from every Videl timing register, so overscan and custom resolutions are not done (still on the list); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
+than from every Videl timing register (true when this was written, 2 Dec 2026; overscan and custom resolutions have been done since, see "Register-driven picture geometry" under Planned); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
 work (M1f, 2 Dec 2026; see [docs/screen_modes_plan.md](docs/screen_modes_plan.md)). The HDMI frame buffer in
 RGB-monitor mode lives in DDR3 (first flashed in F1b, 1 Dec 2026), and the 18-bit palette and RGB565 true colour
 reach HDMI unrounded. Writes use the 2-dummy-beat workaround for lane 4; reads are 64-beat bursts. BSRAM use fell

@@ -1,3 +1,7 @@
+> **Historical (ST core, 22 Oct 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../../README.md).
+
+> **Update (later in October 2026):** this audit was written before the PMMU existed. The PMMU was finished and merged on 31 Oct 2026, so the "no PMMU / CIOUT" rows are out of date (see [`../PMMU_DESIGN.md`](../PMMU_DESIGN.md)). Burst fill (CBREQ/CBACK) was not implemented.
+
 # 68030 cache audit: WF68K30L I/D cache vs MC68030 User's Manual
 
 Read-only audit, 2026-10-22, branch `tt-ram` (after C10 71624aa). Nothing was built, flashed or committed.

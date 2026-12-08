@@ -1,13 +1,16 @@
 # Lessons for the Falcon core
 
-This is a copy of [`Atarist_030_wip/docs/FALCON_LESSONS.md`](../../Atarist_030_wip/docs/FALCON_LESSONS.md),
-updated with findings from the Falcon core. The original is left in place.
-The ST-era "Bugs found" list below is unchanged: it is the record of 68030 core bugs found
-on the ST test bed, each with symptom, cause, fix and commit. New Falcon-era items are in
-[Bugs found (Falcon core)](#bugs-found-falcon-core).
+This is the living lessons file. It started as a copy of the ST-era `Atarist_030_wip/docs/FALCON_LESSONS.md`,
+which is unchanged and now sits in the archive zip in [`Historic_retired_workbench/`](../../Historic_retired_workbench/README.md)
+(`Atarist_030_wip/` and `docs/history/` below mean paths inside that zip). The ST-era "Bugs found" list below is the record of
+68030 core bugs found on the ST test bed, each with symptom, cause, fix and commit. Falcon-era items are in
+[Bugs found (Falcon core)](#bugs-found-falcon-core). Which lessons were actually used in later work is in
+[Lessons that were used later](#lessons-that-were-used-later). Last updated 8 Dec 2026.
+
+*This is a dated engineering log. Each entry is true as of its date; where a later entry fixes or replaces an earlier one, the later entry wins. Build names such as C5, S8f or B3 are old test builds, not the current one (the current ready-to-flash build is FDSND, 8 Dec 2026).*
 
 What we learned on the 030 ST core (Atarist_030_wip, Tang Console 138K, AE350 helper) and want to keep
-doing from day one on a Falcon core. Background: `../BUILD.md`, `docs/history/investigations/float_panic/FLOAT_PANIC.md`, `docs/history/investigations/float_panic/BLITTER_REVIEW.md`.
+doing from day one on a Falcon core. Background: `../BUILD.md`, `docs/history/investigations/float_panic/FLOAT_PANIC.md`, `docs/history/investigations/float_panic/BLITTER_REVIEW.md` (the last two in the archive).
 
 ## Build and switches
 1. **Make every major path a compile-time switch.** CPU type (`ST_CPU_68000` vs 030), bridge, `BRIDGE_EARLY_AS`,
@@ -40,7 +43,7 @@ doing from day one on a Falcon core. Background: `../BUILD.md`, `docs/history/in
     Our core put `$FFFF` in D0 after `move.w $FFFA40,d0`. Falcon software probes a lot of addresses, so fix this before reusing the core.
 11. **Match Hatari exactly before comparing.** Same machine type (`_MCH`, ST vs STE vs Falcon), `_SND`, TOS version,
     RAM size, cartridge image and resolution. STE vs ST changes software paths. Note that Hatari forces EmuTOS 192 to a 68000.
-12. **Cross-check differences in a differential harness first.** Musashi vs the RTL bench (`docs/history/investigations/float_panic/diff/`) cleared the
+12. **Cross-check differences in a differential harness first.** Musashi vs the RTL bench (`docs/history/investigations/float_panic/diff/`, in the archive) cleared the
     CPU in a few hours. Then move to the board-only differences (DMA, blitter, helper, IRQ sources).
 13. **Bus arbitration must be cycle-correct.** Blitter HOG/BUSY, BR/BG/BGACK through the 030 bridge, and floppy DMA must
     never own the bus together. The Falcon adds more masters (DSP, sound DMA, VIDEL), so plan arbitration and tags in from the start.
@@ -52,6 +55,25 @@ doing from day one on a Falcon core. Background: `../BUILD.md`, `docs/history/in
     names, what's next) and keep the bitstreams in `~/fpga_bitstreams`, so work can pick up cold. Always end on the fallback `.fs`.
 16. **Run the rollback on the same procedure before blaming a build.** A failure that the known-good bitstream shows too is the setup, not the change (the missing `c` of 16 Oct 2026).
 17. **Keep credits.** Keep the original authors' headers and `LICENSE-NOTES.md` up to date as cores are borrowed (WF68K30L, fx68k, FX blitter, MiSTeryNano).
+
+## Lessons that were used later
+
+This answers "which of the lessons above did later work actually apply?". Each row names the lesson, where it was used afterwards, and
+where the evidence is. Only uses that can be found in a file, a commit or the project notes are listed. Lessons not listed here have not
+been checked against later work, so no use is claimed for them. Numbers are the numbered lessons above.
+
+| Lesson | Used in | Evidence |
+|---|---|---|
+| 1. Make major paths compile-time switches | The DSP is a switch (`FALCON_DSP=0` builds without it, `FALCON_PLACE_OPT` picks the placement). The on-screen debug panel is a switch (`DBG_HUD` in `falcon_soc.v`, off in release builds), so a diagnostic build and a release build come from the same source. The host-wait fix has a sim switch (`-DBLI67_NO_HWAIT`) for before/after runs. | `build_falcon.tcl`; `falcon_soc.v` (DBG_HUD); commit `d668de1`; Sonolumineszenz notes (builds P91b, P93h) |
+| 8. Probe what you can't see | The debug panel in build P91b showed the last program fetch and last IO write. It showed the 68030 spinning in a TXDE poll loop while the timer interrupt still ran, which pointed at the DSP host port. | `hdl/video/falcon_dbg_hud.v` (in `build_falcon.tcl`); `CONTEXT.md`, Sonolumineszenz |
+| 11. Match Hatari exactly before comparing | The DSP's work through the first Sonolumineszenz scene was replayed and compared with Hatari: 519,559 operations matched. Hatari was also run with a faster CPU clock and with exact CPU timing off to see whether Hatari shows the freeze (it did not, so the cause is board-only). | `DSP.md`, "What is being worked on now"; `CONTEXT.md` |
+| 12. Cross-check in a harness first, then the board | The DSP has its own SoC bench (`sim/dsp_soc`, `tb_dsp_soc.v`). The host-wait fix was first shown in that bench: the new `+RXWAIT` test passes with the fix and fails (7 of 8 words stale) without it, before any build was started. | `sim/dsp_soc/`; `CONTEXT.md` (fix `00f2ff5`, local) |
+| 14. Don't merge half-fixes | The DSP reached main only after a build passed the timing gate and ran on the board (DSP39, merged 7 Dec). The host-wait fix is kept on a local branch until a gate-passing build shows it working on the board. | commits `172a6d2`, `df126cc`; `CONTEXT.md` |
+| 15. Leave a trail | Each build pass writes its state, md5 and next step to the notes before it stops; the board is left as found and the next step is written down. | project notes `/workspace/p76/NOTES.md` (box); `CONTEXT.md` |
+| 17. Keep credits | Credits were added when the USB host (laoo, TinyUSB), the DSP test demos (Steven Tattersall / Avena) and the floppy sound (requested by Łukasz Jokiel) came in. | commits `7b16afa`, `c675d09`, `8a93472`; `NOTICE.md` |
+| Timing lesson: check every clock-pair report, not just TNS; no build with a negative pair slack goes on the board (PMMU section) | Builds P93h and P96h met clk_cpu030 and clk32_core and the report script returned `rc=0`, but the pair table showed the SDRAM write-data path from clk_sd80 to clk_32 at -1.570 ns (and a small ddr3_rw_clk miss), so neither was flashed. P93 and P96 failed on clk_cpu030 (15.02 MHz) and clk32_core (28.31 MHz). | Sonolumineszenz notes (passes 93-96); `tools/timing/timing_pairs.py`; `USB_HOST.md` ("report_timing never lists them") |
+| SDR-1: route 80/32 MHz crossings through clk_cpu registers; change the structure instead of adding stages | The same fix style was used again for new failing crossings: a registered copy of `cpu_ack` for `falcon_bus` only, a clk_32 copy of the IO address for the clk_32 peripherals, and registered flags in the SDRAM controller. | commits `6f711a8`, `543aa99`, `61eff5b`, `ae55860` |
+| SDR-1/S7: every RAM client needs a 4-phase handshake | The IDE RAM slots were written with the same 4-phase read/write and ack handshake as the floppy controller. | `hdl/peri/falcon_ide.v` header; `falcon_fdc.v` |
 
 ## Bugs found (ST/030 core)
 
@@ -564,7 +586,7 @@ do not reset the board.
   identical bus trace with and without F97 (EmuTOS does not use full-format EAs early). So F94 is not proven bad:
   two different changes giving the same black screen points at placement (see the untimed flash pads, F79) rather
   than logic. Lesson: do not stack an untested timing fix under a functional fix; test each bitstream on the board.
-- **F97 fix PENDING (29 Oct 2026).** The FETCH_EXWORD_1 interlock (all variants: f97n, f97p1, f97B Dn-only, f97fx
+- **F97 fix PENDING (29 Oct 2026; fixed by forwarding, next entry).** The FETCH_EXWORD_1 interlock (all variants: f97n, f97p1, f97B Dn-only, f97fx
   registered wait flag) passes every RTL sim test but gives a black screen on the board; the same tree with the
   old wf68k30L_control.vhd boots. The control.vhd change is reverted on pmmu; prog_fidx stays in the suite and
   fails until F97 is fixed another way (next try: forward the Dn write-back into INDEX in address_registers).
@@ -575,7 +597,7 @@ do not reset the board.
   boot, EATEST PASS, MiNT (MP on) now gets past the old crash to XaAES start. Why every FETCH_EXWORD_1 interlock
   variant blacked the board while RTL sim matched bit for bit is still not explained (sim/hardware mismatch).
 
-- F99 "Pexec() failed" after uploading .hd images (OPEN). Symptom: MiNT's loader stops with
+- F99 "Pexec() failed" after uploading .hd images (OPEN when written, 29 Oct 2026; the F110 entry below found a separate cause of the same "Pexec() failed" symptom, the SDRAM bank bug). Symptom: MiNT's loader stops with
   "FreeMiNT loader: Pexec() failed!"; it looked like bad uploads. First theory: the image's position on the SD card
   (all failing files started above ~128 MB, the working ones below). DISPROVED: an SD_WRITE_DEBUG build (f99d)
   shows the core uses the correct start sector (361624) and reads the correct card sectors (base + image sector),
@@ -919,3 +941,34 @@ commit that those sources do not state.
   a write fix already proven on the ST core is still off until it is switched on in the Falcon
   top; a hang that always hits the same sector can be the first free cluster of every new file,
   not a worn card.
+
+### DSP56001 and its build (7-8 Dec 2026)
+
+- **A long subroutine call one instruction before the end of a DSP hardware loop returned to the wrong address (DSP46, 7 Dec 2026).**
+  *Symptom:* in Maggie 26's intro the scroller ran but the 3D view in the middle, drawn by the DSP, stayed black. *Cause:* a JSR-long placed
+  at the instruction before the loop end must return to the loop start, and the core did not. *Fix (`b5681a4`):* the return goes to the loop
+  start. *Board:* the 3D picture now matches Hatari. *Lesson:* a real demo finds loop-end corner cases that our own self-test (DSPT1) does not.
+- **Host reads of the DSP without waiting for RXDF can return a stale word (BLI-67, 8 Dec 2026; the fix is under test, not confirmed on the board).**
+  *Symptom:* Sonolumineszenz (Avena) freezes on its first 3D scene (build DSP46), or stays in the white load phase (build P91b); the music keeps
+  playing. Hatari does not freeze, and the DSP replay matches Hatari for 519,559 operations. *Cause (read from the demo's code and the debug
+  panel, not yet proven on the board):* the demo reads several DSP words in a row with no RXDF poll between them. A real 030 is slower than the
+  DSP, but our WF68K30L (1-cycle ALU, hardware multiplier) reaches the next byte cycle first, reads a stale word, and host and DSP then wait for
+  each other for ever. The hang point moves with timing, which is why different builds stop in different places. *Fix (`00f2ff5`, local branch,
+  not on main):* in `falcon_bus`, a host byte cycle to the DSP host port that reads with RXDF=0 (or writes with TXDE=0) holds DSACK until the
+  flag is set, for at most 48 clk_cpu (3 us). *Lesson:* a faster-than-original CPU exposes software that relied on being slow; hold the cycle
+  in hardware as a real bus would, and keep the wait bounded.
+- **A placement box that cannot fit is dropped without a message (8 Dec 2026).** *Symptom:* the DSP landed anywhere, and any netlist change
+  reshuffled it, so timing swung between builds. *Cause:* the DSP box `R26-100 C106-178` in `dsp_region.cst` overlapped the 68030 and could not
+  be satisfied; `gw_sh` always passes `-no_cst_warning` to place-and-route, even with `-cst_warn_to_error 1`, so nothing was reported. *Fix
+  (local branch, not on main):* a box that does not overlap, `R2-62 C2-80`. *Lesson:* after a placement constraint, read back where the cells
+  really landed (a box script, `p90_locs.py`, not in this repository, groups the cell locations in the timing report by module) instead of trusting the file.
+- **A second box for the 68030 did not route (P95/P95h, 8 Dec 2026).** Both builds ended with about 3,000 unrouted nets (logic-cell use 79%; the earlier P91b with one box
+  routed at 84%). That floorplan was dropped. *Lesson:* one floorplan constraint at a time; a constraint can make
+  a design unroutable even when it fits on paper.
+- **One long clock route can move every PLL clock (P93h, 8 Dec 2026).** *Symptom:* the SDRAM write-data path clk_sd80 to clk_32 failed by
+  -1.570 ns although its own logic had not changed. *Cause:* the PLL's source clock from pad V22 went over general routing and took 5.547 ns
+  instead of the usual 3.55-3.64 ns, which moved all PLL clocks by about 2 ns against the fixed port clock. *Lesson:* when one pair fails with
+  nothing nearby changed, check the PLL input latency in the report before touching the logic.
+- **The same source gives the same result (8 Dec 2026).** Rebuilding the same source with the same options (P96 against P93, P96h against P93h)
+  gave identical timing reports; only the bitstream timestamp differed. *Lesson:* re-running a failed build is wasted time. Change the design or
+  the constraints, not nothing.

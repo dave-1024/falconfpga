@@ -1,5 +1,7 @@
 # Boot floppy: TT-RAM + blitter for TOS 2.06 on the 68030 STE core
 
+> **Note (8 Dec 2026):** written for the ST/STE 68030 core, and the notes below are from that work. The same floppy is described for the Falcon core's optional, experimental TT-RAM in [`docs/TT-RAM.md`](../../docs/TT-RAM.md).
+
 `blitfix.st` (720 KB). AUTO folder, in this order (TOS runs AUTO programs in directory order):
 
 1. `TTRAM.PRG` (ours, `ttram.s`): finds the 030-side TT-RAM at `$01000000` (512 KB steps until a bus error;

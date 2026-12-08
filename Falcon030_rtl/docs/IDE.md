@@ -10,7 +10,7 @@ needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **HDX / AHDI on TOS 4.
 been tried on this build yet.**
 
 The register-level behaviour follows the Hybrid030 IDE model in
-`reference/Hybrid030/hybrid_musashi/falcon_ide.c`, cross-checked against Hatari and EmuTOS.
+`reference/Hybrid030/hybrid_musashi/falcon_ide.c` (now in the archive zip in `Historic_retired_workbench/`), cross-checked against Hatari and EmuTOS.
 
 ## Make an image
 

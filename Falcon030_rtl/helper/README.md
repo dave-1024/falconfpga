@@ -2,7 +2,7 @@
 
 > **falcon3+usbh7** (6 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
 > `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
-> matching core (USB1, DSP46 / current main). The DSP build uses this same helper. It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
+> matching core (current main builds FDSND; the same helper was used with the USB1 and DSP46 cores before it). It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
 > mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
 > the USB host stack for hubs, full-speed devices and gamepads on the **left** USB socket (see below).
 > It was preceded by **falcon3** (3 Dec 2026), **falcon2** (3 Dec 2026), **falcon1c** (2 Dec 2026),
@@ -12,9 +12,10 @@
 > [docs/SCSI.md](../docs/SCSI.md).
 >
 > Older build and boot notes live with the retired ST tree:
-> [`Atarist_030_wip/docs/BUILD.md`](../../Atarist_030_wip/docs/BUILD.md),
-> [`ST_HELPER.md`](../../Atarist_030_wip/docs/ST_HELPER.md),
-> [`SD_WRITE_DEBUG.md`](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md).
+> `Atarist_030_wip/docs/BUILD.md`,
+> `ST_HELPER.md`,
+> `SD_WRITE_DEBUG.md`
+> (all in `Atarist_030_wip/docs/`, now in the archive zip in `Historic_retired_workbench/`).
 
 The Tang Console 138K SOM has an Andes AE350 RISC-V SoC. In the `ST_HELPER` builds it does the job the BL616 does
 on MiSTeryNano: SD card, floppy images, USB keyboard/mouse, the OSD and a serial console. The BL616 stays the USB
@@ -139,7 +140,7 @@ BL616 USB serial (Linux `/dev/ttyUSB1`), 115200 8N1. `help` lists the commands: 
 (`ls`, `mount a <img>`, `eject`, `save`), files (`crc`, `scrc`, `get`, upload with `put`/`h`/`pend`), input
 (`key`, `type`, `mouse`, `click`, `mdown`, `mup`), USB host (`uh`, `uh log`), SD status (`sd`, `sdlog on`) and, with a
 `DEBUG_LOG` core (SD1 and the older `SD_WRITE_DEBUG` builds), `sdwlog`,
-`sdstate`, `sdrw` ([../docs/SD_WRITE_DEBUG.md](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md)).
+`sdstate`, `sdrw` (`Atarist_030_wip/docs/SD_WRITE_DEBUG.md`, in the archive).
 
 The console has no mkdir, rename, move or delete commands. To reorganise the SD card, take it out with the board
 off and do it on a PC.

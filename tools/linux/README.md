@@ -1,5 +1,5 @@
 > **Historical (ST core, F164, 18 Nov 2026).** This image was used on the retired ST/STE 68030
-> core in `Atarist_030_wip/`. It is not a how-to for the current Falcon core. On the Falcon, Linux
+> core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`). It is not a how-to for the current Falcon core. On the Falcon, Linux
 > does not boot (the loader starts, then returns). See the root [`README.md`](../../README.md).
 
 # Linux/m68k floppy image

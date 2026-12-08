@@ -8,6 +8,11 @@ here is needed to build or flash the core; for that, use the
 Build and flash from **main** only. Other branches are in-flight development and are not for
 building.
 
+The ST core, the older reference trees and the older history notes named below (`Atarist_030_wip/`,
+`reference/`, `docs/history/`) were archived on 8 Dec 2026 in one zip, in
+[`Historic_retired_workbench/`](../Historic_retired_workbench/README.md), with a short README that
+lists the stages from the first scaffold to retirement. Those paths mean the same path inside the zip.
+
 ## Why an STE first, before the Falcon?
 
 The Falcon's DSP and its other chips expect the 68030 to behave exactly like the real one, down to
@@ -34,11 +39,12 @@ Do not install AndeSight. **No Tang SDRAM module** is used by that tree.
 
 **GUI build of that HDL fails until two boxes are ticked.** Configuration → Place & Route →
 Dual-Purpose Pin: tick **Use MSPI as regular IO** and **Use CPU as regular IO**. Leave JTAG, SSPI,
-READY and DONE unticked. Steps: [`reference/Hybrid030/hybrid_falcon030/GUI.md`](../reference/Hybrid030/hybrid_falcon030/GUI.md).
+READY and DONE unticked. Steps: `reference/Hybrid030/hybrid_falcon030/GUI.md`.
 The CLI script `build_hybrid.tcl` sets them.
 
 A longer note on the reference trees (Hybrid030, rigsdram, MiSTeryNano) is in
-[`reference/README.md`](../reference/README.md).
+`reference/README.md`, and the stages are summarised in the archive's
+[README](../Historic_retired_workbench/README.md).
 
 ## The CPU
 
@@ -47,8 +53,8 @@ here — initialisers, exception frames, MOVEM/abort, NBCD, RTD, SFC/DFC reset, 
 bus and privilege fixes. It was also **heavily audited for CPU instruction errors** against a real
 68030 (an Amiga A1200 with an ACA1230-55N): opcode by opcode, including cases where the tests passed
 and the silicon still disagreed. It is not a Musashi rewrite and it is not fx68k. Change history:
-[`Atarist_030_wip/docs/HISTORY.md`](../Atarist_030_wip/docs/HISTORY.md); lessons and every bug found:
-[`Atarist_030_wip/docs/FALCON_LESSONS.md`](../Atarist_030_wip/docs/FALCON_LESSONS.md), with a living
+`Atarist_030_wip/docs/HISTORY.md`; lessons and every bug found:
+`Atarist_030_wip/docs/FALCON_LESSONS.md` (both in the archive), with a living
 copy (including later Falcon findings) in
 [`Falcon030_rtl/docs/FALCON_LESSONS.md`](../Falcon030_rtl/docs/FALCON_LESSONS.md). The Falcon build
 keeps its own copy of this core in `Falcon030_rtl/hdl/cpu030/`.
@@ -80,9 +86,9 @@ assistant.
   in `Falcon030_rtl/helper/`. The BL616 stays the USB JTAG/serial bridge and is never reflashed.
 - Flash map for the **Falcon** core: the FPGA design goes at address 0. TOS 4.04 comes from the SD
   card. The helper already on the board sits at 0x600000. See the
-  [build guide](../Falcon030_rtl/BUILD.md). Those mid-December flash addresses still apply in
+  [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The current ready-to-flash pair is **DSP46** (USB host and DSP, ends at `0x4F7D00`)
+  `0x500000` is no longer reserved). The current ready-to-flash pair is **FDSND** (DSP46 plus the floppy drive sound; USB host and DSP, ends at `0x4FBC00`)
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)
@@ -95,7 +101,7 @@ July 2026. As of September 2026 they were not in Gowin's IP notes, not in Sipeed
 documentation, and not in Sipeed's public repositories. They were not found described anywhere else
 on the public web either.
 
-The full write-up is [`reference/Hybrid030/AE350_ERRATA.md`](../reference/Hybrid030/AE350_ERRATA.md).
+The full write-up is `reference/Hybrid030/AE350_ERRATA.md`.
 In short: the upper half of a 64-bit DDR3 read is dead (lanes were cut to 32-bit); the upper 32 bits
 of Extended AHB `HWDATA` are dead; shared DDR3 **write lane 4** was thought dead, then re-measured
 on 1 Dec 2026 on the Falcon core — it **does** work, but the IP **throws away the first 2 beats of
@@ -183,7 +189,7 @@ It is all in DMA1b and later builds, including the current one, unless noted.
 TOS alert boxes were fixed on 1 Dec 2026 in build AX2b: a timing slip inside the processor core
 made it read the wrong letter of the message. The helper was never the cause.
 
-An S8 bomb seen once on the first boot after writing it to flash is still being checked.
+An S8 bomb seen once on the first boot after writing it to flash was still being checked as of 2 Dec 2026 (this page has no later report of it).
 
 FrontBench lastcount figures gathered along the way (run-to-run noise is a few tens of frames):
 S8 1612 (a different set-up; C5 was 1317 in that same set-up); S8f 1954; F1b first pass 1956,

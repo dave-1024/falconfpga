@@ -1,8 +1,14 @@
 # Screen modes: register-driven picture geometry (BLI-55, design)
 
-Status: design and model only (branch `screenmodes1`). Nothing here changes the picture yet.
-The model is `tools/videl_geom.py`; the matching RTL block `falcon_videl_geom.v` is wired in with its
-outputs unused. The picture is still produced exactly as before.
+Status (updated 8 Dec 2026): **done, and in main.** This page is the original design (written on branch
+`screenmodes1`, no longer on the remote); it described a first step in which the matching RTL block `falcon_videl_geom.v`
+was wired in with its outputs unused. Since then the picture placement has been switched over to the Videl
+registers: the border registers place the picture on the HDMI screen, pictures wider than 640 columns are
+shrunk to fit, other tall ones are cropped, and overscan and custom screen sizes work. See
+[Falcon030_rtl/README.md](../Falcon030_rtl/README.md) ("Register-driven picture geometry") for the result. A
+true 800x600 HDMI output did not work on the board, so the HDMI picture stays 640x480. The model is
+`tools/videl_geom.py`. The sections below are the design as written; wording such as "outputs unused" or
+"no behaviour change" describes that first step.
 
 ## 1. Which registers say how big the picture is
 

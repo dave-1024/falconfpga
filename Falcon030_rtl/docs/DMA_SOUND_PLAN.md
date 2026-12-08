@@ -1,6 +1,6 @@
 # DMA sound and the sound crossbar (DMA1b)
 
-Status: in flash as **DMA1b** and on `main` (2 Dec 2026). Source: `hdl/peri/falcon_dmasnd.v` (`f05c153` + Falcon-exact rates in `b675cab`). Helper remains falcon1c.
+Status: on `main` since 2 Dec 2026 (first flashed as **DMA1b**), and part of every build since, including the current **FDSND** build. Source: `hdl/peri/falcon_dmasnd.v` (`f05c153` + Falcon-exact rates in `b675cab`). This page is the 2 Dec 2026 record; the DSP's serial output (SSI) has since been connected to the crossbar, see [DSP.md](DSP.md). (The helper named here, falcon1c, is long superseded; the current helper is falcon3+usbh7.)
 
 ## What the Falcon has
 
@@ -67,7 +67,7 @@ DMA play ($8900-$8921) -----------> crossbar (dest $8932, clocks $8930/$8934/$89
   output silence, PSG included. The stereo result replaces the YM-only feed into the HDMI audio
   (Sound out = HDMI); the HDMI side picks the newest value at 48 kHz (sample and hold, no resampling
   filter yet). Sound out = Off is unchanged (pure DVI).
-* **Stubs:** DMA record (runs until stopped, counter stays at the start), DSP, external port,
+* **Stubs (as of 2 Dec 2026):** DMA record (runs until stopped, counter stays at the start), DSP (the DSP has since arrived, see the status line), external port,
   microphone (silent), external clock (no samples), handshake modes. Their registers read back.
 
 ## Level note
@@ -87,7 +87,7 @@ TOS 4.04 never writes $8939 at boot (only XBIOS `soundcmd`), so the PSG runs at 
 * Paula 2.2 (PAULA_E.TXT / HISTORY.TXT): F030 STE-compatible rates listed as 12.3 / 24.6 / 49.2 kHz
   versus STE 12.5 / 25 / 50 and TT 12.6 / 25.1 / 50.3, a ~35 cent pitch difference.
 * Hatari `src/dmaSnd.c` and MiSTeryNano `gstmcu.v` / `gstshifter.v` (STe DMA: fetch-address counter,
-  word FIFO, high byte = left), reference copy in `reference/misterynano_tc138k/`.
+  word FIFO, high byte = left), reference copy in `reference/misterynano_tc138k/` (now in the archive zip in `Historic_retired_workbench/`).
 * TOS 4.04 XBIOS sound code ($E06200-$E06840): word accesses to $8902/$8936/$8938/$893A, which the
   register port supports.
 * Atari Falcon030 Service Guide (SNDINT/SOUNDINT), as quoted in crossbar.c.
@@ -135,4 +135,4 @@ all checked on the board.
   1 kHz on the other, with an F12 menu option to swap left and right, so a record-then-playback
   check proves recording works and software that uses recording does not hang. Planned next
   after the TRAKPLAY crash investigation.
-- **DSP:** separate work, for later (including the SSI connection once the DSP exists).
+- **DSP:** separate work, for later. *(Done since: the DSP exists and its SSI is connected to the crossbar; see [DSP.md](DSP.md).)*

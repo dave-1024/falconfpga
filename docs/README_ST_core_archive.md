@@ -1,4 +1,4 @@
-> **Archive.** This is a copy of the repository front page as it stood on 25 Nov 2026, when the live work moved to the Falcon core. The body is unchanged except that relative links have been adjusted for this folder. Do not follow the branch or build instructions in the text below (they still mention branch `falcon`); to build and flash, clone **main** and use the current front page ([`README.md`](../README.md)) and [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md).
+> **Archive.** The folders this page names (`Atarist_030_wip/`, `reference/`, `docs/history/`) were moved on 8 Dec 2026 into one zip, see [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); the paths mean the same path inside the zip. This is a copy of the repository front page as it stood on 25 Nov 2026, when the live work moved to the Falcon core. The body is unchanged except that relative links have been adjusted for this folder. Do not follow the branch or build instructions in the text below (they still mention branch `falcon`); to build and flash, clone **main** and use the current front page ([`README.md`](../README.md)) and [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md).
 
 # FalconFPGA
 
@@ -78,7 +78,7 @@ screen says "Ran from ST-RAM".
 
 ![GEMBENCH 6.31 on the 68030 STE core, blitter on](img/gembench_631.png)
 
-*Real capture from the actual device: a Tang Console 138K running the 68030 STE core (current build, with the
+*Real capture from the actual device: a Tang Console 138K running the 68030 STE core (the build of that time, with the
 RMC/blitter fixes), grabbed from its HDMI output. GEMBENCH 6.31 under TOS 2.06 (ST Medium, STE 68000 reference,
 I and D caches on, run from ST-RAM), with the blitter switched on using BLITON: Display 97%, CPU 176%,
 average 131%.*
@@ -96,7 +96,7 @@ against (TOS 2.06, EmuTOS, GEMBench), and real STEs and 68030 accelerator boards
 68030 is first made cycle-exact on the ST bus, as a test bed; then the same CPU moves onto Falcon hardware.
 
 ## What's working now (24 Nov 2026)
-The current core is **F172** vC1 (speed `cf51baa`), which includes **F171** (`f6a5429`). Flash 0 still holds **F170** (`8968788`); F171 and F172 were tested from SRAM only and were not written to flash.
+*(Archived 24 Nov 2026 text; the ST core is retired and the board now runs the Falcon core.)* The last ST core was **F172** vC1 (speed `cf51baa`), which includes **F171** (`f6a5429`). Flash 0 then still held **F170** (`8968788`); F171 and F172 were tested from SRAM only and were not written to flash.
 
 - **TOS 2.06** (checked on F172 vC1 from SRAM on 24 Nov 2026, and earlier that day on F171; F170 remains in flash 0 from 24 Nov 2026 06:33-06:35 UK) boots to the GEM desktop with the menu bar spaced correctly, and the A: floppy window opens (`193628 bytes used in 7 items`).
 - **EmuTOS 1.4** and **Linux/m68k 6.18** were verified on F172 vC1 from SRAM (24 Nov 2026), and earlier that day on F171. EmuTOS boots to the GEM desktop with its icons; double-clicking DISK A opens the A: window and menus work. Linux boots from a floppy image (`linux68k30.st`) to the BusyBox `ash` prompt, `uname` prints `Linux`, and it reports 2.98 BogoMIPS (F171 3.07, F170 2.96; calibration jitter).
@@ -217,7 +217,7 @@ Other known problems:
 - **Trace bug**: turning on instruction tracing (the T1 bit) from supervisor mode just before a `BSR` loops forever.
 - **FrontBench** is to be re-run once the speed work is done.
 - The SD card write-path bug and the rest of [What doesn't work yet](#what-doesnt-work-yet).
-- Later: the 64 MHz SDRAM / TT-RAM restart ([`Atarist_030_wip/docs/SDRAM64_NOTES.md`](../Atarist_030_wip/docs/SDRAM64_NOTES.md)),
+- Later: the 64 MHz SDRAM / TT-RAM restart (`Atarist_030_wip/docs/SDRAM64_NOTES.md`),
   NetBSD as another CPU test, a credits cartridge, and the SD card tidy-up (readable image names).
 
 Tips: EmuTOS boots in ST Low; GEMBench needs ST Medium (Options > Change resolution). `gbref.st` is GEMBench 4.03 and
@@ -261,8 +261,8 @@ GEMBENCH 6.31 was measured on F164 (TOS 2.06, blitter on, against a blitter STE)
 
 On the 2-clock synchronous (STERM) model, `movem8_push_pop` is 53 (F171 89, manual 58) and `push_pop` is 9 (manual 9).
 
-Details: [`Atarist_030_wip/docs/HISTORY.md`](../Atarist_030_wip/docs/HISTORY.md) item 28 and
-[`Atarist_030_wip/docs/TODO.md`](../Atarist_030_wip/docs/TODO.md).
+Details: `Atarist_030_wip/docs/HISTORY.md` item 28 and
+`Atarist_030_wip/docs/TODO.md`.
 
 ## What worked on 11 Nov 2026 (history)
 - **Board build F157x (`3ff7c63`) in flash**: clk_cpu030 Fmax 22.079 MHz (16 MHz target, worst setup slack
@@ -365,7 +365,7 @@ window on the TeraDesk desktop.*
   (notes in `docs/sdram64/` there); it needs to be brought up to date with main before it goes on.
 - No FPU (maths co-processor), by design: a stock Falcon has none.
 - No Falcon hardware yet (VIDEL video, DSP, IDE).
-- Full list, in order: [`Atarist_030_wip/docs/TODO.md`](../Atarist_030_wip/docs/TODO.md);
+- Full list, in order: `Atarist_030_wip/docs/TODO.md`;
   bugs in plain English: [`docs/BUGS.md`](BUGS.md); TOS versions: [`docs/TOS_COMPAT.md`](TOS_COMPAT.md).
 
 ## What you need
@@ -383,7 +383,7 @@ The live core is the Falcon (branch `falcon`): from the repo root, `gw_sh Falcon
 The ST core in `Atarist_030_wip/` is retired for now. If you still want that build: `cd Atarist_030_wip` then `gw_sh build_st_helper.tcl`; helper: the old ST helper source `Atarist_030_wip/helper_fw/` was removed on 30 Nov 2026 (get it from git history before 99d292b; the current `Falcon030_rtl/helper/` is Falcon-only). Flash with Gowin's `programmer_cli` from a fresh power-cycle: TOS at 0x500000, helper (`helper_companion.bin`, the AE350 firmware, not BL616) at 0x600000, then the core (op 53); power-cycle after. Put floppy images on the SD card.
 
 Step by step, in plain words: [`docs/HOWTO_BUILD.md`](HOWTO_BUILD.md). Engineer's version (switches, flash
-map, rules): [`Atarist_030_wip/docs/BUILD.md`](../Atarist_030_wip/docs/BUILD.md). All docs: [`docs/README.md`](README.md).
+map, rules): `Atarist_030_wip/docs/BUILD.md`. All docs: [`docs/README.md`](README.md).
 
 ## Glossary
 - **FPGA**: a chip that can be rewired by loading a file (a **bitstream**, `.fs`) into it. Here it becomes an Atari.
@@ -437,10 +437,10 @@ the header in each file wins.
 | Path | What it is |
 |---|---|
 | [`Falcon030_rtl/`](../Falcon030_rtl/) | **The live Falcon core** (branch `falcon`). Self-contained: CPU, reused peripherals, board support and a copy of the helper firmware source all live in this folder. Build: `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. See its [README](../Falcon030_rtl/README.md). |
-| [`Atarist_030_wip/`](../Atarist_030_wip/) | ST(E) core with the 68030 via a TF534-style bridge. **Retired for now** (left untouched). If the Falcon needs another module from it, that module is copied into `Falcon030_rtl/`. Status in its [README](../Atarist_030_wip/README.md). |
-| [`docs/`](.) | Project-wide docs ([index](README.md)), images, and [`history/`](history/README.md) (old workflow files, handovers, patches, investigations). |
-| [`reference/`](../reference/) | Older trees kept for comparison: `rigsdram/`, `misterynano_tc138k/`, `Hybrid030/` ([what each is for](../reference/README.md)). |
-| [`handoff/`](../handoff/) | Current engineering state and next steps ([`handoff/CONTEXT.md`](../handoff/CONTEXT.md)). |
+| `Atarist_030_wip/` | ST(E) core with the 68030 via a TF534-style bridge. **Retired for now** (left untouched). If the Falcon needs another module from it, that module is copied into `Falcon030_rtl/`. Status in its README (in the archive). |
+| [`docs/`](.) | Project-wide docs ([index](README.md)), images, and the archived `docs/history/` (handovers, patches, investigations). |
+| `reference/` | Older trees kept for comparison: `rigsdram/`, `misterynano_tc138k/`, `Hybrid030/` (what each is for; in the archive). |
+| Archived ST-era handoff notes | Engineering state and next steps as they stood then (historic; moved out of the tree on 8 Dec 2026). |
 | [`tools/`](../tools/) | Small board scripts (helper console `hc.sh`, uploader `up2.py`). |
 | `CONTEXT.md` | Short briefing used to catch up after a break. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |
@@ -474,7 +474,7 @@ firmware builds with **Andes AST v5.1.1** and the BSP from Gowin's **RiscV_AE350
 **source only**: bitstreams, `impl/`, ROMs and disk images stay on the machine that built or flashed them.
 
 ### The CPU
-The guest CPU started from the public **wf68k30L** core. That stock core was **heavily re-engineered** here — initialisers, exception frames, MOVEM/abort, NBCD, RTD, SFC/DFC reset, and a pile of smaller bus and privilege fixes. It was also **heavily audited for CPU instruction errors** against a real 68030 (an Amiga A1200 with an ACA1230-55N): opcode by opcode, including cases where the tests passed and the silicon still disagreed. It is not a Musashi rewrite and it is not fx68k. Change history: [`Atarist_030_wip/docs/HISTORY.md`](../Atarist_030_wip/docs/HISTORY.md); lessons and every bug found: [`Atarist_030_wip/docs/FALCON_LESSONS.md`](../Atarist_030_wip/docs/FALCON_LESSONS.md).
+The guest CPU started from the public **wf68k30L** core. That stock core was **heavily re-engineered** here — initialisers, exception frames, MOVEM/abort, NBCD, RTD, SFC/DFC reset, and a pile of smaller bus and privilege fixes. It was also **heavily audited for CPU instruction errors** against a real 68030 (an Amiga A1200 with an ACA1230-55N): opcode by opcode, including cases where the tests passed and the silicon still disagreed. It is not a Musashi rewrite and it is not fx68k. Change history: `Atarist_030_wip/docs/HISTORY.md`; lessons and every bug found: `Atarist_030_wip/docs/FALCON_LESSONS.md`.
 
 ### Where it started
 
@@ -491,7 +491,7 @@ The hybrid exists to **move modules from C to RTL one at a time**, not as the fi
 
 Archive: **`reference/Hybrid030/`** — `hybrid_falcon030/` (HDL) and `hybrid_musashi/` (C + bats). Compile notes: `reference/Hybrid030/hybrid_musashi/FIRST_TIME.md`. Do not install AndeSight. **No Tang SDRAM module** — see Hardware notes.
 
-**GUI build of that HDL fails until two boxes are ticked.** Configuration → Place & Route → Dual-Purpose Pin: tick **Use MSPI as regular IO** and **Use CPU as regular IO**. Leave JTAG, SSPI, READY and DONE unticked. Steps: [`reference/Hybrid030/hybrid_falcon030/GUI.md`](../reference/Hybrid030/hybrid_falcon030/GUI.md). The CLI script `build_hybrid.tcl` sets them.
+**GUI build of that HDL fails until two boxes are ticked.** Configuration → Place & Route → Dual-Purpose Pin: tick **Use MSPI as regular IO** and **Use CPU as regular IO**. Leave JTAG, SSPI, READY and DONE unticked. Steps: `reference/Hybrid030/hybrid_falcon030/GUI.md`. The CLI script `build_hybrid.tcl` sets them.
 
 ### SOM DDR3 — faults that were not published
 
@@ -505,10 +505,10 @@ As of September 2026 they were not in Gowin's IP notes, not in Sipeed's board do
 
 There is no published workaround. Using the IP as documented does not work for those lanes. This project did not fix the IP. It stopped using the dead parts. A real fix is to **write your own DDR3 controller** instead of the Gowin IP, or wait until Gowin learns of the faults and ships an updated IP. No such update existed when this was written.
 
-These faults do **not** apply to `reference/misterynano_tc138k/` or `reference/rigsdram/`. Those trees do not use this IP. The original note is the revision header of the bring-up top, `ae350_stage0_top.v`. The write-up is [`Hybrid030/AE350_ERRATA.md`](../reference/Hybrid030/AE350_ERRATA.md).
+These faults do **not** apply to `reference/misterynano_tc138k/` or `reference/rigsdram/`. Those trees do not use this IP. The original note is the revision header of the bring-up top, `ae350_stage0_top.v`. The write-up is `Hybrid030/AE350_ERRATA.md`.
 
 ### Reference trees
-Kept as references; they do not share a top. See [`reference/README.md`](../reference/README.md).
+Kept as references; they do not share a top. See `reference/README.md`.
 
 #### `reference/rigsdram/` — 030 + external SDRAM oracle
 
@@ -540,8 +540,8 @@ This tree is **not yet a proven desktop on David’s Console**. Companion firmwa
 1. ~~Clone MiSTeryNano, splice the wf68k30L via a TF534-style bridge, 16 MHz+ CPU on the 8 MHz ST bus, AE350 helper~~ (done, October 2026); ~~caches~~, ~~TT-RAM~~ (done).
 2. ~~The 68030 PMMU~~ (done, October 2026: FreeMiNT runs with memory protection). **Now:** fix and re-enable
    Phase A, then the BogoMIPS / taken-branch speedup (and apply what it shows to other change-of-flow
-   instructions; see [In progress](#currently-working-on-11-nov-2026)), then faster memory (64 MHz SDRAM
-   for faster TT-RAM and cache burst fills, branch `sdram64`), then the rest of [`TODO.md`](../Atarist_030_wip/docs/TODO.md).
+   instructions; see [Identified to-do](#identified-to-do)), then faster memory (64 MHz SDRAM
+   for faster TT-RAM and cache burst fills, branch `sdram64`), then the rest of `TODO.md`.
 3. Then move the same core onto **Falcon** glue (VIDEL, IDE, DSP56001).
 
 ### Methods

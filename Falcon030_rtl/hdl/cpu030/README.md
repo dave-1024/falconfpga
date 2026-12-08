@@ -2,6 +2,8 @@
 > The status text below is from the earlier ST integration and is historical.
 > Current Falcon status: [`Falcon030_rtl/README.md`](../../README.md) and the root
 > [`README.md`](../../../README.md).
+> `Atarist_030_wip/` and `reference/` named below are now inside the archive zip in
+> [`Historic_retired_workbench/`](../../../Historic_retired_workbench/README.md).
 
 # cpu030: WF68K30L (68030) in place of fx68k (first integration, Atarist_030_wip)
 
@@ -33,8 +35,8 @@ then unused.
 | File | Origin / licence |
 |---|---|
 | `wf68k30L_*.vhd` | WF68K30L IP core, (C) Wolfgang Foerster / Inventronik, CERN OHL 1.2. Started as copies of `reference/rigsdram/src/wf68k30L_*.vhd` at commit 73ea60b (the audited core with the rigsdram fixes); since modified here (Fnn tags and dated revision blocks in each file). `wf68k30L_icache.vhd` and `wf68k30L_dcache.vhd` are the MC68030 caches (rewritten 17 Oct 2026, same CERN OHL 1.2 header). |
-| `cpu030_st_bridge.v` | New for FalconFPGA. GPL-2.0-only, modelled on TerribleFire's TF534 (C) Stephen J. Leary: `rtl/bus_top.v`, `arb.v`, `m6800.v`, `bus_delay.v`, ATARI build. |
-| `LICENSE-GPL2-TF534` | GPL v2 text, copied from the TF534 source tree. |
+| `cpu030_st_bridge.v` | Not in this folder. The ST bus bridge described below lives only in `Atarist_030_wip/hdl/cpu030/`; the Falcon build does not use it (the Falcon has its own bus logic in `hdl/top/falcon_soc.v`). GPL-2.0-only, modelled on TerribleFire's TF534 (C) Stephen J. Leary: `rtl/bus_top.v`, `arb.v`, `m6800.v`, `bus_delay.v`, ATARI build. |
+| `LICENSE-GPL2-TF534` | GPL v2 text, copied from the TF534 source tree together with the bridge. Kept here as a copy; the Falcon build contains no TF534-derived code. |
 | `sim/` | Test benches, the test program and scripts (no ROMs, netlists or vvp files). |
 
 Licence note: the bridge is GPL-2-only (as TF534), while fx68k and MiSTeryNano
@@ -111,7 +113,7 @@ the SDC line change. For a truly asynchronous CPU clock:
   with its own falling-edge flops);
 - keep SYNC_STAGES >= 2.
 
-## Current status (11 Nov 2026)
+## ST-era status (11 Nov 2026, history)
 
 Board build F157x (`3ff7c63`). The F157 issue-loop changes (WAW for MOVE/CLR Dn, ADD-type 2-clock forward,
 ALU_REQ re-arm guards, rising-edge interrupt flags, registered pin address ADR_OUT_Q, X-flag fixes, D-cache fill
@@ -121,8 +123,8 @@ pass with the I-cache on, against 8 in MC68030UM Section 11 (board ~15). The ext
 vs 2), the Bcc condition going through the ALU handshake, a late refill after the flush, and a 2-clock I-cache hit
 delivery. Plan (Monday 16 Nov 2026): fix Phase A, then those taken-branch / refill paths; never faster than the
 manual. The same refill path also affects bra.s, DBcc, JMP, JSR, RTS and BSR. Notes:
-[`Atarist_030_wip/docs/BOGOMIPS_LOOP.md`](../../../Atarist_030_wip/docs/BOGOMIPS_LOOP.md). GHDL differential tests against F156: `sim/rtl/difftest/`.
-Details: front [`README.md`](../../../README.md#what-works-now-11-nov-2026), [`docs/BUGS.md`](../../../docs/BUGS.md).
+`Atarist_030_wip/docs/BOGOMIPS_LOOP.md` (in the archive zip, `Historic_retired_workbench/`). GHDL differential tests against F156: `sim/rtl/difftest/`.
+Details: ST front-page archive [`README_ST_core_archive.md`](../../../docs/README_ST_core_archive.md#what-works-now-9-nov-2026), [`docs/BUGS.md`](../../../docs/BUGS.md).
 
 ## Known limitations of this first version
 
@@ -135,8 +137,7 @@ Details: front [`README.md`](../../../README.md#what-works-now-11-nov-2026), [`d
   FPU opcodes take a Line-F trap. It has the 68030 instruction and data caches
   (merged on main 17 Oct 2026, docs/ICACHE_DESIGN.md, docs/DCACHE_DESIGN.md). The bridge drives CIIN from a per-cycle
   decode: every ST-side cycle is inhibited, only the reserved fast-RAM range $01000000-$01FFFFFF is cachable. PMMU TT0/TT1
-  and page-table CI bits also inhibit caching. TOS 3.x/4.x have not been tried since the PMMU went in; EmuTOS 1.4,
-  TOS 2.06 and TOS 1.04 are the targets.
+  and page-table CI bits also inhibit caching. This was written for the ST test bed, where EmuTOS 1.4, TOS 2.06 and TOS 1.04 were the targets. On the Falcon core, TOS 4.04 (which uses the PMMU) boots to the desktop.
 - There is no address error on odd word accesses: the 030 does misaligned
   accesses. ST software that relies on 68000 address errors, or on 68000
   stack frames, behaves differently.

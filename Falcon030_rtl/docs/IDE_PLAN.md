@@ -1,5 +1,7 @@
 # Falcon IDE (IDE1) - plan and design notes
 
+> **Status (8 Dec 2026):** this is the 3 Dec 2026 plan and result record. IDE works with EmuTOS and a FAT image (checked on the board) and is in every build since, including the current **FDSND** build. TOS 4.04 with HDX / HDDRIVER has not been tried yet. The build and helper named below (`falcon_IDE1.fs`, helper `falcon2`) are long superseded; the current helper is falcon3+usbh7. For using IDE, see [IDE.md](IDE.md).
+
 ## In plain English
 
 The real Falcon030 has one IDE port for an internal 2.5" hard disk. This core now has that port too.
@@ -22,8 +24,8 @@ partitions on its own, with an image made on Linux. HDX/AHDI comes after that.
 
 ## Where it comes from (credit)
 
-- **Blueprint:** David Dunne's Hybrid030 device model,
-  `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (Hybrid030 M11q-M14, the Musashi-on-AE350 Falcon;
+- **Blueprint:** the project's own Hybrid030 device model,
+  `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (now in the archive zip in `Historic_retired_workbench/`) (Hybrid030 M11q-M14, the Musashi-on-AE350 Falcon;
   Musashi by Karl Stenerud). It booted TOS 4.04, EmuTOS, AHDI/HDX and HDDRIVER from IDE images.
   The RTL follows its register map, bus rules, command set, geometry, signature and `HD0NAME` idea.
 - **Cross-checks:** Hatari `src/ide.c` (Falcon decode, derived from Aranym) and EmuTOS `bios/ide.c`

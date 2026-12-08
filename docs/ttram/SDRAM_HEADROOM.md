@@ -1,3 +1,5 @@
+> **Historical (ST core, 22 Oct 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../../README.md).
+
 # SDRAM headroom study (ST-RAM + TT-RAM on one module)
 
 Read-only study, 2026-10-22, branch `tt-ram`. Nothing was built, flashed or committed.

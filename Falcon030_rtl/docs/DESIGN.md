@@ -2,7 +2,10 @@
 
 Copyright (C) 2026 FalconFPGA project (dave-1024). SPDX-License-Identifier: GPL-3.0-or-later.
 
-**Status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
+**Status note (updated 8 Dec 2026):** the current main build is **FDSND**: DSP46 (the DSP56001, real since 7 Dec 2026, see
+[DSP.md](DSP.md)) plus an optional floppy drive sound (`hdl/misc/floppy_click.v`, F12 > Settings > Floppy sound, off at power-on). IDE and SCSI-2 are real.
+
+**Earlier status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
 and the keyboard ACIA/IKBD are real, not stubs. YM2149 sound is real (JT49, flashed in YM1). Falcon
 DMA sound and the sound crossbar are real (`hdl/peri/falcon_dmasnd.v`, flashed in DMA1b); see
 [DMA_SOUND_PLAN.md](DMA_SOUND_PLAN.md). The tables below still describe the v1 stubs: where a row
@@ -12,7 +15,7 @@ this status note.
 **Goal v1:** Atari TOS 4.04 boots to the desktop with HDMI video, from SRAM, on the Tang Console 138K
 (GW5AST-LV138PG484AC1/I0, version C), with a real floppy drive A:.
 
-**Behaviour reference:** Hybrid030 (`reference/Hybrid030/`). Its C model (`hybrid_musashi/falcon_m28.c` and
+**Behaviour reference:** Hybrid030 (`reference/Hybrid030/` (now in the archive zip in `Historic_retired_workbench/`)). Its C model (`hybrid_musashi/falcon_m28.c` and
 friends) booted TOS 4.04 under Musashi on the AE350, and was built against a real 68030 (minus cache and MMU),
 so its bus and IO behaviour is hardware-verified; it was correct, just too slow. Where Hybrid030 and Hatari
 disagree, this design follows Hybrid030 for what TOS 4.04 needs on this board, and says so in
@@ -32,7 +35,7 @@ at the top.
 |---|---|---|
 | CPU | real | WF68K30L, local copy in `hdl/cpu030/wf68k30L_*.vhd`. Not `cpu030_st_bridge.v`. The ST core is retired; fixes here stay in this folder. |
 | Bus | real | `hdl/bus/falcon_bus.v`: 24-bit decode, async DSACK, 16 MHz, BERR on anything unmapped |
-| ST-RAM | real | 14 MB in the J9 SDRAM (W9825G6KH), ST core's `sdram.v` controller. **No TT/fast RAM.** |
+| ST-RAM | real | 14 MB in the J9 SDRAM (W9825G6KH), ST core's `sdram.v` controller. **No TT/fast RAM in v1** (an optional, experimental 16 MB TT-RAM was added later, off by default: see [../../docs/TT-RAM.md](../../docs/TT-RAM.md)). |
 | TOS ROM | real | 512K TOS 4.04, SDRAM copy at $E00000, loaded from the SD card (see [TOS load](#tos-load-path)) |
 | VIDEL | real (boot modes) | `hdl/video/videl_regs.v` register file + port of Hybrid030 `falcon_video.v` onto the SDRAM |
 | HDMI | real | the ST core's working path (`hdl/hdmi/*`, 640x480, `gowin_pll_hdmi`), one stack only |
@@ -41,12 +44,12 @@ at the top.
 | NVRAM/RTC MC146818 | real (new) | `hdl/peri/falcon_nvram.v`, $FF8961/$FF8963 |
 | Floppy A: | **real** | ST `fdc1772.v` + `dma.v` at the Falcon addresses, the helper's floppy mounting; drive A: only |
 | HD density select | real (latch) | $FF860E (Falcon: bit 0/1 = HD) to the FDC clock select |
-| YM2149 | stub | `hdl/peri/falcon_ym_stub.v`: register store and readback; port A drives drive/side select |
-| Blitter | stub | $FF8A00-$FF8A3D latch (TOS 4.04 probes it; no blits) |
+| YM2149 | stub in v1; **now real** | v1: `hdl/peri/falcon_ym_stub.v` (register store and readback; port A drives drive/side select). Now `hdl/peri/falcon_ym.v` with JT49 |
+| Blitter | stub in v1; **now real** | v1: $FF8A00-$FF8A3D latch (TOS 4.04 probes it; no blits). Now `hdl/peri/falcon_blitter.v` (see [Blitter](#blitter-ff8a00-ff8a3f)) |
 | IDE | real (IDE1) | `hdl/peri/falcon_ide.v`, one interface at $F00000-$F0003F, two ATA devices, SD image slots 2/3; IDENTIFY strings from the helper (sysctrl command 11). Blueprint: Hybrid030 `falcon_ide.c`. Other IDE addresses BERR |
 | SCSI-2 | real (SCSI1b) | NCR 5380 via the floppy DMA chip (`hdl/peri/falcon_scsi.v`): write `$FF8606` with bit 3 set, then read/write `$FF8604`. Up to seven disk targets (IDs 0-6). `$FF8780` bus-errors (TT 5380; a real Falcon has none). The Falcon has no ACSI port (that was an ST interface) |
-| DSP 56001 | **real (DSP46, 7 Dec 2026)** | `hdl/dsp/`: the DSP core, host port at $FFA200-$FFA23F (U44 equations), SSI to the sound crossbar. Still being debugged: [DSP.md](DSP.md). (Earlier: a stub, ISR reads TXDE/TRDY) |
-| Sound DMA / codec / crossbar | stub | $FF8900-$FF897F latch, no playback |
+| DSP 56001 | **real (DSP46, 7 Dec 2026; still in the FDSND build)** | `hdl/dsp/`: the DSP core, host port at $FFA200-$FFA23F (U44 equations), SSI to the sound crossbar. Still being debugged: [DSP.md](DSP.md). (Earlier: a stub, ISR reads TXDE/TRDY) |
+| Sound DMA / codec / crossbar | stub in v1; **now real** | v1: $FF8900-$FF897F latch, no playback. Now `hdl/peri/falcon_dmasnd.v` ([DMA_SOUND_PLAN.md](DMA_SOUND_PLAN.md)) |
 | SCC, joypads | stub | latch / reads $FF |
 | AE350 | helper only | OSD, SD, TOS load, as in the ST build |
 
@@ -65,15 +68,15 @@ at the top.
 | $FF8280-$FF82C7 | VIDEL timing (HHT..VDE, VCO, VMODE) | VIDEL |
 | $FF8604-$FF860F | FDC/DMA (real), $FF860E density; SCSI 5380 when $FF8606 bit 3 is set | dma.v / fdc1772.v / falcon_scsi.v |
 | $FF8780-$FF878F | TT 5380 (not on a Falcon) | bus error |
-| $FF8800-$FF88FF | YM2149 (+shadows) | stub |
-| $FF8900-$FF897F | sound DMA, crossbar, codec; NVRAM at $FF8961/63 | stub / NVRAM |
-| $FF8A00-$FF8A3D | blitter | stub |
+| $FF8800-$FF88FF | YM2149 (+shadows) | stub in v1, now real |
+| $FF8900-$FF897F | sound DMA, crossbar, codec; NVRAM at $FF8961/63 | stub in v1, now real / NVRAM |
+| $FF8A00-$FF8A3D | blitter | stub in v1, now real |
 | $FF8C80-$FF8C87 | SCC | stub |
 | $FF9200-$FF921F | joypads, DIP | stub |
 | $FF9800-$FF9BFF | 256 x Falcon palette | VIDEL |
 | $FFA200-$FFA23F | DSP host port | real (DSP46), see [DSP.md](DSP.md) |
 | $FFFA00-$FFFA3F | MFP | real |
-| $FFFC00-$FFFC07 | keyboard + MIDI ACIA | kbd: Hybrid030 M5 stub (TDRE, $F1 reset reply); MIDI: ST acia.v TDRE only |
+| $FFFC00-$FFFC07 | keyboard + MIDI ACIA | v1 note: kbd was a Hybrid030 M5 stub; now the real ST-core IKBD + ACIA (see Blocks). MIDI: ST acia.v TDRE only |
 | rest of $FF8000-$FFFFFF and all other space | **BUS ERROR** | - |
 
 The IO whitelist is `falcon_io_valid()` from falcon_m28.c, unchanged. Interrupts: VBL level 4 and HBL level 2
@@ -172,6 +175,8 @@ to `speed`/`main` later; it lives on `falcon` only for now.
 
 ## Video
 
+*(v1 text from 24 Nov 2026. Overscan, custom sizes, the HDMI placement and the shrink-to-fit rule have since been added; see the front-page README.)*
+
 `videl_regs.v` decodes the VIDEL/shifter registers and outputs exactly the fields the Hybrid030 mailbox
 used to carry (fb_base, planes 0/1/2/4/8, hdbl, vdbl, native height, linebytes, 16 ST palette entries,
 256 Falcon palette entries). The port of `falcon_video.v` keeps its decode-on-fetch line buffer and pixel
@@ -226,8 +231,7 @@ The instant-complete byte-latch stub is gone. `hdl/peri/falcon_blitter.v` wraps 
 `hdl/atarist/stBlitter.sv` (Jorge Cwik, 2019/2021), a local copy of the ST-core file that passed BLTTEST/BLTMASK on the board, unchanged. Licence: its header carries only
 "Copyright (c) 2019,2021 by Jorge Cwik" with no licence text; it came in with MiSTeryNano (see
 `Atarist_030_wip/LICENSE-NOTES.md` in this repo: files without a licence header have no stated licence of their own; the
-author's fx68k is GPL-3). The Falcon build uses it on the same terms as the ST build; this needs confirming
-before any binary release. The wrapper itself is GPL-3.0-or-later.
+author's fx68k is GPL-3). The Falcon build uses it on the same terms as the ST build. This was an open licence question before the first ready-to-flash build was published; it is covered by the map in [NOTICE.md](../../NOTICE.md). The wrapper itself is GPL-3.0-or-later.
 
 - Private 68000-style bus on clk_32, enPhi1/enPhi2 alternate every clock (16 MHz bus, like atarist.v with
   cpu_16mhz_enable).
@@ -266,10 +270,11 @@ Falcon030_rtl/
   hdl/top/              falcon_top.sv, falcon_core.v, tos_loader.v
   hdl/bus/              falcon_bus.v, falcon_sdram_arb.v
   hdl/video/            videl_regs.v, falcon_sdp_ram.v, falcon_scanout.v (port of falcon_video.v; RGB line buffer and Falcon palette are SDP BSRAM with syn_ramstyle = "block_ram")
-  hdl/peri/             falcon_nvram.v, falcon_ym_stub.v, falcon_io.v (stubs + IO mux)
+  hdl/peri/             falcon_nvram.v, falcon_ym.v, falcon_dmasnd.v, falcon_blitter.v, falcon_ide.v, falcon_scsi.v, falcon_io.v (IO mux); falcon_ym_stub.v is the v1 stub, no longer used
+  hdl/dsp/              the DSP56001 (see DSP.md)
   hdl/cpu030/           WF68K30L (local copy)
   hdl/atarist/ etc.     local copies of reused ST modules (see README)
-  hdl/jt49/, hdl/gstmcu/  YM2149 + STE DMA sound copies, not wired yet
+  hdl/jt49/, hdl/gstmcu/  YM2149 (wired, `falcon_ym.v`) + STE DMA sound copies (sound DMA is `falcon_dmasnd.v`)
   osd/                  falcon.xml / falcon_xml.hex (build)
   helper/               helper firmware source copy + helper/osd/ (no FW build/flash yet)
   sim/                  tb_falcon.vhd + run_tos.sh (TOS 4.04 on the local CPU copy, behavioural bus)
@@ -292,7 +297,7 @@ Falcon030_rtl/
 | Real Falcon SCSI-2: NCR 5380 via the DMA chip; `$FF8780` bus-errors | EmuTOS `bios/scsi.c`, Hatari `ncr5380.c`; [SCSI_PLAN.md](SCSI_PLAN.md) |
 | No FPU (F-line traps) | `falcon_m28.c` M24 |
 | TOS from the SD card, not flash; 512K at $E00000 | `HOWTO.md` "`ROM=`"; `falcon_m28.c` M9G/M10 ROM-from-card |
-| Blitter (v1 stub). When real: reads ROM (system font) and latches $FF8A3C as one word | `falcon_m28.c` M11g, M11f |
+| Blitter (a stub in v1, real since December 2026). Now it: reads ROM (system font) and latches $FF8A3C as one word | `falcon_m28.c` M11g, M11f |
 | Scanout: decode-on-fetch, geometry guard against insane transient VIDEL values; RGB line buffer and 256x18 Falcon palette are `falcon_sdp_ram` (syn_ramstyle = "block_ram", same style as `st_fb_ram`). A 640-deep combinational-port rawbuf was inferred as 62k LUT and is gone. | `falcon_video.v` v6 header; `falcon_m28.c` M11d; Hybrid sync-read BSRAM comment; `st_fb_ram` |
 | Use the J9 SDRAM, not the SOM DDR3 (dead lanes, burst rules) | `AE350_ERRATA.md`, `README.md` "SOM DDR3" |
 | TOS 4.04 waits on missing hardware (EmuTOS fails cleanly) | `HOWTO.md` "EmuTOS vs TOS 4.04" |

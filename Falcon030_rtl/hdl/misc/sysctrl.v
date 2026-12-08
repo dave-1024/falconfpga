@@ -52,6 +52,8 @@ module sysctrl (
   output reg [1:0]  system_port_mouse,
   output reg [1:0]  system_port_joy,
   output reg	    system_tos_slot,
+  // BLI-70: helper option "E" (falcon.xml Floppy sound): 1 = head-step click in the HDMI sound, 0 = off (default)
+  output reg	    system_fdd_snd,
   // IDE1 (FalconFPGA): CMD 11, IDE identity strings from falcon.ini. Byte 0 = {6'b0, swap, unit},
   // then up to 68 bytes: model[40], serial[20], firmware[8] (IDENTIFY words 27-46, 10-19, 23-26).
   output reg        ide_id_we,
@@ -168,6 +170,7 @@ always @(posedge clk) begin
       system_port_mouse <= 2'd0;    // mouse on usb -> db9 joystick
       system_port_joy <= 2'd0;
       system_tos_slot <= 1'b0;      // primary tos slot
+      system_fdd_snd  <= 1'b0;      // BLI-70: floppy drive sound off
    end else begin // if (reset)
       //  bring button state into local clock domain
       buttonsD <= buttons;
@@ -262,6 +265,8 @@ always @(posedge clk) begin
                     if(id == "U") system_port_joy <= data_in[1:0];
                     // Value "T": Primary(0) TOS slot or Secondary(1)
                     if(id == "T") system_tos_slot <= data_in[0];
+                    // BLI-70: Value "E": floppy drive sound off(0) or on(1)
+                    if(id == "E") system_fdd_snd <= data_in[0];
                 end
             end
 

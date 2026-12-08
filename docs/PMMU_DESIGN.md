@@ -1,3 +1,5 @@
+> **Historical (ST core, October 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../README.md).
+
 # 68030 PMMU design (branch `pmmu`)
 
 ## In plain words
@@ -11,7 +13,7 @@ A real 68030 has a memory manager built in, the PMMU. It can do three jobs:
 3. **Say what may be cached.** It can mark areas such as hardware registers as "never cache". TOS 3 and 4 on the TT
    and Falcon, and EmuTOS on any full 68030, set this up as soon as they start.
 
-Until now our CPU core had none of this. Every PMMU instruction jumped to the "unknown instruction" handler, so
+When this note was started our CPU core had none of this. Every PMMU instruction jumped to the "unknown instruction" handler, so
 software thought it was running on a cheaper 68EC030 that has no PMMU.
 
 We are adding the PMMU in stages, following Motorola's MC68030 User's Manual as the specification, so that it
@@ -154,7 +156,7 @@ encodings EmuTOS 1.4 hard-codes (`include/asmdefs.h`).
 ### Resource and timing risks
 
 - clk_cpu030 must stay at 17 MHz or more (main tt26rmc2: 21.86 MHz). Stage 1 adds two 8-bit/3-bit compares on the
-  bus address and about 300 flip-flops; the measured Fmax and LUTs are in the build report below.
+  bus address and about 300 flip-flops; the measured Fmax and LUTs are in `PMMU_PROGRESS.md`.
 - Stage 2 is the risk: 22 fully associative entries are about 22 x (28 + 28) = 1232 flip-flops plus 22 comparators
   and a 22-way mux in front of the bus address. If that path limits clk_cpu030, register the lookup (the 030's own
   pipeline lets the translation start before the bus cycle) rather than slow the clock.
