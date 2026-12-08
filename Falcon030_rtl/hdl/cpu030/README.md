@@ -122,7 +122,7 @@ vs 2), the Bcc condition going through the ALU handshake, a late refill after th
 delivery. Plan (Monday 16 Nov 2026): fix Phase A, then those taken-branch / refill paths; never faster than the
 manual. The same refill path also affects bra.s, DBcc, JMP, JSR, RTS and BSR. Notes:
 [`Atarist_030_wip/docs/BOGOMIPS_LOOP.md`](../../../Atarist_030_wip/docs/BOGOMIPS_LOOP.md). GHDL differential tests against F156: `sim/rtl/difftest/`.
-Details: front [`README.md`](../../../README.md#what-works-now-11-nov-2026), [`docs/BUGS.md`](../../../docs/BUGS.md).
+Details: ST front-page archive [`README_ST_core_archive.md`](../../../docs/README_ST_core_archive.md#what-works-now-9-nov-2026), [`docs/BUGS.md`](../../../docs/BUGS.md).
 
 ## Known limitations of this first version
 

@@ -1,6 +1,6 @@
 # BUILD_REQUEST
 
-> **Superseded (moved here 23 Oct 2026).** Retired Grok chat / watcher workflow file, kept as a record. Current state: [`handoff/CONTEXT.md`](../handoff/CONTEXT.md).
+> **Superseded (moved here 23 Oct 2026).** Retired Grok chat / watcher workflow file, kept as a record. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md).
 
 OWNER: Grok chat. Grok bot: read only.
 

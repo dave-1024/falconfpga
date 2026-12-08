@@ -26,7 +26,7 @@ the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
   crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX /
   HDDRIVER not yet), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture
   buffer in DDR3, all standard screen modes and the SD write fix. The ready-to-flash zip in
-  [`falcon_built/`](../falcon_built/) is the FDSND pair (the same helper as USB1). See the top [README](../README.md), the
+  [`falcon_built/`](../falcon_built/) is the FDSND pair, and the only prebuilt download kept (earlier zips are gone; the DSP-free USB1 zip was removed on 8 Dec 2026, and its helper is unchanged). See the top [README](../README.md), the
   [USB](../Falcon030_rtl/docs/USB.md), [IDE](../Falcon030_rtl/docs/IDE.md) and
   [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
@@ -37,11 +37,13 @@ the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
 
 ## Work in progress
 - Current Falcon work and what's next (testing demanding DSP demos, a real 800×600 HDMI output,
-  the Falcon's Jaguar-style joypad ports, HDX test): top [README](../README.md).
+  the Falcon's Jaguar-style joypad ports, HDX test): top [README](../README.md). Right now:
+  **Sonolumineszenz** (Avena) is the DSP demo being chased (its picture stops on the first 3D scene,
+  see [the DSP page](../Falcon030_rtl/docs/DSP.md)); **hmmm** is queued next.
 - [../Atarist_030_wip/docs/TODO.md](../Atarist_030_wip/docs/TODO.md): ST-era open work, in order
   (historical; the ST core is retired for now).
 - Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and
-  [`../handoff/`](history/handoff/). They are not a user guide.
+  [`history/handoff/`](history/handoff/) (historic). They are not a user guide.
 - PMMU (done 31 Oct 2026, on the ST test bed): [PMMU_DESIGN.md](PMMU_DESIGN.md), [PMMU_TESTING.md](PMMU_TESTING.md), [PMMU_PROGRESS.md](PMMU_PROGRESS.md).
 - [../Falcon030_rtl/docs/FALCON_LESSONS.md](../Falcon030_rtl/docs/FALCON_LESSONS.md): living Falcon lessons and bugs found.
 - [FALCON_LESSONS.md](FALCON_LESSONS.md): short historical file of pad-timing lessons from the PMMU/FreeMiNT work (F70, F102-F104, F112, F116, F121).

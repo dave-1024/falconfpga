@@ -1,3 +1,5 @@
+> **Historical (ST core, 22 Oct 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/`, kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../../README.md).
+
 # 68030 cache audit: WF68K30L I/D cache vs MC68030 User's Manual
 
 Read-only audit, 2026-10-22, branch `tt-ram` (after C10 71624aa). Nothing was built, flashed or committed.

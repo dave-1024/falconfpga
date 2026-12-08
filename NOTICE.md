@@ -24,7 +24,8 @@ David’s original files are **GPL-3.0-or-later**. See `LICENSE-ORIGINAL.md`.
 
 - Atari TOS (any version). User supplies it on SD.
 - Andes gcc, Cygwin DLLs, Gowin AE350 SDK.
-- Game disks, IDE images, bitstreams.
+- Game disks or IDE images (the only disk images here are the small `.st` test floppies the tools use, and the Linux floppy image `tools/linux/linux68k30.zip`, a historical ST-core test).
+- Bitstreams, with one exception: `falcon_built/` holds a single ready-to-flash build of main (core bitstream, helper firmware and `falcon.ini`). It is built from the sources in this repository, with the licences above, and contains no Atari software.
 
 ## What we do not do
 

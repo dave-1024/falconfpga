@@ -1,5 +1,8 @@
-> **Update 2 Dec 2026:** the Falcon core is `Falcon030_rtl/`, built and flashed from **main**.
-> Flash 0 holds **DMA1b** (helper falcon1c). Other branches are in-flight development and are not
+> **Moved on 8 Dec 2026** from the repository's top level to `docs/history/handoff/`. It is historic; the current state
+> is in the root [`CONTEXT.md`](../../../CONTEXT.md). Paths below such as `handoff/done/` name the old place.
+>
+> **Update 2 Dec 2026 (history):** the Falcon core is `Falcon030_rtl/`, built and flashed from **main**.
+> Flash 0 then held **DMA1b** (helper falcon1c). Other branches are in-flight development and are not
 > for building. The ST core is retired for now. Project overview: the root
 > [`README.md`](../../../README.md). The notes below still describe the older ST-era handoff flow.
 

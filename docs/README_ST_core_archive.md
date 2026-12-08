@@ -78,7 +78,7 @@ screen says "Ran from ST-RAM".
 
 ![GEMBENCH 6.31 on the 68030 STE core, blitter on](img/gembench_631.png)
 
-*Real capture from the actual device: a Tang Console 138K running the 68030 STE core (current build, with the
+*Real capture from the actual device: a Tang Console 138K running the 68030 STE core (the build of that time, with the
 RMC/blitter fixes), grabbed from its HDMI output. GEMBENCH 6.31 under TOS 2.06 (ST Medium, STE 68000 reference,
 I and D caches on, run from ST-RAM), with the blitter switched on using BLITON: Display 97%, CPU 176%,
 average 131%.*
@@ -96,7 +96,7 @@ against (TOS 2.06, EmuTOS, GEMBench), and real STEs and 68030 accelerator boards
 68030 is first made cycle-exact on the ST bus, as a test bed; then the same CPU moves onto Falcon hardware.
 
 ## What's working now (24 Nov 2026)
-The current core is **F172** vC1 (speed `cf51baa`), which includes **F171** (`f6a5429`). Flash 0 still holds **F170** (`8968788`); F171 and F172 were tested from SRAM only and were not written to flash.
+*(Archived 24 Nov 2026 text; the ST core is retired and the board now runs the Falcon core.)* The last ST core was **F172** vC1 (speed `cf51baa`), which includes **F171** (`f6a5429`). Flash 0 then still held **F170** (`8968788`); F171 and F172 were tested from SRAM only and were not written to flash.
 
 - **TOS 2.06** (checked on F172 vC1 from SRAM on 24 Nov 2026, and earlier that day on F171; F170 remains in flash 0 from 24 Nov 2026 06:33-06:35 UK) boots to the GEM desktop with the menu bar spaced correctly, and the A: floppy window opens (`193628 bytes used in 7 items`).
 - **EmuTOS 1.4** and **Linux/m68k 6.18** were verified on F172 vC1 from SRAM (24 Nov 2026), and earlier that day on F171. EmuTOS boots to the GEM desktop with its icons; double-clicking DISK A opens the A: window and menus work. Linux boots from a floppy image (`linux68k30.st`) to the BusyBox `ash` prompt, `uname` prints `Linux`, and it reports 2.98 BogoMIPS (F171 3.07, F170 2.96; calibration jitter).
@@ -440,7 +440,7 @@ the header in each file wins.
 | [`Atarist_030_wip/`](../Atarist_030_wip/) | ST(E) core with the 68030 via a TF534-style bridge. **Retired for now** (left untouched). If the Falcon needs another module from it, that module is copied into `Falcon030_rtl/`. Status in its [README](../Atarist_030_wip/README.md). |
 | [`docs/`](.) | Project-wide docs ([index](README.md)), images, and [`history/`](history/README.md) (old workflow files, handovers, patches, investigations). |
 | [`reference/`](../reference/) | Older trees kept for comparison: `rigsdram/`, `misterynano_tc138k/`, `Hybrid030/` ([what each is for](../reference/README.md)). |
-| [`handoff/`](history/handoff/) | Current engineering state and next steps ([`handoff/CONTEXT.md`](history/handoff/CONTEXT.md)). |
+| [`docs/history/handoff/`](history/handoff/) | Engineering state and next steps as they stood then ([`docs/history/handoff/CONTEXT.md`](history/handoff/CONTEXT.md), historic; the folder moved on 8 Dec 2026). |
 | [`tools/`](../tools/) | Small board scripts (helper console `hc.sh`, uploader `up2.py`). |
 | `CONTEXT.md` | Short briefing used to catch up after a break. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |
@@ -540,7 +540,7 @@ This tree is **not yet a proven desktop on David’s Console**. Companion firmwa
 1. ~~Clone MiSTeryNano, splice the wf68k30L via a TF534-style bridge, 16 MHz+ CPU on the 8 MHz ST bus, AE350 helper~~ (done, October 2026); ~~caches~~, ~~TT-RAM~~ (done).
 2. ~~The 68030 PMMU~~ (done, October 2026: FreeMiNT runs with memory protection). **Now:** fix and re-enable
    Phase A, then the BogoMIPS / taken-branch speedup (and apply what it shows to other change-of-flow
-   instructions; see [In progress](#currently-working-on-11-nov-2026)), then faster memory (64 MHz SDRAM
+   instructions; see [Identified to-do](#identified-to-do)), then faster memory (64 MHz SDRAM
    for faster TT-RAM and cache burst fills, branch `sdram64`), then the rest of [`TODO.md`](../Atarist_030_wip/docs/TODO.md).
 3. Then move the same core onto **Falcon** glue (VIDEL, IDE, DSP56001).
 

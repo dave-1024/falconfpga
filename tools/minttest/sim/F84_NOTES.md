@@ -1,3 +1,5 @@
+> **Note (8 Dec 2026):** the large ST-era trace outputs this file used to sit beside (`*_u15.txt`, `*_hatari.txt`, `*_rtl.txt`, `f93sc_mptest.txt`, `f93sc_screen.png`, `f78tr_*`, `f84ar_arm_dec.txt`) were removed from the repository to keep it small. The notes below are the written-up results. The raw traces are in git history (before the cleanup commit of 8 Dec 2026) and in the repository backup.
+
 # F84 armed trace (board, 99727cd, mint_mp2.st, MP on)
 The memset at $6066E (fills the page-type map at $9B7F4 with $01) arms the trigger. The next write to $9B7F0-7 from another PC
 froze the trace: a supervisor loop at $15236..$15250 (clr.l (a4,d1.l*4); movea.l 8(a0),a5; clr.w (a5,d1.l*2); addq; cmp; bne)

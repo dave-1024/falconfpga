@@ -1,3 +1,5 @@
+> **Historical (ST core, October 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/`, kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../../README.md).
+
 # T1 loop timing map (TTM1, TT-RAM, caches on, CACR $3919)
 
 T1 readback loop (TTM1 text linked at $01000104, buffer R=$01008000):

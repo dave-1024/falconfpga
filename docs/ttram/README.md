@@ -1,6 +1,7 @@
 > **Historical (ST core).** TT-RAM was part of the retired ST/STE 68030 core in `Atarist_030_wip/`.
-> The Falcon core has no TT-RAM. The board-build line below is the ST status as of 22 October 2026,
-> not the current Falcon board. Current Falcon status: the root [`README.md`](../../README.md).
+> The Falcon core has its own, separate, optional and experimental 16 MB TT-RAM (off by default, F12 > Settings >
+> TT-RAM; see [../TT-RAM.md](../TT-RAM.md)); the notes below are about the ST-era design. The board-build line below is the
+> ST status as of 22 October 2026, not the current Falcon board. Current Falcon status: the root [`README.md`](../../README.md).
 
 # TT-RAM notes
 

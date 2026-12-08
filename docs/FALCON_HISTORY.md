@@ -80,7 +80,7 @@ assistant.
   in `Falcon030_rtl/helper/`. The BL616 stays the USB JTAG/serial bridge and is never reflashed.
 - Flash map for the **Falcon** core: the FPGA design goes at address 0. TOS 4.04 comes from the SD
   card. The helper already on the board sits at 0x600000. See the
-  [build guide](../Falcon030_rtl/BUILD.md). Those mid-December flash addresses still apply in
+  [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
   `0x500000` is no longer reserved). The current ready-to-flash pair is **FDSND** (DSP46 plus the floppy drive sound; USB host and DSP, ends at `0x4FBC00`)
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
@@ -183,7 +183,7 @@ It is all in DMA1b and later builds, including the current one, unless noted.
 TOS alert boxes were fixed on 1 Dec 2026 in build AX2b: a timing slip inside the processor core
 made it read the wrong letter of the message. The helper was never the cause.
 
-An S8 bomb seen once on the first boot after writing it to flash is still being checked.
+An S8 bomb seen once on the first boot after writing it to flash was still being checked as of 2 Dec 2026 (this page has no later report of it).
 
 FrontBench lastcount figures gathered along the way (run-to-run noise is a few tens of frames):
 S8 1612 (a different set-up; C5 was 1317 in that same set-up); S8f 1954; F1b first pass 1956,

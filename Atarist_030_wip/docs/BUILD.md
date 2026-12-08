@@ -7,9 +7,9 @@
 > V1.9.12.04 and any other version as **not supported**, even though it completes the build and meets timing.
 > Flash with `programmer_cli` V1.9.12.03 too.
 
-Short version: run `gw_sh build_st_helper.tcl` in `Atarist_030_wip/` (Gowin V1.9.12.03 or V1.9.12.04, Windows or Linux), check
+Short version: run `gw_sh build_st_helper.tcl` in `Atarist_030_wip/` (Gowin **V1.9.12.03 only**, see the warning above; Windows or Linux), check
 timing, and flash `impl/pnr/st_helper.fs` with `programmer_cli` op 53. Build the AE350 helper with
-`helper_fw/companion/build_companion.sh` (Linux) or `.bat` (Windows), and flash it with op 56 at 0x600000 (AE350 firmware; never flash the BL616). Flash order and "can't find SPI flash": see [docs/history/HOWTO_BUILD_ST_retired.md](../../docs/history/HOWTO_BUILD_ST_retired.md) Part 6.
+`Falcon030_rtl/helper/companion/build_companion.sh` (Linux; the old `helper_fw/` folder named in this file was removed on 30 Nov 2026, see git history) or `.bat` (Windows), and flash it with op 56 at 0x600000 (AE350 firmware; never flash the BL616). Flash order and "can't find SPI flash": see [docs/history/HOWTO_BUILD_ST_retired.md](../../docs/history/HOWTO_BUILD_ST_retired.md) Part 6.
 Details, reasons and the rules are below. What went wrong before and why is in
 [FALCON_LESSONS.md](FALCON_LESSONS.md); open work is in [TODO.md](TODO.md); the SD/floppy write path is in
 [SD_WRITE_DEBUG.md](SD_WRITE_DEBUG.md).
@@ -118,7 +118,7 @@ From a fresh power-cycle, in this order (`programmer_cli` V1.9.12.03; find the c
 4. Power-cycle. Never touch the BL616.
 
 ## 8. The AE350 helper
-Source: `helper_fw/fpga-companion` (FPGA-Companion with an AE350 port in `src/ae350/`). Build script:
+Source (removed 30 Nov 2026, in git history; the current helper is `Falcon030_rtl/helper/`): `helper_fw/fpga-companion` (FPGA-Companion with an AE350 port in `src/ae350/`). Build script:
 `helper_fw/companion/build_companion.sh` (Linux) or `build_companion.bat` (Windows); both give the same image.
 
 Linux setup (once):

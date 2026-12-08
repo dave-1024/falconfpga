@@ -38,7 +38,7 @@
 - **TOS 2.06** knows the 68030 caches and turns them on. It relies on 24-bit address wrap for tagged vectors and BIOS pointers, which the TT-RAM decode broke until [T10]/[T10b].
 - **ST536 TOS 2.06** images were made for exxos's ST536 board (other memory layout, ROM copied to fast RAM), so they
   probably need BLITFIX/MAPROM-style help, or changes, on this board. Untested here; a later target.
-- **TOS 3/4** need a PMMU (PMOVE). The core has one since 31 Oct 2026; TOS 3/4 have not been tried on it yet.
+- **TOS 3/4** need a PMMU (PMOVE). The core has one since 31 Oct 2026; TOS 3/4 were not tried on the ST core (on the Falcon core TOS 4.04 boots from the SD card).
 
 ## Status
 The board stays on EmuTOS 256K for ongoing work (release build tt20). ST536 TOS 2.06 (with BLITFIX/MAPROM) is

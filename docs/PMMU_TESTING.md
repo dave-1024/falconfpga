@@ -1,6 +1,6 @@
 # Testing the 68030 PMMU (falconfpga)
 
-> **Status (31 Oct 2026):** PMMU merged to main (9fe250b); FreeMiNT with memory protection + XaAES + TeraDesk work (F121). Flash 0 holds f121a, not pmmu8. Dated board notes below are history.
+> **Status (31 Oct 2026):** PMMU merged to main (9fe250b); FreeMiNT with memory protection + XaAES + TeraDesk work (F121). Flash 0 then held f121a, not pmmu8 (the board runs the Falcon core now). Dated board notes below are history.
 
 ## In short
 Every PMMU feature gets three kinds of test:

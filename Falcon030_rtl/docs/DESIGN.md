@@ -2,7 +2,10 @@
 
 Copyright (C) 2026 FalconFPGA project (dave-1024). SPDX-License-Identifier: GPL-3.0-or-later.
 
-**Status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
+**Status note (updated 8 Dec 2026):** the current main build is **FDSND**: DSP46 (the DSP56001, real since 7 Dec 2026, see
+[DSP.md](DSP.md)) plus an optional floppy drive sound (`hdl/misc/floppy_click.v`, F12 > Settings > Floppy sound, off at power-on). IDE and SCSI-2 are real.
+
+**Earlier status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
 and the keyboard ACIA/IKBD are real, not stubs. YM2149 sound is real (JT49, flashed in YM1). Falcon
 DMA sound and the sound crossbar are real (`hdl/peri/falcon_dmasnd.v`, flashed in DMA1b); see
 [DMA_SOUND_PLAN.md](DMA_SOUND_PLAN.md). The tables below still describe the v1 stubs: where a row
@@ -32,7 +35,7 @@ at the top.
 |---|---|---|
 | CPU | real | WF68K30L, local copy in `hdl/cpu030/wf68k30L_*.vhd`. Not `cpu030_st_bridge.v`. The ST core is retired; fixes here stay in this folder. |
 | Bus | real | `hdl/bus/falcon_bus.v`: 24-bit decode, async DSACK, 16 MHz, BERR on anything unmapped |
-| ST-RAM | real | 14 MB in the J9 SDRAM (W9825G6KH), ST core's `sdram.v` controller. **No TT/fast RAM.** |
+| ST-RAM | real | 14 MB in the J9 SDRAM (W9825G6KH), ST core's `sdram.v` controller. **No TT/fast RAM in v1** (an optional, experimental 16 MB TT-RAM was added later, off by default: see [../../docs/TT-RAM.md](../../docs/TT-RAM.md)). |
 | TOS ROM | real | 512K TOS 4.04, SDRAM copy at $E00000, loaded from the SD card (see [TOS load](#tos-load-path)) |
 | VIDEL | real (boot modes) | `hdl/video/videl_regs.v` register file + port of Hybrid030 `falcon_video.v` onto the SDRAM |
 | HDMI | real | the ST core's working path (`hdl/hdmi/*`, 640x480, `gowin_pll_hdmi`), one stack only |
@@ -45,7 +48,7 @@ at the top.
 | Blitter | stub | $FF8A00-$FF8A3D latch (TOS 4.04 probes it; no blits) |
 | IDE | real (IDE1) | `hdl/peri/falcon_ide.v`, one interface at $F00000-$F0003F, two ATA devices, SD image slots 2/3; IDENTIFY strings from the helper (sysctrl command 11). Blueprint: Hybrid030 `falcon_ide.c`. Other IDE addresses BERR |
 | SCSI-2 | real (SCSI1b) | NCR 5380 via the floppy DMA chip (`hdl/peri/falcon_scsi.v`): write `$FF8606` with bit 3 set, then read/write `$FF8604`. Up to seven disk targets (IDs 0-6). `$FF8780` bus-errors (TT 5380; a real Falcon has none). The Falcon has no ACSI port (that was an ST interface) |
-| DSP 56001 | **real (DSP46, 7 Dec 2026)** | `hdl/dsp/`: the DSP core, host port at $FFA200-$FFA23F (U44 equations), SSI to the sound crossbar. Still being debugged: [DSP.md](DSP.md). (Earlier: a stub, ISR reads TXDE/TRDY) |
+| DSP 56001 | **real (DSP46, 7 Dec 2026; still in the FDSND build)** | `hdl/dsp/`: the DSP core, host port at $FFA200-$FFA23F (U44 equations), SSI to the sound crossbar. Still being debugged: [DSP.md](DSP.md). (Earlier: a stub, ISR reads TXDE/TRDY) |
 | Sound DMA / codec / crossbar | stub | $FF8900-$FF897F latch, no playback |
 | SCC, joypads | stub | latch / reads $FF |
 | AE350 | helper only | OSD, SD, TOS load, as in the ST build |

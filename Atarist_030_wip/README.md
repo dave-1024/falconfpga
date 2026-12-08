@@ -24,7 +24,7 @@ default, timing checks, flash addresses and rules), [docs/FALCON_LESSONS.md](doc
 [docs/HISTORY.md](docs/HISTORY.md), [docs/TODO.md](docs/TODO.md) (open work, the
 phase 2 follow-ups), [docs/ST_HELPER.md](docs/ST_HELPER.md) (helper, detailed lab sections),
 [docs/DIAG_OVERLAY.md](docs/DIAG_OVERLAY.md), lab notes in [docs/notes/](docs/notes/) (RAM_PATH, TF536_NOTES, SPI_SDC, DEBUG2).
-All HDL is under `hdl/` (since 9 Oct 2026); `helper_fw/` holds the helper firmware.
+All HDL is under `hdl/` (since 9 Oct 2026). The helper firmware folder `helper_fw/` named in this file and in the docs below was **removed on 30 Nov 2026** (it is still in git history); the helper source now lives in [`Falcon030_rtl/helper/`](../Falcon030_rtl/helper/) (`companion/build_companion.sh`), and the ST test programs it held (`st_test/`, `MBXTERM.PRG`) are in history only.
 
 ## If the ST core is picked up again (26 Nov 2026)
 
@@ -40,7 +40,7 @@ every RAM client.
 
 ## Status (24 Nov 2026, main)
 
-Current core: **F172** vC1 (speed `cf51baa`), which includes **F171** (`f6a5429`). Flash 0 still holds **F170**
+*(This is the last ST-core status, 24 Nov 2026; the ST core is retired and the board now runs the Falcon core, see the root [README](../README.md).)* The last ST core was **F172** vC1 (speed `cf51baa`), which includes **F171** (`f6a5429`). Flash 0 then still held **F170**
 (`8968788`); F171 and F172 were tested from SRAM only and were not written to flash.
 clk_cpu030 Fmax 16.103 MHz / 43 levels (16 MHz target, margin 0.10 MHz; F171 was 16.400 MHz / 30 levels, F170
 17.516 MHz / 32 levels), clk32_core 32.497 MHz, 46837 LUT + 5465 ALU, timing_pairs passes, Gowin V1.9.12.03.
@@ -55,7 +55,7 @@ pop = 4 clocks/register, the manual, on all three bus models) and posts synchron
 1258, F170 1266, manual 1059, ratio 1.174); board `movem8_push_pop` 78 to 69. A 2-clock synchronous MOVEM push
 write buffer is a later item and needs Fmax work first. Next, in order: the remaining memory MOVE gap
 (`d16,d16` 12 against 8; `Dn,d16` 7 against 4), JSR/BSR/RTS, RTE, the bus bridge check, and the uncached
-TT-RAM LOOPTEST check. Front [`README.md`](../README.md#identified-to-do).
+TT-RAM LOOPTEST check. ST front-page archive: [Identified to-do](../docs/README_ST_core_archive.md#identified-to-do).
 
 ## Status (24 Nov 2026, F170, history)
 
@@ -102,7 +102,7 @@ Board build: **F157x** (`3ff7c63`): clk_cpu030 Fmax 22.079 MHz, 46633 LUT + 5464
 GEM with icons and working clicks; LOOPTEST TT-RAM I+D 1428571 loops/s (same as F156); Linux to BusyBox, 2.13 BogoMIPS;
 GEMBench 4.03 (EmuTOS, ST Medium) Display 73% / CPU 198% / Average 107%. Phase A (F157a 2-clock MOVEQ/MOVEA/CMP/TST)
 is off pending a fix (it emptied the desktop and broke clicks). What each F157 change does and fixes: front
-[`README.md`](../README.md#what-works-now-11-nov-2026) and [`docs/BUGS.md`](../docs/BUGS.md).
+[ST front-page archive](../docs/README_ST_core_archive.md#what-works-now-9-nov-2026) and [`docs/BUGS.md`](../docs/BUGS.md).
 
 Known issues / next (order of work in [docs/TODO.md](docs/TODO.md)): Phase A first, then the BogoMIPS /
 taken-branch speedup. The Linux `subq.l #1,Dn; bcc` loop is 10.98 clocks per pass in sim with the I-cache on,
@@ -132,7 +132,7 @@ Board build: **f121a** (main code with the F121 fix, merged into main as 9fe250b
   from a format $A frame, and the MC68030UM table-search timing. Design and tests: [../docs/PMMU_DESIGN.md](../docs/PMMU_DESIGN.md),
   [../docs/PMMU_TESTING.md](../docs/PMMU_TESTING.md), [../docs/PMMU_PROGRESS.md](../docs/PMMU_PROGRESS.md).
 - Main build: `build_st_helper.tcl` (`ST_HELPER_CART` off, no SD debug). Debug variants are in `debug_builds/` and
-  retired scripts in `build_legacy/`. Gowin V1.9.12.03 and V1.9.12.04 both build it ([docs/BUILD.md](docs/BUILD.md)).
+  retired scripts in `build_legacy/`. Gowin V1.9.12.03 and V1.9.12.04 both build it (only V1.9.12.03 is supported, see the warning in docs/BUILD.md) ([docs/BUILD.md](docs/BUILD.md)).
 - TT-RAM (16 MB at `$01000000`, same single SDRAM module) and the I and D caches are on by default; always STE.
 - TOS 2.06 + TT-RAM reaches the desktop; with BLITON + BLITFIX the blitter works too (GEMBENCH 6.31: 131%).
 - The helper starts after a plain reload of the chip (F70 `flash_unstick.v`), and the TOS flash reader calibrates its
@@ -360,7 +360,7 @@ map, expected output, risks and port plan: [docs/ST_HELPER.md](docs/ST_HELPER.md
   high).
 - **Mailbox for the ST:** $FFFB00-$FFFB1F (unused on ST/STE/TT/Falcon),
   bridged to the helper's UART2 inside the FPGA. `helper_fw/st_test/`
-  (`MBXTERM.PRG`) is a small terminal for it.
+  (`MBXTERM.PRG`, removed with `helper_fw/` on 30 Nov 2026, in git history) was a small terminal for it.
 - **Serial:** U15 (BL616 USB serial, 115200 8N1) carries the AE350's UART2;
   typing in the same terminal reaches the helper through V14. `spi_irqn`
   moves to C22 in `atarist_st_helper.cst`.
@@ -369,8 +369,8 @@ map, expected output, risks and port plan: [docs/ST_HELPER.md](docs/ST_HELPER.md
   uncomment it in `build_st_helper_hdn.tcl`) adds a small self-test cartridge ROM at $FA0000 that TOS runs once
   at boot: it sends a line to the helper and shows the answer, then the
   desktop starts.
-- **Firmware:** `helper_fw/companion/` (`build_companion.sh` on Linux, `.bat` on
-  Windows), flashed at 0x0600000. See helper_fw/README.md.
+- **Firmware:** `helper_fw/companion/` (removed 30 Nov 2026; now `Falcon030_rtl/helper/companion/`, `build_companion.sh` on Linux, `.bat` on
+  Windows), flashed at 0x0600000. See [`Falcon030_rtl/helper/README.md`](../Falcon030_rtl/helper/README.md).
 - **USB keyboard/mouse:** `ST_HELPER_USB` (on in this build) is a USB host
   on both Console USB-A ports. The AE350 companion firmware
   (`helper_fw/companion/`) reads it. See docs/ST_HELPER.md 7b.

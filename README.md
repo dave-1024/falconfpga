@@ -116,7 +116,7 @@ desktop, booted from a hard-disk image on the IDE port, with memory protection o
 
 FrontBench's result screen at the end of a full run: **1963 Frames / 1963 lastcount**. Taken from
 the HDMI output on 2 December 2026, on the YM1 build (YM2149 sound over HDMI; that sound path is
-still in later builds, including SCSI1b).
+still in later builds, up to the current FDSND).
 
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
@@ -263,8 +263,9 @@ short run only.
   the DSP itself looks right there, and we are now looking at how the 68030 and the DSP talk to
   each other. Also open: a DSP tone
   that kept playing after our test program had ended (we do not yet know whether the test or the
-  core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). The USB keyboard and mouse have
-  not yet been tried on this DSP build.
+  core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). ACE Tracker 2 (a Falcon music
+  tracker) took mouse clicks on the board and played a song (checked 7 December); a USB keyboard
+  has not yet been re-checked on this DSP build. Next demo queued after Sonolumineszenz: **hmmm**.
 - **A real 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture.
   They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
   Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
@@ -425,7 +426,7 @@ ST/STE front page is kept as a record: [ST core front page (archive)](docs/READM
 | [`Atarist_030_wip/`](Atarist_030_wip/) | The ST/STE 68030 core. **Retired for now.** Status in its [README](Atarist_030_wip/README.md). Old front page: [archive](docs/README_ST_core_archive.md). |
 | [`docs/`](docs/) | Project-wide docs ([index](docs/README.md)), images, [history](docs/FALCON_HISTORY.md), and the [ST front-page archive](docs/README_ST_core_archive.md). |
 | [`reference/`](reference/) | Older trees kept for comparison ([what each is for](reference/README.md)). |
-| [`handoff/`](docs/history/handoff/) | Engineering notes. |
+| [`CONTEXT.md`](CONTEXT.md) | The project's current state, for people and tools picking the work up. Older engineering notes are in [`docs/history/`](docs/history/). |
 | [`tools/`](tools/) | Small board scripts. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |
 

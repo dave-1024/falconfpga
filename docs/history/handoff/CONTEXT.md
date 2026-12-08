@@ -1,5 +1,5 @@
 > **Historic (last body update 11 Nov 2026; banner 2 Dec 2026).** This file is a record of the
-> ST-era agent context. It is not the current project state. Flash 0 now holds the Falcon build
+> ST-era agent context. It is not the current project state. Flash 0 then held the Falcon build
 > **DMA1b** (helper **falcon1c**, clk_cpu030 16.056 MHz). Current state: the root
 > [`CONTEXT.md`](../../../CONTEXT.md) and the front [`README.md`](../../../README.md); technical Falcon
 > status: [`Falcon030_rtl/README.md`](../../../Falcon030_rtl/README.md). The sections below still

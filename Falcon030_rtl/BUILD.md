@@ -127,7 +127,7 @@ fails, do not flash the result. Which placement setting meets the timing changes
 source change to the next. On current main the DSP build (FDSND) uses **1** (16.46 MHz on Gowin
 V1.9.12.03, and timing met on every clock, including hold). The DSP-free build (`FALCON_DSP=0`)
 uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
-DSP area did not route at all. What was tried for the USB host is in
+DSP area did not route at all. (Note, 8 December 2026: the placement box in `hdl/dsp/dsp_region.cst` on main overlaps the 68030's area and is silently dropped by the tools; David approved a fix on 8 December and the placement is being corrected on a local branch (in progress, not yet on main), so this page describes main as it is.) What was tried for the USB host is in
 [docs/USB_HOST.md](docs/USB_HOST.md), "Timing"; the DSP build is in [docs/DSP.md](docs/DSP.md).
 
 ---
