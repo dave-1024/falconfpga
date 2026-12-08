@@ -144,6 +144,7 @@ module dsp56_core #(
     reg [3:0]  splt;
     reg [3:0]  spl; reg shc_we, slc_we; reg [3:0] shc_wa, slc_wa; reg [15:0] shc_wd, slc_wd;
     reg [15:0] la, lc, bcr, ipr;
+    reg [15:0] p109_ssl;   // pass 110: RTI loop-end LF (stacked SSL)
     // pass 8 SSI + Port C state (CRA X:$FFEC, CRB $FFED, SSISR/TSR $FFEE, RX/TX $FFEF, PCC $FFE1, PCDDR $FFE3, PCD $FFE5)
     reg [15:0] cra, crb; reg [8:0] pcc, pcddr, pcd;
     reg        s_rdf, s_tde, s_roe, s_tue, s_rfs, s_tfs, s_tsr, s_txrun, s_rxrun, s_srtue, s_srroe, pc4p_v;
@@ -1678,7 +1679,11 @@ module dsp56_core #(
         // pass 38 step 2: eLC1 = (cnt_now(1) == 1) from the per-source compares (c_cnt / ard0_e1 / e1p0)
         if (cy_cmp && c_k == K_DO) begin eLF = 1'b1; eLA = c_ext[15:0]; eLC = cnt_now(1);
             eLC1 = (!c_av[0] || c_k == K_TW) ? c_cnt_e1 : c_done[0] ? ard0_e1 : e1p0; eSSH = c_pc + 16'd2; end
-        else begin eLF = sr[15]; eLA = la; eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0);
+        // pass 109/110: RTI fetches its target in the Icyc that pops PC:SR, before SR is restored. If the target is
+        // LA, the loop-end decision must use the LF of the SR being restored (stacked SSL), not the ISR's SR (LF=0 after the
+        // long-interrupt JSR). Before: LA ran once without the loop test, the next RTS popped the DO's PC:SR -> PC $0000.
+        else begin p109_ssl = SSLC(spl); eLF = (c_k == K_RTI) ? p109_ssl[15] : sr[15]; eLA = la;
+                   eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0);
             // pass 54: RTS/RTI fetch their target in the Icyc that pops the stack; if the target is LA, the loop start is the
             // entry under the return address (before: the return address itself -> LA ran twice, LC counted twice)
             eSSH = (c_k == K_RTS || c_k == K_RTI) ? SSHC(spl - 4'd1) : SSHC(spl); end   // pass 41 C: eSSH from the control view
