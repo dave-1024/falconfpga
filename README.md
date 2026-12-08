@@ -344,6 +344,11 @@ cd falconfpga
 
 Then follow that guide. Never use a bulk erase, and never reflash the board's BL616 USB chip.
 
+A build takes a while: often around 15 to 40 minutes, and sometimes longer. The timing margins
+are tight, so whether the timing is met can depend on how the tools place the design on the chip
+for that build. The same source can meet its timing on one placement and miss it on another.
+If the timing check fails, do not flash that build.
+
 The ST/STE core in `Atarist_030_wip/` is retired for now. Its old front page is the
 [archive](docs/README_ST_core_archive.md).
 
