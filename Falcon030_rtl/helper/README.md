@@ -12,9 +12,10 @@
 > [docs/SCSI.md](../docs/SCSI.md).
 >
 > Older build and boot notes live with the retired ST tree:
-> [`Atarist_030_wip/docs/BUILD.md`](../../Atarist_030_wip/docs/BUILD.md),
-> [`ST_HELPER.md`](../../Atarist_030_wip/docs/ST_HELPER.md),
-> [`SD_WRITE_DEBUG.md`](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md).
+> `Atarist_030_wip/docs/BUILD.md`,
+> `ST_HELPER.md`,
+> `SD_WRITE_DEBUG.md`
+> (all in `Atarist_030_wip/docs/`, now in the archive zip in `Historic_retired_workbench/`).
 
 The Tang Console 138K SOM has an Andes AE350 RISC-V SoC. In the `ST_HELPER` builds it does the job the BL616 does
 on MiSTeryNano: SD card, floppy images, USB keyboard/mouse, the OSD and a serial console. The BL616 stays the USB
@@ -139,7 +140,7 @@ BL616 USB serial (Linux `/dev/ttyUSB1`), 115200 8N1. `help` lists the commands: 
 (`ls`, `mount a <img>`, `eject`, `save`), files (`crc`, `scrc`, `get`, upload with `put`/`h`/`pend`), input
 (`key`, `type`, `mouse`, `click`, `mdown`, `mup`), USB host (`uh`, `uh log`), SD status (`sd`, `sdlog on`) and, with a
 `DEBUG_LOG` core (SD1 and the older `SD_WRITE_DEBUG` builds), `sdwlog`,
-`sdstate`, `sdrw` ([../docs/SD_WRITE_DEBUG.md](../../Atarist_030_wip/docs/SD_WRITE_DEBUG.md)).
+`sdstate`, `sdrw` (`Atarist_030_wip/docs/SD_WRITE_DEBUG.md`, in the archive).
 
 The console has no mkdir, rename, move or delete commands. To reorganise the SD card, take it out with the board
 off and do it on a PC.

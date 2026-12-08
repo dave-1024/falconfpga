@@ -2,7 +2,7 @@
 
 RTL for the **Atari Falcon030** core on a Sipeed Tang Console 138K. This folder is self-contained: the WF68K30L
 CPU, reused ST peripherals, board support, helper HDL, and a copy of the helper firmware source all live here.
-The ST core in [`Atarist_030_wip/`](../Atarist_030_wip/) is retired for now and is left untouched; if something
+The ST core in `Atarist_030_wip/` is retired for now and is left untouched, and now sits in the archive zip in [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); if something
 else is needed from it later, the module is copied in.
 
 Build and flash from **main**. Project overview and credits: the root [`README.md`](../README.md).

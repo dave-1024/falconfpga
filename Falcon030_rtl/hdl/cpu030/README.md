@@ -2,6 +2,8 @@
 > The status text below is from the earlier ST integration and is historical.
 > Current Falcon status: [`Falcon030_rtl/README.md`](../../README.md) and the root
 > [`README.md`](../../../README.md).
+> `Atarist_030_wip/` and `reference/` named below are now inside the archive zip in
+> [`Historic_retired_workbench/`](../../../Historic_retired_workbench/README.md).
 
 # cpu030: WF68K30L (68030) in place of fx68k (first integration, Atarist_030_wip)
 
@@ -121,7 +123,7 @@ pass with the I-cache on, against 8 in MC68030UM Section 11 (board ~15). The ext
 vs 2), the Bcc condition going through the ALU handshake, a late refill after the flush, and a 2-clock I-cache hit
 delivery. Plan (Monday 16 Nov 2026): fix Phase A, then those taken-branch / refill paths; never faster than the
 manual. The same refill path also affects bra.s, DBcc, JMP, JSR, RTS and BSR. Notes:
-[`Atarist_030_wip/docs/BOGOMIPS_LOOP.md`](../../../Atarist_030_wip/docs/BOGOMIPS_LOOP.md). GHDL differential tests against F156: `sim/rtl/difftest/`.
+`Atarist_030_wip/docs/BOGOMIPS_LOOP.md` (in the archive zip, `Historic_retired_workbench/`). GHDL differential tests against F156: `sim/rtl/difftest/`.
 Details: ST front-page archive [`README_ST_core_archive.md`](../../../docs/README_ST_core_archive.md#what-works-now-9-nov-2026), [`docs/BUGS.md`](../../../docs/BUGS.md).
 
 ## Known limitations of this first version

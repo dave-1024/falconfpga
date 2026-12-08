@@ -349,7 +349,8 @@ are tight, so whether the timing is met can depend on how the tools place the de
 for that build. The same source can meet its timing on one placement and miss it on another.
 If the timing check fails, do not flash that build.
 
-The ST/STE core in `Atarist_030_wip/` is retired for now. Its old front page is the
+The ST/STE core in `Atarist_030_wip/` is retired for now. It, the older reference trees and the
+history notes are kept in one zip in [`Historic_retired_workbench/`](Historic_retired_workbench/README.md). Its old front page is the
 [archive](docs/README_ST_core_archive.md).
 
 ## Glossary
@@ -378,7 +379,7 @@ bench is built from, and they deserve full credit for that work. Licences stay
 in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 
 - **Wolfgang Foerster** (Inventronik): wf68k30L, the 68030 core this project started from
-- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him. See the credits at the top of `Atarist_030_wip/README.md`.
+- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him. See the credits at the top of `Atarist_030_wip/README.md` (in the archive).
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
@@ -395,7 +396,7 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Sameer Puri**: hdl-util/hdmi, the HDMI/DVI encoder
 - **The EmuTOS developers**: the optional GPL TOS image
 - **The Hatari developers**: the hybrid debug method (state saves and disassembly)
-- The IDE register model follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (the earlier
+- The IDE register model follows `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (in the archive; the earlier
   hybrid Falcon), cross-checked against Hatari and EmuTOS
 - The SCSI port was checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c` (register-level
   behaviour; nothing was copied from those files)
@@ -428,10 +429,9 @@ ST/STE front page is kept as a record: [ST core front page (archive)](docs/READM
 |---|---|
 | [`Falcon030_rtl/`](Falcon030_rtl/) | The Falcon core. See its [README](Falcon030_rtl/README.md) and [BUILD.md](Falcon030_rtl/BUILD.md). |
 | [`falcon_built/`](falcon_built/) | A [ready-to-flash build](falcon_built/) of the core, helper and a known-working config, with flashing and SD card instructions. |
-| [`Atarist_030_wip/`](Atarist_030_wip/) | The ST/STE 68030 core. **Retired for now.** Status in its [README](Atarist_030_wip/README.md). Old front page: [archive](docs/README_ST_core_archive.md). |
+| [`Historic_retired_workbench/`](Historic_retired_workbench/) | **Retired, kept for the record** (one zip and a short [README](Historic_retired_workbench/README.md)): the ST/STE 68030 core (`Atarist_030_wip/`), the older reference trees (`reference/`) and the history notes (`docs/history/`). Old ST front page: [archive](docs/README_ST_core_archive.md). |
 | [`docs/`](docs/) | Project-wide docs ([index](docs/README.md)), images, [history](docs/FALCON_HISTORY.md), and the [ST front-page archive](docs/README_ST_core_archive.md). |
-| [`reference/`](reference/) | Older trees kept for comparison ([what each is for](reference/README.md)). |
-| [`CONTEXT.md`](CONTEXT.md) | The project's current state, for people and tools picking the work up. Older engineering notes are in [`docs/history/`](docs/history/). |
+| [`CONTEXT.md`](CONTEXT.md) | The project's current state, for people and tools picking the work up. Older engineering notes are in the archive above. |
 | [`tools/`](tools/) | Small board scripts. |
 | `LICENSE`, `NOTICE.md`, `LICENSE-ORIGINAL.md` | Licences. |
 

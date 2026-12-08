@@ -203,7 +203,7 @@ More status, including what works and what is planned, is on the [project front 
 **Please take a moment to read this section.** None of this would exist without the people below. They wrote the cores, designs and tools that this bench is built from, and they deserve full credit for that work. Licences stay in `NOTICE.md` in the repository and in their files. Nothing here assigns their work to David.
 
 - **Wolfgang Foerster** (Inventronik): wf68k30L, the 68030 core this project started from
-- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` is modelled on. This phase of the work would have been much more difficult without him.
+- **Stephen J. Leary** (TerribleFire): the TF534 accelerator, whose bus design the 68030-to-ST bridge in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`) is modelled on. This phase of the work would have been much more difficult without him.
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards

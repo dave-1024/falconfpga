@@ -25,7 +25,7 @@ partitions on its own, with an image made on Linux. HDX/AHDI comes after that.
 ## Where it comes from (credit)
 
 - **Blueprint:** the project's own Hybrid030 device model,
-  `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (Hybrid030 M11q-M14, the Musashi-on-AE350 Falcon;
+  `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (now in the archive zip in `Historic_retired_workbench/`) (Hybrid030 M11q-M14, the Musashi-on-AE350 Falcon;
   Musashi by Karl Stenerud). It booted TOS 4.04, EmuTOS, AHDI/HDX and HDDRIVER from IDE images.
   The RTL follows its register map, bus rules, command set, geometry, signature and `HD0NAME` idea.
 - **Cross-checks:** Hatari `src/ide.c` (Falcon decode, derived from Aranym) and EmuTOS `bios/ide.c`

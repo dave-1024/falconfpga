@@ -1,5 +1,5 @@
 > **Historical (ST core, late October 2026).** These test notes were written for the retired ST/STE 68030 core in
-> `Atarist_030_wip/` (board and simulation runs of that time). They are not about the current Falcon core; current status is in the root [`README.md`](../../README.md).
+> `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`) (board and simulation runs of that time). They are not about the current Falcon core; current status is in the root [`README.md`](../../README.md).
 
 # FreeMiNT memory protection test (MPTEST)
 

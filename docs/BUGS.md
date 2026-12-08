@@ -4,7 +4,7 @@
 
 # Bugs: fixed and still open
 
-Plain-English list for the 68030 ST core (`Atarist_030_wip`). Sources: `Atarist_030_wip/docs/FALCON_LESSONS.md`,
+Plain-English list for the 68030 ST core (`Atarist_030_wip` (now in the archive zip in `Historic_retired_workbench/`)). Sources: `Atarist_030_wip/docs/FALCON_LESSONS.md`,
 `HISTORY.md`, `TODO.md`, `docs/FALCON_LESSONS.md` (PMMU/FreeMiNT work), the commit messages, `docs/history/investigations/float_panic/FLOAT_PANIC.md` and the TT-RAM work log (21 Oct 2026). Where a source does not
 say something, it is marked **TODO** or **(unsure)**.
 

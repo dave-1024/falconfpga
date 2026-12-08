@@ -13,4 +13,4 @@ Overview and current status: the top [`README.md`](../README.md). A ready-to-fla
 FDSND build (floppy drive sound, DSP and USB host) is in [`falcon_built/`](../falcon_built/). The default build now includes the DSP and the floppy drive sound; the core ends at `0x4FBC00`, about 1 MB below the `0x600000` limit (the helper firmware).
 
 The older step-by-step guide for the retired ST/STE 68030 core is kept as a record
-at [`history/HOWTO_BUILD_ST_retired.md`](history/HOWTO_BUILD_ST_retired.md).
+at `docs/history/HOWTO_BUILD_ST_retired.md` inside the archive zip in [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md).

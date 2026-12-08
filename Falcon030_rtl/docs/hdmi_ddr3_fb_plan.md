@@ -50,7 +50,7 @@ BSRAM by instance (synthesis):
   - `lane4` = write port: 32-bit data, 4-bit mask, 28-bit address, burstcount 8-bit, wr_go/wr_wait/wr_done.
   - `lane5` = read port: 32-bit, rd_go/rd_rdy/rd_valid.
   - Both are clocked by `clk_lane4/5` = DDR3_RW_CLK (50 MHz, LW net), so each port tops out at **200 MB/s**.
-- **Hybrid030 drove lane5 on silicon** (`reference/Hybrid030/.../falcon_video.v` v6.2). Its proven rules:
+- **Hybrid030 drove lane5 on silicon** (`reference/Hybrid030/.../falcon_video.v` (now in the archive zip in `Historic_retired_workbench/`) v6.2). Its proven rules:
   - burstcount must be a multiple of 4;
   - the largest proven burst is 160 beats (640 B);
   - re-issuing rd_go one clock after the last beat wedged the read engine, so it waits 1024 clk_rw (about 20 us) between bursts.

@@ -1,4 +1,4 @@
-> **Historical (ST core, October 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/`, kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../README.md).
+> **Historical (ST core, October 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../README.md).
 
 # 68030 PMMU design (branch `pmmu`)
 

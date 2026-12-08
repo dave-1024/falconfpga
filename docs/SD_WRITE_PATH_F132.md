@@ -1,4 +1,4 @@
-> **Historical (ST core, 3 Nov 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/`, kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../README.md).
+> **Historical (ST core, 3 Nov 2026).** Working note for the retired ST/STE 68030 core in `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), kept as a record. Board and build states named below are not current; the Falcon core is described in the root [`README.md`](../README.md).
 
 # SD write-path bug (Łukasz: A:->C: copy works once, then wrong data / C: in A: window) — 3 Nov 2026
 

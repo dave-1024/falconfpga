@@ -15,7 +15,7 @@ this status note.
 **Goal v1:** Atari TOS 4.04 boots to the desktop with HDMI video, from SRAM, on the Tang Console 138K
 (GW5AST-LV138PG484AC1/I0, version C), with a real floppy drive A:.
 
-**Behaviour reference:** Hybrid030 (`reference/Hybrid030/`). Its C model (`hybrid_musashi/falcon_m28.c` and
+**Behaviour reference:** Hybrid030 (`reference/Hybrid030/` (now in the archive zip in `Historic_retired_workbench/`)). Its C model (`hybrid_musashi/falcon_m28.c` and
 friends) booted TOS 4.04 under Musashi on the AE350, and was built against a real 68030 (minus cache and MMU),
 so its bus and IO behaviour is hardware-verified; it was correct, just too slow. Where Hybrid030 and Hatari
 disagree, this design follows Hybrid030 for what TOS 4.04 needs on this board, and says so in

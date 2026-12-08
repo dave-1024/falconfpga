@@ -26,9 +26,11 @@ output/
 *.rom
 __pycache__/
 *.pyc
-# Allow-list: ROM/init data the builds need, as .hex (not ignored above):
-#   Atarist_030_wip/hdl/**/*.hex, reference/**/*.hex
+# Allow-list: ROM/init data the builds need, as .hex (not ignored above).
+# (The old ST core and reference trees are now inside the archive zip below.)
 # Add exceptions for wanted binaries here with a leading "!", e.g.
 # !path/to/needed.bin
 # Ready-to-flash kit on main (otherwise *.zip is ignored):
 !falcon_built/*.zip
+# Retired-material archive (reference/, docs/history/, Atarist_030_wip/ in one zip):
+!Historic_retired_workbench/*.zip

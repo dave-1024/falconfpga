@@ -1,5 +1,5 @@
 > **Historical (28 Oct 2026, ST core).** This note is about the retired ST/STE 68030 core in
-> `Atarist_030_wip/`, not the current Falcon core. Falcon TOS is loaded from the SD card, not
+> `Atarist_030_wip/` (now in the archive zip in `Historic_retired_workbench/`), not the current Falcon core. Falcon TOS is loaded from the SD card, not
 > from flash at 0x500000. For current Falcon build and flash steps, see
 > [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md) on `main`.
 

@@ -87,7 +87,7 @@ TOS 4.04 never writes $8939 at boot (only XBIOS `soundcmd`), so the PSG runs at 
 * Paula 2.2 (PAULA_E.TXT / HISTORY.TXT): F030 STE-compatible rates listed as 12.3 / 24.6 / 49.2 kHz
   versus STE 12.5 / 25 / 50 and TT 12.6 / 25.1 / 50.3, a ~35 cent pitch difference.
 * Hatari `src/dmaSnd.c` and MiSTeryNano `gstmcu.v` / `gstshifter.v` (STe DMA: fetch-address counter,
-  word FIFO, high byte = left), reference copy in `reference/misterynano_tc138k/`.
+  word FIFO, high byte = left), reference copy in `reference/misterynano_tc138k/` (now in the archive zip in `Historic_retired_workbench/`).
 * TOS 4.04 XBIOS sound code ($E06200-$E06840): word accesses to $8902/$8936/$8938/$893A, which the
   register port supports.
 * Atari Falcon030 Service Guide (SNDINT/SOUNDINT), as quoted in crossbar.c.
