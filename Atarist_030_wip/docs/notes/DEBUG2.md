@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../../README.md) (build from **main**).
+
 # F62b freeze debug (F64), started 15:05 BST 8 Oct
 - branch f64-prefetch = main 10c1dab (F63) + cherry-pick cc2acd5 (F62) + ed5718d (F62b)
 - 15:1x Hatari: board freeze is with pointer ON a title (fe_r15: on "Extra", no highlight, no drop). Hatari menu-drop trace (gb/tr_m4.txt):

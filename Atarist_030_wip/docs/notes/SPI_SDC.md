@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../../README.md) (build from **main**).
+
 # SPI_SDC.md: AE350 helper flash/SPI constraints (proposal, NOT committed, NOT flashed)
 
 9 Oct 2026, 11:00 BST. Scope: task A from David (09:15). Source: F62d = falconfpga 92a0a6a, Atarist_030_wip,

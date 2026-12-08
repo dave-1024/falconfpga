@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # DIAG_OVERLAY: on-screen diagnostic overlay (debug build option)
 
 The diagnostic overlay draws the core's internal state straight onto the HDMI/DVI

@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../../README.md) (build from **main**).
+
 # BLTTEST.PRG - cursory blitter copy check (uncommitted, 22 Oct 2026)
 
 13 blits, HOP=2 (source) OP=3 (source), ST-RAM to ST-RAM: 1 word, 7 words, 13x9 odd at screen stride (HOG and

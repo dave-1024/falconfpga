@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # WF68K30L data-fault fixes (FLT1, FLT2), 17 Oct 2026
 
 Branch `fault-fixes` off main b20331d. Unconditional (no switch). TODO "Phase 2 follow-ups" items 2 and 3.

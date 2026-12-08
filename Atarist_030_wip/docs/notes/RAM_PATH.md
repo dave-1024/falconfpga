@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../../README.md) (build from **main**).
+
 # RAM_PATH: where the 030's ST-RAM time goes (F62d-rb 75bfc8c)
 
 Box-only analysis, 9 Oct 2026 ~13:00-13:40. No repo change, no flash. The board stays on F62d-rb p3.

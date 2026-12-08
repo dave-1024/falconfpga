@@ -1,6 +1,6 @@
 # SYNC FOR GROK CHAT
 
-> **Superseded (moved here 23 Oct 2026).** Retired Grok chat / watcher workflow file, kept as a record. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md) and the front [`README.md`](../../../README.md). The older handoff file [`handoff/CONTEXT.md`](../handoff/CONTEXT.md) is itself historic.
+> **Superseded (moved here 23 Oct 2026).** Retired Grok chat / watcher workflow file, kept as a record. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md) and the front [`README.md`](../../../README.md). The older handoff file [`handoff/CONTEXT.md`](../handoff/CONTEXT.md) is itself historic. Old paths in the text below are out of date: `handoff/` is now at [`docs/history/handoff/`](../handoff/), and `helper_fw/` was removed on 30 Nov 2026 (the helper source is in `Falcon030_rtl/helper/`).
 
 Catch-up note for Grok chat. Newest entries are at the top. All times are UK time (BST, UTC+1).
 

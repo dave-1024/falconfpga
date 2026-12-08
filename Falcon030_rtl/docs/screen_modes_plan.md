@@ -5,6 +5,8 @@ standard Falcon screen modes work on RGB and VGA, including a 320×200 true-colo
 debug rows are off. The heading and plan list below are the original 1–2 Dec 2026 notes from the
 modes work and are kept as a record.
 
+**Later (by 8 Dec 2026):** the items this page lists as not covered (overscan, custom sizes, register-driven horizontal geometry) were done after it was written. Screen modes that games and demos set up themselves are now placed on the HDMI picture the way a real Falcon places them, and a picture too big for the screen is shrunk to fit (see the front-page README and [DESIGN.md](DESIGN.md)). The "today" sections below describe the 1–2 Dec state, not the current one. All of it is in the current **FDSND** build.
+
 Starting point: F1b (origin/falcon 58945a8). The RGB-monitor modes with at most 240 lines go through the DDR3 frame buffer
 (`falcon_ddr3_fb.v`); everything else uses the direct, genlocked HDMI-row path in `falcon_scanout.v`.
 
@@ -79,7 +81,7 @@ diagnostic overlay, not part of the picture; M1f removes them.
 | v15 | VGA | ST high ($0098) | Works |
 
 All 34 tested standard modes work on the board (18 RGB, 16 VGA). The VGA desktop after the mode run is also correct.
-Not covered yet: 640x480 true colour on VGA (not a Falcon mode on VGA), overscan / custom (BlowUP-style) resolutions,
+Not covered at the time of this test (overscan and custom modes were added later, see the note at the top): 640x480 true colour on VGA (not a Falcon mode on VGA), overscan / custom (BlowUP-style) resolutions,
 and register-driven horizontal geometry (still the heuristic below). Those stay on the list for after sound, IDE and SCSI.
 
 What it took (modes branch): M0b/M0d SDRAM line fetch in 4-word bursts that the CPU can still overtake (sim 48.4-48.8 MB/s
@@ -158,7 +160,7 @@ direct genlocked path (zero latency, already raster-correct). The limit for the 
 4. **M2, VGA modes on the direct path:** with M0 the 640x480 2/4/16/256-colour and 320x240/480 TC modes fit the 31.75 us row. Board-check each through TOS Set Video. VGA through DDR3 stays optional.
 5. **Board test set per step:** TOS Set Video for each depth and width, FrontBench split (RGB), GEMBENCH (CPU share), a TC picture (colour ramp) and a 256-colour gradient.
 
-## What is register-driven today (M0, 1 Dec 2026)
+## What was register-driven on 1 Dec 2026 (M0; superseded, see the note at the top)
 
 - `videl_regs.v`: register file after Hatari `videl.c` and the Hybrid030 IO whitelist (`falcon_m28.c`); it outputs the
   same fields the Hybrid030 mailbox carried into `falcon_video.v`. All $8280-$82C3 timing words are stored and read

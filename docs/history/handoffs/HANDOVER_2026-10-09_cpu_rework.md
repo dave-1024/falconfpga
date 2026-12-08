@@ -1,6 +1,6 @@
 # HANDOVER 2026-10-09: WF68K30L bus request handoff rework (for Grok chat and David)
 
-> **Superseded (moved here 23 Oct 2026).** Dated handover, kept as a record; flashing details (laptop, cable 417, "never write 0x600000") are out of date. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md).
+> **Superseded (moved here 23 Oct 2026).** Dated handover, kept as a record; flashing details (laptop, cable 417, "never write 0x600000") are out of date. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md). Old paths in the text below are out of date: `handoff/` is now at [`docs/history/handoff/`](../handoff/), and `helper_fw/` was removed on 30 Nov 2026 (the helper source is in `Falcon030_rtl/helper/`).
 
 This file is self-contained. You (Grok chat) cannot see David's box, laptop or
 board. You only see this GitHub repo and whatever David pastes. David is new to

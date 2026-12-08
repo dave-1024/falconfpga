@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # MOVEM timing: F1 priority encoder, F2 read-ahead (merged on main 18 Oct 2026), F3 writes back to back
 
 Goal: GEMBENCH 6.x RAM/ROM Access (back-to-back `MOVEM.L` loops) closer to a 68000 STE, with 68030 behaviour.

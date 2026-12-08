@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # 68030 data cache and the A3 request queue: design (step 2 of CACHE_PLAN.md)
 
 Written 17 Oct 2026, before the RTL, on branch `caches` (after the I cache, head cd7b70c). Merged on `main` 17 Oct 2026.

@@ -6,6 +6,8 @@ The ST-era "Bugs found" list below is unchanged: it is the record of 68030 core 
 on the ST test bed, each with symptom, cause, fix and commit. New Falcon-era items are in
 [Bugs found (Falcon core)](#bugs-found-falcon-core).
 
+*This is a dated engineering log. Each entry is true as of its date; where a later entry fixes or replaces an earlier one, the later entry wins. Build names such as C5, S8f or B3 are old test builds, not the current one (the current ready-to-flash build is FDSND, 8 Dec 2026).*
+
 What we learned on the 030 ST core (Atarist_030_wip, Tang Console 138K, AE350 helper) and want to keep
 doing from day one on a Falcon core. Background: `../BUILD.md`, `docs/history/investigations/float_panic/FLOAT_PANIC.md`, `docs/history/investigations/float_panic/BLITTER_REVIEW.md`.
 

@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # Prefetch at change of flow (TODO item 2)
 
 Branch `prefetch-cof` (off main 9e27c24). Unconditional correctness/behaviour fix, no build switch.

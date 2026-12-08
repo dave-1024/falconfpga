@@ -1,6 +1,8 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../../README.md) (build from **main**).
+
 # cpu030: WF68K30L (68030) in place of fx68k (first integration, Atarist_030_wip)
 
-Current status (23 Oct 2026, main): board build tt26 (d270586; +1.344 ns, clk_cpu030 24.09 MHz, 40308 LUT + 5042 ALU)
+Last ST-core status (23 Oct 2026, main; the ST core is retired, see the note above): board build tt26 (d270586; +1.344 ns, clk_cpu030 24.09 MHz, 40308 LUT + 5042 ALU)
 with TT-RAM and the I/D caches on by default; TOS 2.06 + TT-RAM reaches the desktop on a warm boot (cold power-up
 black screen open, docs/TODO.md item 8). The PMMU is done (merged 31 Oct 2026). Full status: Atarist_030_wip/README.md.
 

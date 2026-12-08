@@ -1,6 +1,6 @@
 # BUILD_REQUEST
 
-> **Superseded (moved here 23 Oct 2026).** Retired Grok chat / watcher workflow file, kept as a record. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md).
+> **Superseded (moved here 23 Oct 2026).** Retired Grok chat / watcher workflow file, kept as a record. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md). Old paths in the text below are out of date: `handoff/` is now at [`docs/history/handoff/`](../handoff/), and `helper_fw/` was removed on 30 Nov 2026 (the helper source is in `Falcon030_rtl/helper/`).
 
 OWNER: Grok chat. Grok bot: read only.
 

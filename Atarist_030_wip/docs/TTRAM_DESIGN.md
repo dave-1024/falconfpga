@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This is the first design note for TT-RAM on the ST core, written before it was built. The status line below ("not built, not on the board") is out of date: TT-RAM was built and ran on the ST core (FreeMiNT with 13.9 MB of TT-RAM, 31 Oct 2026). The Falcon core has its own, optional and experimental 16 MB TT-RAM: see [docs/TT-RAM.md](../../docs/TT-RAM.md). Current front page: [README.md](../../README.md).
+
 # TT-RAM for the 030 ST core — design (preliminary, branch `tt-ram`)
 
 Status: first HDL implementation behind `` `define TTRAM ``, simulated (unit bench), **not built, not on

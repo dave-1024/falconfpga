@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # F155: TT-RAM I-cache hang of the two-word path reproduced in sim (root cause)
 
 **Date:** 2026-11-09. **Base:** speed F155 (tree = 0f101e0, F147_TWO_WORD := false). Sim only, no HDL change.

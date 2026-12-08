@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # F156 status (speed, merged to main 9 Nov 2026)
 
 **Date:** 2026-11-09. **Commit:** a54a611 (fix), docs after it. **Tag:** `bank-2026-11-09-f156` (main).

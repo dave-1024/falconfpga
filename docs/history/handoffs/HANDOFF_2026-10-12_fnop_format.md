@@ -1,6 +1,6 @@
 # HANDOFF 2026-10-12: F65 done, FNOP frame fault open (for Grok Bot)
 
-> **Superseded (moved here 23 Oct 2026).** Dated handover, kept as a record; flashing details (laptop, cable 417, "never write 0x600000") are out of date. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md).
+> **Superseded (moved here 23 Oct 2026).** Dated handover, kept as a record; flashing details (laptop, cable 417, "never write 0x600000") are out of date. Current state: the root [`CONTEXT.md`](../../../CONTEXT.md). Old paths in the text below are out of date: `handoff/` is now at [`docs/history/handoff/`](../handoff/), and `helper_fw/` was removed on 30 Nov 2026 (the helper source is in `Falcon030_rtl/helper/`).
 
 This file is self-contained. Grok Bot has the repo and the board. David is new
 to Git. Paths are relative to the repo root unless they start with `C:\`.

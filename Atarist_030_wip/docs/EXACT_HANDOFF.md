@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # Exact bus hand-off vs MC68030UM (19 Oct 2026, branch exact-handoff)
 
 Bench: tb030 16-bit port, DSACK 2+WS clocks after AS (4-clock cycles at WS0), uncached (CIIN, ST side).

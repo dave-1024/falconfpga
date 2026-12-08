@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # CPU-ST bridge review: latency left from the 32 MHz CPU clock (16 Oct 2026)
 
 Read-only review of `hdl/cpu030/cpu030_st_bridge.v` (main db2ec52) with the CPU at 16 MHz (`CPU_DIV(2)` in atarist.v).

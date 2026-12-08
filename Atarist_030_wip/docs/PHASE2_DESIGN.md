@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # CPU rework phase 2: the next bus cycle straight after S5
 
 Branch `cpu-phase2` (from `main` 4d0157d), 16 Oct 2026, merged into `main` 16 Oct 2026. Tags in the code: `[PH2]`, `PH2-FMAX`, `PH2-WP`.

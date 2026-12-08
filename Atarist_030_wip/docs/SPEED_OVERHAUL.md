@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # WF68K30L speed overhaul: cycle counts against MC68030UM section 11
 
 Branch `speed` (from main 528aea1). Goal: the instruction-cache-case clock counts and bus-cycle placement of the

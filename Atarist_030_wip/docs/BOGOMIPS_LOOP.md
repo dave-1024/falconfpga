@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # Linux BogoMIPS delay loop on F157x (sim only, 11 Nov 2026)
 Tree: speed eadb3a2 (RTL = F157x 3ff7c63, Phase A off). tb030 GHDL (/tmp/bmw), harness /tmp/bml/run.sh.
 Loop as Linux arch/m68k `__delay` (.balignw 4,0x4a8e; `1: subq.l #1,d0; jcc 1b`), so subq+bcc.s share one longword.

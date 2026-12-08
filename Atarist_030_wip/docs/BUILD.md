@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This is the build guide for the retired ST test bed. To build and flash the current Falcon core, clone **main** and follow [Falcon030_rtl/BUILD.md](../../Falcon030_rtl/BUILD.md). Current front page: [README.md](../../README.md).
+
 # Building and flashing Atarist_030_wip (Tang Console 138K)
 
 > **Warning: build with Gowin EDA V1.9.12.03, the version David uses.** In Nov 2026 a friend built the same

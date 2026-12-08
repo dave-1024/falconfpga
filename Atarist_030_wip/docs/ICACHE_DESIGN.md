@@ -1,3 +1,5 @@
+> **Historical (ST-era record, retired 25 Nov 2026).** This note belongs to the ST/STE 68030 test bed and is kept as a dated record. It was true when it was written and may be out of date now. The current Falcon core and its status are on the [project front page](../../README.md) (build from **main**).
+
 # 68030 instruction cache: design (step 1 of CACHE_PLAN.md)
 
 Written 17 Oct 2026 before the RTL, on branch `caches` (off `fault-fixes` 667fcca). Merged on `main` 17 Oct 2026.
