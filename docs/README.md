@@ -3,8 +3,8 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash USB1 build (with the
-falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
+in-flight development and are not for building. A ready-to-flash FDSND build (floppy drive
+sound, DSP and USB host, with the falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
 including its screenshots, is kept as [README_ST_core_archive.md](README_ST_core_archive.md). How
 the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
 
@@ -17,7 +17,7 @@ the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (7 Dec 2026): Falcon build **DSP46**, helper **falcon3+usbh7**, clk_cpu030 16.30 MHz. It adds the
+- Current on main (8 Dec 2026): Falcon build **FDSND** (DSP46 plus the floppy drive sound), helper **falcon3+usbh7**, clk_cpu030 16.46 MHz. It adds the
   **DSP56001** to everything below: [the DSP page](../Falcon030_rtl/docs/DSP.md) says what has been checked and
   what is still being tested. Before it, the USB1 build had clk_cpu030 16.65 MHz. The left
   USB socket is the new full-speed host with hub support; the right socket keeps the original
@@ -26,7 +26,7 @@ the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
   crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX /
   HDDRIVER not yet), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture
   buffer in DDR3, all standard screen modes and the SD write fix. The ready-to-flash zip in
-  [`falcon_built/`](../falcon_built/) is the DSP46 pair (the same helper as USB1). See the top [README](../README.md), the
+  [`falcon_built/`](../falcon_built/) is the FDSND pair (the same helper as USB1). See the top [README](../README.md), the
   [USB](../Falcon030_rtl/docs/USB.md), [IDE](../Falcon030_rtl/docs/IDE.md) and
   [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open

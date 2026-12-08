@@ -9,13 +9,16 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (7 Dec 2026):** building from `main` makes the **DSP46** bitstream: the **DSP56001**
-> (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)) plus everything in the earlier USB1 build: the new
+> **What you get (8 Dec 2026):** building from `main` makes the **FDSND** bitstream: the **DSP46** build,
+> with the **DSP56001** (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)), plus the optional **floppy
+> drive sound** (a short click in the HDMI sound on each head step, switched on in the F12 menu,
+> Settings > **Floppy sound**),
+> and everything in the earlier USB1 build: the new
 > full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
 > original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
 > HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
-> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.30 MHz** (with the DSP).
-> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at `0x4F7D00`, about 1 MB below
+> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.46 MHz** (with the DSP).
+> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at `0x4FBC00`, about 1 MB below
 > that limit. The matching helper is
 > **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
@@ -220,7 +223,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the DSP46 build it is `0x4F7D00`, about 1 MB below the limit: if it is
+   `0x600000`. For the FDSND build it is `0x4FBC00`, about 1 MB below the limit: if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA

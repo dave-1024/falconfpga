@@ -1,18 +1,20 @@
-# FalconFPGA ready-to-flash build (DSP46: DSP + USB host)
+# FalconFPGA ready-to-flash build (FDSND: floppy drive sound, DSP + USB host)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is a build of the current **main** (7 December 2026), flashed into the development board and booted there from flash: core build **DSP46**, helper **falcon3+usbh7**, and a known-working `falcon.ini`.
+This zip is a build of the current **main** (8 December 2026), flashed into the development board and booted there from flash: core build **FDSND**, helper **falcon3+usbh7**, and a known-working `falcon.ini`.
 
-**What is new in this build: the Falcon's DSP, now further along.** The DSP56001, the Falcon's sound and maths chip, is in the core. On the development board it passes our own DSP self-test (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, and plays a tone from the DSP out of the HDMI sound. It also runs real DSP software: Steven Tattersall's (Avena) 3K Fish demo; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black); a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect**. The DSP is still new, and we are testing demanding demos that push the system while we keep tracking down remaining bugs. The DSP page, [Falcon030_rtl/docs/DSP.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/DSP.md), says what was and was not checked. This build has the same USB host and helper as the earlier USB1 zip. The USB keyboard and mouse have **not yet been tried on this DSP build** on the board.
+**What is new in this build: floppy drive sound.** The floppy drive makes a short click in the HDMI sound each time its head steps, like a real drive. You can switch it on or off in the on-screen menu (press **F12**, then Settings > **Floppy sound**: On/Off). It is off after power-on. This was checked on the development board on 8 December 2026: the clicks were heard with the option on, and there was silence with it off. Requested by **Łukasz Jokiel**. Everything else is the same as in the previous DSP46 zip, including the DSP, the USB host and the helper.
+
+**The Falcon's DSP.** The DSP56001, the Falcon's sound and maths chip, is in the core. On the development board it passes our own DSP self-test (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, and plays a tone from the DSP out of the HDMI sound. It also runs real DSP software: Steven Tattersall's (Avena) 3K Fish demo; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black); a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect**. The DSP is still new, and we are testing demanding demos that push the system while we keep tracking down remaining bugs. The DSP page, [Falcon030_rtl/docs/DSP.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/DSP.md), says what was and was not checked. This build has the same USB host and helper as the earlier USB1 zip. The USB keyboard and mouse have **not yet been tried on this DSP build** on the board.
 
 The USB host in it is the big change from the earlier SCSI1b zip: the new **full-speed USB host with hub support** written by **laoo**: the **left** USB socket now takes keyboards, mice, wireless dongles (including keyboard-and-mouse combo dongles) and gamepads, directly or through a USB hub. A bus-powered hub (one with no power supply of its own) has also been used successfully in short tests. The right socket keeps the original low-speed host. The core and the helper in this zip belong together: **flash both** (see below). The helper is the same file as in the USB1 zip, so if your board already prints `falcon3+usbh7`, you do not need to flash it again. The build also carries everything else that has gone into main since SCSI1b: the **optional, experimental 16 MB TT-RAM** (off unless you switch it on), the fix for the occasional crackle in the HDMI sound, and the screen-mode work (custom and overscan screen sizes are placed on the HDMI picture the way a real Falcon places them, pictures too big for the screen are shrunk to fit, and the flickering logo in Llamazap is fixed). As before: TOS 4.04 boots to the GEM desktop, including in 320×200 true colour, the usual screen modes work on HDMI, reading and writing the SD card both work, and the on-screen menu opens with **F12** (its Reset option does not work yet). **YM2149 sound and the Falcon's own DMA sound work over HDMI and are on by default** (`falcon.ini` `var A=1`, or the F12 **Sound out** setting). **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT-formatted image on the SD card. FreeMiNT boots. TOS 4.04 + HDX / HDDRIVER has not been tried yet.
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 7 December 2026. To build them yourself, build from **main**.
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 8 December 2026. To build them yourself, build from **main**.
 
 If the DSP gives you trouble, the previous build without a DSP, **USB1** (6 December 2026, same helper), is still here as `falconfpga_tang138k_USB1_2026-12-06.zip`. Flash its core the same way, with the same helper.
 
@@ -22,12 +24,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_DSP46.fs` | The FPGA design (the Falcon core, with the DSP and the USB host) | 41,710,932 bytes | `c856e4eb39fc2bf1314c99206911150d` |
+| `falcon_FDSND.fs` | The FPGA design (the Falcon core, with the floppy drive sound, the DSP and the USB host) | 41,838,855 bytes | `31dacbd3f4693c90a58f9e2b2c259ab9` |
 | `helper_companion_falcon3_usbh7.bin` | The helper program (SD card, USB keyboards, mice and gamepads through the new USB host, on-screen menu, IDE and SCSI images) | 306,568 bytes | `a9c7d17d5a9b4bf1c21a19964c1cbb09` |
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it is `0x4F7D00`, about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
+The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it is `0x4FBC00`, about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -49,7 +51,7 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_DSP46.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at `0x4F7D00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
+| `0x000000` | the FPGA design (`falcon_FDSND.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at `0x4FBC00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
 | `0x600000` | the helper (`helper_companion_falcon3_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(old ST TOS slot `0x500000`)* | **Not used by the Falcon core.** The old ST core kept a TOS image here. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. This area is no longer reserved: the core may grow into it. Never flash the helper or a TOS image here. |
 
@@ -90,15 +92,15 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_DSP46.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_FDSND.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file ends at `0x4F7D00`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file ends at `0x4FBC00`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_DSP46.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_FDSND.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -192,7 +194,7 @@ This is not a finished product. In this build:
 - **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
-- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.30 MHz, so it stays above that floor.
+- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.46 MHz, so it stays above that floor.
 
 More status, including what works and what is planned, is on the [project front page](https://github.com/dave-1024/falconfpga).
 

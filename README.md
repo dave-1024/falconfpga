@@ -39,12 +39,12 @@ programs such as Treasure Island Dizzy (through GameX) and Paula 2.5. The proces
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
 HDDRIVER has not been tried yet.
 
-**[Download a ready-to-flash build](falcon_built/)** — the DSP46 bitstream (USB host and DSP), the falcon3+usbh7 helper, a
+**[Download a ready-to-flash build](falcon_built/)** — the FDSND bitstream (floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
 [USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
-image. This ready-made zip is built from main of 7 December 2026, so it includes the DSP, the USB host,
-the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
+image. This ready-made zip is built from main of 8 December 2026, so it includes the floppy drive sound,
+the DSP, the USB host, the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
 together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends about 1 MB
 below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)).
