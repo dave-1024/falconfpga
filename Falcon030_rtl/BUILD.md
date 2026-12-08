@@ -124,7 +124,7 @@ without the DSP, which uses `place_option 3`.) The output file is
 `impl/pnr/falcon.fs` (in the folder you ran the command from). The script also checks that
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
 fails, do not flash the result. Which placement setting meets the timing changes from one
-source change to the next. On current main the DSP build uses **1** (16.30 MHz on Gowin
+source change to the next. On current main the DSP build (FDSND) uses **1** (16.46 MHz on Gowin
 V1.9.12.03, and timing met on every clock, including hold). The DSP-free build (`FALCON_DSP=0`)
 uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
 DSP area did not route at all. What was tried for the USB host is in

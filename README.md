@@ -12,14 +12,20 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (7 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
-the core and running real software**, and it is in main (build **DSP46**). It is our own design, written from
+**Where it stands (8 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
+the core and running real software**, and it is in main. The current build is **FDSND** (the DSP46
+build plus the floppy drive sound). The DSP is our own design, written from
 scratch for this project, and its multiplier uses two of the FPGA's built-in DSP blocks. It passes our own DSP self-test, runs our
 DSP sound-DMA test, and runs real software that uses it: the 3K Fish demo by Steven Tattersall /
 Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black);
 a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
 The DSP is still new, and **we are testing demanding demos that push the system** while we keep
-tracking down remaining bugs. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+tracking down remaining bugs; the demo now being chased is Sonolumineszenz (see below). The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+
+**New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
+each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
+Settings > **Floppy sound**). It is off after power-on. Requested by **Łukasz Jokiel**.
+
 The rest, as before: TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
 and HDMI video work. The **left** USB socket is a new full-speed USB host with hub support (written
 by **laoo**): it takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads.
@@ -35,7 +41,7 @@ from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RA
 switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
 programs such as Treasure Island Dizzy (through GameX) and Paula 2.5. The processor runs at 16 MHz
-(the current DSP build measures 16.30 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
+(the current build, FDSND, measures 16.46 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
 HDDRIVER has not been tried yet.
 
@@ -119,7 +125,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 
 ## What works now
 
-- **The DSP (DSP56001).** In main from 7 Dec 2026 (current build **DSP46**). This is our own design,
+- **The DSP (DSP56001).** In main from 7 Dec 2026 (in the current build, **FDSND**). This is our own design,
   written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
   core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
   built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
@@ -247,7 +253,12 @@ short run only.
 - **DSP bug-hunting.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
   DSP-mixed music, and Binliner's plasma effect, but it is not finished. We are now **testing
   demanding demos that push the system**, on the board and in simulation, and comparing them with
-  Hatari. The demos and their source code are by Steven Tattersall (Avena). Also open: a DSP tone
+  Hatari. The demos and their source code are by Steven Tattersall (Avena). The demo now being
+  chased is **Sonolumineszenz** (Avena). On the board it loads, plays its music and shows the
+  first 3D landscape scene, but the picture then stops on that scene while the music carries on
+  (Hatari moves on). A full replay of the DSP's work through that scene matched Hatari exactly, so
+  the DSP itself looks right there, and we are now looking at how the 68030 and the DSP talk to
+  each other. Also open: a DSP tone
   that kept playing after our test program had ended (we do not yet know whether the test or the
   core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). The USB keyboard and mouse have
   not yet been tried on this DSP build.
