@@ -198,6 +198,10 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   **HDMI sound** (the default, `var A=1`) or **Off** (`var A=0`: the picture is sent as a plain
   DVI stream, with no sound). See the note at the top if your screen has no picture. Analogue
   sound from the headphone socket is parked for now; sound is HDMI only.
+- **Floppy drive sound.** The floppy drive makes a short click in the HDMI sound each time its
+  head steps, like a real drive. It can be switched on or off in the on-screen menu (F12,
+  Settings > **Floppy sound**: On/Off). It is off after power-on. Checked on the board, 8 December
+  2026. Requested by **Łukasz Jokiel**.
 - **14 MB** of the Falcon's main memory (ST-RAM). The processor's instruction and data caches are
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
@@ -270,9 +274,6 @@ short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-
-**To do:** floppy drive sounds, a short click in the HDMI sound each time the floppy drive head
-steps, with an F12 menu option to switch it on or off. Requested by **Łukasz Jokiel**.
 
 **Parked:** analogue (headphone / line) output, and 48 kHz conversion into HDMI. Sound is HDMI
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
