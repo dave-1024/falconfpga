@@ -1,3 +1,5 @@
+> **Vendored upstream copy.** This folder is a copy of the MiSTle [FPGA-Companion](https://github.com/MiSTle-Dev/FPGA-Companion) sources and docs, kept so the Falcon helper can reuse its USB HID, OSD and SD code. The text below is upstream's and is not edited. The Falcon core does **not** use the BL616, RP2040 or ESP32 builds described here, or the SPI wiring and Tang Nano 20K notes. It runs the companion code on the board's built-in AE350 RISC-V processor, built from [`../companion/`](../companion/) (see [`../README.md`](../README.md) and [`../../BUILD.md`](../../BUILD.md)).
+
 # MiSTle FPGA Companion
 
 The MiSTle FPGA Companion implements support functions for FPGA-based retro

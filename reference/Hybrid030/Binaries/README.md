@@ -1,8 +1,10 @@
 # Binaries — flash and use
 
+> **Historical.** `Binaries.zip` was removed from the tree on 23 Oct 2026 (it is still in git history). This page is kept as the flashing procedure for that old hybrid build. It has nothing to do with the current Falcon core; for that, use [`falcon_built/`](../../../falcon_built/).
+
 This folder is for someone who wants to **flash the hybrid and stop**. You do not need to compile anything. You do not need AndeSight.
 
-Unzip `Binaries.zip`. It holds two files, built from the hybrid source in this repo, unmodified:
+The (removed) `Binaries.zip` held two files, built from the hybrid source in this repo, unmodified:
 
 | File | What it is | Where it goes |
 |---|---|---|

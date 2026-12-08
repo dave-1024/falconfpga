@@ -1,3 +1,10 @@
+> **Historical investigation (12-15 Oct 2026, ST test bed; read in full 8 Dec 2026).** This is a working log, so many
+> hypotheses in it were later disproved. **Final conclusion** (15 Oct, near the end of this file): the "float panic" was a
+> corrupted `AUTOFPU.BIN` inside a test floppy image, not a CPU bug. The cause of that corruption was TOS not noticing a
+> runtime disk swap; it is fixed by `ST_FLOPPY_MEDIACH` (see [`FALCON_LESSONS.md`](../../../../Falcon030_rtl/docs/FALCON_LESSONS.md)).
+> The "proposed fix (not implemented)" for the SD write path below was not needed. The BERR destination-writeback bug noted
+> on 14 Oct was fixed later. Nothing here describes the current Falcon core.
+
 # FLOAT_PANIC (GEMBENCH Float Math, EmuTOS 192, F65 + early AS) - 12 Oct 2026, read-only analysis
 
 Source: Hatari .sav (uncompressed RAM image). The program header `601a`, tlen $355C, dlen $178, blen $110 sits at

@@ -4,6 +4,8 @@
 
 This is **fx68k** (68000), not wf68k30L. It lives next to `rigsdram/` so the two vehicles stay separate.
 
+> **Reference snapshot (Sept 2026).** Kept only for comparison with the stock ST core. The statements below about video, boot and testing are as of that snapshot. The Falcon core in `Falcon030_rtl/` has since replaced this video path with its own video output, and this tree is not built or tested any more.
+
 ## Video output: HDMI or DVI (read this before you compile)
 
 This build does **not** use MiSTeryNano's original video output. The ST picture

@@ -2,7 +2,7 @@
 
 Frozen hybrid scaffold: Musashi on the AE350 plus the REV11b HDL fabric.
 
-> **Frozen copy (23 Oct 2026).** Kept as history only; not the live target (that is [`Atarist_030_wip/`](../../Atarist_030_wip/)). Some files (e.g. `riscv_ae350_soc.v`, the HDMI PLL) were copied from here into `Atarist_030_wip/` and changed there; edit those copies, not these.
+> **Frozen copy (23 Oct 2026).** Kept as history only; not the live target. The live core is the Falcon core in [`Falcon030_rtl/`](../../Falcon030_rtl/) on `main`; the ST test bench [`Atarist_030_wip/`](../../Atarist_030_wip/) is retired. Some files (e.g. `riscv_ae350_soc.v`, the HDMI PLL) were copied from here into `Atarist_030_wip/` and changed there; edit those copies, not these.
 
 **Binaries:** `Binaries/Binaries.zip` (Falcon030.fs + falcon_m28.bin) was removed from the current tree on 23 Oct 2026 (git holds source only). It is still in git history (before commit tidy-up); see [Binaries/README.md](Binaries/README.md). No support.
 
@@ -33,6 +33,6 @@ The original note is the revision header of the bring-up top, `ae350_stage0_top.
 
 **No Tang SDRAM module.** Guest RAM is the DDR3 on the 138K SOM, through the AE350. The plug-in module in J9 is not used here.
 
-That module **is** required for `misterynano_tc138k/`, `rigsdram/`, and every HDL build after this hybrid. Do not flash those with J9 empty.
+That module **is** required for `misterynano_tc138k/`, `rigsdram/`, and every HDL build after this hybrid (including the Falcon core, which needs one module in J9). Do not flash those with J9 empty.
 
-Not the destination CPU. That is `rigsdram/` then the Nano splice. Not a product. No support.
+Not the destination CPU. The project went on through `rigsdram/` and the ST test bench to the Falcon core in `Falcon030_rtl/`, which has its own 68030 core and no RISC-V. Not a product. No support.

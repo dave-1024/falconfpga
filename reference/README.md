@@ -43,7 +43,7 @@ wf68k30L on top of this tree and expect the same results.
 
 Console-138K-only cut of [MiSTeryNano](https://github.com/MiSTle-Dev/MiSTeryNano) (upstream snapshot
 `c8e4601`). CPU here is still **fx68k** (68000). Build with `gw_sh build_tc138k.tcl` from that
-folder (Version C, JTAG-as-GPIO). This tree is **not yet a proven desktop on David’s Console**.
+folder (Version C, JTAG-as-GPIO). This tree was never taken further than a reference snapshot, and was not proven as a desktop on the project's Console.
 Do not splice the 030 into this folder. Do not flash it with J9 empty.
 
 ## `reference/Hybrid030/` — the first approach

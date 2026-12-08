@@ -2,7 +2,7 @@
 
 Frozen archive of the **C guest** that ran on the AE350: Musashi 68030 + Falcon glue (`falcon_m28.c` and friends).
 
-This is **not** the destination CPU. Do not treat a successful `.bin` as a substitute for `rigsdram/`.
+This is **not** the destination CPU. The live core is the Falcon FPGA core in `Falcon030_rtl/`; this guest is history. Do not treat a successful `.bin` as a substitute for it.
 
 `build_falcon_m28.bat` is portable: copy `env.bat.example` to `env.bat` and set three paths. It compiles `emutos_rom.c` from this folder. It does **not** read `emutos.map`, `etos512uk.img`, `falcon_diskA.c`, or `falcon_idex.c` — those were dropped.
 

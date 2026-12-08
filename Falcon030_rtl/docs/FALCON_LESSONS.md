@@ -566,7 +566,7 @@ do not reset the board.
   identical bus trace with and without F97 (EmuTOS does not use full-format EAs early). So F94 is not proven bad:
   two different changes giving the same black screen points at placement (see the untimed flash pads, F79) rather
   than logic. Lesson: do not stack an untested timing fix under a functional fix; test each bitstream on the board.
-- **F97 fix PENDING (29 Oct 2026).** The FETCH_EXWORD_1 interlock (all variants: f97n, f97p1, f97B Dn-only, f97fx
+- **F97 fix PENDING (29 Oct 2026; fixed by forwarding, next entry).** The FETCH_EXWORD_1 interlock (all variants: f97n, f97p1, f97B Dn-only, f97fx
   registered wait flag) passes every RTL sim test but gives a black screen on the board; the same tree with the
   old wf68k30L_control.vhd boots. The control.vhd change is reverted on pmmu; prog_fidx stays in the suite and
   fails until F97 is fixed another way (next try: forward the Dn write-back into INDEX in address_registers).
@@ -577,7 +577,7 @@ do not reset the board.
   boot, EATEST PASS, MiNT (MP on) now gets past the old crash to XaAES start. Why every FETCH_EXWORD_1 interlock
   variant blacked the board while RTL sim matched bit for bit is still not explained (sim/hardware mismatch).
 
-- F99 "Pexec() failed" after uploading .hd images (OPEN). Symptom: MiNT's loader stops with
+- F99 "Pexec() failed" after uploading .hd images (OPEN when written, 29 Oct 2026; the F110 entry below found a separate cause of the same "Pexec() failed" symptom, the SDRAM bank bug). Symptom: MiNT's loader stops with
   "FreeMiNT loader: Pexec() failed!"; it looked like bad uploads. First theory: the image's position on the SD card
   (all failing files started above ~128 MB, the working ones below). DISPROVED: an SD_WRITE_DEBUG build (f99d)
   shows the core uses the correct start sector (361624) and reads the correct card sectors (base + image sector),

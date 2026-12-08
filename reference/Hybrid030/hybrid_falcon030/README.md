@@ -4,7 +4,7 @@ Frozen archive of the **HDL fabric** from the AE350 + Musashi hybrid scaffold.
 
 Top is `src/Falcon030_top.v`, **REV 11b** (2026-07-24). Gowin project `Falcon030.gprj`, device `GW5AST-LV138PG484AC1/I0`.
 
-This is history. Destination CPU for new work is **wf68k30L** in `rigsdram/`, then the Nano splice. Do not treat a rebuild of this tree as the 030 HDL path.
+This is history. The 68030 work went on in `rigsdram/`, then the ST test bench, and is now the Falcon core in `Falcon030_rtl/` (wf68k30L, no RISC-V). Do not treat a rebuild of this tree as the 030 HDL path.
 
 ## GUI: tick these two boxes before you build
 

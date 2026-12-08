@@ -1,5 +1,7 @@
 # Hybrid030 — SD card
 
+> **Historical.** This is the SD-card guide for the frozen hybrid scaffold (see [README.md](README.md)). It does not apply to the current Falcon core; its SD card and `falcon.ini` setup is in the root [`README.md`](../../README.md) and `falcon_built/README.md`.
+
 This is David’s hybrid scaffold (Musashi on the AE350 + REV11b HDL). It is **not** MiSTeryNano and **not** a product. No support. See the root README.
 
 The card contract is `cfg_load()` in `hybrid_musashi/falcon_m28.c`. Keys are matched **exactly** as written below (uppercase, no spaces around `=`).
