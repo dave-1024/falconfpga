@@ -938,8 +938,10 @@ module falcon_soc (
             .vbas(vb_f), .hht(hht_f), .vft(vft_f), .spshift(sp_f), .shmode(sh_f),
             .tos_crc(crc_f), .flags(hud_flags), .fetch_count(fc_f),
             .planes(pl_f), .linebytes(lb_f), .height(ht_f), .hdbl(hd_f), .vdbl(vd_f),
-            .frame(frame_f), .cycs(cycs_f), .ncyc(ncyc_f),
-            .io_ring(ioring_f), .pc_ring(pcring_f),
+            // P111c (routing): HUD rows 3-9 wide fields (cycs, io ring, pc ring) tied off so their capture
+            // flops and the falcon_core rings are trimmed; the 030 PC, DSP PC/flags (berr_addr) and flags rows stay.
+            .frame(frame_f), .cycs(384'd0), .ncyc(4'd0),
+            .io_ring(256'd0), .pc_ring(256'd0),
             .hit(hud_hit_i), .r(hud_r_i), .g(hud_g_i), .b(hud_b_i)
         );
     end else begin : g_nohud
