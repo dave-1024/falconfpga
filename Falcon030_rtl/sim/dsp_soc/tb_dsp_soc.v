@@ -17,7 +17,7 @@ module tb_dsp_soc;
     wire [31:0] cpu_din; wire [1:0] cpu_dsack_n; wire cpu_berr_n, cpu_avec_n;
     wire io_cyc, io_uds, io_lds, io_rw, io_wr; wire [15:1] io_a; wire [15:0] io_wdata, io_rdata_int;
     wire iack_mfp; reg mfp_irq = 1'b0; wire mfp_dtack = iack_mfp && mfp_irq; wire [7:0] mfp_vector = 8'h4C;
-    wire dsp_hen; wire [7:0] dsp_rdata, dsp_ivr; wire dsp_done, dsp_irq; wire sel_dsp;
+    wire dsp_hen; wire [7:0] dsp_rdata, dsp_ivr; wire [1:0] dsp_hfl; wire dsp_done, dsp_irq; wire sel_dsp;
     // ---- falcon_core glue (copied) ----
     reg [1:0] dsp_irq_s = 2'b00; always @(posedge clk) dsp_irq_s <= {dsp_irq_s[0], dsp_irq};
     wire lvl6 = mfp_irq || dsp_irq_s[1];
@@ -39,7 +39,7 @@ module tb_dsp_soc;
         .io_cyc(io_cyc), .io_a(io_a), .io_uds(io_uds), .io_lds(io_lds), .io_rw(io_rw), .io_wr(io_wr), .io_wdata(io_wdata),
         .io_rdata(sel_dsp ? {dsp_rdata, dsp_rdata} : io_rdata_int), .io_ext(io_ext), .io_done(dsp_done),
         .iack_mfp(iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack),
-        .mfp_irq_i(mfp_irq), .dsp_irq(dsp_irq_s[1]), .dsp_ivr(dsp_ivr), .dsp_hen(dsp_hen), .dsp_hrd(dsp_rdata),
+        .mfp_irq_i(mfp_irq), .dsp_irq(dsp_irq_s[1]), .dsp_ivr(dsp_ivr), .dsp_hen(dsp_hen), .dsp_hrd(dsp_rdata), .dsp_hfl(dsp_hfl),
         .br_want(1'b0), .bus_grant(), .cyc_tog());
     falcon_io #(.MONITOR(2'b10), .MEMCODE(3'd5)) u_io (
         .clk(clk), .reset(reset), .mon_rgb(1'b0), .cyc(io_cyc), .a(io_a), .uds(io_uds), .lds(io_lds), .wr(io_wr),
@@ -57,7 +57,7 @@ module tb_dsp_soc;
     wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv, ssi_hsreq, ssi_pc5; wire [15:0] ssi_rxd, ssi_txd;
     falcon_dsp dsp (.clk_32(clk_32), .reset(reset), .ym_rst(ym_pa[4]),
         .sel(p_sel_dsp), .a({io_a[5:1], !io_uds}), .rw(io_rw), .wdata(dsp_wd32), .rdata(dsp_rdata), .done(dsp_done),
-        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr),
+        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr), .hflags(dsp_hfl),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
         .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
         .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5));
@@ -137,7 +137,7 @@ module tb_dsp_soc;
         ssi_seen[ssi_n] <= ssi_txd; ssi_n <= ssi_n + 1; end
     reg [15:0] dac_l_last = 16'h0; integer dac_n = 0;
     always @(posedge clk_32) if (out_tog !== 1'bx && out_l != dac_l_last) begin dac_l_last <= out_l; dac_n <= dac_n + 1; end
-    initial if (!$test$plusargs("DMA2DSP")) begin
+    initial if (!$test$plusargs("DMA2DSP") && !$test$plusargs("RXWAIT")) begin
         if (!$value$plusargs("GAP=%d", gapc)) gapc = 6;   // clocks between boot byte writes: MOVE.B (A0)+,abs.w source read etc.
         for (i = 0; i < 512; i = i + 1) boot[i] = 24'h0;
         $readmemh("dsp_boot.hex", boot);
@@ -221,6 +221,31 @@ module tb_dsp_soc;
     integer dmaerr = 0, hs_dl = 0;
     always @(posedge clk_32) if (ssi_stb && ssi_rxen && snd.hs_act) hs_dl <= hs_dl + 1;
     integer pc4_n = 0; always @(posedge clk_32) if (ssi_hsreq) pc4_n <= pc4_n + 1;
+    // BLI-67 (Sonolumineszenz): rxw_boot.hex sends 8 words $000100+k, each after a ~1.5 us DSP delay (REP 24 NOP);
+    // the host polls RXDF once, then reads all 8 with back-to-back MOVE.W ($FFA206) and no RXDF polling (as Avena's
+    // GET/CAL loops). The bus must hold the RXM byte until RXDF (S_DSPW); -DBLI67_NO_HWAIT shows the old stale reads.
+    reg [15:0] rxw_w; integer rxw_k, rxw_n;
+    initial if ($test$plusargs("RXWAIT")) begin
+        for (i = 0; i < 512; i = i + 1) boot[i] = 24'h0;
+        $readmemh("rxw_boot.hex", boot);
+        repeat (8) @(posedge clk); reset <= 1'b0; repeat (4) @(posedge clk);
+        wr8(24'hFF8800, 8'h0E); wr8(24'hFF8802, 8'h10); gap(200);
+        wr8(24'hFF8800, 8'h0E); wr8(24'hFF8802, 8'h00);
+        for (i = 0; i < 512; i = i + 1) begin
+            wr8(24'hFFA205, boot[i][23:16]); gap(6); wr8(24'hFFA206, boot[i][15:8]); gap(6); wr8(24'hFFA207, boot[i][7:0]); gap(6);
+        end
+        rxw_n = 0; v = 8'h00;
+        while (!v[0] && rxw_n < 20000) begin rd8(24'hFFA202, v); rxw_n = rxw_n + 1; end
+        if (!v[0]) begin $display("FAIL RXWAIT: no first word"); fails = fails + 1; end
+        for (rxw_k = 0; rxw_k < 8; rxw_k = rxw_k + 1) begin
+            rd8(24'hFFA206, v); rxw_w[15:8] = v; rd8(24'hFFA207, v); rxw_w[7:0] = v;
+            chk("RXWAIT word", {16'h0, rxw_w}, 32'h100 + rxw_k);
+            gap(2);
+        end
+        $display("BYTECYC rx reads: n=%0d min=%0d max=%0d clk_cpu", ncyc_dsp, cmin, cmax);
+        $display("RESULT %s fails=%0d (RXWAIT)", fails ? "FAIL" : "PASS", fails);
+        $finish;
+    end
     initial if ($test$plusargs("DMA2DSP")) begin : dma2dsp
         integer nblk, b, k, n, late, errsum, dmaw0; reg [23:0] w [0:3]; reg [23:0] t24; integer bw;
         if (!$value$plusargs("NBLK=%d", nblk)) nblk = 1;

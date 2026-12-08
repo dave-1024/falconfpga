@@ -80,6 +80,7 @@ module falcon_bus #(
     // pass 19: zero-wait host port (U44 style): HEN strobe from the cycle start to AS negation, read byte from the HI
     output reg         dsp_hen,       // clk_cpu register; clk_32 edges coincide (falcon_soc), the HI takes it directly
     input  wire [7:0]  dsp_hrd,       // HI read data (combinational from HI registers + latched HA/HR/W)
+    input  wire [1:0]  dsp_hfl,       // BLI-67: HI {TXDE, RXDF} (clk_32 registers)
 `endif
     // blitter bus arbitration (falcon_blitter.v): BR/BG equivalent without the 030 pins
     input  wire        br_want,       // clk_32 level: blitter requests / owns the bus
@@ -180,7 +181,7 @@ module falcon_bus #(
 `endif
     localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
                S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8,
-               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12, S_DSPD = 4'd13;
+               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12, S_DSPD = 4'd13, S_DSPW = 4'd14;
     // TT6 (3 Dec 2026, EXPERIMENTAL, TT-RAM only, MC68030 UM 7.3.7 / 12.3 burst operation): a TT-RAM read with CBREQ that fits
     // one long is answered as a synchronous burst line fill. The controller reads the whole 16-byte line in one slot (8 READs,
     // critical long first, wrapping), mem_eack as in TT5b; then S_TTD drives long0 with STERM + CBACK (the clock TT5b loads
@@ -248,6 +249,8 @@ module falcon_bus #(
     // wpend holds off the next CPU cycle (and a blitter grant) until the controller has taken the write (its posted ack).
     reg        wpend;
     reg [3:0] wcnt;
+    reg [5:0] dsp_wc = 6'd0;   // BLI-67 S_DSPW count
+    localparam [5:0] DSP_WMAX = 6'd47;   // 48 clk_cpu = 3 us at 16 MHz
     reg [1:0] br_s;
     always @(posedge clk) br_s <= reset ? 2'b00 : {br_s[0], br_want};
     always @(posedge clk) begin
@@ -305,7 +308,16 @@ module falcon_bus #(
 `ifdef DSP_ENABLE
                 else if (dsp_fast) begin   // BLI-58 pass 19: zero-wait 8-bit port, as the real U44 (DSK0 from address + DS)
                     io_a <= r[15:1]; io_uds <= uds; io_lds <= lds; io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16];
-                    cyc_dsp <= 1'b1; dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; state <= S_DSPD;
+                    cyc_dsp <= 1'b1; dsp_wc <= 6'd0;
+                    // BLI-67 (Sonolumineszenz): a data-register byte (HA 5-7) read while RXDF = 0, or written while
+                    // TXDE = 0, waits (no HEN, no DSACK) until the HI has the word, at most DSP_WMAX clk_cpu. Avena's
+                    // host code reads several RX words back to back with no RXDF poll, relying on the real 030 being
+                    // slower than the DSP; this core gets there first and read a stale word -> protocol desync -> hang.
+`ifndef BLI67_NO_HWAIT
+                    if (r[2] && r[1:0] != 2'b00 && (cpu_rw ? !dsp_hfl[0] : !dsp_hfl[1])) state <= S_DSPW;
+                    else
+`endif
+                    begin dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; state <= S_DSPD; end
                 end
 `endif
                 else if (io_ok) begin
@@ -351,6 +363,12 @@ module falcon_bus #(
                 end
             end
 `ifdef DSP_ENABLE
+            S_DSPW: begin   // BLI-67: wait for RXDF (read) / TXDE (write), bounded
+                dsp_wc <= dsp_wc + 6'd1; io_wdata <= cpu_dout[31:16];
+                if ((io_rw ? dsp_hfl[0] : dsp_hfl[1]) || dsp_wc == DSP_WMAX) begin
+                    dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; state <= S_DSPD;
+                end
+            end
             S_DSPD: begin   // S4 edge: read byte for the 030's S4-end latch; write data refreshed (HI latches it at HEN end)
                 din_r <= {4{dsp_hrd}}; io_wdata <= cpu_dout[31:16]; state <= S_END;
             end

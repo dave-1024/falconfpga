@@ -306,7 +306,7 @@ module falcon_soc (
     wire [7:0]  mfp_vector;
     wire        mfp_dtack, mfp_irq;
 `ifdef DSP_ENABLE
-    wire        p_sel_dsp, dsp_done, dsp_irq, p_iack6; wire [7:0] dsp_rdata, dsp_ivr;
+    wire        p_sel_dsp, dsp_done, dsp_irq, p_iack6; wire [7:0] dsp_rdata, dsp_ivr; wire [1:0] dsp_hfl;
 `endif
     wire        tb_de;      // MFP TBI = native DE from falcon_videl_timing (VID-SPLIT; FB-1 had it from the scanout)
     wire [15:0] nat_vdb;
@@ -350,7 +350,7 @@ module falcon_soc (
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
 `ifdef DSP_ENABLE
-        .p_sel_dsp(p_sel_dsp), .dsp_rdata(dsp_rdata), .dsp_done(dsp_done), .dsp_irq(dsp_irq), .dsp_ivr(dsp_ivr), .p_iack6(p_iack6),
+        .p_sel_dsp(p_sel_dsp), .dsp_rdata(dsp_rdata), .dsp_done(dsp_done), .dsp_irq(dsp_irq), .dsp_ivr(dsp_ivr), .dsp_hfl(dsp_hfl), .p_iack6(p_iack6),
 `endif
         .p_sel_ide(p_sel_ide), .ide_rdata(ide_rdata), .ide_done(ide_done),
         .p_sel_blt(p_sel_blt), .p_uds(p_uds), .p_lds(p_lds), .blt_rdata(blt_rdata), .blt_done(blt_done),
@@ -475,7 +475,7 @@ module falcon_soc (
     falcon_dsp dsp (
         .clk_32(clk_32), .reset(por | user_reset), .ym_rst(ym_porta[4]),
         .sel(p_sel_dsp), .a({p_a[5:1], !p_uds}), .rw(p_rw), .wdata(dsp_wd32), .rdata(dsp_rdata), .done(dsp_done),
-        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr),
+        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr), .hflags(dsp_hfl),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
         .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
         .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5));

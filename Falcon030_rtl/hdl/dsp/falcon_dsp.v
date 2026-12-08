@@ -31,6 +31,7 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
                                        // reset, NMI = 10 V on MODB; Service Guide 2.3.11.1). Pull-up high = mode A at reset.
     output wire        irq,            // HREQ active
     output wire [7:0]  ivr,
+    output wire [1:0]  hflags,         // BLI-67: {TXDE, RXDF} (host side), clk_32 registers
     // SSI word link (falcon_dmasnd)
     input  wire        ssi_slot_stb, ssi_tx_frame, ssi_rx_frame, ssi_rx_en,
     input  wire [15:0] ssi_rx_data,
@@ -101,7 +102,7 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
         .clk_dsp(clk_32), .clk_q(clk_32), .reset_n(dsp_rst_n), .moda_irqa_n(dsp_rst_n ? ext_int_n : 1'b1), .modb_irqb_n(dsp_rst_n), .nmi_n(1'b1),
         .h_addr({8'hFF, 10'h288, a}), .h_ds(h_ds), .h_rw(rw), .h_wdata(wdata), .h_rdata(h_rd), .h_rdata_oe(h_rd_oe),
         .h_dsack0_n(h_dsack0_n), .h_iack_n(!iack6), .h_ieomfp(!mfp_int), .h_mfpint_n(!(mfp_int || !hreq_n)),
-        .hreq_n(hreq_n), .ivr(ivr),
+        .hreq_n(hreq_n), .ivr(ivr), .h_flags(hflags),
         .ssi_slot_stb(ssi_slot_stb), .ssi_tx_en(1'b1), .ssi_rx_en(ssi_rx_en), .ssi_tx_frame(ssi_tx_frame),
         .ssi_rx_frame(ssi_rx_frame), .ssi_rx_data(ssi_rx_data), .ssi_tx_data(ssi_tx_data), .ssi_tx_valid(ssi_tx_valid),
         .ssi_hs_play_req(ssi_hs_play_req), .ssi_tx_drv(ssi_tx_drv),
@@ -115,7 +116,7 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
     assign irq = !hreq_n;
 `else
     reg done_r = 1'b0; always @(posedge clk_32) done_r <= sel; assign done = done_r; assign rdata = 8'hFF;
-    assign irq = 1'b0; assign ivr = 8'h0F; assign ssi_tx_data = 16'h0; assign ssi_tx_drv = 1'b0; assign ssi_hs_play_req = 1'b0; assign ssi_tx_valid = 1'b0;
+    assign irq = 1'b0; assign ivr = 8'h0F; assign hflags = 2'b11; assign ssi_tx_data = 16'h0; assign ssi_tx_drv = 1'b0; assign ssi_hs_play_req = 1'b0; assign ssi_tx_valid = 1'b0;
 `endif
 endmodule
 `default_nettype wire
