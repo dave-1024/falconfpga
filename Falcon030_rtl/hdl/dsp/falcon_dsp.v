@@ -39,13 +39,14 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
     output wire        ssi_tx_drv,
     // Port C handshake pins (GPIO outputs): PC4 = DMA-play request pulse, PC5 = DSP-xmit data-valid level
     output wire        ssi_hs_play_req,
-    output wire        ssi_tx_valid
+    output wire        ssi_tx_valid,
+    output reg  [15:0] dbg_dsp_pc      // P100 HUD probe: DSP PC (dsp56_core dbg_pc), clk_32 register
 );
 `ifdef DSP_ENABLE
     // DSP reset: synchronised level, MODA/MODB presented through reset (MODB low = mode 1/2 boot from host)
     reg [2:0] rs; always @(posedge clk_32) rs <= {rs[1:0], !(reset || ym_rst)};
     wire dsp_rst_n = rs[2];
-    wire [7:0] h_rd; wire h_rd_oe, h_dsack0_n, hreq_n;
+    wire [7:0] h_rd; wire h_rd_oe, h_dsack0_n, hreq_n; wire [15:0] dsp_pc_w;
 `ifdef DSP_HI_SYNC
     // pass 18 path: sel -> 2-FF sync -> HEN for DS_CLKS clk_32 -> done back to falcon_bus (S_IO, io_ext)
     reg [1:0] ss; always @(posedge clk_32) ss <= {ss[0], sel};
@@ -112,11 +113,13 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
         .sci_rxd_i(1'b1), .sci_sclk_i(1'b0), .sci_txd_o(), .sci_txd_oe(), .sci_sclk_o(), .sci_sclk_oe(),
         .pa_a(pa_a), .pa_d_out(pa_do), .pa_d_in(pa_di), .pa_d_oe(pa_oe), .pa_ps_n(pa_ps_n), .pa_ds_n(pa_ds_n),
         .pa_xy(pa_xy), .pa_rd_n(pa_rd_n), .pa_wr_n(pa_wr_n), .pa_bs_n(), .pa_wt_n(1'b1), .pa_br_n(1'b1), .pa_bg_n(),
-        .dbg_phi(), .dbg_tw(), .dbg_slot_end(), .dbg_pc(), .dbg_ir_e(), .dbg_retire());
+        .dbg_phi(), .dbg_tw(), .dbg_slot_end(), .dbg_pc(dsp_pc_w), .dbg_ir_e(), .dbg_retire());
     assign irq = !hreq_n;
+    always @(posedge clk_32) dbg_dsp_pc <= dsp_pc_w;
 `else
     reg done_r = 1'b0; always @(posedge clk_32) done_r <= sel; assign done = done_r; assign rdata = 8'hFF;
     assign irq = 1'b0; assign ivr = 8'h0F; assign hflags = 2'b11; assign ssi_tx_data = 16'h0; assign ssi_tx_drv = 1'b0; assign ssi_hs_play_req = 1'b0; assign ssi_tx_valid = 1'b0;
+    always @(posedge clk_32) dbg_dsp_pc <= 16'h0;
 `endif
 endmodule
 `default_nettype wire

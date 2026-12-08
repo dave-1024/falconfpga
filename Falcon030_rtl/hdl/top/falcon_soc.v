@@ -468,6 +468,10 @@ module falcon_soc (
         .ssi_hs_req(ssi_hsreq), .ssi_pc5(ssi_pc5)
 `endif
     );
+    wire [15:0] dsp_dbgpc;   // P100 HUD probe
+`ifndef DSP_ENABLE
+    assign dsp_dbgpc = 16'h0;
+`endif
 `ifdef DSP_ENABLE
     // DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
     wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv, ssi_hsreq, ssi_pc5; wire [15:0] ssi_rxd, ssi_txd;
@@ -478,7 +482,7 @@ module falcon_soc (
         .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr), .hflags(dsp_hfl),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
         .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
-        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5));
+        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5), .dbg_dsp_pc(dsp_dbgpc));
 `endif
 
     // IDE1: Falcon IDE, two devices on SD image slots 2/3 (falcon_ide.v, docs/IDE_PLAN.md)
@@ -839,7 +843,7 @@ module falcon_soc (
     reg [255:0] ioring_s, ioring_p, pcring_s, pcring_p;
     always @(posedge clk_pixel) begin
         pc_s  <= dbg_pc;           pc_p  <= pc_s;
-        ba_s  <= dbg_berr_addr;    ba_p  <= ba_s;
+        ba_s  <= {4'hD, 2'b00, dsp_hfl, 8'h00, dsp_dbgpc};   ba_p  <= ba_s;   // P100: HUD berr_addr = D,flags{TXDE,RXDF},DSP PC
         crc_s <= tos_crc;          crc_p <= crc_s;
         ioa_s <= dbg_io_addr;      ioa_p <= ioa_s;
         iod_s <= dbg_io_data;      iod_p <= iod_s;
@@ -925,7 +929,7 @@ module falcon_soc (
     wire hud_hit_i; wire [7:0] hud_r_i, hud_g_i, hud_b_i;
     // M1f: the always-on debug readout rows (falcon_dbg_hud) are off in release
     // builds. Set DBG_HUD to 1 to draw them again over the bottom of the picture.
-    localparam DBG_HUD = 0;
+    localparam DBG_HUD = 1;   // P100 diagnostic build
     generate if (DBG_HUD) begin : g_hud
         falcon_dbg_hud u_hud (
             .cx(cx), .cy(cy),
