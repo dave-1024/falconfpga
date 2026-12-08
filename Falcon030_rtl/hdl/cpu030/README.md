@@ -111,7 +111,7 @@ the SDC line change. For a truly asynchronous CPU clock:
   with its own falling-edge flops);
 - keep SYNC_STAGES >= 2.
 
-## Current status (11 Nov 2026)
+## ST-era status (11 Nov 2026, history)
 
 Board build F157x (`3ff7c63`). The F157 issue-loop changes (WAW for MOVE/CLR Dn, ADD-type 2-clock forward,
 ALU_REQ re-arm guards, rising-edge interrupt flags, registered pin address ADR_OUT_Q, X-flag fixes, D-cache fill
@@ -135,8 +135,7 @@ Details: ST front-page archive [`README_ST_core_archive.md`](../../../docs/READM
   FPU opcodes take a Line-F trap. It has the 68030 instruction and data caches
   (merged on main 17 Oct 2026, docs/ICACHE_DESIGN.md, docs/DCACHE_DESIGN.md). The bridge drives CIIN from a per-cycle
   decode: every ST-side cycle is inhibited, only the reserved fast-RAM range $01000000-$01FFFFFF is cachable. PMMU TT0/TT1
-  and page-table CI bits also inhibit caching. TOS 3.x/4.x have not been tried since the PMMU went in; EmuTOS 1.4,
-  TOS 2.06 and TOS 1.04 are the targets.
+  and page-table CI bits also inhibit caching. This was written for the ST test bed, where EmuTOS 1.4, TOS 2.06 and TOS 1.04 were the targets. On the Falcon core, TOS 4.04 (which uses the PMMU) boots to the desktop.
 - There is no address error on odd word accesses: the 030 does misaligned
   accesses. ST software that relies on 68000 address errors, or on 68000
   stack frames, behaves differently.
