@@ -1642,7 +1642,7 @@ module dsp56_core #(
         if (ic_vf != 2'd0) begin
             vaddr = iv_vec + {15'h0, ic_vf == 2'd1}; vint = (vaddr < 16'd512);
             pz_ab1 = (ic_vf == 2'd2) && pz_tw && !fl_v && (vint ? !pdata_int : !cy_pa);
-            pz_ab2 = (ic_vf == 2'd2) && !pz_tw && c_k != K_REP && fl_v && !rep_arm && (fl_2w || isflow1(fl_w)) && (vint ? !pdata_int : !cy_pa);
+            pz_ab2 = (ic_vf == 2'd2) && !pz_tw && c_k != K_REP && fl_v && !rep_arm && !rsel && (fl_2w || isflow1(fl_w)) && (vint ? !pdata_int : !cy_pa);
             // ii1 may not take the fetch slot of a repeated instruction: REP is executing (or its repeat runs), so
             // the vector fetch waits and the normal fetch goes ahead (UM 8.2.3: REP + repeated instruction not interruptable)
             // pass 7: the block is only while REP itself executes (its 2nd Icyc refetches the repeated word, iab072;
@@ -1654,7 +1654,7 @@ module dsp56_core #(
                 if (ic_vf == 2'd2) begin   // abort rules (UM 8.2.3): the word that would execute before ii1
                     if (c_k == K_TW && !fl_v) begin            // 2-word instruction whose 2nd word ii1 replaces
                         c_k = K_BUB; c_redir = 1'b0; c_av[0] = 1'b0; c_jb = 1'b0; cy_cmp = 1'b1; ires = c_pc; iresT = c_pc; iresN = c_pc;
-                    end else if (fl_v && !rep_arm && c_k != K_TW && (fl_2w || isflow1(fl_w))) begin   // pass 41 B2: fl_2w = op2w(fl_w)
+                    end else if (fl_v && !rep_arm && c_k != K_TW && !rsel && (fl_2w || isflow1(fl_w))) begin   // pass 41 B2: fl_2w = op2w(fl_w)
 `ifndef DSP56_SYN
                         if (fl_2w !== op2w(fl_w)) begin dbg_ill_t0 = 1'b1; $display("P41 FL2W MISMATCH t=%0t", $time); end
 `endif   // never the repeated word
