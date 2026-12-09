@@ -19,7 +19,7 @@ scratch for this project, and its multiplier uses two of the FPGA's built-in DSP
 DSP sound-DMA test, and runs real software that uses it: the 3K Fish demo by Steven Tattersall /
 Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black);
 a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
-**Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and does not crash. That is **awaiting visual inspection**: a look beside Hatari, to see whether a few odd-looking bits are just the demo. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+**Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and does not crash. A look beside Hatari found the scrolling-words scene broken and the picture letterboxed. Fixes for both are now in the source on main (9 December 2026): the scrolling words are readable, and the 3D scenes are much taller, with a smaller white border left above and below. A later look found a few remaining differences, including the Avena logo, which shows on a white screen in Hatari just before the scrolling words and does not appear on the board, and some short broken frames that flash. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
 **New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
 each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
@@ -132,8 +132,9 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   the HDMI sound. It also runs real DSP software: Steven Tattersall's 3K Fish demo; **Maggie 26's
   DSP-rendered 3D intro**, which now displays correctly; a **DSP-mixed MOD player**, which plays
   music on the board; and **Binliner's DSP plasma effect**. **Sonolumineszenz** (Avena) runs all
-  the way through on the board, to its END picture, and does not crash. That is **awaiting visual
-  inspection**, a look beside Hatari to see whether a few odd-looking bits are just the demo.
+  the way through on the board, to its END picture, and does not crash. Fixes for the broken
+  scrolling words and the letterboxed picture are now in the source on main. A later look found
+  a few remaining differences, including the missing Avena logo and some short broken frames.
   What was and was not checked is on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
@@ -261,8 +262,9 @@ short run only.
 
 - **DSP bug-hunting.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
   DSP-mixed music, and Binliner's plasma effect. **Sonolumineszenz** (Avena) now runs all the way
-  through on the board, to its END picture, and does not crash. It is **awaiting visual inspection**:
-  a look beside Hatari, because a few bits look odd and may simply be the demo. Also open: a DSP tone
+  through on the board, to its END picture, and does not crash. The scrolling-words and letterbox
+  fixes are in the source on main. Still open from a look beside Hatari: the Avena logo does not
+  appear on the board, and some short broken frames flash. Also open: a DSP tone
   that kept playing after our test program had ended (we do not yet know whether the test or the
   core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). ACE Tracker 2 (a Falcon music
   tracker) took mouse clicks on the board and played a song (checked 7 December); a USB keyboard
@@ -290,8 +292,9 @@ short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-- **More demos for a standard Falcon.** Sonolumineszenz now runs all the way through, and is
-  awaiting visual inspection beside Hatari. The next demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
+- **More demos for a standard Falcon.** Sonolumineszenz now runs all the way through. The
+  scrolling-words and letterbox fixes are in the source on main, and a few remaining visual
+  differences are still being looked at. The next demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
   the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost Blubb** (Lazer) and the
   Doom-style game **BadMooD**. Each will be compared with the Hatari emulator.
 

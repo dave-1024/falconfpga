@@ -107,12 +107,18 @@ Maggie 26's missing 3D picture was the first of these and is now fixed. We are c
 demanding demos, and to compare the DSP against Hatari, to find whatever is still wrong.
 
 - **Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and
-  does not crash (9 December 2026). It is **awaiting visual inspection**: a look beside Hatari, to
-  see whether a few odd-looking bits are just the demo. Earlier, the picture stopped on the first
+  does not crash (9 December 2026). A look beside Hatari found two problems: the second scene, the
+  scrolling words on a white background, came out as streaks, and the picture was letterboxed,
+  squashed into a band with bars above and below. Fixes for both are now in the source on main.
+  A full board capture showed the scrolling words readable, and the 3D scenes much taller, with a
+  smaller white border left above and below. A later look found a few remaining differences. The
+  Avena logo, which fades in on a white screen in Hatari just before the scrolling words, does not
+  appear on the board. Some short frames also flash as broken pictures: vertical bars on black, and
+  scattered dots with a magenta line. Earlier, the picture stopped on the first
   3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
-  DSP operations, checked 8 December 2026). The fixes are in the source on main. The ready-to-flash
-  zip from 8 December does not include them.
+  DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
+  on main. The ready-to-flash zip from 8 December does not include these fixes.
 - **hmmm** (Avena) is queued next. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
