@@ -929,7 +929,7 @@ module falcon_soc (
     wire hud_hit_i; wire [7:0] hud_r_i, hud_g_i, hud_b_i;
     // M1f: the always-on debug readout rows (falcon_dbg_hud) are off in release
     // builds. Set DBG_HUD to 1 to draw them again over the bottom of the picture.
-    localparam DBG_HUD = 1;   // P100 diagnostic build
+    localparam DBG_HUD = 0;   // B76d: diagnostic HUD off (release setting)
     generate if (DBG_HUD) begin : g_hud
         falcon_dbg_hud u_hud (
             .cx(cx), .cy(cy),
