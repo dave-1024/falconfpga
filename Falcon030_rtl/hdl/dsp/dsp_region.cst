@@ -1,3 +1,9 @@
 // DSP56001 placement region (DSP builds only): the DSP gets its own area, R26-100 C106-178. Found by trial: the smaller R26-92 C118-176 left the fabric about 79% full and did not route.
 GROUP grp_dsp56 = { "u_soc/dsp/*" };
 GRP_LOC grp_dsp56 R[26:100]C[106:178];
+// Pass 128 (placement): pll_hdmi (clk_sd80/clk32_core/clk_cpu030/O_sdram_clk) at PLL_B[2], next to PLL_B[3] (pll_usb48).
+// The 50 MHz pad V22 (IOB104[B], EMCCLK, not a GCLK pin) reaches every PLL CLKIN over generic routing (PR1014 clk_d).
+// To PLL_B[1] that route has varied build to build: pll_hdmi slow tCL 3.589 (60214a060 and older), 4.238 (7c084ea44),
+// 5.547 (P93h); every ns lands on the clk_sd80 -> clk_32 SDRAM output setup (clk_32 has a fixed pad latency). The shorter
+// route to the BPLL2/3 pair (pll_usb48 at PLL_B[3]: 2.599 / 2.603 / 2.907) is used instead. No logic change.
+INS_LOC "pll_hdmi/u_pll/PLL_inst" PLL_B[2];
