@@ -13,8 +13,12 @@ same way as on the real machine.
 EmuTOS can use a PC-style FAT partition on its own, which is the easiest first test
 (checked on the board, 3 December 2026: a SCSI disk appeared as drive D: next to the IDE
 drive C:, a file could be read, and a copy from C: to D: was still there after a cold
-boot). TOS 4.04 needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **HDX / AHDI
-and HDDRIVER on TOS 4.04 have not been tried on this build yet.**
+boot). **Łukasz Jokiel** found that copying larger files from an IDE disk to a SCSI disk
+on the EmuTOS desktop could fail. That bug is fixed in the source on main (checked on the
+board, 9 December 2026). The 8 December ready-to-flash zip does not include the fix.
+TOS 4.04 needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **HDX / AHDI
+and HDDRIVER on TOS 4.04 have not been tried on this build yet.** TOS 4.04 with AHDI
+6.061v has not been tried yet.
 
 The register-level behaviour was checked against EmuTOS `bios/scsi.c` and Hatari
 `src/ncr5380.c`. Nothing was copied from those files.

@@ -64,6 +64,7 @@ module falcon_core (
     input  wire        dsp_done,
     input  wire        dsp_irq,          // HREQ, clk_32 level: level 6 with the MFP
     input  wire [7:0]  dsp_ivr,
+    input  wire [1:0]  dsp_hfl,          // BLI-67: HI {TXDE, RXDF}, clk_32 registers (edges coincide with clk_cpu)
     output wire        p_iack6,
 `endif
     input  wire        vbl, hbl,         // level 4 / level 2 autovector
@@ -321,7 +322,7 @@ module falcon_core (
         .io_rdata(sel_dsp ? {dsp_rdata, dsp_rdata} : sel_blt ? blt_rdata : sel_snd ? snd_rdata : sel_ide ? ide_rdata : io_ext ? p_rdata : io_rdata), .io_ext(io_ext),
         .io_done(sel_dsp ? dsp_done : sel_blt ? blt_done : sel_snd ? snd_done : sel_ide ? ide_done : p_done), .br_want(blt_br), .bus_grant(blt_bg), .cyc_tog(cpu_cyc_tog), .iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack)
 `ifdef DSP_ENABLE
-        , .mfp_irq_i(mfp_irq), .dsp_irq(dsp_irq_s[1]), .dsp_ivr(dsp_ivr), .dsp_hen(dsp_hen), .dsp_hrd(dsp_rdata)
+        , .mfp_irq_i(mfp_irq), .dsp_irq(dsp_irq_s[1]), .dsp_ivr(dsp_ivr), .dsp_hen(dsp_hen), .dsp_hrd(dsp_rdata), .dsp_hfl(dsp_hfl)
 `endif
         );
 

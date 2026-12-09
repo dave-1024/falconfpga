@@ -28,10 +28,9 @@ repository (earlier zips are gone; the DSP-free USB1 one was removed on 8 Dec 20
 from main with `FALCON_DSP=0`).
 
 Also checked on the board: **ACE Tracker 2** (New Beat's Falcon tracker) loads, takes mouse clicks and played a song
-all the way through with sound (7 Dec). **Sonolumineszenz** (Avena) is the demo now being chased: it loads, plays its
-music and shows the first 3D landscape scene, then the picture stops while the music carries on (Hatari moves on). A
-replay of the DSP's work through that scene matched Hatari exactly (519,559 operations), so the suspicion has moved to
-how the 68030 and the DSP talk to each other. Next demo queued after it: **hmmm**. See [docs/DSP.md](docs/DSP.md).
+all the way through with sound (7 Dec). **Sonolumineszenz** (Avena) now runs all the way through on the board, to its
+END picture, and does not crash (9 Dec). It is **awaiting visual inspection** beside Hatari, to see whether a few
+odd-looking bits are just the demo. Next demo queued after it: **hmmm**. See [docs/DSP.md](docs/DSP.md).
 
 **DSP placement area (note, 8 Dec 2026).** The DSP placement box in `hdl/dsp/dsp_region.cst` (R26-100 C106-178) sits on
 top of the 68030, so the tools could not honour it and quietly dropped it. The placement is being corrected (David approved the fix on 8 Dec): a new box (R2-62 C2-80) is in progress on a local

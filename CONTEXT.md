@@ -71,6 +71,8 @@ backup `~/repo_backups/falconfpga_backup_2026-12-08.zip` on linserver and on Dav
 IDE and SCSI-2 work with EmuTOS (TOS 4.04 + HDX not tried). Checked on the board: ACE Tracker 2 (loads, takes mouse clicks, played a song,
 7 Dec), Maggie 26's 3D intro, DSP MOD player, Binliner plasma, floppy clicks (8 Dec).
 
+**9 Dec 2026: Sonolumineszenz (Avena) now runs all the way through on the board, to its END picture, and does not crash. It is awaiting visual inspection beside Hatari.** The notes below are the earlier investigation.
+
 **Sonolumineszenz (Avena) is still not fixed on the board.** The picture freezes on the first 3D scene while the music plays on (DSP46),
 or hangs in the white load phase (P91b). The DSP replay matched Hatari (519,559 operations), so the DSP is not the suspect.
 - *Cause under test:* the demo's host code reads DSP replies without waiting for RXDF (word reads at `$7463C`, `$1757E2` and others), and our

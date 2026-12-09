@@ -306,7 +306,7 @@ module falcon_soc (
     wire [7:0]  mfp_vector;
     wire        mfp_dtack, mfp_irq;
 `ifdef DSP_ENABLE
-    wire        p_sel_dsp, dsp_done, dsp_irq, p_iack6; wire [7:0] dsp_rdata, dsp_ivr;
+    wire        p_sel_dsp, dsp_done, dsp_irq, p_iack6; wire [7:0] dsp_rdata, dsp_ivr; wire [1:0] dsp_hfl;
 `endif
     wire        tb_de;      // MFP TBI = native DE from falcon_videl_timing (VID-SPLIT; FB-1 had it from the scanout)
     wire [15:0] nat_vdb;
@@ -350,7 +350,7 @@ module falcon_soc (
         .p_a(p_a), .p_rw(p_rw), .p_wdata(p_wdata), .p_rdata(p_rdata), .p_done(p_done),
         .p_sel_snd(p_sel_snd), .snd_rdata(snd_rdata), .snd_done(snd_done),
 `ifdef DSP_ENABLE
-        .p_sel_dsp(p_sel_dsp), .dsp_rdata(dsp_rdata), .dsp_done(dsp_done), .dsp_irq(dsp_irq), .dsp_ivr(dsp_ivr), .p_iack6(p_iack6),
+        .p_sel_dsp(p_sel_dsp), .dsp_rdata(dsp_rdata), .dsp_done(dsp_done), .dsp_irq(dsp_irq), .dsp_ivr(dsp_ivr), .dsp_hfl(dsp_hfl), .p_iack6(p_iack6),
 `endif
         .p_sel_ide(p_sel_ide), .ide_rdata(ide_rdata), .ide_done(ide_done),
         .p_sel_blt(p_sel_blt), .p_uds(p_uds), .p_lds(p_lds), .blt_rdata(blt_rdata), .blt_done(blt_done),
@@ -468,6 +468,10 @@ module falcon_soc (
         .ssi_hs_req(ssi_hsreq), .ssi_pc5(ssi_pc5)
 `endif
     );
+    wire [15:0] dsp_dbgpc;   // P100 HUD probe
+`ifndef DSP_ENABLE
+    assign dsp_dbgpc = 16'h0;
+`endif
 `ifdef DSP_ENABLE
     // DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
     wire ssi_stb, ssi_txfr, ssi_rxfr, ssi_rxen, ssi_drv, ssi_hsreq, ssi_pc5; wire [15:0] ssi_rxd, ssi_txd;
@@ -475,10 +479,10 @@ module falcon_soc (
     falcon_dsp dsp (
         .clk_32(clk_32), .reset(por | user_reset), .ym_rst(ym_porta[4]),
         .sel(p_sel_dsp), .a({p_a[5:1], !p_uds}), .rw(p_rw), .wdata(dsp_wd32), .rdata(dsp_rdata), .done(dsp_done),
-        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr),
+        .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr), .hflags(dsp_hfl),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
         .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
-        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5));
+        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5), .dbg_dsp_pc(dsp_dbgpc));
 `endif
 
     // IDE1: Falcon IDE, two devices on SD image slots 2/3 (falcon_ide.v, docs/IDE_PLAN.md)
@@ -839,7 +843,7 @@ module falcon_soc (
     reg [255:0] ioring_s, ioring_p, pcring_s, pcring_p;
     always @(posedge clk_pixel) begin
         pc_s  <= dbg_pc;           pc_p  <= pc_s;
-        ba_s  <= dbg_berr_addr;    ba_p  <= ba_s;
+        ba_s  <= {4'hD, 2'b00, dsp_hfl, 8'h00, dsp_dbgpc};   ba_p  <= ba_s;   // P100: HUD berr_addr = D,flags{TXDE,RXDF},DSP PC
         crc_s <= tos_crc;          crc_p <= crc_s;
         ioa_s <= dbg_io_addr;      ioa_p <= ioa_s;
         iod_s <= dbg_io_data;      iod_p <= iod_s;
@@ -925,7 +929,7 @@ module falcon_soc (
     wire hud_hit_i; wire [7:0] hud_r_i, hud_g_i, hud_b_i;
     // M1f: the always-on debug readout rows (falcon_dbg_hud) are off in release
     // builds. Set DBG_HUD to 1 to draw them again over the bottom of the picture.
-    localparam DBG_HUD = 0;
+    localparam DBG_HUD = 0;   // B76d: diagnostic HUD off (release setting)
     generate if (DBG_HUD) begin : g_hud
         falcon_dbg_hud u_hud (
             .cx(cx), .cy(cy),
@@ -934,8 +938,10 @@ module falcon_soc (
             .vbas(vb_f), .hht(hht_f), .vft(vft_f), .spshift(sp_f), .shmode(sh_f),
             .tos_crc(crc_f), .flags(hud_flags), .fetch_count(fc_f),
             .planes(pl_f), .linebytes(lb_f), .height(ht_f), .hdbl(hd_f), .vdbl(vd_f),
-            .frame(frame_f), .cycs(cycs_f), .ncyc(ncyc_f),
-            .io_ring(ioring_f), .pc_ring(pcring_f),
+            // P111c (routing): HUD rows 3-9 wide fields (cycs, io ring, pc ring) tied off so their capture
+            // flops and the falcon_core rings are trimmed; the 030 PC, DSP PC/flags (berr_addr) and flags rows stay.
+            .frame(frame_f), .cycs(384'd0), .ncyc(4'd0),
+            .io_ring(256'd0), .pc_ring(256'd0),
             .hit(hud_hit_i), .r(hud_r_i), .g(hud_g_i), .b(hud_b_i)
         );
     end else begin : g_nohud

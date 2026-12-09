@@ -25,6 +25,7 @@ module dsp56_top #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0) (   // pass 
     input  wire        h_mfpint_n,     // the shared XMFPINT line (MFP IRQ wire-ORed with HREQ)
     output wire        hreq_n,         // open drain: 0 = pull XMFPINT low
     output wire [7:0]  ivr,            // host vector (also driven on DATA15-8 during HACK)
+    output wire [1:0]  h_flags,        // BLI-67: host-side {ISR.TXDE, ISR.RXDF} for the bus RX/TX wait (falcon_bus S_DSPW)
 
     // ---- SSI slot link to the crossbar (falcon_dmasnd) ----
     input  wire        ssi_slot_stb,   // one pulse per slot event
@@ -125,6 +126,7 @@ module dsp56_top #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0) (   // pass 
                    .init_tx(hi_itx), .init_rx(hi_irx), .init_ack(hi_iack));
     assign h_rdata_oe = h_rw & (~u44_cs_n | ~u44_hack_n);
     assign hreq_n = ~hi_hreq;
+    assign h_flags = {~hi_txf, ~hi_rxe};
     assign ivr = u_hi.ivr;
 endmodule
 `default_nettype wire
