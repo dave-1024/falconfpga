@@ -2,7 +2,7 @@
 
 > **falcon3+usbh7** (6 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
 > `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
-> matching core (current main builds FDSND; the same helper was used with the USB1 and DSP46 cores before it). It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
+> matching core (current main builds SONO; the same helper was used with the USB1 and DSP46 cores before it). It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
 > mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
 > the USB host stack for hubs, full-speed devices and gamepads on the **left** USB socket (see below).
 > It was preceded by **falcon3** (3 Dec 2026), **falcon2** (3 Dec 2026), **falcon1c** (2 Dec 2026),

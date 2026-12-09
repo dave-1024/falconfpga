@@ -3,7 +3,7 @@
 This is the design and work record. What to plug in where, for users: [USB.md](USB.md).
 
 Status on 6 Dec 2026: this host is in **main** (merged from `usb-fs-host`) and was in the
-ready-to-flash USB1 zip of that day (that zip has since been replaced; the ready-to-flash zip in `falcon_built/` is now the FDSND build, which has the same USB host and helper). Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
+ready-to-flash USB1 zip of that day (that zip has since been replaced; the ready-to-flash zip in `falcon_built/` is now the SONO build (9 Dec 2026), which has the same USB host and helper). Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
 the board, from a build that meets timing (see [Timing](#timing)). **In the board's flash
 since 6 Dec 2026.** Build and flash from **main** only.
 

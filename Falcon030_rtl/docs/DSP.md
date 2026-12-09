@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 8 December 2026. Build: **FDSND** (the DSP46 build plus the optional floppy drive sound), in main. The DSP itself is unchanged since DSP46 (7 December); the numbers and test results below were measured on DSP46, and the FDSND build meets timing too (clk_cpu030 16.46 MHz, bitstream ends at `0x4FBC00`).*
+*Status as of 9 December 2026. Build: **SONO** (the FDSND build, itself the DSP46 build plus the optional floppy drive sound, with the Sonolumineszenz and hard-disk fixes), in main and in the ready-to-flash zip. The numbers and test results below were measured on DSP46; the SONO build meets timing too (clk_cpu030 16.40 MHz, bitstream ends at about `0x4F3F00`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -109,16 +109,20 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
 - **Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and
   does not crash (9 December 2026). A look beside Hatari found two problems: the second scene, the
   scrolling words on a white background, came out as streaks, and the picture was letterboxed,
-  squashed into a band with bars above and below. Fixes for both are now in the source on main.
+  squashed into a band with bars above and below. Fixes for both are in main and in the
+  ready-to-flash zip (SONO, 9 December 2026).
   A full board capture showed the scrolling words readable, and the 3D scenes much taller, with a
-  smaller white border left above and below. A later look found a few remaining differences. The
-  Avena logo, which fades in on a white screen in Hatari just before the scrolling words, does not
-  appear on the board. Some short frames also flash as vertical bars on black, and a magenta line
-  shows across some frames. The scattered dots themselves also appear in Hatari. Earlier, the picture stopped on the first
+  smaller white border left above and below. The scattered dots seen around one of the broken
+  frames also appear in Hatari, so they look like part of the demo. Still being worked on, as
+  possible core bugs with no cause found yet: the Avena logo, which fades in on a white screen in
+  Hatari just before the scrolling words, does not appear on the board; a screen flicker on the
+  beetle / insect 3D scene, just before one of the broken frames, shows on the board and not in
+  Hatari; some short frames flash as vertical bars (a striped transition that Hatari shows for
+  about one frame and the board holds longer); and a magenta line shows across some frames. Earlier, the picture stopped on the first
   3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
   DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
-  on main. The ready-to-flash zip from 8 December does not include these fixes.
+  on main and in the 9 December zip.
 - **hmmm** (Avena) is queued next. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 

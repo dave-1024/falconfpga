@@ -3,7 +3,7 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash FDSND build (floppy drive
+in-flight development and are not for building. A ready-to-flash SONO build (Sonolumineszenz and hard-disk fixes, floppy drive
 sound, DSP and USB host, with the falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
 including its screenshots, is kept as [README_ST_core_archive.md](README_ST_core_archive.md). How
 the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
@@ -22,7 +22,7 @@ one of those paths without a link, it means the same path inside that zip.
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (8 Dec 2026): Falcon build **FDSND** (DSP46 plus the floppy drive sound), helper **falcon3+usbh7**, clk_cpu030 16.46 MHz. It adds the
+- Current on main (9 Dec 2026): Falcon build **SONO** (FDSND, that is DSP46 plus the floppy drive sound, with the Sonolumineszenz and hard-disk fixes), helper **falcon3+usbh7**, clk_cpu030 16.40 MHz. It adds the
   **DSP56001** to everything below: [the DSP page](../Falcon030_rtl/docs/DSP.md) says what has been checked and
   what is still being tested. Before it, the USB1 build had clk_cpu030 16.65 MHz. The left
   USB socket is the new full-speed host with hub support; the right socket keeps the original
@@ -31,7 +31,7 @@ one of those paths without a link, it means the same path inside that zip.
   crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX /
   HDDRIVER not yet), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture
   buffer in DDR3, all standard screen modes and the SD write fix. The ready-to-flash zip in
-  [`falcon_built/`](../falcon_built/) is the FDSND pair, and the only prebuilt download kept (earlier zips are gone; the DSP-free USB1 zip was removed on 8 Dec 2026, and its helper is unchanged). See the top [README](../README.md), the
+  [`falcon_built/`](../falcon_built/) is the SONO pair, and the only prebuilt download kept (earlier zips are gone; the FDSND zip of 8 Dec 2026 was replaced by it on 9 Dec 2026, and the helper is unchanged). See the top [README](../README.md), the
   [USB](../Falcon030_rtl/docs/USB.md), [IDE](../Falcon030_rtl/docs/IDE.md) and
   [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
@@ -44,8 +44,9 @@ one of those paths without a link, it means the same path inside that zip.
 - Current Falcon work and what's next (testing demanding DSP demos, a real 800×600 HDMI output,
   the Falcon's Jaguar-style joypad ports, HDX test): top [README](../README.md). Right now:
   **Sonolumineszenz** (Avena) now runs all the way through on the board and does not crash. The
-  scrolling-words and letterbox fixes are in the source on main, and a few remaining visual
-  differences are still being looked at (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
+  scrolling-words and letterbox fixes are in main and in the ready-to-flash zip. Still being worked on:
+  the missing Avena logo, a flicker on the beetle scene, short frames that flash as vertical bars, and
+  a magenta line (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
   **hmmm** is queued next.
 - `Atarist_030_wip/docs/TODO.md` (in the archive): ST-era open work, in order
   (historical; the ST core is retired for now).

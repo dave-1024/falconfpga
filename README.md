@@ -12,14 +12,14 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (8 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
-the core and running real software**, and it is in main. The current build is **FDSND** (the DSP46
-build plus the floppy drive sound). The DSP is our own design, written from
+**Where it stands (9 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is now in
+the core and running real software**, and it is in main. The current build is **SONO** (the FDSND build, with
+the DSP46 build and the floppy drive sound inside it, plus the Sonolumineszenz and hard-disk fixes). The DSP is our own design, written from
 scratch for this project, and its multiplier uses two of the FPGA's built-in DSP blocks. It passes our own DSP self-test, runs our
 DSP sound-DMA test, and runs real software that uses it: the 3K Fish demo by Steven Tattersall /
 Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black);
 a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
-**Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and does not crash. A look beside Hatari found the scrolling-words scene broken and the picture letterboxed. Fixes for both are now in the source on main (9 December 2026): the scrolling words are readable, and the 3D scenes are much taller, with a smaller white border left above and below. A later look found a few remaining differences, including the Avena logo, which shows on a white screen in Hatari just before the scrolling words and does not appear on the board, and some short broken frames that flash. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+**Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and does not crash. A look beside Hatari found the scrolling-words scene broken and the picture letterboxed. Fixes for both are in the source on main and in the ready-to-flash build (9 December 2026): the scrolling words are readable, and the 3D scenes are much taller, with a smaller white border left above and below. The scattered dots seen around one of the broken frames also appear in Hatari, so they look like part of the demo. Still being worked on, as possible core bugs with no cause found yet: the Avena logo, which fades in on a white screen in Hatari just before the scrolling words, does not appear on the board; a screen flicker on the beetle / insect 3D scene, on the board and not in Hatari; some short frames flash as vertical bars (a striped transition that Hatari shows for about one frame and the board holds longer); and a magenta line across some frames. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
 **New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
 each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
@@ -40,16 +40,16 @@ from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RA
 switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
 programs such as Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. The processor runs at 16 MHz
-(the current build, FDSND, measures 16.46 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
+(the current build, SONO, measures 16.40 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
 HDDRIVER has not been tried yet.
 
-**[Download a ready-to-flash build](falcon_built/)** — the FDSND bitstream (floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
+**[Download a ready-to-flash build](falcon_built/)** — the SONO bitstream (Sonolumineszenz and hard-disk fixes, floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
 [USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
-image. This ready-made zip is built from main of 8 December 2026, so it includes the floppy drive sound,
-the DSP, the USB host, the optional TT-RAM, the sound crackle fix and the screen-mode work. It does **not** include the 9 December 2026 fixes for Sonolumineszenz and for copying larger files between IDE and SCSI. Those fixes are in the source on main. To use them, build from **main**. The core and the helper in it go
+image. This ready-made zip is the 9 December 2026 board build of main, so it includes the Sonolumineszenz fixes (scrolling words and letterbox, and the earlier crash fixes), the fix for copying larger files between IDE and SCSI, the floppy drive sound,
+the DSP, the USB host, the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
 together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends about 1 MB
 below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)).
@@ -115,7 +115,7 @@ desktop, booted from a hard-disk image on the IDE port, with memory protection o
 
 FrontBench's result screen at the end of a full run: **1963 Frames / 1963 lastcount**. Taken from
 the HDMI output on 2 December 2026, on the YM1 build (YM2149 sound over HDMI; that sound path is
-still in later builds, up to the current FDSND).
+still in later builds, up to the current SONO.
 
 ![GEMBENCH 6.31 results on build S8 (80 MHz memory)](docs/img/gembench_S8.png)
 
@@ -124,7 +124,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
 
 ## What works now
 
-- **The DSP (DSP56001).** In main from 7 Dec 2026 (in the current build, **FDSND**). This is our own design,
+- **The DSP (DSP56001).** In main from 7 Dec 2026 (in the current build, **SONO**). This is our own design,
   written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
   core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
   built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
@@ -133,8 +133,9 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   DSP-rendered 3D intro**, which now displays correctly; a **DSP-mixed MOD player**, which plays
   music on the board; and **Binliner's DSP plasma effect**. **Sonolumineszenz** (Avena) runs all
   the way through on the board, to its END picture, and does not crash. Fixes for the broken
-  scrolling words and the letterboxed picture are now in the source on main. A later look found
-  a few remaining differences, including the missing Avena logo and some short broken frames.
+  scrolling words and the letterboxed picture are in the source on main and in the ready-to-flash
+  build (9 December 2026). Still being worked on: the missing Avena logo, a flicker on the beetle
+  scene, some short frames that flash as vertical bars, and a magenta line across some frames.
   What was and was not checked is on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
@@ -183,7 +184,7 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   disk to a SCSI disk on the desktop could fail, sometimes with "Your output device is not
   receiving data." That bug is fixed. On the board on 9 December 2026, a 1.5 MB file and a
   256 KB file both copied from IDE to SCSI with no alert, and both copies matched the
-  originals. This fix is in the source on main, not in the 8 December ready-to-flash zip.
+  originals. This fix is in main and in the 9 December ready-to-flash zip (SONO), not in the 8 December FDSND zip.
   TOS 4.04 with AHDI 6.061v has not been tried yet.
   TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
@@ -263,8 +264,9 @@ short run only.
 - **DSP bug-hunting.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
   DSP-mixed music, and Binliner's plasma effect. **Sonolumineszenz** (Avena) now runs all the way
   through on the board, to its END picture, and does not crash. The scrolling-words and letterbox
-  fixes are in the source on main. Still open from a look beside Hatari: the Avena logo does not
-  appear on the board, and some short broken frames flash. Also open: a DSP tone
+  fixes are in main and in the ready-to-flash build (9 December 2026). Still open from a look beside
+  Hatari: the Avena logo does not appear on the board, a flicker on the beetle scene, some short
+  frames that flash as vertical bars, and a magenta line across some frames. Also open: a DSP tone
   that kept playing after our test program had ended (we do not yet know whether the test or the
   core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). ACE Tracker 2 (a Falcon music
   tracker) took mouse clicks on the board and played a song (checked 7 December); a USB keyboard
@@ -293,8 +295,8 @@ short run only.
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
 - **More demos for a standard Falcon.** Sonolumineszenz now runs all the way through. The
-  scrolling-words and letterbox fixes are in the source on main, and a few remaining visual
-  differences are still being looked at. The next demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
+  scrolling-words and letterbox fixes are in main and in the ready-to-flash build, and a few remaining visual
+  differences (the Avena logo, a beetle-scene flicker, vertical bars, a magenta line) are still being looked at. The next demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
   the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost Blubb** (Lazer) and the
   Doom-style game **BadMooD**. Each will be compared with the Hatari emulator.
 

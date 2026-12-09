@@ -1,12 +1,30 @@
-# FalconFPGA ready-to-flash build (FDSND: floppy drive sound, DSP + USB host)
+# FalconFPGA ready-to-flash build (SONO: Sonolumineszenz fixes, floppy drive sound, DSP + USB host)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is a build of the current **main** (8 December 2026), flashed into the development board and booted there from flash: core build **FDSND**, helper **falcon3+usbh7**, and a known-working `falcon.ini`.
+This zip is the **9 December 2026 board build of the current main**, flashed into the development board and booted there from flash: core build **SONO**, helper **falcon3+usbh7**, and a known-working `falcon.ini`. It includes the scrolling-words and letterbox fixes for **Sonolumineszenz**, the earlier Sonolumineszenz crash fixes, and the hard-disk fixes (including copying larger files between IDE and SCSI) that are in that source. The helper is the same **falcon3+usbh7** helper as in the previous zip. It replaces the FDSND zip of 8 December 2026.
 
-**What is new in this build: floppy drive sound.** The floppy drive makes a short click in the HDMI sound each time its head steps, like a real drive. You can switch it on or off in the on-screen menu (press **F12**, then Settings > **Floppy sound**: On/Off). It is off after power-on. This was checked on the development board on 8 December 2026: the clicks were heard with the option on, and there was silence with it off. Requested by **Łukasz Jokiel**. Everything else is the same as in the previous DSP46 zip, including the DSP, the USB host and the helper.
+**What is new in this build.** Compared with the FDSND zip of 8 December 2026, the core now has the fixes that were only in the source before: the Sonolumineszenz crash fixes, the scrolling-words and letterbox fixes, and the hard-disk fixes. Everything else is the same as before, including the floppy drive sound (press **F12**, then Settings > **Floppy sound**: On/Off; it is off after power-on; requested by **Łukasz Jokiel**), the DSP, the USB host and the helper.
+
+**Sonolumineszenz (Avena demo): what works, and what we are working on.** We run this demo on the board and compare it with Hatari, an Atari emulator that shows what the demo should look like.
+
+*What works (checked on the development board, 9 December 2026):*
+
+- It runs all the way through to the END picture and does not crash.
+- The scrolling words are readable.
+- The 3D scenes are much taller, with a smaller white border left above and below.
+- A scatter of dots seen around one of the broken frames also appears in Hatari, so it looks like part of the demo itself.
+
+*What is still being worked on:*
+
+- **The Avena logo is missing.** In Hatari, the logo fades in on a white screen just before the scrolling words. On the board it does not appear.
+- **A screen flicker on the beetle / insect 3D scene**, just before one of the broken frames. It shows on the board and not in Hatari.
+- **Some short frames flash as vertical bars.** These bars are a striped transition. Hatari shows them for about one frame; the board holds them for longer.
+- **A magenta line shows across some frames.**
+
+We are investigating these as possible bugs in the core. We do not know the cause of any of them yet. More detail is on the [DSP page](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/DSP.md).
 
 **The Falcon's DSP.** The DSP56001, the Falcon's sound and maths chip, is in the core. On the development board it passes our own DSP self-test (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, and plays a tone from the DSP out of the HDMI sound. It also runs real DSP software: Steven Tattersall's (Avena) 3K Fish demo; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black); a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect**. The DSP is still new, and we are testing demanding demos that push the system while we keep tracking down remaining bugs. The DSP page, [Falcon030_rtl/docs/DSP.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/DSP.md), says what was and was not checked. **ACE Tracker 2** (a Falcon music tracker) also works on the board: it takes mouse clicks and played a song all the way through (checked 7 December 2026). The USB host and helper are the same as in the 6 December 2026 build that came before the DSP; a USB keyboard, hubs and gamepads have not yet been re-checked on this DSP build.
 
@@ -14,7 +32,7 @@ The USB host in it (added on 6 December 2026, unchanged since) is the **full-spe
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 8 December 2026. To build them yourself, build from **main**.
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 9 December 2026. To build them yourself, build from **main**.
 
 Only this latest build is kept here. If the DSP gives you trouble, a core without the DSP can be built from **main** with `FALCON_DSP=0` (see [BUILD.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/BUILD.md)); flash it the same way, with the same helper.
 
@@ -24,12 +42,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_FDSND.fs` | The FPGA design (the Falcon core, with the floppy drive sound, the DSP and the USB host) | 41,838,855 bytes | `31dacbd3f4693c90a58f9e2b2c259ab9` |
+| `falcon_SONO.fs` | The FPGA design (the Falcon core, with the Sonolumineszenz and hard-disk fixes, the floppy drive sound, the DSP and the USB host) | 41,619,455 bytes | `4fb585ee18afab268e49fdcbed6044f7` |
 | `helper_companion_falcon3_usbh7.bin` | The helper program (SD card, USB keyboards, mice and gamepads through the new USB host, on-screen menu, IDE and SCSI images) | 306,568 bytes | `a9c7d17d5a9b4bf1c21a19964c1cbb09` |
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it is `0x4FBC00`, about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
+The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it should be about `0x4F3F00` (worked out from the size of the file, not read from the programmer), about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -51,7 +69,7 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_FDSND.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at `0x4FBC00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
+| `0x000000` | the FPGA design (`falcon_SONO.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x4F3F00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
 | `0x600000` | the helper (`helper_companion_falcon3_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(old ST TOS slot `0x500000`)* | **Not used by the Falcon core.** The old ST core kept a TOS image here. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. This area is no longer reserved: the core may grow into it. Never flash the helper or a TOS image here. |
 
@@ -92,15 +110,15 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_FDSND.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_SONO.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file ends at `0x4FBC00`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file should end at about `0x4F3F00`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_FDSND.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_SONO.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -183,7 +201,7 @@ If the picture is missing after a flash, try a power-cycle, or reload with `--ru
 This is not a finished product. In this build:
 
 - **USB (by laoo; new since 6 December 2026, same in this build).** The **left** USB socket takes low-speed and full-speed keyboards, mice and gamepads, wireless dongles (also keyboard-and-mouse combo dongles), directly or through a USB hub. A bus-powered hub (one with no power supply of its own) has also been used successfully in short tests. Several keyboards and mice can be connected at once. The **right** socket is the original low-speed host: one keyboard or mouse, no hub. The first gamepad is the joystick in port 1; a gamepad must be in its HID (DInput) mode, not XInput. USB memory sticks and other non-input devices are not supported. The Falcon's two joypad ports are not connected to USB gamepads yet. This exact build had a short boot test on the development board; the devices in the [USB guide](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md) were tried on laoo's build of the same code, and none of it has had a long run.
-- **DSP (in this build, and still being debugged).** See the note at the top and the [DSP page](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/DSP.md). Maggie 26's DSP-rendered 3D intro now displays correctly. Known remaining issues: a tone played by the DSP kept playing after our test program finished, until the core was reloaded (we do not yet know whether the test or the core is at fault); some VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into). Real Falcon software that uses the DSP may still fail. This zip is the 8 December 2026 build. On later source in main, **Sonolumineszenz** (Avena) runs all the way through on the board, to its END picture, and does not crash. The scrolling-words and letterbox fixes are in that later source. A few remaining visual differences are still being looked at. Those later fixes are not in this zip. **hmmm** is queued next.
+- **DSP (in this build, and still being debugged).** See the note at the top and the [DSP page](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/DSP.md). Maggie 26's DSP-rendered 3D intro now displays correctly. Known remaining issues: a tone played by the DSP kept playing after our test program finished, until the core was reloaded (we do not yet know whether the test or the core is at fault); some VGA-only demos appear letterboxed on HDMI (the demo itself runs; the cause is still being looked into). Real Falcon software that uses the DSP may still fail. **Sonolumineszenz** (Avena) runs all the way through on the board in this build; what still differs from Hatari is listed near the top of this page. **hmmm** is queued next.
 - **16 MB TT-RAM is in this build, but experimental and off by default.** Switch it on in the F12 menu (Settings > TT-RAM) and restart. With it off the core behaves like a normal Falcon. See [TT-RAM](https://github.com/dave-1024/falconfpga/blob/main/docs/TT-RAM.md).
 - **YM2149 sound works over HDMI and is on by default** (`var A=1`). Use the F12 menu (Settings > Sound out) or `var A` in `falcon.ini`. If your monitor or an HDMI-to-DVI adapter or cable shows no picture, set Sound out to Off or put `var A=0`. **The Falcon's own DMA sound and the sound crossbar also work** in this build (games, demos and trackers that use DMA playback can be heard, mixed with the YM, over HDMI). Analogue sound from the headphone socket is parked for now; sound is HDMI only.
 - **IDE and SCSI-2 hard disks work with EmuTOS** and a FAT image on the SD card (checked on the board, 3 December 2026; a SCSI write was still there after a cold boot). Up to seven SCSI drives can be attached, IDs 0 to 6. TOS 4.04 + HDX / HDDRIVER has not been tried yet. The Falcon has no ACSI port (that was an ST interface).
@@ -194,7 +212,7 @@ This is not a finished product. In this build:
 - **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
-- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.46 MHz, so it stays above that floor.
+- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.40 MHz, so it stays above that floor.
 
 More status, including what works and what is planned, is on the [project front page](https://github.com/dave-1024/falconfpga).
 

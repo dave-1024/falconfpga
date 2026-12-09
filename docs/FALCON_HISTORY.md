@@ -88,7 +88,7 @@ assistant.
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The current ready-to-flash pair is **FDSND** (DSP46 plus the floppy drive sound; USB host and DSP, ends at `0x4FBC00`)
+  `0x500000` is no longer reserved). The current ready-to-flash pair is **SONO** (9 Dec 2026: FDSND, that is DSP46 plus the floppy drive sound, with the Sonolumineszenz and hard-disk fixes; USB host and DSP, ends at about `0x4F3F00`)
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)

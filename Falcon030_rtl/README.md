@@ -13,25 +13,27 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (8 Dec 2026): FDSND, the current build
+## Status (9 Dec 2026): SONO, the current build
 
-Main builds **FDSND**: the DSP46 build (below) plus the optional **floppy drive sound** (BLI-70, suggested by
+Main now builds **SONO**: the FDSND build below, with the Sonolumineszenz fixes (crash fixes, scrolling words, letterbox) and the hard-disk fixes. Gowin V1.9.12.03: timing met on every clock, clk_cpu030 **16.40 MHz**. The bitstream is `falcon_SONO.fs`, md5 `4fb585ee18afab268e49fdcbed6044f7`, and ends at about `0x4F3F00` (worked out from the file size). The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds exactly this pair and replaced the FDSND zip. Sonolumineszenz works through to its END picture; still being worked on: the missing Avena logo, a flicker on the beetle scene, short frames that flash as vertical bars, and a magenta line (see [docs/DSP.md](docs/DSP.md)).
+
+### Status (8 Dec 2026): FDSND
+
+The build before it, **FDSND**: the DSP46 build (below) plus the optional **floppy drive sound** (BLI-70, suggested by
 Łukasz Jokiel). The floppy drive makes a short click in the HDMI sound each time its head steps. It is switched
 on in the F12 menu (Settings > **Floppy sound**: On/Off, helper option `E`) and is off after power-on. The click is a
 10 ms, 250 Hz square wave mixed into the HDMI audio (`hdl/misc/floppy_click.v`). On the board (8 Dec) the clicks were
 heard with the option on, with silence when it was off.
 Gowin V1.9.12.03: timing met on every clock, clk_cpu030 **16.46 MHz** (16 MHz floor). The bitstream is
 `falcon_FDSND.fs`, md5 `31dacbd3f4693c90a58f9e2b2c259ab9`, and ends at `0x4FBC00` (about 1 MB below the helper at
-`0x600000`). The helper is unchanged: **falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`. The ready-to-flash zip in
-[`../falcon_built/`](../falcon_built/) holds exactly this pair, and it is the only prebuilt download kept in the
-repository (earlier zips are gone; the DSP-free USB1 one was removed on 8 Dec 2026; a DSP-free core can still be built
-from main with `FALCON_DSP=0`).
+`0x600000`). The helper is unchanged: **falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`. The FDSND zip was replaced on 9 Dec 2026 by the SONO zip in
+[`../falcon_built/`](../falcon_built/), which is the only prebuilt download kept in the
+repository (a DSP-free core can still be built from main with `FALCON_DSP=0`).
 
 Also checked on the board: **ACE Tracker 2** (New Beat's Falcon tracker) loads, takes mouse clicks and played a song
 all the way through with sound (7 Dec). **Sonolumineszenz** (Avena) now runs all the way through on the board, to its
 END picture, and does not crash (9 Dec). Fixes for the broken scrolling words and the letterboxed picture are now in
-the source on main. A later look found a few remaining differences, including the missing Avena logo and some short
-broken frames. Next demo queued after it: **hmmm**. See [docs/DSP.md](docs/DSP.md).
+the source on main. The remaining differences (missing Avena logo, beetle-scene flicker, short frames that flash as vertical bars, a magenta line) are still being worked on. Next demo queued after it: **hmmm**. See [docs/DSP.md](docs/DSP.md).
 
 **DSP placement area (note, 8 Dec 2026).** The DSP placement box in `hdl/dsp/dsp_region.cst` (R26-100 C106-178) sits on
 top of the 68030, so the tools could not honour it and quietly dropped it. The placement is being corrected (David approved the fix on 8 Dec): a new box (R2-62 C2-80) is in progress on a local
