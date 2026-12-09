@@ -88,7 +88,7 @@ module dsp56_top #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0, parameter RS
     wire rst_t0_n = RST_PRE ? rn_t0 : reset_n, rst_x_n = RST_PRE ? rn_x : reset_n, rst_ph_n = RST_PRE ? rn_ph : reset_n,
          rst_pa_n = RST_PRE ? rn_pa : reset_n, rst_hi_n = RST_PRE ? rn_hi : reset_n, rst_sc_n = RST_PRE ? rn_sc : reset_n,
          rst_ss_n = RST_PRE ? rn_ss : reset_n;
-`ifndef DSP56_SYN
+`ifdef __ICARUS__   // Gowin compiles this file before dsp56_core (which defines DSP56_SYN), so test the simulator directly
     always @(negedge clk_dsp) if (RST_PRE && $time > 0 && {rst_t0_n, rst_x_n, rst_ph_n, rst_pa_n, rst_hi_n, rst_sc_n, rst_ss_n} !== {7{reset_n}})
         $display("P112 RSTCOPY MISMATCH t=%0t", $time);
 `endif
