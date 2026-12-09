@@ -47,6 +47,11 @@ module dsp56_core #(
 )(
     input  wire        clk,
     input  wire        reset_n,
+    // pass 112 (timing, fan-out): registered copies of the DSP reset (same value on the same edge as reset_n, made by
+    // dsp56_top from the stage before it, sim check P112 RST): reset_t0_n = T0 block, reset_x_n = fdecide / T2 /
+    // decode blocks. reset_n itself is only left on sim checks. Unused copies are tied to reset_n by dsp56_top.
+    input  wire        reset_t0_n,
+    input  wire        reset_x_n,
     input  wire        icyc_last,     // this rising edge starts T0 of the next Icyc
     input  wire        icyc_pre,      // this rising edge is the last T2/TW edge of the Icyc (pass 3 predecode)
     input  wire [23:0] pa_rdata,      // Port A read data, latched by dsp56_porta at T3
@@ -975,6 +980,10 @@ module dsp56_core #(
     end endtask
     task loop_pop; begin
         stk_chk(spl); stk_chk(spl - 4'd1);   // pass 41 C: control view (spl, SSHC/SSLC)
+`ifndef DSP56_SYN
+        if (cy_fdo && fdo_pop) begin dbg_ill_t0 = 1'b1; $display("P112 FDO POP TWICE t=%0t", $time); end
+`endif
+        if (cy_fdo) fdo_pop = 1'b1;   // pass 112: spl = splt - 2 from here on (splt does not see this pop)
         v16 = SSLC(spl); sr[15] = v16[15]; sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; if (!cy_fdo) splt = splt - 4'd1;            // pop PC/SR: restore LF
         la = SSHC(spl); if (rep_arm || c_rep) begin rep_tmp = SSLC(spl); rt_b = SSLC(spl); rt_s = 2'd0; end else begin lc = SSLC(spl); lc_b = SSLC(spl); lq = lqv(SSLC(spl)); lc_s = 2'd0; end sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; if (!cy_fdo) splt = splt - 4'd1;   // pop LA/LC (LC parked in TEMP while a REP runs)
     end endtask
@@ -1496,6 +1505,12 @@ module dsp56_core #(
     reg nf_rti, nf_rlf, nf_nd;   // pass 111: RTI flag + stacked LF (raw) + !f_doom for the loop-end test (fdecide)
     reg nf_fiv, nf_lf, nf_lc1, nf_do, nf_rsel, nf_cond, nf_fetchT, nf_fetchN; reg [1:0] nf_tselT, nf_tselN;
     reg [15:0] nf_sshx;   // pass 41 C (sim only)
+    // pass 112 (timing): nf_ssh = loop start for the next fetch without the DO memory-count exit pop (cy_fdo), nf_sshp =
+    // the same after that pop, nf_shp = the pop happened; fdecide selects (see plan_cycle)
+    reg [15:0] nf_sshp; reg nf_shp; reg fdo_pop; reg [3:0] p112_a; reg [15:0] fd_ss;
+    reg icl_t0 /* synthesis syn_preserve = 1 */;   // pass 112: registered copies of icyc_last (see the T0 block)
+    reg icl_t2 /* synthesis syn_preserve = 1 */;
+    reg dbg_ill_p112 = 1'b0;
     reg [15:0] nf_ssh, nf_jt, nf_pcl, nf_fpc, nf_la, nf_iresT, nf_iresN, nf_faT, nf_faN, nf_fa1T, nf_fa1N, nf_tgtT, nf_tgtN;
     reg m_fetch; reg [1:0] m_tsel; reg [15:0] m_ires, m_fa, m_fa1, m_tgt;   // fdecide locals (selected by nf_cond)
     reg of_fdec, of_fexit, of_fdo; reg [15:0] of_fnext;
@@ -1503,7 +1518,7 @@ module dsp56_core #(
     // synthesis build T0 cone -> cy_f* paths). icyc_pre is never a T0 edge, so no same-edge race in simulation.
     reg dbg_ill_p28; reg fd_eq, fd_lf; reg [15:0] fd_nx;
     always @(posedge clk) begin
-        if (!reset_n) begin
+        if (!reset_x_n) begin
             cy_fdec <= 1'b0; cy_fexit <= 1'b0; cy_fdo <= 1'b0; cy_fnext <= RESET_PC; cy_fnp1 <= RESET_PC + 16'd1; dbg_ill_p28 <= 1'b0;
         end else begin
 `ifndef DSP56_SYN
@@ -1519,9 +1534,10 @@ module dsp56_core #(
 `endif
             fd_lf = nf_rti ? (nf_rlf && nf_nd) : nf_lf;   // pass 111: flops only, one mux
             fd_eq = nf_rsel ? (m_tsel == 2'd1 ? (nf_jt == nf_la) : m_tsel == 2'd2 ? (nf_pcl == nf_la) : (m_tgt == nf_la)) : (nf_fpc == nf_la);
-            fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
+            fd_ss = nf_shp ? nf_sshp : nf_ssh;   // pass 112: flops only, one mux
+            fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? fd_ss : m_fa1;
 `ifndef DSP56_SYN
-            if (m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1 && nf_ssh !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
+            if (m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1 && fd_ss !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
 `endif
             cy_fnext <= fd_nx; cy_fnp1 <= fd_nx + 16'd1;
             cy_fdec  <= m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1;
@@ -1719,7 +1735,20 @@ module dsp56_core #(
         // poll of JCLR #0,X:HSR,* at LA-2 ate one LC count (DO R1 with 152 words exited after ~10), and JSR / JMP / REP
         // at LA-1 counted LA twice. The flushed fetch continues sequentially (its successor is flushed as well).
         f_doom = (c_k == K_TW) ? c_twr : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
-        nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
+        nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_cond = c_cond;
+        // pass 112 (timing): eSSH took SSHC at spl, and spl includes the DO memory-count exit pop decided from the word just
+        // read (cy_fdo: pa_rdata -> ard0_e1 -> loop_pop -> spl -> 16:1 stack read -> nf_ssh, the worst clk32 path). splt is
+        // spl without that pop (pass 41 E), so spl = splt - 2 * fdo_pop. Both candidates are read at splt-based addresses
+        // (no memory data in the address) and registered with the 1-bit pop flag; fdecide selects. Same value as eSSH on
+        // every T0 edge (sim check P112 ESSH -> ILL), same edge, no clock change.
+        p112_a = splt - ((c_k == K_RTS || c_k == K_RTI) ? 4'd1 : 4'd0);
+        nf_ssh = (cy_cmp && c_k == K_DO) ? c_pc + 16'd2 : SSHC(p112_a);
+        nf_sshp = (cy_cmp && c_k == K_DO) ? c_pc + 16'd2 : SSHC(p112_a - 4'd2);
+        nf_shp = fdo_pop;
+`ifndef DSP56_SYN
+        if ((nf_shp ? nf_sshp : nf_ssh) !== eSSH || spl !== splt - (fdo_pop ? 4'd2 : 4'd0)) begin
+            dbg_ill_t0 = 1'b1; $display("P112 ESSH MISMATCH t=%0t", $time); end
+`endif
         nf_rti = (c_k == K_RTI); p111_ssl = SSLC(splt); nf_rlf = p111_ssl[15]; nf_nd = !f_doom;   // pass 111 (P111b: f_doom in its own flop)
 `ifndef DSP56_SYN
         eLFr = (c_k == K_RTI) ? p109_ssl[15] : eLF;   // pass 111: the P110 eLF
@@ -1881,8 +1910,8 @@ module dsp56_core #(
     // one clock T2 -> T0 for the 56-bit add/round in complete()). Behaviour is identical to the old combinational
     // multiply at the T0 edge; no clock count changes.
     always @(posedge clk) begin
-        t2_edge <= reset_n & icyc_last;               // next rising edge is the T2 edge
-        if (!reset_n) ar_v <= 1'b0;
+        t2_edge <= reset_x_n & icl_t2;                // next rising edge is the T2 edge (pass 112: icl_t2 = icyc_last)
+        if (!reset_x_n) ar_v <= 1'b0;
         else if (t2_edge) begin arb_s; ar_v <= as_ok & aw_v; ar_vec <= aw_vec; ar_lvl <= aw_lvl; ar_src <= aw_src; end   // pass 41 step A
         if (t2_edge) begin
             case (c_alu[6:4])
@@ -1915,7 +1944,7 @@ module dsp56_core #(
     // pass 25 (timing): decode is REGISTERED at the icyc_pre edge (last T2/TW rising edge of the Icyc) - the pass-3
     // scheme in its own block. Its inputs only change on T0 (icyc_last) edges and icyc_pre is never an icyc_last edge,
     // so d_*/p_* at the T0 edge equal the old combinational value; decode leaves the T0 timing cone (full clock to T0).
-    reg dbg_ill_t0, dec_ill; reg dbg_ill_p45; assign dbg_illegal = dbg_ill_t0 | dec_ill | dbg_ill_p28 | dbg_ill_p45;
+    reg dbg_ill_t0, dec_ill; reg dbg_ill_p45; assign dbg_illegal = dbg_ill_t0 | dec_ill | dbg_ill_p28 | dbg_ill_p45 | dbg_ill_p112;
     // pass 45 (timing): memory-move write data (c_awdL, used by the internal write at the Icyc's end) and the Port A write
     // data (acc_wd) are formed at the FIRST rising edge after T0 (the T2 edge, t2e) from the register file, which only
     // changes on T0 edges (complete + late_fix already applied). Before, late_fix read the source at the T0 edge itself, so
@@ -1928,7 +1957,7 @@ module dsp56_core #(
         if (c == 6'h3C) rd24L = {8'h0, SSH(spx)}; else if (c == 6'h3D) rd24L = {8'h0, SSL(spx)}; else rd24L = f[23:0];
     end endfunction
     always @(posedge clk) begin : p45t2 reg [23:0] h, l; reg [3:0] sx;
-        if (!reset_n) begin acc_wd <= 24'h0; dbg_ill_p45 <= 1'b0; c_awdL[0] <= 24'h0; c_awdL[1] <= 24'h0; c_cntL <= 16'h0; end
+        if (!reset_x_n) begin acc_wd <= 24'h0; dbg_ill_p45 <= 1'b0; c_awdL[0] <= 24'h0; c_awdL[1] <= 24'h0; c_cntL <= 16'h0; end
         else if (t2e) begin
             sx = spd + {3'b0, c_popL};
             if (c_lfr) begin
@@ -1963,7 +1992,7 @@ module dsp56_core #(
         end
     end
 
-    always @(posedge clk) if (!reset_n) dec_ill <= 1'b0; else if (icyc_pre) begin
+    always @(posedge clk) if (!reset_x_n) dec_ill <= 1'b0; else if (icyc_pre) begin
         acc_clear; d_k = K_BUB; d_op = 24'h0; d_ext = 24'h0; d_pc = 16'h0; d_len = 2'd0; d_last = 1'b0; d_rep = 1'b0;
         d_istart = 1'b0; d_dbgpc = 16'h0; d_dbgop = 24'h0; d_iw = 1'b0; d_twr = 1'b0;   // pass 54 (Gowin EX2000: d_twr only in the decode block)
         p_take = 1'b0; p_rpt = 1'b0; p_shift = 1'b0; pd_ext = 1'b0; pd_dec = 1'b0; pd_op = 24'h0; pd_x = 24'h0; pd_pc = 16'h0; pd_len = 2'd0;
@@ -1977,10 +2006,21 @@ module dsp56_core #(
 `endif   // was checked in the T0 block at the icyc_pre edge
     end
     // ================================================================== clocked process (T0 edge)
+    // pass 112 (timing, fan-out): icyc_last (rcnt == cur_w + 1, a compare driving ~800 loads) as registered copies.
+    // cur_w only changes on T0 edges and in reset, and rcnt then restarts at 0, so icyc_last is 0 on the edge after a
+    // T0 edge or a reset edge; otherwise rcnt + 1 == cur_w + 1 <=> rcnt == cur_w (= icyc_pre). Hence
+    // icyc_last(next edge) = reset_n && icyc_pre (icyc_pre and icyc_last never coincide). Sim check P112 ICL -> ILL.
+    always @(posedge clk) begin icl_t0 <= reset_t0_n & icyc_pre; icl_t2 <= reset_x_n & icyc_pre; end
+`ifndef DSP56_SYN
+    always @(posedge clk) if (reset_n === 1'b1 && (icyc_last === 1'b0 || icyc_last === 1'b1)) begin
+        if (icl_t0 !== icyc_last || icl_t2 !== icyc_last) begin dbg_ill_p112 <= 1'b1; $display("P112 ICL MISMATCH t=%0t", $time); end
+        if (reset_t0_n !== reset_n || reset_x_n !== reset_n) begin dbg_ill_p112 <= 1'b1; $display("P112 RST MISMATCH t=%0t", $time); end
+    end
+`endif
     always @(posedge clk) begin
         t2e <= 1'b0;   // pass 45: 1 on the edge after a T0 edge (set in the icyc_last branch)
-        if (!reset_n) pbc0_seen <= 1'b0;
-        if (!reset_n) begin
+        if (!reset_t0_n) pbc0_seen <= 1'b0;
+        if (!reset_t0_n) begin
             x0 = 0; x1 = 0; y0 = 0; y1 = 0; a = 0; b = 0;
             for (i = 0; i < 8; i = i + 1) begin r[i] = 0; n[i] = 0; m[i] = 16'hFFFF; mk[i] = 16'hFFFF; mq[i] = 16'h0000; ml[i] = 1'b1; mr[i] = 1'b0; end
             hcr_v = 0; hrdf_v = 0; htde = 1; hcp = 0; hsf0 = 0; hsf1 = 0; hrx = 0; htx = 0; hi_rx_d_v = 0;
@@ -2006,7 +2046,7 @@ module dsp56_core #(
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
             nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_rti = 0; nf_rlf = 0; nf_nd = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
             nf_faT = RESET_PC; nf_faN = RESET_PC; nf_cond = 0;
-            nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
+            nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_sshp = 0; nf_shp = 0; fdo_pop = 0; p112_a = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
             c_tgtT = c_tgt; c_tgtN = c_tgt; c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
 `ifndef DSP56_SYN
             of_fdec = 0; of_fexit = 0; of_fdo = 0; of_fnext = RESET_PC;
@@ -2032,8 +2072,8 @@ module dsp56_core #(
             // state at the event; a TX/TSR write on the applying edge is re-ordered after the slot start below.
             if (ssi_ptx_ev) begin sp_tx = 1'b1; sp_txf = ssi_ptx_fr; sp_pin = 1'b1; end
             if (ssi_prx_ev) begin sp_rx = 1'b1; sp_rxf = ssi_prx_fr; sp_rxd = ssi_prx_d; sp_if0 = ssi_pif0; sp_if1 = ssi_pif1; end
-        if (icyc_last) begin
-            sh_we = 1'b0; sl_we = 1'b0; shc_we = 1'b0; slc_we = 1'b0; spl = sp; splt = sp; spd = sp;   // pass 41 C, D, E
+        if (icl_t0) begin   // pass 112: registered copy of icyc_last
+            sh_we = 1'b0; sl_we = 1'b0; shc_we = 1'b0; slc_we = 1'b0; spl = sp; splt = sp; spd = sp; fdo_pop = 1'b0;   // pass 41 C, D, E, 112
             c_lfr = 1'b0; t2e <= 1'b1;   // pass 45 (set here, not from icyc_last in p45t2: cur_w -> icyc_last same-edge race in sim)
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
@@ -2086,7 +2126,7 @@ module dsp56_core #(
         end
         hi_tx_take <= hi_tx_take_v; hi_rx_load <= hi_rx_load_v; hi_init_ack <= hi_init_ack_v; hi_rx_d <= hi_rx_d_v;
         hcr <= hcr_v; hrdf <= hrdf_v; hc_ack <= hc_ack_v;
-        hi_swrst <= swrst_v; hi_ireset <= reset_n && (stop_st != 2'd0 || hi_ir); if (pio_pbc[0] === 1'b1) pbc0_seen <= 1'b1; ssi_pc5 <= !pcc[5] && pcddr[5] && pcd[5]; ssi_pc4p <= pc4p_v;
+        hi_swrst <= swrst_v; hi_ireset <= reset_t0_n && (stop_st != 2'd0 || hi_ir); if (pio_pbc[0] === 1'b1) pbc0_seen <= 1'b1; ssi_pc5 <= !pcc[5] && pcddr[5] && pcd[5]; ssi_pc4p <= pc4p_v;
     end
 endmodule
 `default_nettype wire

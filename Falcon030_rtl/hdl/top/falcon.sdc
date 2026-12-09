@@ -250,6 +250,9 @@ report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {c
 report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_sd80}] -to_clock [get_clocks {clk32_core}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk32_core}] -to_clock [get_clocks {clk_sd80}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_sd80}] -to_clock [get_clocks {clk32_core}]
+// DDR3 framebuffer clock (9 Dec 2026, margin plan fix 6a): report-only, no constraint change. falcon_ddr3_fb runs on
+// ddr3_rw_clk with ~3-4% margin and no other report_timing command prints its worst paths.
+report_timing -setup -max_paths 10 -max_common_paths 1 -from_clock [get_clocks {ddr3_rw_clk}] -to_clock [get_clocks {ddr3_rw_clk}]
 
 
 // ---------------------------------------------------------------------------
