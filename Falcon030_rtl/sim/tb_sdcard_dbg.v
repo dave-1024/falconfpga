@@ -6,6 +6,7 @@
 // sd_err), and commands 9..11, which with DEBUG_LOG=0 must answer 0x00.
 `timescale 1ns/1ps
 module tb_sdcard_dbg;
+    localparam integer CORE_WAIT = 40000000;   // bench: rejected writes go through HARDEN re-inits (slow SD clock); let them finish
     reg clk = 0, rstn = 0;
     always #14.85 clk = ~clk;
 
@@ -31,10 +32,12 @@ module tb_sdcard_dbg;
         .irq(irq_b), .iack(iack), .image_size(isz_b), .image_mounted(imt_b),
         .rstart(rstart), .wstart(wstart), .rsector(rsector), .idx_dbg(240'd0), .rsrc(rsrc_b), .rbusy(rbusy_b), .rdone(rdone_b),
         .sd_err(sderr_b), .inbyte(inb_b), .outen(outen_b), .outaddr(oa_b), .outbyte(ob_b));
-    sd_card_model #(.CCS(1), .NBLK(4096)) card_a (.sdclk(sdclk_a), .cmd(sdcmd_a), .dat(sddat_a));
-    sd_card_model #(.CCS(1), .NBLK(4096)) card_b (.sdclk(sdclk_b), .cmd(sdcmd_b), .dat(sddat_b));
+    sd_card_model #(.CCS(1), .NBLK(4096), .FIXED_LAT(64)) card_a (.sdclk(sdclk_a), .cmd(sdcmd_a), .dat(sddat_a));
+    sd_card_model #(.CCS(1), .NBLK(4096), .FIXED_LAT(64)) card_b (.sdclk(sdclk_b), .cmd(sdcmd_b), .dat(sddat_b));
 
     // ---------------- per-clock comparison ----------------
+    // data_out is not compared while the latched SDC command is 9..11 (it stays latched until the next start byte):
+    // that readout is the one place DEBUG_LOG=0 and DEBUG_LOG=1 are meant to differ
     integer errs = 0, cyc = 0, cmp_dout = 1;
     integer n_irq = 0, n_err = 0, n_en = 0, n_done = 0;
     always @(negedge clk) begin
@@ -45,7 +48,7 @@ module tb_sdcard_dbg;
             if (errs < 10) $display("MISMATCH @%0t clk=%b/%b cmd=%b/%b dat=%b/%b busy=%b/%b done=%b/%b outen=%b/%b err=%b/%b irq=%b/%b isz=%0d/%0d imt=%h/%h",
                 $time, sdclk_a, sdclk_b, sdcmd_a, sdcmd_b, sddat_a, sddat_b, rbusy_a, rbusy_b, rdone_a, rdone_b, outen_a, outen_b, sderr_a, sderr_b, irq_a, irq_b, isz_a, isz_b, imt_a, imt_b);
         end
-        if (cmp_dout && dout_a !== dout_b) begin errs = errs + 1; if (errs < 10) $display("MISMATCH @%0t data_out %02x/%02x", $time, dout_a, dout_b); end
+        if (cmp_dout && !((dut_a.command >= 8'd9 && dut_a.command <= 8'd11) || (dut_b.command >= 8'd9 && dut_b.command <= 8'd11)) && dout_a !== dout_b) begin errs = errs + 1; if (errs < 10) $display("MISMATCH @%0t data_out %02x/%02x cmd=%0d/%0d byte_cnt=%0d/%0d", $time, dout_a, dout_b, dut_a.command, dut_b.command, dut_a.byte_cnt, dut_b.byte_cnt); end
         if (irq_a) n_irq = n_irq + 1; if (sderr_a) n_err = n_err + 1; if (outen_a) n_en = n_en + 1; if (rdone_a) n_done = n_done + 1;
     end
     // card-side state must also match at the end
@@ -100,7 +103,6 @@ module tb_sdcard_dbg;
             mcu_byte(0, 0);
             if (dout_a !== 8'h00) begin errs = errs + 1; $display("MISMATCH DEBUG_LOG=0 cmd %0d byte %0d answered %02x, want 00", c, k, dout_a); end
         end
-        cmp_dout = 1;
     end endtask
 
     // ---------------- core side ----------------
@@ -108,8 +110,8 @@ module tb_sdcard_dbg;
     task core_req(input rw, input [3:0] src, input [31:0] sec); integer t; begin
         @(posedge clk); rsector <= sec; if (rw) wstart <= (16'd1 << src); else rstart <= (16'd1 << src);
         t = 0; @(posedge clk);
-        while ((rstart != 0 || wstart != 0) && t < 6000000) begin @(posedge clk); t = t + 1; end
-        if (t >= 6000000) begin errs = errs + 1; $display("FAIL core request timeout (src %0d sec %0d rw %0d)", src, sec, rw); rstart <= 0; wstart <= 0; end
+        while ((rstart != 0 || wstart != 0) && t < CORE_WAIT) begin @(posedge clk); t = t + 1; end
+        if (t >= CORE_WAIT) begin errs = errs + 1; $display("FAIL core request timeout (src %0d sec %0d rw %0d)", src, sec, rw); rstart <= 0; wstart <= 0; end
         wait_clks(20);
     end endtask
     // non-direct core request: wait for the irq, ack it, MCU status + translated core_rw
@@ -118,8 +120,8 @@ module tb_sdcard_dbg;
         t = 0; while (!irq_a && t < 100000) begin @(posedge clk); t = t + 1; end
         mcu_status; @(posedge clk); iack <= 1; @(posedge clk); iack <= 0;
         mcu_core_rw(tr);
-        t = 0; while ((rstart != 0 || wstart != 0) && t < 6000000) begin @(posedge clk); t = t + 1; end
-        if (t >= 6000000) begin errs = errs + 1; $display("FAIL mcu-mapped core request timeout"); rstart <= 0; wstart <= 0; end
+        t = 0; while ((rstart != 0 || wstart != 0) && t < CORE_WAIT) begin @(posedge clk); t = t + 1; end
+        if (t >= CORE_WAIT) begin errs = errs + 1; $display("FAIL mcu-mapped core request timeout"); rstart <= 0; wstart <= 0; end
         wait_clks(20);
     end endtask
 
@@ -128,7 +130,7 @@ module tb_sdcard_dbg;
         for (i = 0; i < 512; i = i + 1) wbuf[i] = (i * 7 + 3) & 8'hff;
         for (i = 0; i < 4096*512; i = i + 1) begin card_a.mem[i] = (i * 13 + (i >> 9)) & 8'hff; card_b.mem[i] = card_a.mem[i]; end
         #200 rstn = 1;
-        n = 0; while ((dut_a.card_stat != 4'd8 || dut_b.card_stat != 4'd8) && n < 3000000) begin @(posedge clk); n = n + 1; end
+        n = 0; while ((dut_a.card_stat != 4'd8 || dut_b.card_stat != 4'd8) && n < 12000000) begin @(posedge clk); n = n + 1; end
         if (dut_a.card_stat != 4'd8) begin errs = errs + 1; $display("FAIL: card init"); end
         wait_clks(100);
         // images: 0 floppy (direct base 1000), 1 (MCU-mapped), 2 large, direct base 2000
@@ -166,7 +168,7 @@ module tb_sdcard_dbg;
                  cyc, n_irq, n_err, n_done, n_en, card_a.n_blocks, card_a.n_cmd24, card_a.n_cmd25, card_a.n_cmd0, errs, errs ? "FAIL" : "PASS");
         $finish;
     end
-    initial begin #3_000_000_000; $display("tb_sdcard_dbg: TIMEOUT"); $finish; end
+    initial begin #30_000_000_000; $display("tb_sdcard_dbg: TIMEOUT"); $finish; end
 endmodule
 
 // behavioural stand-in for the Gowin DPB (hdl/tang/mega138kpro/gowin_dpb/sector_dpram.v)

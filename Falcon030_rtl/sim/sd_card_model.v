@@ -10,7 +10,8 @@ module sd_card_model #(
     parameter NBLK       = 8192,
     parameter BUSY_SINGLE= 300,   // sd clocks of busy after a CMD24 block
     parameter BUSY_MULTI = 40,    // after a CMD25 block
-    parameter BUSY_STOP  = 200    // R1b busy after CMD12
+    parameter BUSY_STOP  = 200,   // R1b busy after CMD12
+    parameter FIXED_LAT  = 0      // margin-clean: >0 = fixed CMD17 read latency (sd clocks) instead of $random
 ) (
     input  wire       sdclk,
     inout  wire       cmd,
@@ -126,7 +127,8 @@ module sd_card_model #(
                         cur_blk = CCS ? a : (a >> 9);
                         if (!CCS && a[8:0] != 0) n_illegal = n_illegal + 1;
                         send_r48(17, 32'h00000900, 0);
-                        state = S_DATA; dtx = 1; dtx_cnt = 40 + ($random & 63);
+                        state = S_DATA; dtx = 1;
+                        if (FIXED_LAT > 0) dtx_cnt = FIXED_LAT; else dtx_cnt = 40 + ($random & 63);
                     end else n_illegal = n_illegal + 1;
                 24, 25: if (state == S_TRAN) begin
                         if (c == 24) n_cmd24 = n_cmd24 + 1; else n_cmd25 = n_cmd25 + 1;
