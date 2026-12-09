@@ -113,8 +113,8 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
   A full board capture showed the scrolling words readable, and the 3D scenes much taller, with a
   smaller white border left above and below. A later look found a few remaining differences. The
   Avena logo, which fades in on a white screen in Hatari just before the scrolling words, does not
-  appear on the board. Some short frames also flash as broken pictures: vertical bars on black, and
-  scattered dots with a magenta line. Earlier, the picture stopped on the first
+  appear on the board. Some short frames also flash as vertical bars on black, and a magenta line
+  shows across some frames. The scattered dots themselves also appear in Hatari. Earlier, the picture stopped on the first
   3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
   DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
