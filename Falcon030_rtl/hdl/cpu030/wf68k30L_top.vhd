@@ -475,6 +475,8 @@ signal DC_LK_ADR                : std_logic_vector(31 downto 0);
 signal DC_LK_FC                 : std_logic_vector(2 downto 0);
 signal DC_LK_SZ                 : std_logic_vector(2 downto 0);
 signal DC_HIT                   : std_logic;
+signal DC_HIT0                  : std_logic; -- [P126]
+signal DC_HIT1                  : std_logic; -- [P126]
 signal DC_HIT_DATA              : std_logic_vector(31 downto 0);
 signal DC_WR_GO                 : std_logic;
 signal DC_WR_ADR                : std_logic_vector(31 downto 0);
@@ -1394,6 +1396,8 @@ begin
             LK_FC     => DC_LK_FC,
             LK_SZ     => DC_LK_SZ,
             LK_HIT    => DC_HIT,
+            LK_HIT0   => DC_HIT0,
+            LK_HIT1   => DC_HIT1,
             LK_DATA   => DC_HIT_DATA,
             WR_GO     => DC_WR_GO_EFF,
             WR_ADR    => DC_WR_ADR,
@@ -1636,6 +1640,8 @@ begin
             DC_LK_FC            => DC_LK_FC,
             DC_LK_SZ            => DC_LK_SZ,
             DC_HIT              => DC_HIT,
+            DC_HIT0             => DC_HIT0,
+            DC_HIT1             => DC_HIT1,
             DC_HIT_DATA         => DC_HIT_DATA,
             DC_WR_GO            => DC_WR_GO,
             DC_WR_ADR           => DC_WR_ADR,

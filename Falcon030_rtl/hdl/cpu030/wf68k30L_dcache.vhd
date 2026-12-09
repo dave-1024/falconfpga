@@ -18,6 +18,9 @@
 -- LK_*: lookup of a read request (the bus interface's START_CYCLE): LK_HIT when the cache
 --   is enabled (ED, CDIS negated) and every touched entry is valid with a matching tag;
 --   LK_DATA is the operand right-justified, as the bus delivers it.
+--   [P126] LK_HIT0 / LK_HIT1: the same check for E0 alone and for E1 alone (LK_HIT1 only when
+--   the operand crosses into E1). MC68030UM 6.1.2: a misaligned operand that spans two entries
+--   is checked one entry at a time, hit and miss treated independently.
 -- WR_*: a write (bus interface, the clock after its first bus cycle started). A hit updates
 --   the bytes even when frozen; with WA set and FD clear a miss allocates an aligned long
 --   word (tag replaced, the other three long words of the line invalid) and clears the
@@ -50,6 +53,8 @@ entity WF68K30L_DCACHE is
         LK_FC     : in std_logic_vector(2 downto 0);
         LK_SZ     : in std_logic_vector(2 downto 0); -- Bytes: 1, 2 or 4.
         LK_HIT    : out std_logic;
+        LK_HIT0   : out std_logic; -- [P126] E0 valid with a matching tag (cache enabled, not CPU space).
+        LK_HIT1   : out std_logic; -- [P126] The operand crosses into E1 and E1 is valid with a matching tag.
         LK_DATA   : out std_logic_vector(31 downto 0);
         WR_GO     : in std_logic;
         WR_ADR    : in std_logic_vector(31 downto 0);
@@ -135,6 +140,8 @@ begin
     LH1 <= '1' when VALID(to_integer(LA1(5 downto 0))) = '1' and
                     ((LA1(2) = '0' and LT0 = tag(LA1, LK_FC)) or (LA1(2) = '1' and LT1 = tag(LA1, LK_FC))) else '0';
     LK_HIT <= '1' when EN = '1' and LK_FC /= "111" and LH0 = '1' and (LX = '0' or LH1 = '1') else '0';
+    LK_HIT0 <= '1' when EN = '1' and LK_FC /= "111" and LH0 = '1' else '0'; -- [P126]
+    LK_HIT1 <= '1' when EN = '1' and LK_FC /= "111" and LX = '1' and LH1 = '1' else '0'; -- [P126]
     LW <= LB0 & LB1 when LA0(0) = '0' else LB1 & LB0; -- E0 & E1.
     P_LKD: process(LW, LK_ADR, LK_SZ)
         variable O : integer range 0 to 3;

@@ -129,6 +129,8 @@ component WF68K30L_DCACHE -- [DC] 68030 data cache (rewritten 2026-10-17)
         LK_FC     : in std_logic_vector(2 downto 0);
         LK_SZ     : in std_logic_vector(2 downto 0); -- Bytes: 1, 2 or 4.
         LK_HIT    : out std_logic;
+        LK_HIT0   : out std_logic; -- [P126]
+        LK_HIT1   : out std_logic; -- [P126]
         LK_DATA   : out std_logic_vector(31 downto 0);
         WR_GO     : in std_logic;
         WR_ADR    : in std_logic_vector(31 downto 0);
@@ -351,6 +353,8 @@ component WF68K30L_BUS_INTERFACE
         DC_LK_FC            : out std_logic_vector(2 downto 0);
         DC_LK_SZ            : out std_logic_vector(2 downto 0);
         DC_HIT              : in std_logic;
+        DC_HIT0             : in std_logic; -- [P126] E0 alone hits.
+        DC_HIT1             : in std_logic; -- [P126] The operand crosses into E1 and E1 alone hits.
         DC_HIT_DATA         : in std_logic_vector(31 downto 0);
         DC_WR_GO            : out std_logic; -- [DC] A write started (registered, the clock after).
         DC_WR_ADR           : out std_logic_vector(31 downto 0);
