@@ -52,6 +52,19 @@ module tb_scanout_fb;
     function integer FCOL; input integer k; begin
         if (DWF > 640) FCOL = ((DWF * (k + 1) - DWF / 2) + 639) / 640 - 1; else FCOL = k; end endfunction
     localparam integer NROWS = 6;
+    // BLI-77: -DHSC=<0..15> fine horizontal scroll ($FF8265), -DLOFF=<bytes> line offset ($FF820E x 2)
+`ifdef HSC
+    localparam integer HS = `HSC;
+`else
+    localparam integer HS = 0;
+`endif
+`ifdef LOFF
+    localparam integer LO = `LOFF;
+`else
+    localparam integer LO = 0;
+`endif
+    localparam integer HSE = (PLANES != 0 && HS != 0) ? 2 * PLANES : 0;   // extra stride bytes (one group)
+    localparam integer STRIDE = LB + LO + HSE;
     reg clk_32 = 0, clk_pixel = 0, reset = 1;
     always #15.625 clk_32 = ~clk_32;
     always #19.841 clk_pixel = ~clk_pixel;
@@ -88,7 +101,7 @@ module tb_scanout_fb;
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(BASE[23:0]), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VGA ? VDBLM[0] : 1'b1),
         .height(VGA ? (VDBLM ? 10'd240 : 10'd480) : 10'd200), .linebytes(LB[11:0]),
-        .lineoff_b(12'd0), .geom_width(`ifdef TGW `TGW `else GWF[11:0] `endif), .geom_height(11'd200), .geom_st_path(`ifdef TGST 1'b1 `else 1'b0 `endif),
+        .lineoff_b(LO[11:0]), .hscroll(HS[3:0]), .vquad(1'b0), .geom_width(`ifdef TGW `TGW `else GWF[11:0] `endif), .geom_height(11'd200), .geom_st_path(`ifdef TGST 1'b1 `else 1'b0 `endif),
         .use_fb(VGA ? 1'b0 : 1'b1), .nat_go(nat_go), .nat_line(nat_line),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
@@ -103,8 +116,8 @@ module tb_scanout_fb;
 
     function [3:0] strot4; input [3:0] n; strot4 = {n[2:0], n[3]}; endfunction
     function [23:0] REF; input integer line, x; integer nx, g, pk, p, idx, w0; reg [11:0] c; reg [15:0] t; begin
-        nx = HDBL ? x / 2 : x; g = nx / 16; pk = nx % 16; idx = 0;
-        w0 = (BASE + line * LB) / 2;
+        nx = (HDBL ? x / 2 : x) + ((PLANES != 0) ? HS : 0); g = nx / 16; pk = nx % 16; idx = 0;
+        w0 = (BASE + line * STRIDE) / 2;
         if (PLANES == 0) begin
             t = mem[(w0 + nx) & 32767];
             REF = {t[15:11], t[15:13], t[10:5], t[10:9], t[4:0], t[4:2]};
@@ -167,8 +180,8 @@ module tb_scanout_fb;
                     end
                 end
             end
-            $display("RGB P%0d H%0d base %0d: 6 lines x 640, errors=%0d, underrun=%0d, line 0 (fetched on demand) %0.1f us, lines 1-5 (prefetched) max %0.1f us of 64, fetches %0d",
-                     PLANES, HDBL, BASE, errors, underrun, t0 / 1000.0, tmax / 1000.0, lfreq);
+            $display("RGB P%0d H%0d HS%0d LO%0d base %0d: 6 lines x 640, errors=%0d, underrun=%0d, line 0 (fetched on demand) %0.1f us, lines 1-5 (prefetched) max %0.1f us of 64, fetches %0d",
+                     PLANES, HDBL, HS, LO, BASE, errors, underrun, t0 / 1000.0, tmax / 1000.0, lfreq);
             errors = errors + underrun;
         end
         if (errors == 0) $display("PASS"); else $display("FAIL");

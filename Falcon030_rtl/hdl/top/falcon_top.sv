@@ -871,7 +871,7 @@ wire [9:0]  hdmi_cx, hdmi_cy;
 wire        hdmi_hs, hdmi_vs, hdmi_de, hdmi_vbl, hdmi_hbl;
 wire [7:0]  hdmi_r, hdmi_g, hdmi_b;
 wire [7:0]  soc_r, soc_g, soc_b;      // BLI-24: scanout picture before the helper OSD
-wire        fb_we, fb_on, fb_hdmi, fb_vdbl;
+wire        fb_we, fb_on, fb_hdmi, fb_vdbl, fb_vquad;
 wire [9:0]  fb_x, fb_line, fb_vtop, fb_vbot;
 wire [23:0] fb_d;
 wire [7:0]  fbo_r, fbo_g, fbo_b;      // picture after the DDR3 frame buffer (before the helper OSD)
@@ -882,7 +882,7 @@ falcon_ddr3_fb u_ddr3fb (
     .addr_lane4(fb3_a4), .wr_mask_lane4(fb3_m4), .wr_data_lane4(fb3_d4), .wr_en_lane4(fb3_en4),
     .wr_go_lane4(fb3_go4), .burstcount_lane4(fb3_bc4), .wr_wait_lane4(fb3_wait4), .wr_done_lane4(fb3_done4),
     .clk_32(clk32), .pix_we(fb_we), .pix_x(fb_x), .pix_d(fb_d), .pix_line(fb_line),
-    .fb_on(fb_on), .vtop(fb_vtop), .vbot(fb_vbot), .vdbl(fb_vdbl),
+    .fb_on(fb_on), .vtop(fb_vtop), .vbot(fb_vbot), .vdbl(fb_vdbl), .vquad(fb_vquad),
     .clk_pixel(clk_hdmi), .cx(hdmi_cx), .cy(hdmi_cy),
     .r_in(soc_r), .g_in(soc_g), .b_in(soc_b),
     .r_out(fbo_r), .g_out(fbo_g), .b_out(fbo_b)
@@ -1109,7 +1109,7 @@ falcon_soc u_soc (
     .vr(soc_r), .vg(soc_g), .vb(soc_b),   // BLI-24: through falcon_osd_hdmi
     .fb_we(fb_we), .fb_x(fb_x), .fb_d(fb_d), .fb_line(fb_line),
     .fb_on(fb_on), .fb_hdmi(fb_hdmi),
-    .fb_vtop(fb_vtop), .fb_vbot(fb_vbot), .fb_vdbl(fb_vdbl),
+    .fb_vtop(fb_vtop), .fb_vbot(fb_vbot), .fb_vdbl(fb_vdbl), .fb_vquad(fb_vquad),
     .vbl(hdmi_vbl), .hbl(hdmi_hbl),
     .scan_underrun   ( scan_underrun ),
     .cpu_halted_n    ( cpu_halted_n ),

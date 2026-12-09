@@ -55,6 +55,7 @@ module falcon_ddr3_fb #(
     input  wire [9:0]  vtop,
     input  wire [9:0]  vbot,
     input  wire        vdbl,
+    input  wire        vquad,           // BLI-77: RGB native line doubling: 4 HDMI rows per native line
     // HDMI
     input  wire        clk_pixel,
     input  wire [9:0]  cx,
@@ -148,11 +149,13 @@ module falcon_ddr3_fb #(
     reg [2:0] on_s = 3'b000;
     reg [9:0] vtop_s = 10'd0, vbot_s = 10'd480;
     reg       vdbl_s = 1'b1;
+    reg       vquad_s = 1'b0;
     always @(posedge clk) begin
         on_s   <= {on_s[1:0], fb_on};
         vtop_s <= vtop;
         vbot_s <= vbot;
         vdbl_s <= vdbl;
+        vquad_s <= vquad;
     end
     wire fb_on_w = on_s[2];
 
@@ -163,7 +166,7 @@ module falcon_ddr3_fb #(
             if (y < vtop_s || y >= vbot_s) NROW = 10'd0;
             else begin
                 d = y - vtop_s;
-                NROW = vdbl_s ? {1'b0, d[9:1]} : d;
+                NROW = vquad_s ? {2'b00, d[9:2]} : vdbl_s ? {1'b0, d[9:1]} : d;
             end
         end
     endfunction
@@ -202,7 +205,7 @@ module falcon_ddr3_fb #(
         reg [9:0] d;
         begin
             d = y - vtop;
-            PROW = (y < vtop || y >= vbot) ? 10'd0 : (vdbl ? {1'b0, d[9:1]} : d);
+            PROW = (y < vtop || y >= vbot) ? 10'd0 : (vquad ? {2'b00, d[9:2]} : vdbl ? {1'b0, d[9:1]} : d);
         end
     endfunction
     wire [9:0]  nl_cyn  = PROW(cy_next);

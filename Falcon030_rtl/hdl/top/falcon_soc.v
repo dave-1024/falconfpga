@@ -110,6 +110,7 @@ module falcon_soc (
     output wire [9:0]  fb_vtop,
     output wire [9:0]  fb_vbot,
     output wire        fb_vdbl,
+    output wire        fb_vquad,         // BLI-77: RGB native line doubling, 4 HDMI rows per native line
     output wire        vbl, hbl,
     output wire        scan_underrun,
     output wire        cpu_halted_n,
@@ -324,6 +325,7 @@ module falcon_soc (
     wire [9:0]  height;
     wire [11:0] linebytes;
     wire [11:0] lineoff_b;     // BLI-55 S7: $FF820E line offset in bytes
+    wire [3:0]  hscroll;       // BLI-77: $FF8265 fine horizontal scroll
     wire [11:0] st_pal_rd;
     wire [3:0]  st_pal_idx;
     wire [7:0]  fpal_wa;
@@ -358,7 +360,7 @@ module falcon_soc (
         .p_iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack),
         .mfp_irq(mfp_irq), .vbl(vbl), .hbl(hbl),
         .vcount(vcount), .mon_rgb(mon_rgb), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl), .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl),
-        .height(height), .linebytes(linebytes), .lineoff_b(lineoff_b),
+        .height(height), .linebytes(linebytes), .lineoff_b(lineoff_b), .hscroll(hscroll),
         .st_pal_idx(st_pal_idx), .st_pal_rd(st_pal_rd),
         .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
@@ -624,11 +626,20 @@ module falcon_soc (
     (* syn_preserve = 1 *) reg [9:0]  height_s32 = 10'd0;
     (* syn_preserve = 1 *) reg [11:0] linebytes_s32 = 12'd0;
     (* syn_preserve = 1 *) reg [11:0] lineoff_s32 = 12'd0;   // BLI-55 S7
+    (* syn_preserve = 1 *) reg [3:0]  hscroll_s32 = 4'd0;    // BLI-77
+    // BLI-77: RGB monitor (15 kHz) with Videl line doubling (VMODE bit 0): every native line is two monitor lines, each
+    // shown on two HDMI rows, so 4 rows per native line. videl_regs' height is already halved for VMODE bit 0, so the
+    // picture only gets this when 4 x height fits the 480 rows (<= 120 lines; Sonolumineszenz 3D scenes: 100). VGA
+    // (31 kHz, where VMODE bit 0 is the normal double scan) keeps 2 rows.
+    (* syn_preserve = 1 *) reg        vquad_s32 = 1'b0;
     always @(posedge clk_32) begin
         planes_s32 <= planes; st_shifter_s32 <= st_shifter; hdbl_s32 <= hdbl; vdbl_s32 <= vdbl;
         height_s32 <= height; linebytes_s32 <= linebytes;
         lineoff_s32 <= lineoff_b;
+        hscroll_s32 <= hscroll;
+        vquad_s32 <= mon_rgb && nat_vdbl && vdbl && (height != 10'd0) && (height <= 10'd120);
     end
+    assign fb_vquad = vquad_s32;
 
     // BLI-55 (screenmodes1): VIDEL timing registers for falcon_videl_geom, one clk_32 register stage in the same
     // quasi-static _s32 style (clk_cpu030 -> clk_32, values stable for whole frames). No new kind of crossing.
@@ -677,7 +688,7 @@ module falcon_soc (
     falcon_scanout #(.GEOM_PLACE(1)) scanout (   // BLI-55: centre non-stock Falcon pictures
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
-        .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .dbg_pal(scan_pal),
+        .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .hscroll(hscroll_s32), .vquad(vquad_s32), .dbg_pal(scan_pal),
         .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path), .geom_xsh(geom_xsh), .geom_ysh(geom_ysh),   // BLI-55, clk_32; S14: HHT 0 (Videl not programmed, reset) = never placed
         .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),

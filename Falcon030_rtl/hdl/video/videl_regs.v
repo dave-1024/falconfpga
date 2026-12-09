@@ -32,6 +32,9 @@ module videl_regs (
     // BLI-55 S7: line offset $FF820E in bytes (9 bits, Hatari videl.c & 0x01ff). Memory stride between the starts of
     // two lines = linebytes + lineoff_b = (VWRAP + $820E) * 2 bytes. linebytes (VWRAP*2) stays the displayed width.
     output wire [11:0] lineoff_b,
+    // BLI-77: fine horizontal scroll $FF8265 bits 3:0 (Hatari videl.c/conv_gen.c: bitplane modes only; when non-zero
+    // the line starts that many pixels into its first 16-pixel group and the stride grows by one group)
+    output wire [3:0]  hscroll,
     output wire [11:0] st_pal_rd,     // ST palette entry st_pal_idx
     input  wire [3:0]  st_pal_idx,
     output reg  [7:0]  fpal_wa,       // Falcon palette write port (to the scanout's palette RAM)
@@ -62,6 +65,7 @@ module videl_regs (
 );
     reg [7:0]  base_h, base_m, base_l;
     reg [15:0] lineoff, vwrap, spshift;
+    reg [15:0] hscr;                  // BLI-77: $FF8264 (byte, kept for read-back) / $FF8265 (scroll, bits 3:0)
     reg [7:0]  shmode;
     reg [15:0] st_pal [0:15];
     reg [15:0] vt [0:35];             // $8280-$82C7 word file
@@ -73,6 +77,7 @@ module videl_regs (
     assign fb_base   = {base_h, base_m, base_l[7:1], 1'b0};
     assign linebytes = {vwrap[10:0], 1'b0};
     assign lineoff_b = {2'b00, lineoff[8:0], 1'b0};
+    assign hscroll   = hscr[3:0];
     assign st_pal_rd = st_pal[st_pal_idx][11:0];
     assign dbg_hht     = vt[(16'h8282 - 16'h8280) >> 1];
     assign dbg_vft     = vt[(16'h82A2 - 16'h8280) >> 1];
@@ -103,7 +108,7 @@ module videl_regs (
         stpal_we <= 1'b0;
         if (reset) begin
             base_h <= 8'h00; base_m <= 8'h00; base_l <= 8'h00; shmode <= 8'h00;
-            spshift <= 16'h0000; vwrap <= 16'd40; lineoff <= 16'd0; st_shifter <= 1'b1;
+            spshift <= 16'h0000; vwrap <= 16'd40; lineoff <= 16'd0; hscr <= 16'd0; st_shifter <= 1'b1;
             for (i = 0; i < 36; i = i + 1) vt[i] <= 16'h0000;
         end else if (sel && wr) begin
             if (o >= 16'h9800) begin
@@ -129,6 +134,7 @@ module videl_regs (
                 16'h820C: if (lds) base_l <= din[7:0];
                 16'h820E: lineoff <= mrg(lineoff, din, uds, lds);
                 16'h8210: vwrap <= mrg(vwrap, din, uds, lds);
+                16'h8264: hscr <= mrg(hscr, din, uds, lds);   // BLI-77
                 // Hatari videl.c bUseSTShifter: an ST shift write selects the ST palette, an SPSHIFT write the
                 // Falcon palette (tos4x vtg.c: ST-low/med write $8260 after $8266; Falcon 1/4/8bpp only $8266).
                 16'h8260: if (uds) begin shmode <= din[15:8]; spshift <= 16'h0000; st_shifter <= 1'b1; end  // ST mode write clears SPSHIFT
@@ -152,6 +158,7 @@ module videl_regs (
             16'h820C: dout = {8'hFF, base_l};
             16'h820E: dout = lineoff;
             16'h8210: dout = vwrap;
+            16'h8264: dout = {4'h0, hscr[11:8], 4'h0, hscr[3:0]};   // BLI-77: 4-bit registers
             16'h8260: dout = {shmode, 8'hFF};
             16'h8266: dout = spshift;
             default: dout = 16'hFFFF;

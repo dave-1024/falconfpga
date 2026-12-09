@@ -972,3 +972,15 @@ commit that those sources do not state.
 - **The same source gives the same result (8 Dec 2026).** Rebuilding the same source with the same options (P96 against P93, P96h against P93h)
   gave identical timing reports; only the bitstream timestamp differed. *Lesson:* re-running a failed build is wasted time. Change the design or
   the constraints, not nothing.
+- **Fine horizontal scroll was not implemented (BLI-77, 9 Dec 2026).** *Symptom:* Sonolumineszenz's scrolling-words scene (8 planes, 384 wide,
+  VWRAP $C0 plus line offset $820E $178, scrolling 1 pixel per frame) showed sloping streaks and dashes, with one clean frame in 16. *Cause:*
+  writes to $FF8264/$FF8265 were dropped. When the scroll value is not 0 the Videl reads one more 16-pixel group per line (Hatari
+  `conv_gen.c`: next line + planes words) and starts the line that many pixels into the first group; without the extra group every line
+  started 16 bytes early. *Fix:* store the register; in bitplane modes add one group to the stride and the fetch, and start the decode
+  hscroll pixels in (true colour ignores it). *Lesson:* a picture that is right exactly once per N frames points at a register that
+  cycles with period N; read the demo's registers in Hatari (`info videl` over the control socket) before guessing.
+- **RGB line doubling needs 4 HDMI rows per line (BLI-77, 9 Dec 2026).** *Symptom:* Sonolumineszenz's 3D scenes (true colour 384x100,
+  VMODE bit 0, RGB 50 Hz) filled 200 of the 480 HDMI rows, with wide bars above and below. *Cause:* the height is halved for VMODE bit 0
+  and the HDMI side then doubled once; on a 15 kHz RGB monitor each line is shown on two monitor lines, and each monitor line is two
+  HDMI rows. *Fix:* RGB monitor + VMODE bit 0 + height <= 120: 4 rows per native line in the DDR3 frame-buffer reader and the scanout's
+  picture height. VGA, where VMODE bit 0 is the normal double scan, is unchanged.

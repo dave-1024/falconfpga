@@ -68,7 +68,13 @@ module tb_scanout_place;
 `else
     localparam integer LOFF = 0;
 `endif
-    localparam integer STRIDE = LB + LOFF;
+`ifdef HSC
+    localparam integer HS = `HSC;       // BLI-77: $FF8265 fine scroll (bitplanes: +1 group of stride, start HS px in)
+`else
+    localparam integer HS = 0;
+`endif
+    localparam integer HSE = (PLANES != 0 && HS != 0) ? 2 * WPG : 0;
+    localparam integer STRIDE = LB + LOFF + HSE;
     localparam integer STK = ((GW == 320) || (GW == 640)) && ((GH == 200) || (GH == 240) || (GH == 400) || (GH == 480));
     // BLI-55 S27: -DXSH / -DYSH = falcon_videl_geom xsh/ysh (picture offset from the TOS position, HDMI columns/rows)
 `ifdef XSH
@@ -161,7 +167,7 @@ module tb_scanout_place;
     falcon_scanout #(.GEOM_PLACE(GP), .GEOM_VCROP(`VCROP), .GEOM_FIT(FIT)) dut (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(24'd0), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VDBL[0]),
-        .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]),
+        .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]), .hscroll(HS[3:0]), .vquad(1'b0),
         .geom_width(GW[11:0]), .geom_height(GH[10:0]), .geom_st_path(GST[0]), .geom_xsh(XSH), .geom_ysh(YSH),
         .use_fb(1'b0), .nat_go(1'b0), .base_ld(base_ld), .nat_line(10'd0),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
@@ -178,7 +184,7 @@ module tb_scanout_place;
     function [3:0] strot4; input [3:0] n; strot4 = {n[2:0], n[3]}; endfunction
     // source display column x of native line
     function [23:0] REF; input integer line, x; integer nx, g, pk, p, idx, w0; reg [11:0] c; reg [15:0] t; begin
-        nx = HDBL ? x / 2 : x; g = nx / 16; pk = nx % 16; idx = 0;
+        nx = (HDBL ? x / 2 : x) + ((PLANES != 0) ? HS : 0); g = nx / 16; pk = nx % 16; idx = 0;
         w0 = (line * STRIDE) / 2;   // BLI-55 S7: stride = linebytes + line offset
         if (PLANES == 0) begin
             t = mem[(w0 + nx) & 65535];

@@ -79,6 +79,7 @@ module falcon_core (
     output wire [9:0]  height,
     output wire [11:0] linebytes,
     output wire [11:0] lineoff_b,     // BLI-55 S7: $FF820E line offset in bytes (stride = linebytes + lineoff_b)
+    output wire [3:0]  hscroll,       // BLI-77: $FF8265 fine horizontal scroll
     input  wire [3:0]  st_pal_idx,
     output wire [11:0] st_pal_rd,
     output wire [7:0]  fpal_wa,
@@ -357,7 +358,7 @@ module falcon_core (
     videl_regs videl (.clk(clk_cpu), .reset(reset), .sel(sel_videl), .a(io_a), .uds(io_uds), .lds(io_lds),
         .wr(io_wr), .din(io_wdata), .dout(videl_d), .vcount(vcount),
         .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl), .height(height), .linebytes(linebytes),
-        .lineoff_b(lineoff_b),
+        .lineoff_b(lineoff_b), .hscroll(hscroll),
         .st_pal_rd(st_pal_rd), .st_pal_idx(st_pal_idx), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd), .st_shifter(st_shifter),
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),

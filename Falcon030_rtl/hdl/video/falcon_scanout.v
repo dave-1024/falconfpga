@@ -48,6 +48,8 @@ module falcon_scanout #(
     input  wire [9:0]  height,          // native visible lines
     input  wire [11:0] linebytes,
     input  wire [11:0] lineoff_b,       // BLI-55 S7: $FF820E line offset in bytes (memory stride = linebytes + lineoff_b)
+    input  wire [3:0]  hscroll,         // BLI-77: $FF8265 fine horizontal scroll (bitplane modes; clk_32 copy)
+    input  wire        vquad,           // BLI-77: RGB native line doubling (VMODE bit 0): 4 HDMI rows per native line (fb mode)
     // BLI-55 GEOM_PLACE: falcon_videl_geom outputs (clk_32, quasi-static, stable for whole frames)
     input  wire [11:0] geom_width,      // visible pixels (native)
     input  wire [10:0] geom_height,     // visible lines (native); not used yet (vertical centring stays on height)
@@ -128,7 +130,9 @@ module falcon_scanout #(
 
     // native line for this display row, centred in 480 if height*vdbl < 480
     wire [9:0] nlines = (height == 10'd0) ? 10'd480 : height;
-    wire [9:0] disp_h = vdbl ? {nlines[8:0], 1'b0} : nlines;
+    // BLI-77: an RGB picture with native line doubling (VMODE bit 0, 15 kHz) shows each native line on two monitor
+    // lines, each of which is two HDMI rows, so 4 HDMI rows per native line (Sonolumineszenz 384x100: 400 rows, was 200).
+    wire [9:0] disp_h = vquad ? {nlines[7:0], 2'b00} : vdbl ? {nlines[8:0], 1'b0} : nlines;
     // BLI-55 S27 (item b): vertical position from the Videl VDB/VDE/VBB/VBE (falcon_videl_geom ysh: the picture centre
     // offset from where the TOS tables put it, as on a monitor set up for TOS; 0 for every TOS mode). The picture is
     // moved by ysh rows but kept on the 480 rows: a picture <= 480 rows stays whole (clamped to 0..480-disp_h), a taller
@@ -298,6 +302,7 @@ module falcon_scanout #(
     reg        hdbl_l, vdbl_l, odd_l, ok_l, fpal_l;
     reg [11:0] lb_l;
     reg [11:0] lineoff_l = 12'd0;   // BLI-55 S7
+    reg [4:0]  hsb_l = 5'd0;        // BLI-77: extra stride bytes of this line (one group when hscroll != 0)
     reg [9:0]  nline_l;
     wire [11:0] lb_now = linebytes;
     // BLI-55 S22: no upper guard any more. A line longer than the raw bank can hold (> 1536 B, e.g. 800-pixel true
@@ -490,9 +495,16 @@ module falcon_scanout #(
     always @(posedge clk_32) vsf_s <= {vsf_s[1:0], vs_l};
     wire        vbl_rise = vsf_s[1] && !vsf_s[2];
     // BLI-55 S7: line n starts at fb_base + n*(linebytes + $FF820E offset); original multiplier form kept.
-    wire [12:0] stride_now = {1'b0, lb_now} + {1'b0, lineoff_b};
-    wire [12:0] stride_l   = {1'b0, lb_l} + {1'b0, lineoff_l};
-    wire [11:0] nb_now = nb_f(planes, hdbl, lb_now);
+    // BLI-77: fine horizontal scroll (Hatari conv_gen.c ConvGen_ConvertWithoutZoom / BitplaneLineTo32bpp): in bitplane
+    // modes a non-zero $FF8265 makes the Videl read one more 16-pixel group per line (the stride grows by planes words)
+    // and the line starts hscroll pixels into its first group. True colour ignores it. Without it Sonolumineszenz's
+    // 8-plane scroller (VWRAP $C0 + $820E $178, 1 px per frame) sheared by 16 px per line on 15 frames of 16.
+    wire [3:0]  hs_now  = (planes == 4'd0) ? 4'd0 : hscroll;
+    wire [4:0]  wpg_now = wpg_f(planes);
+    wire [4:0]  hsb_now = (hs_now == 4'd0) ? 5'd0 : {wpg_now[3:0], 1'b0};
+    wire [12:0] stride_now = {1'b0, lb_now} + {1'b0, lineoff_b} + {8'd0, hsb_now};
+    wire [12:0] stride_l   = {1'b0, lb_l} + {1'b0, lineoff_l} + {8'd0, hsb_l};
+    wire [11:0] nb_now = nb_f(planes, hdbl, lb_now) + {7'd0, hsb_now};
     wire        win_on = plc_wide || (nb_now > 12'd1536);
     wire [11:0] nb_win = (hdbl ? 12'd42 : 12'd82) * {7'd0, wpg_f(planes)};   // 640 columns + one group, bytes
     wire [11:0] nb_use = win_on ? nb_win : nb_now;
@@ -576,6 +588,7 @@ module falcon_scanout #(
                     vdbl_l   <= vdbl;
                     lb_l     <= lb_now;
                     lineoff_l <= lineoff_b;   // BLI-55 S7
+                    hsb_l    <= hsb_now;      // BLI-77
                     nline_l  <= sel_line;
                     odd_l    <= sel_odd;
                     ok_l     <= lb_ok;
@@ -588,7 +601,11 @@ module falcon_scanout #(
                     left_l   <= plc_left;
                     skip_l   <= plc_skip;
                     end_l    <= {1'b0, plc_left} + plc_act;
-                    src_off  <= plc_skip - (hdbl ? {plc_gskip[4:0], 5'd0} : {plc_gskip, 4'd0});   // sub-group remainder
+                    // sub-group remainder; BLI-77: + the fine scroll (not for a centre-cropped wide picture, whose remainder
+                    // plus the scroll could pass the first fetched group: there the stride is still right, only the 0..15 px
+                    // fine shift is not applied)
+                    src_off  <= plc_skip - (hdbl ? {plc_gskip[4:0], 5'd0} : {plc_gskip, 4'd0})
+                                + (plc_wide ? 10'd0 : (hdbl ? {5'd0, hs_now, 1'b0} : {6'd0, hs_now}));
                     gs_l     <= plc_gskip;
                     fit_l    <= plc_fit;
                     ngrp_l   <= plc_ngrp;
@@ -617,7 +634,7 @@ module falcon_scanout #(
                             // more group (first group only 32-src_off / 16-src_off columns). Without it the line ran out of
                             // groups at column ~610 and S_GW waited for ever: the reset-state geometry (all Videl registers 0)
                             // is a 'wide' placed picture with src_off 2, so the FSM hung on the first line after reset = black.
-                            g_left   <= fit_l ? ngrp_l : (hdbl_l ? 6'd20 : 6'd40) + {5'd0, (src_off != 10'd0)};
+                            g_left   <= (fit_l ? ngrp_l : (hdbl_l ? 6'd20 : 6'd40)) + {5'd0, (src_off != 10'd0)};   // BLI-77: fit + scroll = one more group
                             pwn_full <= 1'b0; ld_on <= 1'b0;
                             st       <= (left_l != 10'd0) ? S_BL : S_GW;   // GEOM_PLACE: left side border first
                         end

@@ -8,11 +8,12 @@
 module tb_ddr3_fb;
     parameter integer TRIPLE = 1;
     parameter integer VDBL   = 1;
+    parameter integer VQUAD  = 0;          // BLI-77: 4 HDMI rows per native line (RGB native line doubling)
     parameter integer NHF    = 5;          // HDMI frames to check
     localparam [31:0] FB = 32'h0400_0000;
     localparam integer NL = 8;             // native lines
     localparam [9:0] VTOP = 10'd40;
-    localparam [9:0] VBOT = VTOP + (VDBL ? 2*NL : NL);
+    localparam [9:0] VBOT = VTOP + (VQUAD ? 4*NL : VDBL ? 2*NL : NL);
     localparam integer RW = 16384;         // words per buffer region in the model
     localparam integer MWORDS = 3 * RW;
     localparam real NAT_PERIOD = 20_000_000.0;   // 20 ms native frame (ns)
@@ -100,7 +101,7 @@ module tb_ddr3_fb;
         .addr_lane4(a4), .wr_mask_lane4(m4), .wr_data_lane4(d4), .wr_en_lane4(en4),
         .wr_go_lane4(go4), .burstcount_lane4(bc4), .wr_wait_lane4(wait4), .wr_done_lane4(done4),
         .clk_32(c32), .pix_we(pix_we), .pix_x(pix_x), .pix_d(pix_d), .pix_line(pix_line),
-        .fb_on(fb_on), .vtop(VTOP), .vbot(VBOT), .vdbl(VDBL[0]),
+        .fb_on(fb_on), .vtop(VTOP), .vbot(VBOT), .vdbl(VDBL[0]), .vquad(VQUAD[0]),
         .clk_pixel(pix), .cx(cx), .cy(cy),
         .r_in(8'h12), .g_in(8'h34), .b_in(8'h56),
         .r_out(ro), .g_out(go), .b_out(bo)
@@ -155,7 +156,7 @@ module tb_ddr3_fb;
             while (!(cx == 10'd0 && cy == VTOP)) @(posedge pix);
             ffid = -1; mis = 0;
             for (y = VTOP; y < VBOT; y = y + 1) begin
-                ny = VDBL ? ((y - VTOP) >> 1) : (y - VTOP);
+                ny = VQUAD ? ((y - VTOP) >> 2) : VDBL ? ((y - VTOP) >> 1) : (y - VTOP);
                 rowfid = -1;
                 for (x = 0; x < 640; x = x + 1) begin
                     begin : waitpix
