@@ -331,7 +331,12 @@ wire rom_fetch;
 wire diag_led_030;
 assign leds_n = {~diag_led_030, ~rom_fetch};
 `else
-assign leds_n = {~leds_int_n[1], ~rom_fetch};
+// margin-clean: leds_n[1] (68030 HALTED) came straight from the exception-handler state flop inside the CPU, one net
+// from the CPU to the board pin. It now goes through two local flops on clk_cpu030 (the second packs into the output
+// IOB, -oreg_in_iob), so the LED no longer pulls on the CPU's placement. The LED is 2 cpu clocks (~120 ns) late; nothing
+// else reads leds_int_n[1].
+reg led_halt_q0 = 1'b0, led_halt_q1 = 1'b0;   // clocked below, after clk_cpu030 is declared
+assign leds_n = {led_halt_q1, ~rom_fetch};
 `endif
 
 assign lcd_bl = 1'bz;
@@ -1253,8 +1258,16 @@ wire        sd_tos_busy = tos_sd_rd;
 // SD1: same SD hardening as the ST core (ST_SD_WRITE_FIX + ST_SD_HARDEN, see hdl/misc/sd_rw.v):
 // wait for DAT0 idle before CMD17/CMD24, bounded CMD24 retries, 1 s write-busy wait, data-response
 // token check, card re-init + retry, give-up completes the request and raises sd_err (-> FDC CRC error).
-// DEBUG_LOG: SD write ring + sd_rw state/counters for console sdrw / sdwlog.
-sd_card #(.CLK_DIV(3'd0), .WRITE_FIX(1), .HARDEN(1), .DEBUG_LOG(1)) sd_card (
+// DEBUG_LOG: SD write ring + sd_rw state/counters for console sdrw / sdwlog / sdstate (SDC commands 9..11).
+// margin-clean: built only with `define SD_WRITE_DEBUG (FALCON_SD_WRITE_DEBUG=1 for build_falcon.tcl); off by default.
+// The write-failure flag (sd_err) and the WRITE_FIX/HARDEN retry logic are not part of the log and are always built.
+// Without it commands 9..11 answer 0x00 bytes (sd_card.v), so those console commands print zeros and nothing hangs.
+`ifdef SD_WRITE_DEBUG
+localparam SD_DEBUG_LOG = 1;
+`else
+localparam SD_DEBUG_LOG = 0;
+`endif
+sd_card #(.CLK_DIV(3'd0), .WRITE_FIX(1), .HARDEN(1), .DEBUG_LOG(SD_DEBUG_LOG)) sd_card (
     .rstn(!por32), .clk(clk32),
     .sdclk(sd_clk), .sdcmd(sd_cmd), .sddat(sd_dat),
     .data_strobe(mcu_sdc_strobe), .data_start(mcu_start),
@@ -1304,6 +1317,9 @@ wire	   clk_sd;       // SDR-1: pll_160m clkout0: 80 MHz SDRAM controller clock 
 wire	   clk_pixel;    // pll_160m clkout1: 32 MHz == clk32. NOT the 25.2 MHz HDMI clock.
 wire	   clk_cpu030;   // 16 MHz 68030 clock, phase-locked to clk32
 wire	   clk_cpu030_n; // clk_cpu030 at 180 degrees (WF68K30L falling-edge registers)
+`ifndef DIAG_OVERLAY
+always @(posedge clk_cpu030) begin led_halt_q0 <= ~leds_int_n[1]; led_halt_q1 <= led_halt_q0; end   // LED: see leds_n
+`endif
 wire	   clk_hdmi;     // 25.2 MHz, CLKDIV/5 of gowin_pll_hdmi (scanout + hdmi_640)
 wire	   clk_hdmi_x5;  // 126 MHz TMDS clock
 wire	   hdmi_pll_lock;
