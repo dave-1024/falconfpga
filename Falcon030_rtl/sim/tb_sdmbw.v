@@ -96,6 +96,24 @@ module tb_sdmbw;
         if (card.state != 4) begin $display("  card state %0d (4=tran)", card.state); fail("card not in tran"); end
     end endtask
 
+    // BLI-76 B76e: busy/ack protocol monitor. sd_card exports rbusy as sd_ack to
+    // falcon_scsi/falcon_ide, which take ack high -> low as "sector done". Once rbusy
+    // has risen for a request it must stay high until the request completes (rdone).
+    reg req_busy_seen = 0; integer n_ackdrop = 0, n_req = 0;
+    always @(posedge clk) begin
+        if (!(rstart || wstart)) req_busy_seen <= 0;
+        else if (rdone) req_busy_seen <= 0;
+        else if (rbusy) req_busy_seen <= 1;
+        else if (req_busy_seen) begin
+            n_ackdrop = n_ackdrop + 1;
+            if (n_ackdrop <= 5) $display("FAIL @%0t: rbusy fell before rdone (card_stat=%0d sector=%0d %s)", $time, card_stat, sector, wstart ? "write" : "read");
+            req_busy_seen <= 0;
+        end
+    end
+    task expect_no_ackdrop(input [8*24-1:0] name); begin
+        if (n_ackdrop) begin $display("  [%0s] %0d early busy drops", name, n_ackdrop); fail("busy fell before request done"); n_ackdrop = 0; end
+    end endtask
+
     integer n, s, base;
     initial begin
         for (i = 0; i < NBLK; i = i + 1) for (j = 0; j < 512; j = j + 1) begin card.mem[i*512+j] = orig(i, j); exp[i*512+j] = orig(i, j); end
@@ -192,6 +210,23 @@ module tb_sdmbw;
         expect_blocks(base, 3072); expect_tran;
         if (MULTI) begin expect_cmd_count(25, 1); expect_cmd_count(12, 1); end
 
+        // T10 busy must not drop between CMD12 and the pending command (read and
+        // non-contiguous write right after an open multi-block write)
+        $display("T10 busy held across CMD12 -> pending request");
+        expect_no_ackdrop("before T10");
+        mark; wr(1500, 13); wr(1501, 13); rd(1500); show_trace("T10a");
+        if (MULTI) begin expect_cmd_count(12, 1); expect_cmd_count(17, 1); end
+        expect_no_ackdrop("T10a read after open write");
+        mark; wr(1600, 14); wr(1601, 14); wr(1700, 15); wr(1701, 15); show_trace("T10b");
+        if (card.log_n - lg0 != 4 || card.log_blk[lg0] != 1600 || card.log_blk[lg0+1] != 1601 || card.log_blk[lg0+2] != 1700 || card.log_blk[lg0+3] != 1701) fail("T10b order");
+        if (MULTI) begin expect_cmd_count(25, 2); expect_cmd_count(12, 1); end
+        expect_no_ackdrop("T10b non-contiguous write after open write");
+        mark; wr(1800, 16); idle(1200000); wr(1900, 16); rd(1800); rd(1900); show_trace("T10c");
+        expect_no_ackdrop("T10c idle close then requests");
+        // after an idle close busy must fall (sd_card accepts new requests)
+        idle(1200000); if (rbusy) fail("rbusy stuck after idle close");
+        rd(1500); rd(1501); rd(1600); rd(1601); rd(1700); rd(1701);
+
         // final: whole card compare (no stray writes anywhere)
         $display("FINAL full-card compare");
         n = 0;
@@ -203,6 +238,8 @@ module tb_sdmbw;
         $display("model: illegal=%0d crc7err=%0d dcrcerr=%0d stray=%0d busyviol=%0d cmd24=%0d cmd25=%0d cmd12=%0d cmd17=%0d cmd0=%0d blocks=%0d",
             card.n_illegal, card.n_crc7_err, card.n_dcrc_err, card.n_stray, card.n_busy_viol, card.n_cmd24, card.n_cmd25, card.n_cmd12, card.n_cmd17, card.n_cmd0, card.n_blocks);
         if (card.n_illegal || card.n_crc7_err || card.n_dcrc_err || card.n_stray) fail("model protocol errors");
+        expect_no_ackdrop("end");
+        $display("busy protocol: early drops %0d", n_ackdrop);
         if (errors == 0) $display("PASS tb_sdmbw CCS=%0d MULTI=%0d", CCS, MULTI);
         else $display("FAILED tb_sdmbw CCS=%0d MULTI=%0d errors=%0d", CCS, MULTI, errors);
         $finish;

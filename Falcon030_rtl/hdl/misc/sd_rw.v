@@ -144,7 +144,14 @@ reg [3:0] wdata;
 reg [3:0] wack;
    
    
-assign     rbusy  = (sdcmd_stat != READY) ;
+// BLI-76 B76e: sd_card exports rbusy as sd_ack and falcon_scsi/falcon_ide take
+// ack high -> low as "sector done". A request still pending when sd_rw comes back
+// to READY (after the CMD12 that closes an open CMD25, or after a HARDEN re-init)
+// used to drop rbusy for one clk before its own CMD17/CMD25, finishing the request
+// early. req_hold keeps rbusy high in READY while that request is still waiting;
+// it never sets for a fresh request in READY and clears as soon as none is pending.
+reg        req_hold = 1'b0;
+assign     rbusy  = (sdcmd_stat != READY) || req_hold;
 reg        wfail  = 1'b0;   // WRITE_FIX: CMD24 abandoned, complete the request
 reg  [3:0] wretry = 4'd0;
 reg  [3:0] rretry = 4'd0;   // HARDEN: read retries
@@ -254,9 +261,13 @@ always @ (posedge clk or negedge rstn)
         mb_ph       <= 1'b0;
         mb_cnt      <= 0;
         mb_try      <= 2'd0;
+        req_hold    <= 1'b0;
     end else begin
         set_cmd(0,0,0,0);
         wfail <= 1'b0;
+        // pending request carried into READY keeps busy (see req_hold above)
+        if(sdcmd_stat != READY) req_hold <= req_any && !rdone;
+        else                    req_hold <= req_hold && req_any;
         // idle timer: READY, open multi-block write, no request
         if(MULTI_WRITE && sdcmd_stat == READY && mb_open && !req_any && !mb_idle[20])
             mb_idle <= mb_idle + 21'd1;
