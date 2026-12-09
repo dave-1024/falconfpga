@@ -23,7 +23,15 @@ module sd_rw # (
     // re-issues the still pending request. After 2 re-inits the request is
     // completed (done) and counted as an error instead of hanging or silently
     // passing. Every recovery bumps rec_cnt (dbg_state[35:32]).
-    parameter       HARDEN = 0
+    parameter       HARDEN = 0,
+    // FalconFPGA BLI-76 MULTI_WRITE: open-ended multi-block writes. A write is
+    // issued as CMD25 (instead of CMD24) and left open; a following write to
+    // the next card sector streams one more data block without a command.
+    // Anything else (a read, a non-contiguous write, ~31 ms idle, an error)
+    // first ends the open write with CMD12 (R1b, waits for DAT0 high), or the
+    // HARDEN re-init (CMD0) ends it. Single-block CMD24 cost ~5 ms card busy
+    // per sector (~190 sectors/s), below the 400 sectors/s EmuTOS needs.
+    parameter       MULTI_WRITE = 1
 ) (
     // rstn active-low, 1:working, 0:reset
     input wire	       rstn,
@@ -107,8 +115,9 @@ localparam [3:0] CMD0      = 4'd0,
                  CMD16     = 4'd10,
                  CMD17     = 4'd11,
                  READING   = 4'd12,
-                 CMD24     = 4'd13,
-                 WRITING   = 4'd14;     
+                 CMD24     = 4'd13,   // CMD24, or CMD25 with MULTI_WRITE
+                 WRITING   = 4'd14,
+                 STOP12    = 4'd15;   // MULTI_WRITE: CMD12 + wait busy, then READY
 
 reg [3:0] sdcmd_stat = CMD0;
 
@@ -135,12 +144,28 @@ reg [3:0] wdata;
 reg [3:0] wack;
    
    
-assign     rbusy  = (sdcmd_stat != READY) ;
+// BLI-76 B76e: sd_card exports rbusy as sd_ack and falcon_scsi/falcon_ide take
+// ack high -> low as "sector done". A request still pending when sd_rw comes back
+// to READY (after the CMD12 that closes an open CMD25, or after a HARDEN re-init)
+// used to drop rbusy for one clk before its own CMD17/CMD25, finishing the request
+// early. req_hold keeps rbusy high in READY while that request is still waiting;
+// it never sets for a fresh request in READY and clears as soon as none is pending.
+reg        req_hold = 1'b0;
+assign     rbusy  = (sdcmd_stat != READY) || req_hold;
 reg        wfail  = 1'b0;   // WRITE_FIX: CMD24 abandoned, complete the request
 reg  [3:0] wretry = 4'd0;
 reg  [3:0] rretry = 4'd0;   // HARDEN: read retries
 reg  [1:0] reinit = 2'd0;   // HARDEN: re-inits for the current request
 reg  [3:0] rec_cnt = 4'd0;  // HARDEN: recoveries (wraps)
+// MULTI_WRITE state
+reg        mb_open = 1'b0;  // a CMD25 was issued and not yet ended by CMD12/CMD0
+reg [31:0] mb_nsec = 0;     // next user sector that continues the open write
+reg [20:0] mb_idle = 0;     // clocks idle in READY while open (bit 20 = ~31 ms @33.6 MHz)
+reg        mb_ph   = 1'b0;  // STOP12 phase: 0 send CMD12, 1 wait DAT0 high
+reg [24:0] mb_cnt  = 0;     // STOP12 busy wait counter (bit 24 = ~0.5 s)
+reg [1:0]  mb_try  = 2'd0;  // CMD12 retries
+wire       req_any = (rstart || wstart) && !wfail;
+wire       mb_cont = MULTI_WRITE && mb_open && wstart && !rstart && (sector == mb_nsec);
 assign     rdone  = (((sdcmd_stat == READING) || (sdcmd_stat == WRITING)) && (sddat_stat==DONE)) ||
                     (WRITE_FIX && !HARDEN && ((sdcmd_stat == WRITING) && (sddat_stat==WERR))) || wfail;
 
@@ -210,6 +235,7 @@ begin
     cmd8_cnt   <= 0;
     sdv1_maybe <= 1'b0;
     sdcmd_stat <= CMD0;
+    mb_open    <= 1'b0;        // CMD0 ends any open multi-block write
 end
 endtask
 
@@ -229,9 +255,24 @@ always @ (posedge clk or negedge rstn)
         rretry      <= 4'd0;
         reinit      <= 2'd0;
         rec_cnt     <= 4'd0;
+        mb_open     <= 1'b0;
+        mb_nsec     <= 0;
+        mb_idle     <= 0;
+        mb_ph       <= 1'b0;
+        mb_cnt      <= 0;
+        mb_try      <= 2'd0;
+        req_hold    <= 1'b0;
     end else begin
         set_cmd(0,0,0,0);
         wfail <= 1'b0;
+        // pending request carried into READY keeps busy (see req_hold above)
+        if(sdcmd_stat != READY) req_hold <= req_any && !rdone;
+        else                    req_hold <= req_hold && req_any;
+        // idle timer: READY, open multi-block write, no request
+        if(MULTI_WRITE && sdcmd_stat == READY && mb_open && !req_any && !mb_idle[20])
+            mb_idle <= mb_idle + 21'd1;
+        else if(sdcmd_stat != READY || !mb_open || req_any)
+            mb_idle <= 0;
         if(sdcmd_stat == READING || sdcmd_stat == WRITING) begin
 	    // the question is: Do we also want to retry a failed
 	    // write? If this happens repeatedly it may wear out the
@@ -264,13 +305,42 @@ always @ (posedge clk or negedge rstn)
                 CMD55_6 :   set_cmd(1,                 256 , 55, {rca,16'h0});
                 ACMD6   :   set_cmd(1,                 256 ,  6,  'h00000002);
                 CMD16   :   set_cmd(1, (SIMULATE?512:64000), 16,  'h00000200);
-                READY   :   if((rstart || wstart) && !wfail && (!WRITE_FIX || sddatin[0])) begin 
-                                set_cmd(1, 96, rstart?17:24, (card_type==SDHCv2) ? sector : (sector<<9) );
+                READY   :   if(MULTI_WRITE && mb_open && ((req_any && !mb_cont) || mb_idle[20])) begin
+                                // end the open multi-block write first; the request
+                                // (still held by the requester) is served afterwards
+                                sdcmd_stat <= STOP12;
+                                mb_ph  <= 1'b0;
+                                mb_try <= 2'd0;
+                                mb_cnt <= 0;
+                            end else if(req_any && (!WRITE_FIX || sddatin[0])) begin 
                                 sectoraddr <= (card_type==SDHCv2) ? sector : (sector<<9);
-                                sdcmd_stat <= rstart?CMD17:CMD24;
                                 wretry <= 4'd0;
                                 rretry <= 4'd0;
+                                if(mb_cont) begin
+                                    // next block of the open CMD25: no command
+                                    mb_nsec    <= sector + 32'd1;
+                                    sdcmd_stat <= WRITING;
+                                end else begin
+                                    set_cmd(1, 96, rstart?17:((MULTI_WRITE)?25:24), (card_type==SDHCv2) ? sector : (sector<<9) );
+                                    sdcmd_stat <= rstart?CMD17:CMD24;
+                                    if(MULTI_WRITE && !rstart) begin
+                                        mb_open <= 1'b1;
+                                        mb_nsec <= sector + 32'd1;
+                                    end
+                                end
 		            end
+                STOP12  :   if(!mb_ph)
+                                set_cmd(1, 8, 12, 32'h00000000);
+                            else begin
+                                // R1b: wait until the card releases DAT0
+                                mb_cnt <= mb_cnt + 25'd1;
+                                if(sddatin[0] && mb_cnt >= 25'd64) begin
+                                    mb_open    <= 1'b0;
+                                    mb_ph      <= 1'b0;
+                                    sdcmd_stat <= READY;
+                                end else if(mb_cnt[24])
+                                    recover;
+                            end
             endcase
         end else if(done) begin
             case(sdcmd_stat)
@@ -321,7 +391,7 @@ always @ (posedge clk or negedge rstn)
                                         sdcmd_stat <= READY;
                                     end
                                 end else
-                                    set_cmd(1, 128, 24, sectoraddr);   // retry
+                                    set_cmd(1, 128, (MULTI_WRITE?25:24), sectoraddr);   // retry
                             end
                 CMD17   :   if(~timeout && ~syntaxe)
                                 sdcmd_stat <= READING;
@@ -331,6 +401,13 @@ always @ (posedge clk or negedge rstn)
                                 rretry <= rretry + 4'd1;
                                 set_cmd(1, 128, 17, sectoraddr);   // retry
                             end
+                STOP12  :   if(~timeout && ~syntaxe) begin
+                                mb_ph  <= 1'b1;
+                                mb_cnt <= 0;
+                            end else if(mb_try == 2'd3)
+                                recover;              // CMD0 ends the open write for sure
+                            else
+                                mb_try <= mb_try + 2'd1;   // phase 0 re-sends CMD12
                 default :
 		  ;	      
             endcase

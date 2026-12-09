@@ -144,6 +144,7 @@ module dsp56_core #(
     reg [3:0]  splt;
     reg [3:0]  spl; reg shc_we, slc_we; reg [3:0] shc_wa, slc_wa; reg [15:0] shc_wd, slc_wd;
     reg [15:0] la, lc, bcr, ipr;
+    reg [15:0] p109_ssl, p111_ssl; reg eLFr;   // pass 110/111: RTI loop-end LF (stacked SSL); p109_ssl/eLFr = P110 reference (sim only)
     // pass 8 SSI + Port C state (CRA X:$FFEC, CRB $FFED, SSISR/TSR $FFEE, RX/TX $FFEF, PCC $FFE1, PCDDR $FFE3, PCD $FFE5)
     reg [15:0] cra, crb; reg [8:0] pcc, pcddr, pcd;
     reg        s_rdf, s_tde, s_roe, s_tue, s_rfs, s_tfs, s_tsr, s_txrun, s_rxrun, s_srtue, s_srroe, pc4p_v;
@@ -1295,22 +1296,35 @@ module dsp56_core #(
     // recomputed at icyc_pre and compared (P27 PRESEL MISMATCH -> ILL).
     reg p27_bad = 1'b0;
     reg q_rpt, q_shift, q_elv, q_elext, q_ellast, q_eliw, q_pdext, q_pddec; reg [23:0] q_elw, q_pdop, q_pdx; reg [15:0] q_ela, q_pdpc; reg [1:0] q_pdlen;
-    task pre_sel; begin
-        q_rpt = 1'b0; q_shift = 1'b0;
-        if (!cy_dead && cy_cmp) begin if (c_rep && !lcq(1'b0)) q_rpt = 1'b1; else q_shift = 1'b1; end
+    // pass 99 (timing, same cycle): pre_sel built as late selects. The LC == 1 repeat term (rr, the deep one: memory data ->
+    // REP/MOVE count -> lq) is the LAST select of the decode operand muxes, the K_TW select uses pz_tw (no fl_free), and
+    // cy_cmp/cy_dead (plan_cycle) are not in the q_pd* cone at all: q_pd* are only read when p_take (q_rpt | q_shift), where
+    // the old function gives exactly these values. q_rpt/q_shift/q_el* are unchanged functions. Sim: P27 (old function) and
+    // P99 PZ (shadows) -> ILL.
+    reg pz_tw, pz_cmp, pz_flv, pz_ab1, pz_ab2;
+    task pre_sel; reg rr, tk, rd; begin
+        rr = c_rep && !lcq(1'b0);           // repeat again (LC != 1)
+        tk = !cy_dead && pz_cmp;            // = !cy_dead && cy_cmp
+        rd = c_redir && !pz_tw;             // redirect flushes FL (except an interrupt word)
+`ifndef DSP56_SYN
+        if (pz_tw !== (c_k == K_TW) || pz_cmp !== cy_cmp || (tk && !rr && pz_flv !== fl_v)) begin
+            p27_bad = 1'b1; $display("P99 PZ MISMATCH t=%0t", $time); end
+`endif
+        q_rpt = tk && rr; q_shift = tk && !rr;
         if (q_shift) begin
-            if (c_redir && c_k != K_TW && fl_v && fl_iw) begin q_elv = 1'b1; q_elext = 1'b0; q_ellast = 1'b0; q_elw = fl_w; q_ela = fl_a; q_eliw = 1'b1; end
-            else if (c_redir && c_k != K_TW) begin q_elv = 1'b0; q_elext = 1'b0; q_ellast = 1'b0; q_elw = fl_w; q_ela = fl_a; q_eliw = 1'b0; end
-            else begin q_elv = fl_v; q_elw = fl_w; q_ela = fl_a; q_ellast = fl_last; q_elext = (c_k == K_TW); q_eliw = fl_iw; end
-            q_el2w = fl_2w;
+            q_elv = pz_flv && (fl_iw || !rd); q_elext = pz_tw; q_ellast = !rd && fl_last; q_eliw = fl_iw && (pz_flv || !rd);
+            q_elw = fl_w; q_ela = fl_a; q_el2w = fl_2w;
         end else begin q_elv = el_v; q_elw = el_w; q_ela = el_a; q_ellast = el_last; q_elext = el_ext; q_eliw = el_iw; q_el2w = el_2w; end
-        q_pdext = q_elext && !q_rpt;
 `ifndef DSP56_SYN
         if (q_elv && q_el2w !== op2w(q_elw)) begin p27_bad = 1'b1; $display("P41 OP2W MISMATCH t=%0t", $time); end
 `endif
-        q_pddec = q_elv && (q_pdext || q_rpt || !q_el2w);   // pass 41 B2: op2w carried with the word (was op2w(q_elw))
-        if (q_pdext) begin q_pdop = c_op; q_pdx = q_elw; q_pdpc = c_pc; q_pdlen = 2'd2; end
-        else begin q_pdop = q_elw; q_pdx = 24'h0; q_pdpc = q_ela; q_pdlen = 2'd1; end
+        // decode operand select (valid when q_rpt | q_shift): rr last
+        q_pdext = pz_tw && !rr;
+        q_pddec = rr ? el_v : (pz_flv && (fl_iw || !rd) && (pz_tw || !fl_2w));   // pass 41 B2: op2w carried with the word
+        q_pdop  = rr ? el_w : (pz_tw ? c_op : fl_w);
+        q_pdx   = (pz_tw && !rr) ? fl_w : 24'h0;
+        q_pdpc  = rr ? el_a : (pz_tw ? c_pc : fl_a);
+        q_pdlen = (pz_tw && !rr) ? 2'd2 : 2'd1;
     end endtask
     task predecode; begin
         p_rpt = q_rpt; p_shift = q_shift;
@@ -1479,6 +1493,7 @@ module dsp56_core #(
     end endtask
 
     // pass 28: next-fetch decision at the icyc_pre edge (inputs registered at the T0 edge, see plan_cycle)
+    reg nf_rti, nf_rlf, nf_nd;   // pass 111: RTI flag + stacked LF (raw) + !f_doom for the loop-end test (fdecide)
     reg nf_fiv, nf_lf, nf_lc1, nf_do, nf_rsel, nf_cond, nf_fetchT, nf_fetchN; reg [1:0] nf_tselT, nf_tselN;
     reg [15:0] nf_sshx;   // pass 41 C (sim only)
     reg [15:0] nf_ssh, nf_jt, nf_pcl, nf_fpc, nf_la, nf_iresT, nf_iresN, nf_faT, nf_faN, nf_fa1T, nf_fa1N, nf_tgtT, nf_tgtN;
@@ -1486,7 +1501,7 @@ module dsp56_core #(
     reg of_fdec, of_fexit, of_fdo; reg [15:0] of_fnext;
     // pass 28b: own always block (reads only the nf_* FLOP outputs; in the T0 block a same-edge blocking read made
     // synthesis build T0 cone -> cy_f* paths). icyc_pre is never a T0 edge, so no same-edge race in simulation.
-    reg dbg_ill_p28; reg fd_eq; reg [15:0] fd_nx;
+    reg dbg_ill_p28; reg fd_eq, fd_lf; reg [15:0] fd_nx;
     always @(posedge clk) begin
         if (!reset_n) begin
             cy_fdec <= 1'b0; cy_fexit <= 1'b0; cy_fdo <= 1'b0; cy_fnext <= RESET_PC; cy_fnp1 <= RESET_PC + 16'd1; dbg_ill_p28 <= 1'b0;
@@ -1502,18 +1517,19 @@ module dsp56_core #(
 `ifndef DSP56_SYN
             if (nf_p1x && m_fetch && !nf_fiv && m_fa1 !== (nf_cond ? nf_fa1T : nf_fa1N)) begin dbg_ill_p28 <= 1'b1; $display("P38 P1X MISMATCH t=%0t", $time); end   // (m_fa1 only used then)
 `endif
+            fd_lf = nf_rti ? (nf_rlf && nf_nd) : nf_lf;   // pass 111: flops only, one mux
             fd_eq = nf_rsel ? (m_tsel == 2'd1 ? (nf_jt == nf_la) : m_tsel == 2'd2 ? (nf_pcl == nf_la) : (m_tgt == nf_la)) : (nf_fpc == nf_la);
-            fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (nf_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
+            fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? nf_ssh : m_fa1;
 `ifndef DSP56_SYN
-            if (m_fetch && !nf_fiv && nf_lf && fd_eq && !nf_lc1 && nf_ssh !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
+            if (m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1 && nf_ssh !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
 `endif
             cy_fnext <= fd_nx; cy_fnp1 <= fd_nx + 16'd1;
-            cy_fdec  <= m_fetch && !nf_fiv && nf_lf && fd_eq && !nf_lc1;
-            cy_fexit <= m_fetch && !nf_fiv && nf_lf && fd_eq && nf_lc1;
-            cy_fdo   <= m_fetch && !nf_fiv && nf_lf && fd_eq && nf_do;   // memory count: decided at the end of the Icyc
+            cy_fdec  <= m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1;
+            cy_fexit <= m_fetch && !nf_fiv && fd_lf && fd_eq && nf_lc1;
+            cy_fdo   <= m_fetch && !nf_fiv && fd_lf && fd_eq && nf_do;   // memory count: decided at the end of the Icyc
 `ifndef DSP56_SYN
-            if ({fd_nx, m_fetch && !nf_fiv && nf_lf && fd_eq && !nf_lc1, m_fetch && !nf_fiv && nf_lf && fd_eq && nf_lc1,
-                 m_fetch && !nf_fiv && nf_lf && fd_eq && nf_do} !== {of_fnext, of_fdec, of_fexit, of_fdo}) begin
+            if ({fd_nx, m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1, m_fetch && !nf_fiv && fd_lf && fd_eq && nf_lc1,
+                 m_fetch && !nf_fiv && fd_lf && fd_eq && nf_do} !== {of_fnext, of_fdec, of_fexit, of_fdo}) begin
                 dbg_ill_p28 <= 1'b1; $display("P28 FNEXT MISMATCH t=%0t", $time); end
 `endif
           end
@@ -1603,6 +1619,9 @@ module dsp56_core #(
         // ---- interrupt controller: 2 control cycles, then V and V+1 replace the next two fetches (UM Fig. 8-6);
         //      the fetch PC is not advanced while they are fetched (UM 8.2.6)
         cy_fiv = 1'b0; ires = faddr; as_ok = 1'b0;
+        // pass 99 (timing): pre_sel inputs without the fl_free (LC == 1) term. Abort rule 1 (K_TW, FL empty) has fl_free = 1
+        // by construction (!fl_v); abort rule 2 (FL word refetched) is only read by pre_sel on a shift, where fl_free = 1 too.
+        pz_tw = (c_k == K_TW); pz_cmp = cy_cmp; pz_flv = fl_v; pz_ab1 = 1'b0; pz_ab2 = 1'b0;
 `ifndef DSP56_SYN
         o_av = 1'b0; o_avec = 0; o_alvl = 0; o_asrc = 0;
 `endif
@@ -1625,6 +1644,8 @@ module dsp56_core #(
         end
         if (ic_vf != 2'd0) begin
             vaddr = iv_vec + {15'h0, ic_vf == 2'd1}; vint = (vaddr < 16'd512);
+            pz_ab1 = (ic_vf == 2'd2) && pz_tw && !fl_v && (vint ? !pdata_int : !cy_pa);
+            pz_ab2 = (ic_vf == 2'd2) && !pz_tw && c_k != K_REP && fl_v && !rep_arm && !rsel && (fl_2w || isflow1(fl_w)) && (vint ? !pdata_int : !cy_pa);
             // ii1 may not take the fetch slot of a repeated instruction: REP is executing (or its repeat runs), so
             // the vector fetch waits and the normal fetch goes ahead (UM 8.2.3: REP + repeated instruction not interruptable)
             // pass 7: the block is only while REP itself executes (its 2nd Icyc refetches the repeated word, iab072;
@@ -1636,7 +1657,7 @@ module dsp56_core #(
                 if (ic_vf == 2'd2) begin   // abort rules (UM 8.2.3): the word that would execute before ii1
                     if (c_k == K_TW && !fl_v) begin            // 2-word instruction whose 2nd word ii1 replaces
                         c_k = K_BUB; c_redir = 1'b0; c_av[0] = 1'b0; c_jb = 1'b0; cy_cmp = 1'b1; ires = c_pc; iresT = c_pc; iresN = c_pc;
-                    end else if (fl_v && !rep_arm && c_k != K_TW && (fl_2w || isflow1(fl_w))) begin   // pass 41 B2: fl_2w = op2w(fl_w)
+                    end else if (fl_v && !rep_arm && c_k != K_TW && !rsel && (fl_2w || isflow1(fl_w))) begin   // pass 41 B2: fl_2w = op2w(fl_w)
 `ifndef DSP56_SYN
                         if (fl_2w !== op2w(fl_w)) begin dbg_ill_t0 = 1'b1; $display("P41 FL2W MISMATCH t=%0t", $time); end
 `endif   // never the repeated word
@@ -1652,6 +1673,7 @@ module dsp56_core #(
                     3'd4: hc_ack_v = 1'b1; 4'd8: sci_iack_t = !sci_iack_t; 4'd9: sci_tack_t = !sci_tack_t; default: ; endcase
             end else begin cy_fetch = 1'b0; fetchT = 1'b0; fetchN = 1'b0; end
         end
+        pz_tw = pz_tw && !pz_ab1; pz_cmp = pz_cmp || pz_ab1; pz_flv = pz_flv && !pz_ab2;   // pass 99
         // zero-overhead DO loop: decided when the word at LA is fetched (UM Sec. 7, open issue on LC timing)
 `ifndef DSP56_SYN
         if (ard0_e1 !== (c_ard[0][15:0] == 16'd1) || ard0_e2 !== (c_ard[0][15:0] == 16'd2) || (c_k == K_DO && c_cnt_e1 !== (c_cnt == 16'd1))) begin dbg_ill_t0 = 1'b1; $display("P38 E1 MISMATCH t=%0t", $time); end
@@ -1659,7 +1681,17 @@ module dsp56_core #(
         // pass 38 step 2: eLC1 = (cnt_now(1) == 1) from the per-source compares (c_cnt / ard0_e1 / e1p0)
         if (cy_cmp && c_k == K_DO) begin eLF = 1'b1; eLA = c_ext[15:0]; eLC = cnt_now(1);
             eLC1 = (!c_av[0] || c_k == K_TW) ? c_cnt_e1 : c_done[0] ? ard0_e1 : e1p0; eSSH = c_pc + 16'd2; end
-        else begin eLF = sr[15]; eLA = la; eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0);
+        // pass 109/110: RTI fetches its target in the Icyc that pops PC:SR, before SR is restored. If the target is
+        // LA, the loop-end decision must use the LF of the SR being restored (stacked SSL), not the ISR's SR (LF=0 after the
+        // long-interrupt JSR). Before: LA ran once without the loop test, the next RTS popped the DO's PC:SR -> PC $0000.
+        // pass 111 (timing): eLF/nf_lf stay sr[15] as before P110; the stacked LF goes to its own flop nf_rlf (from
+        // SSLC(splt), splt == spl for RTI, sim check P41 FDOT) with the flag nf_rti, and fdecide picks between the two flops.
+        // Same value as P110 (sim check P111 RTILF -> ILL, P28 FNEXT against the P110 reference eLFr).
+        else begin eLF = sr[15]; eLA = la;
+`ifndef DSP56_SYN
+                   p109_ssl = SSLC(spl);
+`endif
+                   eLC = (rep_arm || c_rep) ? rep_tmp : lc; eLC1 = (rep_arm || c_rep) ? lceq1(rt_b, rt_s) : lcq(1'b0);
             // pass 54: RTS/RTI fetch their target in the Icyc that pops the stack; if the target is LA, the loop start is the
             // entry under the return address (before: the return address itself -> LA ran twice, LC counted twice)
             eSSH = (c_k == K_RTS || c_k == K_RTI) ? SSHC(spl - 4'd1) : SSHC(spl); end   // pass 41 C: eSSH from the control view
@@ -1688,6 +1720,12 @@ module dsp56_core #(
         // at LA-1 counted LA twice. The flushed fetch continues sequentially (its successor is flushed as well).
         f_doom = (c_k == K_TW) ? c_twr : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
         nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_ssh = eSSH; nf_cond = c_cond;
+        nf_rti = (c_k == K_RTI); p111_ssl = SSLC(splt); nf_rlf = p111_ssl[15]; nf_nd = !f_doom;   // pass 111 (P111b: f_doom in its own flop)
+`ifndef DSP56_SYN
+        eLFr = (c_k == K_RTI) ? p109_ssl[15] : eLF;   // pass 111: the P110 eLF
+        if (c_k == K_RTI && (splt !== spl || p111_ssl[15] !== p109_ssl[15])) begin dbg_ill_t0 = 1'b1; $display("P111 RTILF MISMATCH t=%0t", $time); end
+        if ((nf_rti ? (nf_rlf && nf_nd) : nf_lf) !== (eLFr && !f_doom)) begin dbg_ill_t0 = 1'b1; $display("P111 NFLF MISMATCH t=%0t", $time); end
+`endif
 `ifndef DSP56_SYN
         nf_sshx = (cy_cmp && c_k == K_DO) ? eSSH : (c_k == K_RTS || c_k == K_RTI) ? SSH(sp - 4'd1) : SSH(sp);   // pass 41 C: exact view, checked in fdecide when used
 `endif
@@ -1696,7 +1734,7 @@ module dsp56_core #(
         nf_rsel = rsel; nf_p1x = rsel && c_p1x; nf_tselT = c_tselT; nf_tselN = c_tselN; nf_jt = c_jt; nf_pcl = c_pcl; nf_tgtT = c_tgtT; nf_tgtN = c_tgtN;
         nf_fpc = fpc; nf_la = eLA;
 `ifdef FTRACE
-        if (reset_n) $display("FT t=%0t k=%0d cpc=%h cmp=%b redir=%b rsel=%b fetch=%b fa=%h fiv=%b flv=%b fla=%h flw=%h LF=%b LA=%h lc=%h faeq=%b doom=%b", $time, c_k, c_pc, cy_cmp, c_redir, rsel, cy_fetch, faddr, cy_fiv, fl_v, fl_a, fl_w, eLF, eLA, lc, fa_eq, f_doom);
+        if (reset_n) $display("FT t=%0t k=%0d cpc=%h cmp=%b redir=%b rsel=%b fetch=%b fa=%h fiv=%b flv=%b fla=%h flw=%h LF=%b LA=%h lc=%h faeq=%b doom=%b", $time, c_k, c_pc, cy_cmp, c_redir, rsel, cy_fetch, faddr, cy_fiv, fl_v, fl_a, fl_w, eLFr, eLA, lc, fa_eq, f_doom);
 `endif
 `ifndef DSP56_SYN
         if ((c_cond ? {fetchT, iresT, faddrT, fa1T, c_tselT, c_tgtT, c_tp1T} : {fetchN, iresN, faddrN, fa1N, c_tselN, c_tgtN, c_tp1N})
@@ -1708,7 +1746,7 @@ module dsp56_core #(
         of_fdec = 0; of_fexit = 0; of_fdo = 0;
         if (cy_fetch) begin
             if (cy_fiv) of_fnext = ires;
-            else if (eLF && !f_doom && fa_eq) begin
+            else if (eLFr && !f_doom && fa_eq) begin   // pass 111: P110 reference
                 of_fdo = cy_cmp && c_k == K_DO && c_av[0] && c_k != K_TW;
                 if (!eLC1) begin of_fnext = eSSH; of_fdec = 1; end
                 else begin of_fnext = faddr_p1; of_fexit = 1; end
@@ -1966,7 +2004,7 @@ module dsp56_core #(
             take; c_repS = 0; c_tgtT = c_tgt; c_tgtN = c_tgt; c_rep = 0; c_last = 0; rwmask = 0;   // pass 22: d_* = K_BUB bubble from the decode block while reset
             cy_dead = 0; cy_int = 0; cy_cmp = 1; cy_pa = 0; cy_pa_idx = 0; cy_fetch = 0; cy_fext = 0;
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
-            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
+            nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_rti = 0; nf_rlf = 0; nf_nd = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
             nf_faT = RESET_PC; nf_faN = RESET_PC; nf_cond = 0;
             nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
             c_tgtT = c_tgt; c_tgtN = c_tgt; c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
@@ -1975,6 +2013,7 @@ module dsp56_core #(
 `endif
             acc_v = 0; acc_sp = 0; acc_wr = 0; acc_wd0 = 0; pa_a = 0; pa_ps_n = 1; pa_ds_n = 1; pa_xy = 1;
             cur_w = 0; dbg_istart = 0; dbg_pc = 0; dbg_op = 0; dbg_ill_t0 = 0;
+            pz_tw = (c_k == K_TW); pz_cmp = cy_cmp; pz_flv = fl_v;   // pass 99
             pre_sel;   // pass 27: decode operand select for the first Icyc after reset
         end else begin
             // external interrupt pins, sampled on every rising edge (UM: synchronised in "up to three T cycles";

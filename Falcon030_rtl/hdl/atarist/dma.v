@@ -120,7 +120,10 @@ always @(posedge clk) begin
 end
 
 // dma sector count and mode registers
-reg [7:0]  dma_scnt;
+// BLI-76: the Falcon DMA sector count is 14 bits (Hatari fdc.c: Falcon SectorCount &= 0x3fff;
+// EmuTOS MAXSECS_PER_FSCSI_IO 16383). With 8 bits a write of 512 or 3072 sectors (low byte 0)
+// never started the DMA, and other counts > 255 moved only count mod 256 sectors.
+reg [13:0] dma_scnt;
 reg [15:0] dma_mode;
 
 // ============= FDC submodule ============   
@@ -417,7 +420,7 @@ always @(*) begin
 				else
 					cpu_dout = { 8'h00, scsi_reg_rdata };   // SCSI1: Falcon NCR 5380 register dma_mode[2:0]
          end else
-           cpu_dout = { 8'h00, dma_scnt };  // sector count register
+           cpu_dout = { 8'h00, dma_scnt[7:0] };  // sector count register (reads back the low 8 bits, as Hatari)
       end
 
       // DMA status register $ff8606
@@ -609,9 +612,9 @@ end
 // cpu can write the scnt register and it's decremented after 512 bytes
 wire dma_scnt_write_strobe = cpu_scnt_write_strobe || sector_strobe;
 // sector counter doesn't count below 0
-wire [7:0] dma_scnt_dec = (dma_scnt != 0)?(dma_scnt-8'd1):8'd0;   
+wire [13:0] dma_scnt_dec = (dma_scnt != 14'd0)?(dma_scnt-14'd1):14'd0;   
 // multiplex new sector count data
-wire [7:0] dma_scnt_next = cpu_scnt_write_strobe?cpu_din[7:0]:dma_scnt_dec;
+wire [13:0] dma_scnt_next = cpu_scnt_write_strobe?cpu_din[13:0]:dma_scnt_dec;
 
 // cpu set the sector count register
 always @(posedge clk)
@@ -627,7 +630,7 @@ wire dma_stop = cpu_dma_mode_direction_toggle;
 
 // dma can be started if sector is not zero and if dma is enabled
 // by a zero in bit 6 of dma mode register
-wire cpu_starts_dma = cpu_scnt_write_strobe && (cpu_din[7:0] != 0) && !dma_mode[6];
+wire cpu_starts_dma = cpu_scnt_write_strobe && (cpu_din[13:0] != 14'd0) && !dma_mode[6];
 
 always @(posedge clk or posedge dma_stop) begin
    if(dma_stop) dma_in_progress <= 1'b0;
