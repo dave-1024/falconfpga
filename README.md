@@ -178,11 +178,12 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   attached, with SCSI IDs 0 to 6 (the Falcon itself is ID 7). EmuTOS sees a SCSI disk as drive
   D: next to the IDE drive C:, can list it, read a file, and write a file that is still there
   after a cold boot (checked on the board, 3 December 2026, with EmuTOS 1.4 UK and a FAT16
-  image). Copying larger files from an IDE disk to a SCSI disk on the desktop used to fail,
-  sometimes with "Your output device is not receiving data." On the board on 9 December 2026,
-  with EmuTOS 1.4, a 1.5 MB file and a 256 KB file both copied from IDE to SCSI with no alert,
-  and both copies matched the originals. This fix is in the source on main, not in the
-  8 December ready-to-flash zip. TOS 4.04 with AHDI 6.061v has not been tried yet.
+  image). **Łukasz Jokiel** found a bug: on EmuTOS 1.4, copying larger files from an IDE
+  disk to a SCSI disk on the desktop could fail, sometimes with "Your output device is not
+  receiving data." That bug is fixed. On the board on 9 December 2026, a 1.5 MB file and a
+  256 KB file both copied from IDE to SCSI with no alert, and both copies matched the
+  originals. This fix is in the source on main, not in the 8 December ready-to-flash zip.
+  TOS 4.04 with AHDI 6.061v has not been tried yet.
   TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
@@ -407,7 +408,8 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Łukasz Jokiel**: bug testing on his own Tang Console 138K, finding that Gowin V1.9.12.04 builds give no HDMI sync,
   finding the bug where the TOS 2.06 menu bar text was squashed up (stacked), finding that unpacking
   the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`), inviting
-  David into the Discord where the SD card fix was found, which led directly to that fix, and suggesting floppy drive sounds
+  David into the Discord where the SD card fix was found, which led directly to that fix, suggesting floppy drive sounds,
+  and finding the EmuTOS bug where copying larger files from an IDE disk to a SCSI disk could fail (fixed 9 December 2026)
 
 If a name is missing or something is credited wrongly, please say so and it
 will be fixed.
