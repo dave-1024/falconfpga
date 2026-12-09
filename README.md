@@ -261,6 +261,12 @@ This is a map of the work, not a timetable.
 Some of these are not in main yet; each item says so where that is the case. Where a board test is mentioned, it has been a
 short run only.
 
+- **Timing margin and cleanup.** The core was running with very little spare timing, so a small change
+  could make a build miss its timing or fail to route. This was becoming a real block on development.
+  We are removing unused debug wiring to free up routing, and reworking some of the slowest paths so
+  future builds have more spare timing. The aim is that small changes stop breaking builds. This is in
+  progress and not in main yet.
+
 - **DSP bug-hunting.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
   DSP-mixed music, and Binliner's plasma effect. **Sonolumineszenz** (Avena) now runs all the way
   through on the board, to its END picture, and does not crash. The scrolling-words and letterbox
