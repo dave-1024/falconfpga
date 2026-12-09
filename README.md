@@ -19,8 +19,7 @@ scratch for this project, and its multiplier uses two of the FPGA's built-in DSP
 DSP sound-DMA test, and runs real software that uses it: the 3K Fish demo by Steven Tattersall /
 Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black);
 a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
-The DSP is still new, and **we are testing demanding demos that push the system** while we keep
-tracking down remaining bugs; the demo now being chased is Sonolumineszenz (see below). The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+**Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and does not crash. That is **awaiting visual inspection**: a look beside Hatari, to see whether a few odd-looking bits are just the demo. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
 **New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
 each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
@@ -50,7 +49,7 @@ known-working config file, and a README with flashing instructions, SD card setu
 [USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
 image. This ready-made zip is built from main of 8 December 2026, so it includes the floppy drive sound,
-the DSP, the USB host, the optional TT-RAM, the sound crackle fix and the screen-mode work. The core and the helper in it go
+the DSP, the USB host, the optional TT-RAM, the sound crackle fix and the screen-mode work. It does **not** include the 9 December 2026 fixes for Sonolumineszenz and for copying larger files between IDE and SCSI. Those fixes are in the source on main. To use them, build from **main**. The core and the helper in it go
 together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends about 1 MB
 below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)).
@@ -132,9 +131,10 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, and plays a tone from the DSP out of
   the HDMI sound. It also runs real DSP software: Steven Tattersall's 3K Fish demo; **Maggie 26's
   DSP-rendered 3D intro**, which now displays correctly; a **DSP-mixed MOD player**, which plays
-  music on the board; and **Binliner's DSP plasma effect**. We are still testing demanding demos
-  that push the system, and some DSP bugs remain. What was and was not checked is on the
-  [DSP page](Falcon030_rtl/docs/DSP.md).
+  music on the board; and **Binliner's DSP plasma effect**. **Sonolumineszenz** (Avena) runs all
+  the way through on the board, to its END picture, and does not crash. That is **awaiting visual
+  inspection**, a look beside Hatari to see whether a few odd-looking bits are just the demo.
+  What was and was not checked is on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
 - **TOS alert boxes** (the small message boxes with buttons, such as "Save Desktop?") show their
@@ -178,7 +178,12 @@ average 202%. An earlier build, C5, scored 120%, 237% and 169%.
   attached, with SCSI IDs 0 to 6 (the Falcon itself is ID 7). EmuTOS sees a SCSI disk as drive
   D: next to the IDE drive C:, can list it, read a file, and write a file that is still there
   after a cold boot (checked on the board, 3 December 2026, with EmuTOS 1.4 UK and a FAT16
-  image). TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
+  image). Copying larger files from an IDE disk to a SCSI disk on the desktop used to fail,
+  sometimes with "Your output device is not receiving data." On the board on 9 December 2026,
+  with EmuTOS 1.4, a 1.5 MB file and a 256 KB file both copied from IDE to SCSI with no alert,
+  and both copies matched the originals. This fix is in the source on main, not in the
+  8 December ready-to-flash zip. TOS 4.04 with AHDI 6.061v has not been tried yet.
+  TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection works.
@@ -254,14 +259,9 @@ Some of these are not in main yet; each item says so where that is the case. Whe
 short run only.
 
 - **DSP bug-hunting.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
-  DSP-mixed music, and Binliner's plasma effect, but it is not finished. We are now **testing
-  demanding demos that push the system**, on the board and in simulation, and comparing them with
-  Hatari. The demos and their source code are by Steven Tattersall (Avena). The demo now being
-  chased is **Sonolumineszenz** (Avena). On the board it loads, plays its music and shows the
-  first 3D landscape scene, but the picture then stops on that scene while the music carries on
-  (Hatari moves on). A full replay of the DSP's work through that scene matched Hatari exactly, so
-  the DSP itself looks right there, and we are now looking at how the 68030 and the DSP talk to
-  each other. Also open: a DSP tone
+  DSP-mixed music, and Binliner's plasma effect. **Sonolumineszenz** (Avena) now runs all the way
+  through on the board, to its END picture, and does not crash. It is **awaiting visual inspection**:
+  a look beside Hatari, because a few bits look odd and may simply be the demo. Also open: a DSP tone
   that kept playing after our test program had ended (we do not yet know whether the test or the
   core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). ACE Tracker 2 (a Falcon music
   tracker) took mouse clicks on the board and played a song (checked 7 December); a USB keyboard
@@ -289,8 +289,8 @@ short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-- **More demos for a standard Falcon.** Once Sonolumineszenz runs all the way through, the next
-  demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
+- **More demos for a standard Falcon.** Sonolumineszenz now runs all the way through, and is
+  awaiting visual inspection beside Hatari. The next demo to test is **hmmm**, then other well-known demos made for a standard 16 MHz Falcon that use
   the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost Blubb** (Lazer) and the
   Doom-style game **BadMooD**. Each will be compared with the Hatari emulator.
 

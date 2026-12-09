@@ -43,8 +43,9 @@ one of those paths without a link, it means the same path inside that zip.
 ## Work in progress
 - Current Falcon work and what's next (testing demanding DSP demos, a real 800×600 HDMI output,
   the Falcon's Jaguar-style joypad ports, HDX test): top [README](../README.md). Right now:
-  **Sonolumineszenz** (Avena) is the DSP demo being chased (its picture stops on the first 3D scene,
-  see [the DSP page](../Falcon030_rtl/docs/DSP.md)); **hmmm** is queued next.
+  **Sonolumineszenz** (Avena) now runs all the way through on the board and does not crash, and is
+  **awaiting visual inspection** beside Hatari (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
+  **hmmm** is queued next.
 - `Atarist_030_wip/docs/TODO.md` (in the archive): ST-era open work, in order
   (historical; the ST core is retired for now).
 - Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and

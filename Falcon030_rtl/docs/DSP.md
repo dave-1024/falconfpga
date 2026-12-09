@@ -106,12 +106,13 @@ it possible to see what they ask the DSP to do:
 Maggie 26's missing 3D picture was the first of these and is now fixed. We are continuing to run
 demanding demos, and to compare the DSP against Hatari, to find whatever is still wrong.
 
-- **Sonolumineszenz** (Avena) is the demo now being chased. It has been run on the board: it loads,
-  plays its music and shows the first 3D landscape scene, but the picture then stops on that scene
-  while the music carries on. In Hatari the demo moves on from that scene. To find out whether the
-  DSP was at fault, we replayed the DSP's work through that scene and compared it with Hatari:
-  519,559 DSP operations matched Hatari exactly (checked 8 December 2026). So the DSP itself looks
-  right there, and we are now looking at how the 68030 and the DSP talk to each other.
+- **Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and
+  does not crash (9 December 2026). It is **awaiting visual inspection**: a look beside Hatari, to
+  see whether a few odd-looking bits are just the demo. Earlier, the picture stopped on the first
+  3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
+  scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
+  DSP operations, checked 8 December 2026). The fixes are in the source on main. The ready-to-flash
+  zip from 8 December does not include them.
 - **hmmm** (Avena) is queued next. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
