@@ -1508,6 +1508,9 @@ module dsp56_core #(
     // pass 112 (timing): nf_ssh = loop start for the next fetch without the DO memory-count exit pop (cy_fdo), nf_sshp =
     // the same after that pop, nf_shp = the pop happened; fdecide selects (see plan_cycle)
     reg [15:0] nf_sshp; reg nf_shp; reg fdo_pop; reg [3:0] p112_a; reg [15:0] fd_ss;
+    // pass 127 (timing): the loop start is read from the stack array at the icyc_pre edge instead of at the T0 edge.
+    // T0 registers only the two read addresses (nf_sa = p112_a, nf_sap = p112_a - 2), the DO flag and c_pc + 2.
+    reg [3:0] nf_sa, nf_sap; reg nf_sdo; reg [15:0] nf_sdv;
     reg icl_t0 /* synthesis syn_preserve = 1 */;   // pass 112: registered copies of icyc_last (see the T0 block)
     reg icl_t2 /* synthesis syn_preserve = 1 */;
     reg dbg_ill_p112 = 1'b0;
@@ -1534,10 +1537,19 @@ module dsp56_core #(
 `endif
             fd_lf = nf_rti ? (nf_rlf && nf_nd) : nf_lf;   // pass 111: flops only, one mux
             fd_eq = nf_rsel ? (m_tsel == 2'd1 ? (nf_jt == nf_la) : m_tsel == 2'd2 ? (nf_pcl == nf_la) : (m_tgt == nf_la)) : (nf_fpc == nf_la);
-            fd_ss = nf_shp ? nf_sshp : nf_ssh;   // pass 112: flops only, one mux
+            // pass 127 (timing): ssh[] is written only on T0 edges (nonblocking, the T0 block) and icyc_pre is never a T0
+            // edge, so ssh[] here already holds every write of the T0 edge that ran plan_cycle. The pass 112 value
+            // (nf_ssh/nf_sshp, SSHC at T0: the control-port bypass) is kept in simulation only and checked below.
+            fd_ss = nf_sdo ? nf_sdv : ssh[nf_shp ? nf_sap : nf_sa];
             fd_nx = !m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? fd_ss : m_fa1;
 `ifndef DSP56_SYN
             if (m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1 && fd_ss !== nf_sshx) begin dbg_ill_p28 <= 1'b1; $display("P41 STK MISMATCH essh t=%0t", $time); end
+`endif
+`ifndef DSP56_SYN
+            if (m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1 && fd_ss !== (nf_shp ? nf_sshp : nf_ssh)) begin
+                dbg_ill_p28 <= 1'b1; $display("P127 FDSS MISMATCH t=%0t", $time); end
+            if (fd_nx !== (!m_fetch ? m_fa : nf_fiv ? m_ires : (fd_lf && fd_eq && !nf_lc1) ? (nf_shp ? nf_sshp : nf_ssh) : m_fa1)) begin
+                dbg_ill_p28 <= 1'b1; $display("P127 FDNX MISMATCH t=%0t", $time); end
 `endif
             cy_fnext <= fd_nx; cy_fnp1 <= fd_nx + 16'd1;
             cy_fdec  <= m_fetch && !nf_fiv && fd_lf && fd_eq && !nf_lc1;
@@ -1742,10 +1754,12 @@ module dsp56_core #(
         // (no memory data in the address) and registered with the 1-bit pop flag; fdecide selects. Same value as eSSH on
         // every T0 edge (sim check P112 ESSH -> ILL), same edge, no clock change.
         p112_a = splt - ((c_k == K_RTS || c_k == K_RTI) ? 4'd1 : 4'd0);
-        nf_ssh = (cy_cmp && c_k == K_DO) ? c_pc + 16'd2 : SSHC(p112_a);
-        nf_sshp = (cy_cmp && c_k == K_DO) ? c_pc + 16'd2 : SSHC(p112_a - 4'd2);
+        // pass 127 (timing): only the addresses and the DO value are registered here; fdecide reads ssh[] (see there).
+        nf_sa = p112_a; nf_sap = p112_a - 4'd2; nf_sdo = (cy_cmp && c_k == K_DO); nf_sdv = c_pc + 16'd2;
         nf_shp = fdo_pop;
 `ifndef DSP56_SYN
+        nf_ssh = (cy_cmp && c_k == K_DO) ? c_pc + 16'd2 : SSHC(p112_a);          // pass 112 values, sim only (P127 check)
+        nf_sshp = (cy_cmp && c_k == K_DO) ? c_pc + 16'd2 : SSHC(p112_a - 4'd2);
         if ((nf_shp ? nf_sshp : nf_ssh) !== eSSH || spl !== splt - (fdo_pop ? 4'd2 : 4'd0)) begin
             dbg_ill_t0 = 1'b1; $display("P112 ESSH MISMATCH t=%0t", $time); end
 `endif
@@ -2046,7 +2060,7 @@ module dsp56_core #(
             cy_faddr = 0;   // pass 28b: cy_fnext/cy_fnp1/cy_fdec/cy_fexit/cy_fdo reset in their own block
             nf_fetchT = 0; nf_fetchN = 0; nf_p1x = 0; nf_fiv = 0; nf_lf = 0; nf_rti = 0; nf_rlf = 0; nf_nd = 0; nf_lc1 = 0; nf_do = 0; nf_rsel = 0; nf_tselT = 0; nf_tselN = 0;   // pass 28: fdecide -> same as above
             nf_faT = RESET_PC; nf_faN = RESET_PC; nf_cond = 0;
-            nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_sshp = 0; nf_shp = 0; fdo_pop = 0; p112_a = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
+            nf_iresT = 0; nf_iresN = 0; nf_ssh = 0; nf_sshp = 0; nf_shp = 0; nf_sa = 0; nf_sap = 0; nf_sdo = 0; nf_sdv = 0; fdo_pop = 0; p112_a = 0; nf_fa1T = 0; nf_fa1N = 0; nf_jt = 0; nf_pcl = 0; nf_tgtT = 0; nf_tgtN = 0; nf_fpc = 0; nf_la = 0;
             c_tgtT = c_tgt; c_tgtN = c_tgt; c_tp1T = c_tgt_p1; c_tp1N = c_tgt_p1; c_tselT = c_tsel; c_tselN = c_tsel;
 `ifndef DSP56_SYN
             of_fdec = 0; of_fexit = 0; of_fdo = 0; of_fnext = RESET_PC;

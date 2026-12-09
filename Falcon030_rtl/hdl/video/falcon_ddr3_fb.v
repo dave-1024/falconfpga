@@ -202,6 +202,32 @@ module falcon_ddr3_fb #(
         input [9:0] y;
         INPIC = (y >= r_vtop) && (y < r_vbot) && ({1'b0, NROW(y)} < rcnt);
     endfunction
+    // pass 127 (timing): the vblank prefetch terms INPIC(r_vtop + k) / NROW(r_vtop + k), k = 1..3, and r_vtop < 480
+    // depend only on rgeom and rcnt, so they are registered on the same edges that load rgeom/rcnt (vbp, VBP of the
+    // loaded values). Same values on every clock (sim check P127 VBP under __ICARUS__). NROW(r_vtop) is always 0.
+    function [33:0] VBP;
+        input [21:0] g; input [10:0] c;
+        integer k; reg [9:0] y, d, nr; reg inr; reg [2:0] inp; reg [29:0] nrs;
+        begin
+            inp = 3'd0; nrs = 30'd0;
+            for (k = 1; k <= 3; k = k + 1) begin
+                y = g[9:0] + k;
+                inr = (y >= g[9:0]) && (y < g[19:10]);
+                d = y - g[9:0];
+                nr = !inr ? 10'd0 : g[21] ? {2'b00, d[9:2]} : g[20] ? {1'b0, d[9:1]} : d;
+                inp[k-1] = inr && ({1'b0, nr} < c);
+                nrs[(k-1)*10 +: 10] = nr;
+            end
+            VBP = {(g[9:0] < 10'd480), inp, nrs};
+        end
+    endfunction
+    reg  [33:0] vbp = {1'b1, 3'b111, 10'd1, 10'd1, 10'd0};   // VBP(GEOM0, 1024)
+    wire        vb_t480 = vbp[33];
+    wire [2:0]  vb_in   = vbp[32:30];
+    wire [9:0]  vb_n1 = vbp[9:0], vb_n2 = vbp[19:10], vb_n3 = vbp[29:20];
+`ifdef __ICARUS__
+    always @(posedge clk) if (vbp !== VBP(rgeom, rcnt)) $display("P127 VBP MISMATCH t=%0t", $time);
+`endif
 
     // ---------------- triple-buffer state (clk) ------------------------------
     reg  [1:0] wbuf = 2'd0;     // buffer the writer fills (native frame in progress)
@@ -484,11 +510,11 @@ module falcon_ddr3_fb #(
     always @* begin
         fgo = 1'b0; fwant = 10'd0;
         if (in_vbl) begin
-            if (r_vtop < 10'd480) begin
-                if      (!TAGHIT(NROW(r_vtop)))                                     begin fgo = 1'b1; fwant = NROW(r_vtop); end
-                else if (INPIC(r_vtop + 10'd1) && !TAGHIT(NROW(r_vtop + 10'd1)))   begin fgo = 1'b1; fwant = NROW(r_vtop + 10'd1); end
-                else if (INPIC(r_vtop + 10'd2) && !TAGHIT(NROW(r_vtop + 10'd2)))   begin fgo = 1'b1; fwant = NROW(r_vtop + 10'd2); end
-                else if (INPIC(r_vtop + 10'd3) && !TAGHIT(NROW(r_vtop + 10'd3)))   begin fgo = 1'b1; fwant = NROW(r_vtop + 10'd3); end
+            if (vb_t480) begin   // pass 127: registered vblank terms (VBP), same values as INPIC/NROW(r_vtop + k)
+                if      (!TAGHIT(10'd0))                begin fgo = 1'b1; fwant = 10'd0; end
+                else if (vb_in[0] && !TAGHIT(vb_n1))   begin fgo = 1'b1; fwant = vb_n1; end
+                else if (vb_in[1] && !TAGHIT(vb_n2))   begin fgo = 1'b1; fwant = vb_n2; end
+                else if (vb_in[2] && !TAGHIT(vb_n3))   begin fgo = 1'b1; fwant = vb_n3; end
             end
         end else if (dcy < r_vbot) begin
             if      (INPIC(dcy + 10'd1) && !TAGHIT(NROW(dcy + 10'd1))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd1); end
@@ -496,6 +522,27 @@ module falcon_ddr3_fb #(
             else if (INPIC(dcy + 10'd3) && !TAGHIT(NROW(dcy + 10'd3))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd3); end
         end
     end
+
+`ifdef __ICARUS__
+    // pass 127: the old vblank expressions, sim only; fgo/fwant must match on every clock.
+    reg [9:0] fwant_ref; reg fgo_ref;
+    always @* begin
+        fgo_ref = 1'b0; fwant_ref = 10'd0;
+        if (in_vbl) begin
+            if (r_vtop < 10'd480) begin
+                if      (!TAGHIT(NROW(r_vtop)))                                     begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop); end
+                else if (INPIC(r_vtop + 10'd1) && !TAGHIT(NROW(r_vtop + 10'd1)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd1); end
+                else if (INPIC(r_vtop + 10'd2) && !TAGHIT(NROW(r_vtop + 10'd2)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd2); end
+                else if (INPIC(r_vtop + 10'd3) && !TAGHIT(NROW(r_vtop + 10'd3)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd3); end
+            end
+        end else begin fgo_ref = fgo; fwant_ref = fwant; end
+    end
+    reg p127_chk_n = 1'b0;
+    always @(posedge clk) begin
+        if (fgo !== fgo_ref || (fgo && fwant !== fwant_ref)) $display("P127 FWANT MISMATCH t=%0t", $time);
+        if (!p127_chk_n) begin p127_chk_n <= 1'b1; $display("P127 FB CHECK ON"); end
+    end
+`endif
 
     always @(posedge clk) begin
         if (tog_edge) begin
@@ -544,9 +591,9 @@ module falcon_ddr3_fb #(
             // HDMI vblank: show the newest complete frame. Lines already in the
             // FIFO belong to the old buffer, so their clk-side tags stop matching
             // and the vblank prefetch reloads the top lines from the new one.
-            if (rsw) begin rbuf <= cbuf; rgeom <= cgeom; rcnt <= ccnt; end
+            if (rsw) begin rbuf <= cbuf; rgeom <= cgeom; rcnt <= ccnt; vbp <= VBP(cgeom, ccnt); end
             // FBWIN, TRIPLE=0: one buffer; keep the live window steady for each HDMI frame.
-            if ((TRIPLE == 0) && tog_edge && (cy_hold == 10'd480)) begin rgeom <= g_st; rcnt <= 11'd1024; end
+            if ((TRIPLE == 0) && tog_edge && (cy_hold == 10'd480)) begin rgeom <= g_st; rcnt <= 11'd1024; vbp <= VBP(g_st, 11'd1024); end
 
             // lane4 copy engine, independent of prefetch
             if (pend && !copying && !wreq && ws == W_IDLE) begin
@@ -574,8 +621,8 @@ module falcon_ddr3_fb #(
                         // FBWIN: the first picture row is native line 0 in any window.
                         fline <= 10'd0; fbuf <= (TRIPLE != 0) ? cbuf : 2'd0;
                         rq_a <= LINEA((TRIPLE != 0) ? cbuf : 2'd0, 10'd0); rq_line <= 10'd0;
-                        if (TRIPLE != 0) begin rbuf <= cbuf; rgeom <= cgeom; rcnt <= ccnt; end
-                        else begin rgeom <= g_st; rcnt <= 11'd1024; end
+                        if (TRIPLE != 0) begin rbuf <= cbuf; rgeom <= cgeom; rcnt <= ccnt; vbp <= VBP(cgeom, ccnt); end
+                        else begin rgeom <= g_st; rcnt <= 11'd1024; vbp <= VBP(g_st, 11'd1024); end
                         rreq <= 1'b1; wix_clr <= 1'b1;
                         for (k = 0; k < 4; k = k + 1) tags[k] <= 16'd0;
                     end
