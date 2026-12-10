@@ -354,6 +354,13 @@ constant F162_DQ            : boolean := true; -- [F162] restart (Q_MISS) in the
 constant F157_PHASE_A       : boolean := false; -- [F157a] Q_NMATCH refill after issue. Set false with the decoder switch.
 constant F172_RA_IGO        : boolean := true;  -- [F172] MOVEM read-ahead started from IDLE on hand-over (RA_IGO).
 constant F172_SP            : boolean := true;  -- [F172_SP] post synchronous (STERM) writes like DSACK writes (WP_GO in the STERM clock).
+constant F142_EP            : boolean := true;  -- [P142] early post: aligned long ST-RAM write acknowledged at S3 of its first word portion.
+signal EP_ELIG              : bit; -- [P142] the running portion is the first word of an aligned long write that may be posted early.
+signal EP_GO                : bit; -- [P142] post it on this S3 edge.
+signal EP_PEND              : bit := '0'; -- [P142] an early-posted write still has its second portion on the bus.
+-- synthesis translate_off
+signal EP_N                 : natural := 0; -- [P142] sim: early posts so far.
+-- synthesis translate_on
 constant F138_DC_GO         : boolean := true;  -- [P138] full-miss cachable read from IDLE without START_CYCLE.
 signal DC_GO                : bit; -- [P138] the registered lookup of the waiting read is a full miss.
 signal DC_GV                : bit := '0'; -- [P138] lookup valid for a read requested in the acknowledge clock of a write.
@@ -375,6 +382,8 @@ signal SIZE_N               : std_logic_vector(2 downto 0) := "000";
 signal SIZE_DEC             : std_logic_vector(2 downto 0); -- [PH2-WP] SIZE_N after this portion.
 signal WP_NEG               : bit := '0'; -- [T9] CLK_F part of WP_GO.
 signal WP_GO                : bit; -- [PH2-WP] Post the write on this S3 edge.
+signal EP_NEG               : bit := '0'; -- [P142] WP_NEG for a 16-bit DSACK (CLK_F flip flop) for EP_GO.
+signal WP_NEGE              : bit := '0'; -- [P142] WP_NEG and not EP_PEND (CLK_F flip flop) for WR_EARLY.
 signal WPG_F                : bit := '0'; -- [M1e] CLK_F flip flop: WP_GO's CLK_F and CLK-registered terms, see WR_EARLY_L.
 signal WP_DONE              : bit := '0'; -- [PH2-WP] The running write was posted.
 signal DOB_HOLD             : bit := '0'; -- [PH2-WP] Keep the faulted write's data for the frame.
@@ -583,6 +592,8 @@ begin
                 WPN_V := '0';
             end if;
             WP_NEG <= WPN_V;
+            if DSACKn = "01" then EP_NEG <= WPN_V; else EP_NEG <= '0'; end if; -- [P142] DSACK_In = "01" folded in.
+            WP_NEGE <= WPN_V and not EP_PEND; -- [P142] EP_PEND is a CLK flip flop: the value it has at the next CLK edge.
             --
             RTY_V := RETRY;
             if BERRn = '0' and HALTn = '0' and BUS_CTRL_STATE = DATA_C1C4 and SIZE_N /= "000" then
@@ -595,7 +606,7 @@ begin
             -- BUS_CTRL_STATE, SLICE_CNT_P, BUS_FLT, RESET_OUT_I: CLK flip flops, constant until the next CLK edge),
             -- with their values for the coming low phase. See WR_EARLY_L.
             if WPN_V = '1' and RTY_V = '0' and WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
-               BUS_FLT = '0' and RESET_OUT_I = '0' then
+               BUS_FLT = '0' and RESET_OUT_I = '0' and EP_PEND = '0' then -- [P142] EP_PEND: CLK flip flop, constant in the low phase.
                 WPG_F <= '1';
             else
                 WPG_F <= '0';
@@ -1434,19 +1445,24 @@ begin
                       and RMC = '0' and BUSY_EXH = '0'
                       and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
                       and RETRY = '0' and BUS_FLT = '0' and RESET_CPU_I = '0' else '0';
-    WR_EARLY <= WP_GO;
+    -- [P142] The second portion of an early-posted write is not the waiting MOVEM write. WP_GO with WP_NEGE for WP_NEG
+    -- (EP_PEND folded into the CLK_F flip flop) so the S3 path keeps WP_GO's logic depth.
+    WR_EARLY <= '1' when WP_NEGE = '1' and WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
+                         BUS_FLT = '0' and RETRY = '0' and
+                         RMC = '0' and RESET_CPU_I = '0' and RESET_OUT_I = '0' and SIZE_DEC = "000" else '0';
     -- [M1e] WR_EARLY for the T10b low-phase latch in the control unit (ALU_BSY_M_F): while CLK is low, WPG_F equals
     -- WP_GO's CLK_F and CLK-registered terms (all set on the falling edge or constant since the rising edge), so
     -- WR_EARLY_L = WP_GO during the whole low phase, the only time the latch is open; the latch therefore holds the
     -- same value as before. RMC, RESET_CPU_I and SIZE_DEC stay live. This takes RETRY/WP_NEG -> WP_GO (3 LUT levels)
     -- out of the time-borrowing path CLK_F -> ALU_BSY_M -> latch -> NEXT_FETCH_STATE -> ADR_EFF_I that set the
     -- M1c/M1d Fmax (15.942 MHz = 2 x 31.36 ns half cycle). Same function, same clocks.
-    WR_EARLY_L <= '1' when WPG_F = '1' and RMC = '0' and RESET_CPU_I = '0' and SIZE_DEC = "000" else '0';
+    WR_EARLY_L <= '1' when WPG_F = '1' and RMC = '0' and RESET_CPU_I = '0' and SIZE_DEC = "000" else '0'; -- [P142] EP_PEND is folded into WPG_F (P_SYNC_N), off the WPG_F -> ADR_EFF_I path.
     -- synthesis translate_off
     P_M1E_CHK: process
     begin
         wait until CLK = '1' and CLK' event; -- End of the low phase (latch closing): values before this edge.
-        assert WR_EARLY_L = WP_GO report "M1e: WR_EARLY_L differs from WP_GO in the low phase" severity failure;
+        assert WR_EARLY_L = (WP_GO and not EP_PEND) report "M1e: WR_EARLY_L differs from WP_GO in the low phase" severity failure;
+        assert WR_EARLY = (WP_GO and not EP_PEND) report "P142: WR_EARLY differs from WP_GO and not EP_PEND" severity failure;
     end process P_M1E_CHK;
     -- synthesis translate_on
 
@@ -2259,10 +2275,12 @@ begin
         elsif DC_RHIT = '1' or DC_CHIT = '1' then
             DBUFFER <= DC_PD; -- [DC] Served by the data cache: no bus cycle.
             DATA_RDY_I <= '1';
+        elsif EP_GO = '1' then
+            DATA_RDY_I <= RDY_VAR; -- [P142] Early post at the first portion (RDY_VAR is 0 from here to the end of the operand).
         elsif WP_GO = '1' then
-            DATA_RDY_I <= RDY_VAR and not WR_TAKE; -- [PH2-WP] Posted: the outcome of the last portion is final here. [F3] Taken early.
+            DATA_RDY_I <= RDY_VAR and not WR_TAKE and not EP_PEND; -- [PH2-WP] Posted: the outcome of the last portion is final here. [F3] Taken early. [P142]
         elsif WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' then -- [BLI-51] SIZE_Z: a write ended by waited STERM got no DATA_RDY and re-ran forever
-            if WP_DONE = '0' then
+            if WP_DONE = '0' and EP_PEND = '0' then -- [P142]
                 DATA_RDY_I <= RDY_VAR;
             end if;
         elsif READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' then
@@ -2331,6 +2349,55 @@ begin
             WP_DONE <= '0'; -- Cleared on the S5 edge (also when it chains).
         end if;
     end process P_WP_DONE;
+
+    -- [P142] Early post (MC68030UM 11.1: "execution of an instruction that only accesses on-chip registers can be
+    -- overlapped entirely with a concurrent data write"; the bus controller runs the write's bus cycles on its own).
+    -- A long write at A1:0 = 0 to a 16-bit port is two word portions back to back (DATA_C1C4 rolls S5 into S0 with
+    -- no IDLE in between, so ADR_LATCH/FC_LATCH/WP_BUFFER/SIZE_N/ADR_OFFSET are already held by the bus controller).
+    -- Its DATA_RDY is reported at S3 of the FIRST portion when that portion ended cleanly (WP_GO's terms), instead of
+    -- at S3 of the second: the control unit goes on with the next operation while the second word is written.
+    -- Only where the second portion cannot fault when the first did not: an aligned long word (never crosses a
+    -- device or page boundary, so with the MMU on it uses the ATC entry of the first portion and cannot get a new
+    -- translation or write-protect fault), ST-RAM space below $E00000 (A31:24 = 0), program/data space FC 1/5,
+    -- no exception processing, no RMC, no reset. Everything else is unchanged. Any later request waits for the
+    -- bus as before (no IDLE until the second portion ends; requests are masked while BUS_BSY), so the order of
+    -- bus cycles on the pins is identical; only the core's waiting time changes.
+    EP_ELIG <= '1' when F142_EP and WRITE_ACCESS = '1' and SIZE_N = "100" and ADR_OFFSET = "000000" and
+                        ADR_LAT(1 downto 0) = "00" and ADR_LAT(31 downto 24) = x"00" and ADR_LAT(23 downto 21) /= "111" and
+                        FC_LAT(1 downto 0) = "01" and
+                        PF_ACC = '0' and FILL_ACC = '0' and BUSY_EXH = '0' and RMC = '0' else '0';
+    EP_GO <= '1' when EP_ELIG = '1' and EP_NEG = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
+                      BUS_FLT = '0' and RETRY = '0' and RESET_CPU_I = '0' and RESET_OUT_I = '0' else '0';
+    P_EP: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        if RESET_CPU_I = '1' then
+            EP_PEND <= '0';
+        elsif EP_GO = '1' then
+            EP_PEND <= '1';
+        elsif BUS_CTRL_STATE /= DATA_C1C4 or (BUS_CYC_RDY = '1' and SIZE_Z = '1') then
+            EP_PEND <= '0'; -- S5 edge of the last portion.
+        end if;
+    end process P_EP;
+    -- synthesis translate_off
+    P_EP_CHK: process
+    variable EP_D : bit := '0';
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (EP_GO = '1' and SIZE_DEC /= "010") report "P142: early post with more than one portion left" severity failure;
+        assert (EP_NEG = '1') = (WP_NEG = '1' and DSACK_In = "01") report "P142: EP_NEG differs" severity failure;
+        assert not (EP_GO = '1' and WP_GO = '1') report "P142: EP_GO with WP_GO" severity failure;
+        assert not (EP_PEND = '1' and BUS_FLT = '1' and BUS_CTRL_STATE = DATA_C1C4)
+            report "P142: bus error on the second portion of an early-posted write" severity failure;
+        assert not (EP_PEND = '1' and (WRITE_ACCESS = '0' or (CHAIN_GO = '1' and SIZE_Z = '0')))
+            report "P142: early-posted write lost its access" severity failure;
+        assert not (EP_PEND = '1' and EP_D = '0' and DATA_RDY_I = '1')
+            report "P142: DATA_RDY while an early-posted write is on the bus" severity failure;
+        if EP_GO = '1' then EP_D := '1'; else EP_D := '0'; end if;
+        if EP_GO = '1' then EP_N <= EP_N + 1; end if;
+    end process P_EP_CHK;
+    -- synthesis translate_on
+
     OPCODE_RDY <= OPCODE_RDY_I;
     OPCODE_RDY_2 <= OPCODE_RDY_2_I; -- [F147]
     OPCODE_VALID_2 <= OPCODE_VALID_2_I;
