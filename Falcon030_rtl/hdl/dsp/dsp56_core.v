@@ -737,10 +737,57 @@ module dsp56_core #(
 `endif
         end endfunction
     reg agu_bad = 1'b0;
+    // pass 132 (timing): internal-address flags of an address, hf = {ad[15:9]==0, ad[15:8]==0, ad[15:8]==1, ad[15:6]==$3FF};
+    // isint(s, ad) == isint_h(s, hflags(ad)). For an AGU result the flags are formed per adder candidate without the high
+    // carry: a+b+c == K over bits n..15 is tested carry-free for both carries into bit n (eqk), the low-part carry picks one,
+    // and the AGU's own candidate select (lin / rev / modulo r1, r0) picks last (agu2h). So d_aext no longer waits for the
+    // 16-bit sum and a compare behind the select and the ea mux. Sim: P132 HF (flags == hflags(address)) -> ILL.
+    function [3:0] hflags; input [15:0] v; hflags = {v[15:9] == 7'h0, v[15:8] == 8'h0, v[15:8] == 8'h1, v[15:6] == 10'h3FF}; endfunction
+    function isint_h; input [1:0] s; input [3:0] hf; begin
+        case (s)
+        2'd0: isint_h = hf[3];
+        2'd1: isint_h = hf[2] || hf[0] || (omr[2] && hf[1]);
+        default: isint_h = hf[2] || (omr[2] && hf[1]);
+        endcase end endfunction
+    function eqk; input [9:0] a; input [9:0] b; input c; input [9:0] k; input integer w; reg [9:0] t, cy; reg [9:0] msk; begin
+        msk = (10'h3FF >> (10 - w)); cy = ((a & b) | ((a | b) & ~k)) << 1; cy[0] = c;
+        t = (a ^ b ^ k ^ cy) & msk; eqk = (t == 10'h0); end endfunction
+    function [3:0] sumhf; input [15:0] a; input [15:0] b; input cin; reg c6, c8, c9; reg [9:0] e; begin
+        c6 = ({1'b0, a[5:0]} + {1'b0, b[5:0]} + cin) >> 6;
+        c8 = ({1'b0, a[7:0]} + {1'b0, b[7:0]} + cin) >> 8;
+        c9 = ({1'b0, a[8:0]} + {1'b0, b[8:0]} + cin) >> 9;
+        sumhf[3] = c9 ? eqk({3'h0, a[15:9]}, {3'h0, b[15:9]}, 1'b1, 10'h0, 7) : eqk({3'h0, a[15:9]}, {3'h0, b[15:9]}, 1'b0, 10'h0, 7);
+        sumhf[2] = c8 ? eqk({2'h0, a[15:8]}, {2'h0, b[15:8]}, 1'b1, 10'h0, 8) : eqk({2'h0, a[15:8]}, {2'h0, b[15:8]}, 1'b0, 10'h0, 8);
+        sumhf[1] = c8 ? eqk({2'h0, a[15:8]}, {2'h0, b[15:8]}, 1'b1, 10'h1, 8) : eqk({2'h0, a[15:8]}, {2'h0, b[15:8]}, 1'b0, 10'h1, 8);
+        sumhf[0] = c6 ? eqk(a[15:6], b[15:6], 1'b1, 10'h3FF, 10) : eqk(a[15:6], b[15:6], 1'b0, 10'h3FF, 10);
+    end endfunction
+    function [3:0] agu2h; input [15:0] rv; input [15:0] mag; input [15:0] mq; input [15:0] mask; input lin; input rev; input sub;
+        reg [17:0] mod, offs, sm, low, r0, r1, r2; reg hi; reg [3:0] h0, h1, h2; begin
+        if (lin) agu2h = sub ? sumhf(rv, ~mag, 1'b1) : sumhf(rv, mag, 1'b0);
+        else if (rev) agu2h = hflags(sub ? brev(brev(rv) - brev(mag)) : brev(brev(rv) + brev(mag)));
+        else begin
+            mod = {2'b00, mq}; low = {2'b00, rv & mask};
+            hi = mag[15] && (mag[14:0] != 15'h0); sm = {hi, hi, mag}; offs = {{2{mag[15]}}, mag};
+            if (sub) begin r0 = low - sm; r1 = low - (sm + mod);
+                h0 = sumhf(rv, ~sm[15:0], 1'b1); h1 = sumhf(rv, ~(sm[15:0] + mod[15:0]), 1'b1); h2 = sumhf(rv, ~(sm[15:0] - mod[15:0]), 1'b1); end
+            else begin r0 = low + offs; r1 = low + (offs - mod);
+                h0 = sumhf(rv, offs[15:0], 1'b0); h1 = sumhf(rv, offs[15:0] - mod[15:0], 1'b0); h2 = sumhf(rv, offs[15:0] + mod[15:0], 1'b0); end
+            agu2h = !r1[17] ? h1 : (r0[17] ? h2 : h0);
+        end end endfunction
+    function [3:0] agu_mh; input [5:0] mode; reg [15:0] off; reg sub; begin   // pass 132: = hflags(agu_m(mode))
+        case (mode[5:3])
+        3'd0: begin off = n[mode[2:0]]; sub = 1'b1; end
+        3'd1, 3'd5: begin off = n[mode[2:0]]; sub = 1'b0; end
+        3'd3: begin off = 16'h0001; sub = 1'b0; end
+        default: begin off = 16'h0001; sub = 1'b1; end
+        endcase
+        agu_mh = agu2h(r[mode[2:0]], off, mq[mode[2:0]], mk[mode[2:0]], ml[mode[2:0]], mr[mode[2:0]], sub);
+        end endfunction
     reg [15:0] ag_pre;   // slot result handed to ea_calc by its caller
+    reg [3:0]  ag_pre_h, ea_hf;   // pass 132: hflags of ag_pre / of ea_addr
     task ea_calc; input [5:0] mode; input [15:0] ext; reg [15:0] R, ea_t; begin
         ea_rn = mode[2:0]; R = r[ea_rn];
-        ea_upd = 0; ea_abs = 0; ea_imm = 0; ea_extra = 0; ea_bad = 0; ea_newr = R; ea_addr = R;
+        ea_upd = 0; ea_abs = 0; ea_imm = 0; ea_extra = 0; ea_bad = 0; ea_newr = R; ea_addr = R; ea_hf = hflags(R);
         ea_t = ag_pre;
 `ifndef DSP56_SYN
         if (mode[5:3] != 3'd4 && mode[5:3] != 3'd6 && ea_t !== agu_m(mode)) begin dbg_ill_t0 = 1'b1; $display("P35 AGU MISMATCH t=%0t", $time); end
@@ -748,10 +795,10 @@ module dsp56_core #(
         case (mode[5:3])
         3'd0, 3'd1, 3'd2, 3'd3: begin ea_newr = ea_t; ea_upd = 1; end
         3'd4: ;
-        3'd5: begin ea_addr = ea_t; ea_extra = 1; end
-        3'd7: begin ea_newr = ea_t; ea_addr = ea_t; ea_upd = 1; ea_extra = 1; end
+        3'd5: begin ea_addr = ea_t; ea_hf = ag_pre_h; ea_extra = 1; end
+        3'd7: begin ea_newr = ea_t; ea_addr = ea_t; ea_hf = ag_pre_h; ea_upd = 1; ea_extra = 1; end
         default: begin
-            if (mode[2:0] == 3'd0) begin ea_abs = 1; ea_addr = ext[15:0]; end
+            if (mode[2:0] == 3'd0) begin ea_abs = 1; ea_addr = ext[15:0]; ea_hf = hflags(ext[15:0]); end
             else if (mode[2:0] == 3'd4) ea_imm = 1;
             else ea_bad = 1;
         end
@@ -773,9 +820,14 @@ module dsp56_core #(
         d_pv[0] = 0; d_pv[1] = 0; d_prn[0] = 0; d_prn[1] = 0; d_pr[0] = 0; d_pr[1] = 0; pidx = 0;
     end endtask
     // one memory move: W=1 memory -> register (code), W=0 register -> memory
-    task acc_set; input integer k; input [1:0] s; input [15:0] ad; input w_mem2reg; input [5:0] code;
+    task acc_set; input integer k; input [1:0] s; input [15:0] ad; input w_mem2reg; input [5:0] code; begin
+        acc_seth(k, s, ad, hflags(ad), w_mem2reg, code); end endtask
+    task acc_seth; input integer k; input [1:0] s; input [15:0] ad; input [3:0] hf; input w_mem2reg; input [5:0] code;   // pass 132
         reg l; reg [23:0] v; begin
-        d_av[k] = 1; d_asp[k] = s; d_aa[k] = ad; d_aext[k] = !isint(s, ad); d_awr[k] = !w_mem2reg;
+`ifndef DSP56_SYN
+        if (hf !== hflags(ad) || isint_h(s, hf) !== isint(s, ad)) begin dbg_ill_t0 = 1'b1; $display("P132 HF MISMATCH t=%0t", $time); end
+`endif
+        d_av[k] = 1; d_asp[k] = s; d_aa[k] = ad; d_aext[k] = !isint_h(s, hf); d_awr[k] = !w_mem2reg;
         d_adst[k] = code;
         d_asrcv[k] = !w_mem2reg; d_asrc[k] = code;   // register source read late (T0 edge, after finish)
         // pass 22: the register source value is read in late_fix at the T0 edge (c_asrcv); the old early rd24 here was
@@ -785,35 +837,36 @@ module dsp56_core #(
     task move_ea; input integer k; input [1:0] s; input [5:0] mode; input [23:0] ext; input w; input [5:0] code; begin
         ea_calc(mode, ext[15:0]);
         if (ea_imm) begin d_imm = 1; d_immdst = code; d_immv = ext; end      // #xxxxxx,D
-        else begin acc_set(k, s, ea_addr, w, code); ea_commit; end
+        else begin acc_seth(k, s, ea_addr, ea_hf, w, code); ea_commit; end
         if (ea_extra) d_dead = 1;                                                // UM Table A-13 +2
     end endtask
 
     // ================================================================== decode (incoming instruction)
     task decode; input [23:0] op; input [23:0] ext; input [15:0] pc; input [1:0] len;
-        reg [5:0] d5; reg [1:0] s; reg l; reg [23:0] v; reg [2:0] rx, ry; reg [15:0] ag0, ag1; begin
+        reg [5:0] d5; reg [1:0] s; reg l; reg [23:0] v; reg [2:0] rx, ry; reg [15:0] ag0, ag1; reg [3:0] ag0h, ag1h; begin
         acc_clear;
         d_op = op; d_ext = ext; d_pc = pc; d_len = len; d_k = K_ILL;
         // pass 35: AGU slot 0 (every ea_calc except the XY Y: half) and slot 1 (XY Y: half)
         ag0 = agu_m(op[23] ? mm2ea(op[12:11], op[10:8]) : op[13:8]);
         ag1 = agu_m(mm2ea(op[21:20], {~op[10], op[14:13]}));
-        ag_pre = ag0;
+        ag0h = agu_mh(op[23] ? mm2ea(op[12:11], op[10:8]) : op[13:8]); ag1h = agu_mh(mm2ea(op[21:20], {~op[10], op[14:13]}));   // pass 132
+        ag_pre = ag0; ag_pre_h = ag0h;
         if (op[23] || op[23:22] == 2'b01 || op[23:20] == 4'h1 || op[23:21] == 3'b001) begin
             // ---------------- parallel instruction: move field op[23:8], ALU op[7:0] (UM Table A-?)
             d_k = K_PAR; d_alu = op[7:0];
             if (op[23]) begin                                            // X: Y: (XY) move
                 rx = op[10:8]; ry = {~op[10], op[14:13]};
                 ea_calc(mm2ea(op[12:11], rx), 16'h0);
-                acc_set(0, 2'd1, ea_addr, op[15], (op[19:18]==2'd0)?6'h04:(op[19:18]==2'd1)?6'h05:(op[19:18]==2'd2)?6'h0E:6'h0F);
+                acc_seth(0, 2'd1, ea_addr, ea_hf, op[15], (op[19:18]==2'd0)?6'h04:(op[19:18]==2'd1)?6'h05:(op[19:18]==2'd2)?6'h0E:6'h0F);
                 ea_commit;
-                ag_pre = ag1; ea_calc(mm2ea(op[21:20], ry), 16'h0);
-                acc_set(1, 2'd2, ea_addr, op[22], (op[17:16]==2'd0)?6'h06:(op[17:16]==2'd1)?6'h07:(op[17:16]==2'd2)?6'h0E:6'h0F);
+                ag_pre = ag1; ag_pre_h = ag1h; ea_calc(mm2ea(op[21:20], ry), 16'h0);
+                acc_seth(1, 2'd2, ea_addr, ea_hf, op[22], (op[17:16]==2'd0)?6'h06:(op[17:16]==2'd1)?6'h07:(op[17:16]==2'd2)?6'h0E:6'h0F);
                 ea_commit;
             end else if (op[23:20] == 4'h4 && !op[18]) begin             // L: move
                 d_lmove = 1; d_lcode = {op[19], op[17:16]};
-                if (op[14]) ea_calc(op[13:8], ext[15:0]); else begin ea_calc(6'b100000, 0); ea_addr = {10'h0, op[13:8]}; ea_upd = 0; end
-                d_av[0]=1; d_asp[0]=2'd1; d_aa[0]=ea_addr; d_aext[0]=!isint(2'd1, ea_addr); d_awr[0]=!op[15];
-                d_av[1]=1; d_asp[1]=2'd2; d_aa[1]=ea_addr; d_aext[1]=!isint(2'd2, ea_addr); d_awr[1]=!op[15];
+                if (op[14]) ea_calc(op[13:8], ext[15:0]); else begin ea_calc(6'b100000, 0); ea_addr = {10'h0, op[13:8]}; ea_hf = hflags({10'h0, op[13:8]}); ea_upd = 0; end
+                d_av[0]=1; d_asp[0]=2'd1; d_aa[0]=ea_addr; d_aext[0]=!isint_h(2'd1, ea_hf); d_awr[0]=!op[15];
+                d_av[1]=1; d_asp[1]=2'd2; d_aa[1]=ea_addr; d_aext[1]=!isint_h(2'd2, ea_hf); d_awr[1]=!op[15];
                 // pass 22: L: register -> memory data is read in late_fix (c_lmove && c_awr[0]); the early copy here was dead
                 ea_commit; if (ea_extra) d_dead = 1;
             end else if (op[23:22] == 2'b01) begin                       // X: or Y: move
@@ -921,11 +974,11 @@ module dsp56_core #(
                     if (op[15]) begin   // write peripheral from memory
                         if (ea_imm) begin acc_set(0, op[16] ? 2'd2 : 2'd1, {10'h3FF, op[5:0]}, 1'b0, 6'h00);
                                           d_awd[0] = ext; d_asrcv[0] = 0; d_dead = 1; end
-                        else begin d_seq = 1; acc_set(0, s, ea_addr, 1'b1, 6'h00);
+                        else begin d_seq = 1; acc_seth(0, s, ea_addr, ea_hf, 1'b1, 6'h00);
                                    acc_set(1, op[16] ? 2'd2 : 2'd1, {10'h3FF, op[5:0]}, 1'b1, 6'h00); d_awr[1] = 1; end
                     end else begin       // peripheral -> memory
                         d_seq = 1; acc_set(0, op[16] ? 2'd2 : 2'd1, {10'h3FF, op[5:0]}, 1'b1, 6'h00);
-                        acc_set(1, s, ea_addr, 1'b1, 6'h00); d_awr[1] = 1;
+                        acc_seth(1, s, ea_addr, ea_hf, 1'b1, 6'h00); d_awr[1] = 1;
                     end
                     if (!ea_imm) ea_commit;
                     // pass 13 (UM Table A-9 + A-13): +2 for (Rn+Nn)/-(Rn) as a leading dead Icyc.
@@ -947,10 +1000,10 @@ module dsp56_core #(
                     if (op[15:14] == 2'b11) begin d_dead = 1; d_rr = 1; d_rrsrc = op[13:8]; d_rrdst = op[13:8]; end
                     else begin
                         if (op[15:14] == 2'b01) begin ea_calc(op[13:8], ext[15:0]); ea_commit; if (ea_extra) d_dead = 1; end
-                        else ea_addr = (op[15:14] == 2'b00) ? {10'h0, op[13:8]} : {10'h3FF, op[13:8]};
-                        acc_set(0, s, ea_addr, 1'b1, 6'h00);
+                        else begin ea_addr = (op[15:14] == 2'b00) ? {10'h0, op[13:8]} : {10'h3FF, op[13:8]}; ea_hf = hflags(ea_addr); end
+                        acc_seth(0, s, ea_addr, ea_hf, 1'b1, 6'h00);
                         if (d_bop == 2'd3) d_dead = d_dead + 2'd1;          // BTST: 4+mvb, read only
-                        else begin d_seq = 1; acc_set(1, s, ea_addr, 1'b1, 6'h00); d_awr[1] = 1'b1; end
+                        else begin d_seq = 1; acc_seth(1, s, ea_addr, ea_hf, 1'b1, 6'h00); d_awr[1] = 1'b1; end
                     end
                 end else if (op[15:14] == 2'b11 && op[7:5] == 3'b100 || op[15:14] == 2'b11 && op[7:4] == 4'hA) begin
                     d_k = op[16] ? K_JSR : K_JMP;
@@ -1373,7 +1426,7 @@ module dsp56_core #(
                 p27_bad = 1'b1; $display("P27 PRESEL MISMATCH t=%0t", $time); end
         end
 `endif
-        ag_pre = 16'h0;   // pass 35: no latch on the AGU slot temp
+        ag_pre = 16'h0; ag_pre_h = 4'h0;   // pass 35: no latch on the AGU slot temp
         d_istart = 1'b0;
         if (p_take) begin
             d_twr = 1'b0;
@@ -1385,9 +1438,9 @@ module dsp56_core #(
                 acc_clear; d_k = K_TW; d_op = p_elw; d_pc = p_ela; d_len = 2'd2; d_twr = isredir2(p_elw);
                 if ((p_elw[23:17] == 7'b0000101) && p_elw[15:14] != 2'b11 && p_elw[7]) begin   // Jbit memory operand
                     d_jb = 1;
-                    if (p_elw[15:14] == 2'b01) begin ag_pre = agu_m(p_elw[13:8]); ea_calc(p_elw[13:8], 16'h0); ea_commit; if (ea_extra) d_dead = 1; end   // pass 13: A-11 Jbit 6+ea
-                    else ea_addr = (p_elw[15:14] == 2'b00) ? {10'h0, p_elw[13:8]} : {10'h3FF, p_elw[13:8]};
-                    acc_set(0, p_elw[6] ? 2'd2 : 2'd1, ea_addr, 1'b1, 6'h00);
+                    if (p_elw[15:14] == 2'b01) begin ag_pre = agu_m(p_elw[13:8]); ag_pre_h = agu_mh(p_elw[13:8]); ea_calc(p_elw[13:8], 16'h0); ea_commit; if (ea_extra) d_dead = 1; end   // pass 13: A-11 Jbit 6+ea
+                    else begin ea_addr = (p_elw[15:14] == 2'b00) ? {10'h0, p_elw[13:8]} : {10'h3FF, p_elw[13:8]}; ea_hf = hflags(ea_addr); end
+                    acc_seth(0, p_elw[6] ? 2'd2 : 2'd1, ea_addr, ea_hf, 1'b1, 6'h00);
                 end
                 d_istart = 1'b1; d_dbgpc = p_ela; d_dbgop = p_elw;
             end
@@ -2028,7 +2081,7 @@ module dsp56_core #(
         d_istart = 1'b0; d_dbgpc = 16'h0; d_dbgop = 24'h0; d_iw = 1'b0; d_twr = 1'b0;   // pass 54 (Gowin EX2000: d_twr only in the decode block)
         p_take = 1'b0; p_rpt = 1'b0; p_shift = 1'b0; pd_ext = 1'b0; pd_dec = 1'b0; pd_op = 24'h0; pd_x = 24'h0; pd_pc = 16'h0; pd_len = 2'd0;
         p_elv = 1'b0; p_elext = 1'b0; p_ellast = 1'b0; p_elw = 24'h0; p_ela = 16'h0; p_eliw = 1'b0;
-        ea_addr = 16'h0; ea_newr = 16'h0; ea_rn = 3'd0; ea_upd = 1'b0; ea_abs = 1'b0; ea_imm = 1'b0; ea_extra = 1'b0; ea_bad = 1'b0;
+        ea_addr = 16'h0; ea_hf = 4'h0; ag_pre_h = 4'h0; ea_newr = 16'h0; ea_rn = 3'd0; ea_upd = 1'b0; ea_abs = 1'b0; ea_imm = 1'b0; ea_extra = 1'b0; ea_bad = 1'b0;
         predecode;
         d_rs0 = d_asrcv[0] ? d_asrc[0] : d_op[13:8];   // pass 35: shared register read port select
         if (p_take && pd_dec && d_k == K_ILL) dec_ill <= 1'b1;
