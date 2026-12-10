@@ -243,6 +243,10 @@ set_option -looplimit 2000
 set_option -co-place_io_registers 0
 set_option -replicate_resources 1
 set_option -show_init_in_vo 0
+# Pass 141f: output-only post-route netlist + SDF, to time the routed design off-tool (no SDC change).
+set_option -gen_posp 1
+set_option -gen_sdf 1
+set_option -gen_verilog_sim_netlist 1
 
 # Linserver V1.9.12.03 board build (timing_pairs must pass).
 run all

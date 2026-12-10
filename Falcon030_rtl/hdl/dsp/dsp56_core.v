@@ -123,6 +123,8 @@ module dsp56_core #(
     // reads in the same edge go through SSH()/SSL(), which bypass the pending write (pass 3).
     reg [15:0] ssh [0:15];
     reg [15:0] ssl [0:15];
+    reg        sshi [0:15];   // pass 141 (timing): (ssh word < 512) of each ssh word, written with it (RTS/RTI target internal-P flag)
+    integer    p141_i; initial for (p141_i = 0; p141_i < 16; p141_i = p141_i + 1) sshi[p141_i] = 1'b1;   // = (0 < 512): ssh powers up 0
     reg [3:0]  sslq [0:15];   // pass 129 (timing): lqv() of each ssl word, written with it (LC==1..4 flags for a popped LC)
     reg        sh_we, sl_we; reg [3:0] sh_wa, sl_wa; reg [15:0] sh_wd, sl_wd;
     // pass 41 step C (timing): control-flow stack traffic kept apart from MOVE-type stack traffic. sh_*/sl_* = writes by
@@ -406,6 +408,7 @@ module dsp56_core #(
     reg [5:0] qs0, qs1;
     // pass 32 step 2 (timing): Jbit bit select as a one-hot mask (jm, registered at the T2 edge from c_op[4:0]) applied
     // per pre-read source before the source select, so the 24:1 bit mux leaves the memory-read -> condition -> fetch cone
+    reg p141_rts, p141_ri;
     reg [23:0] jm; reg ard0_b, jb_b; reg rr_cb;   // rr_cb: pass 41 B1
     wire jbp0 = (qs0[0] & |(pq0 & jm)) | (qs0[1] & |(oq0 & jm)) | (qs0[2] & |(xr0 & jm)) | (qs0[3] & |(xq0 & jm)) | (qs0[4] & |(yr0 & jm)) | (qs0[5] & |(yq0 & jm));
     // pass 38 step 2 (timing): "count word == 1" formed per memory register in parallel with the read mux, and
@@ -474,6 +477,7 @@ module dsp56_core #(
     function [15:0] SSL; input [3:0] ad; SSL = (sl_we && sl_wa == ad) ? sl_wd : (slc_we && slc_wa == ad) ? slc_wd : ssl[ad]; endfunction
     function [15:0] SSHC; input [3:0] ad; SSHC = (shc_we && shc_wa == ad) ? shc_wd : ssh[ad]; endfunction   // pass 41 C
     function [15:0] SSLC; input [3:0] ad; SSLC = (slc_we && slc_wa == ad) ? slc_wd : ssl[ad]; endfunction
+    function SSHCI; input [3:0] ad; SSHCI = (shc_we && shc_wa == ad) ? (shc_wd < 16'd512) : sshi[ad]; endfunction   // pass 141: = (SSHC(ad) < 512)
     function [3:0] SSLQC; input [3:0] ad; SSLQC = (slc_we && slc_wa == ad) ? lqv(slc_wd) : sslq[ad]; endfunction   // pass 129: = lqv(SSLC(ad))
     task sh_write; input [3:0] ad; input [15:0] v; begin
 `ifndef DSP56_SYN
@@ -1757,7 +1761,15 @@ module dsp56_core #(
         fint = (faddr < 16'd512);
         // pass 33: both candidates (fl_free, pdata_int, cy_pa do not depend on c_cond)
         faddrT = rsel ? c_tgtT : fpc; faddrN = rsel ? c_tgtN : fpc;
-        fintT = (faddrT < 16'd512); fintN = (faddrN < 16'd512);
+        // pass 141 (timing): RTS/RTI target (SSHC(splt)) internal-P flag from sshi (written with ssh) instead of a 16-bit
+        // compare after the stack read mux; cur_w / cy_fetch / Port A see one 16:1 bit mux. Sim check P141 FINT -> ILL.
+        p141_rts = rsel && (c_k == K_RTS || c_k == K_RTI);
+        p141_ri = SSHCI(splt);
+        fintT = p141_rts ? p141_ri : (faddrT < 16'd512); fintN = p141_rts ? p141_ri : (faddrN < 16'd512);
+`ifndef DSP56_SYN
+        if (reset_n === 1'b1 && (fintT !== (faddrT < 16'd512) || fintN !== (faddrN < 16'd512)) && ^{faddrT, faddrN} !== 1'bx) begin
+            dbg_ill_t0 = 1'b1; $display("P141 FINT MISMATCH t=%0t", $time); end
+`endif
         p134_fiT = fintT; p134_fiN = fintN;   // pass 134: pre-vector-override values
         fetchT = fl_free && (fintT ? !pdata_int : !cy_pa); fetchN = fl_free && (fintN ? !pdata_int : !cy_pa);
         iresT = faddrT; iresN = faddrN;
@@ -2288,8 +2300,8 @@ module dsp56_core #(
                 if (hi_txf && !hrdf_v) begin hrx = hi_txd; hrdf_v = 1'b1; hi_tx_take_v = 1'b1; end
                 if (!htde && hi_rxe) begin hi_rx_d_v = htx; htde = 1'b1; hi_rx_load_v = 1'b1; end
             end
-            if (sh_we) ssh[sh_wa] <= sh_wd;      // the stack's single write port (pass 41 C: move or control, never both)
-            else if (shc_we) ssh[shc_wa] <= shc_wd;
+            if (sh_we) begin ssh[sh_wa] <= sh_wd; sshi[sh_wa] <= (sh_wd < 16'd512); end      // the stack's single write port (pass 41 C: move or control, never both)
+            else if (shc_we) begin ssh[shc_wa] <= shc_wd; sshi[shc_wa] <= (shc_wd < 16'd512); end   // pass 141: sshi written with ssh
             if (pw_e) pram[pw_a] <= pw_d;        // pass 22: internal RAM single write ports
             if (xw_e) xram[xw_a] <= xw_d;
             if (yw_e) yram[yw_a] <= yw_d;
