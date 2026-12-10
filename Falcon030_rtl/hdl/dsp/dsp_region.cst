@@ -12,8 +12,12 @@ INS_LOC "pll_hdmi/u_pll/PLL_inst" PLL_B[2];
 // general routing gave it 4.9-8.8 ns insertion vs 2.1-2.3 ns for clk_cpu030 (LW), so every clk_cpu030_n -> clk_cpu030 half-cycle
 // path (incl. WPG_F -> ALU_BSY_M_L -> T10b latch -> NEXT_FETCH_STATE -> ADR_EFF_I, the unlisted clk_cpu030 TNS class) lost ~4.6 ns
 // and the loss varied with routing. Route it on a global clock line. Clock routing only: same logic, same edges.
-CLOCK_LOC "clk_cpu030_n" BUFG = CLK;
+// [P141i] removed: CLOCK_LOC "clk_cpu030_n" BUFG = CLK;
 // Pass 141h: t141g showed clk_cpu030 then lost its LW clock line (absent from Global Clock Signals; SDF insertion 1.4-11.9 ns on general
 // routing): cpu->sd80 setup skew +7 ns (mem_a_24 -> ca_r_24 -1.632), clk32->cpu hold -2.677, clk_cpu030 hold TNS -0.011. Pin both
 // CPU clocks to global clock lines so their insertion matches. Clock routing only.
-CLOCK_LOC "clk_cpu030" BUFG = CLK;
+// [P141i] removed: CLOCK_LOC "clk_cpu030" BUFG = CLK;
+
+// Pass 141i: the WF68K30L falling-edge registers are falling-edge flops on clk_cpu030 itself, so clk_cpu030_n has no
+// loads and both CLOCK_LOC lines are removed (a CLOCK_LOC on a net that no longer exists fails with cst_warn_to_error;
+// clk_cpu030 is left to the clock placer, which gave it LW in t141f: its PRIMARY line in t141h cost +0.53 ns skew vs clk32_core).

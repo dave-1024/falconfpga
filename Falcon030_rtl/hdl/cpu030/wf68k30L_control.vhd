@@ -646,12 +646,12 @@ begin
                             EXEC_WB_STATE = WRITE_DEST and WR_RDY = '1' and DATA_VALID = '1' else
                    '0' when F3_EARLY_L = '1' else
                    '0' when WR_OLAP = '1' else '1';
-    P_T10B_LATCH: process(CLK, ALU_BSY_M_L)
-    begin
-        if CLK = '0' then
-            ALU_BSY_M_F <= ALU_BSY_M_L;
-        end if;
-    end process P_T10B_LATCH;
+    -- [P141i] The T10b latch is replaced by a wire. It was open while CLK is low and closed at the rising edge, and every
+    -- consumer of ALU_BSY_M_F is a rising-edge clk_cpu030 register (no falling-edge or other-domain reader), so at each
+    -- rising edge those registers saw the latch's D value: the wire gives the same value at the same edge (cycle-identical).
+    -- The latch only made Gowin time-borrow on a path its report_timing never lists (the unlisted clk_cpu030 TNS class);
+    -- the falling-edge -> rising-edge half-cycle path through ALU_BSY_M_L is now an ordinary, listed path.
+    ALU_BSY_M_F <= ALU_BSY_M_L;
     -- synthesis translate_off
     P_M1E_CHK: process
     begin

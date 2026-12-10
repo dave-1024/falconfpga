@@ -1271,7 +1271,7 @@ begin
     -- This tiny logic provides signal transition on the negative
     -- clock edge.
     begin
-        wait until CLK_F = '1' and CLK_F' event; -- [F58] was the falling edge of CLK
+        wait until CLK = '0' and CLK' event; -- [F58] was the falling edge of CLK
         if (STATUSn_EXH and STATUSn_MAIN) = '1' then
             STATUSn <= '1';
         else

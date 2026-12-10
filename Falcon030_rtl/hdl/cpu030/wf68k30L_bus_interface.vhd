@@ -538,7 +538,7 @@ signal BST_PIN              : std_logic; -- [TT8] Burst cycle still on the bus: 
 signal BST_SIZ              : std_logic_vector(1 downto 0) := "00"; -- [TT8] SIZE of the burst cycle.
 begin
 
-    P_SYNC_N: process(CLK_F)
+    P_SYNC_N: process(CLK) -- [P141i] falling edge of CLK (DFFN on the clk_cpu030 tree; was CLK_F = clk_cpu030_n)
     variable WPN_V, RTY_V : bit; -- [M1e] next WP_NEG / RETRY (for WPG_F).
     -- [F58] The negative-edge half of P_SYNC, clocked by CLK_F (rising edge = falling edge
     -- of CLK). BUS_FLT_VAR is now the signal BUS_FLT_N (written here, read in P_SYNC).
@@ -551,7 +551,7 @@ begin
     -- Remark: launching BUS_FLT on the positive clock edge significantly enhances the 
     -- system performance concerning the maximum clock frequency.
     begin
-        if CLK_F = '1' and CLK_F' event then
+        if CLK = '0' and CLK' event then
             DSACK_In <= DSACKn;
             HALT_In <= To_Bit(HALTn);
             BUS_FLT_N <= not BERRn;
@@ -1679,7 +1679,7 @@ begin
     -- clock after the last cycle (DC_FL_GO). With CIIN asserted (every ST cycle) no fill cycle runs.
     P_DC_CAP: process
     begin
-        wait until CLK_F = '1' and CLK_F' event;
+        wait until CLK = '0' and CLK' event;
         if ((T_SLICE = S2 or T_SLICE = S3) and STERMn = '0') or T_SLICE = S4 then
             DC_PORT <= DATA_PORT_IN; -- Same sample as IN_MUX.
         end if;
@@ -2107,7 +2107,7 @@ begin
     IN_MUX: process
     -- This is the input multiplexer which can handle up to four bytes.
     begin
-    wait until CLK_F = '1' and CLK_F' event; -- [F58] was the falling edge of CLK
+    wait until CLK = '0' and CLK' event; -- [F58] was the falling edge of CLK
         --
         if ((T_SLICE = S2 or T_SLICE = S3) and STERMn = '0') or T_SLICE = S4 then
             case BUS_WIDTH is
@@ -2402,9 +2402,9 @@ begin
         end if;
     end process SLICES;
 
-    SLICES_N: process(CLK_F)
+    SLICES_N: process(CLK) -- [P141i] falling edge of CLK
     begin
-        if CLK_F = '1' and CLK_F' event then -- [F58] was the falling edge of CLK (in SLICES)
+        if CLK = '0' and CLK' event then -- [F58] was the falling edge of CLK (in SLICES)
             SLICE_CNT_N <= SLICE_CNT_P; -- Follow the P counter.
         end if;
     end process SLICES_N;
