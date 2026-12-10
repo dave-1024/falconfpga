@@ -350,6 +350,39 @@ module dsp56_core #(
         else begin ps = 1'b1; ds = 1'b1; w = 4'd0; end
         pa_sel = {v, sp, aa, wr, xy, ps, ds, w};
     end endfunction
+    // pass 135 (timing): the bus-slot plan of plan_cycle (cy_hold = 0 part) as a pure function of the executing
+    // instruction's fields. {cy_dead, cy_int, cy_cmp, cmp_is_flv, cy_pa, cy_pa_idx, pdata_int}; cmp_is_flv: K_TW, where
+    // cy_cmp = fl_v is applied at T0. Same branches and priorities as plan_cycle (sim check P135 PLAN -> ILL).
+    function [6:0] p135_plan(input [4:0] k, input [23:0] op, input [1:0] dead, input seq, input pmv, input jb, input intdone,
+                             input av0, input av1, input ax0, input ax1, input dn0, input dn1, input [1:0] sp0, input [1:0] sp1);
+        reg dd, ci, cc, cf, cp, cx, pd; reg [1:0] np; begin
+        dd = 0; ci = 0; cc = 0; cf = 0; cp = 0; cx = 0; pd = 0;
+        if (dead != 2'd0) begin
+            dd = 1'b1;
+            if (dead == 2'd1 && k == K_MOV && op[23:16] == 8'h07 && op[7] && av0 && !ax0 && !intdone) begin ci = 1'b1; pd = 1'b1; end
+        end
+        else if (k == K_TW) begin
+            cf = 1'b1;
+            if (jb && !dn0) begin if (ax0) begin cp = 1'b1; cx = 1'b0; end else ci = 1'b1; end
+        end
+        else if (seq) begin
+            if (!dn0) begin if (ax0) begin cp = 1'b1; cx = 1'b0; end else begin ci = 1'b1; pd = (sp0 == 2'd0); end end
+            else if (!dn1) begin
+                if (ax1) begin cp = 1'b1; cx = 1'b1; end else begin ci = 1'b1; pd = (sp1 == 2'd0); end
+                cc = !pmv;
+            end else cc = 1'b1;
+        end else begin
+            np = 2'd0;
+            if (av1 && ax1 && !dn1) begin np = np + 2'd1; cp = 1'b1; cx = 1'b1; end
+            if (av0 && ax0 && !dn0) begin np = np + 2'd1; cp = 1'b1; cx = 1'b0; end
+            if (!intdone) begin
+                ci = 1'b1;
+                if ((av0 && !ax0 && sp0 == 2'd0) || (av1 && !ax1 && sp1 == 2'd0)) pd = 1'b1;
+            end
+            cc = (np <= 2'd1);
+        end
+        p135_plan = {dd, ci, cc, cf, cp, cx, pd};
+    end endfunction
     reg [55:0] t56;
     reg [5:0]  code6;
     reg [15:0] ea_addr, ea_newr; reg [2:0] ea_rn; reg ea_upd, ea_abs, ea_imm, ea_extra, ea_bad;
@@ -1698,6 +1731,19 @@ module dsp56_core #(
             end
             cy_cmp = (npend <= 1);
         end
+        // pass 135 (timing): the plan above is kept for the WAIT/STOP side effects (cy_hold) and, in simulation, as the
+        // reference; the values used are the take plan from the d_* registers (take copies them into c_*; late_fix writes
+        // none of these fields) or the no-take plan registered at icyc_pre, selected last by the registered p_take
+        // (= shift | rpt, PREDECODE check). Synthesis drops the old cone (all its outputs are overwritten here).
+        if (!cy_hold) begin : p135sel reg [6:0] pf;
+            pf = p_take ? p135_plan(d_k, d_op, d_dead, d_seq, d_pmv, d_jb, 1'b0, d_av[0], d_av[1], d_aext[0], d_aext[1],
+                                    1'b0, 1'b0, d_asp[0], d_asp[1]) : pl_nt;
+`ifndef DSP56_SYN
+            if (reset_n === 1'b1 && {pf[6], pf[5], pf[3] ? fl_v : pf[4], pf[2], pf[1], pf[0]} !== {cy_dead, cy_int, cy_cmp, cy_pa, cy_pa_idx, pdata_int}) begin
+                dbg_ill_t0 = 1'b1; $display("P135 PLAN MISMATCH t=%0t take=%b", $time, p_take); end
+`endif
+            cy_dead = pf[6]; cy_int = pf[5]; cy_cmp = pf[3] ? fl_v : pf[4]; cy_pa = pf[2]; cy_pa_idx = pf[1]; pdata_int = pf[0];
+        end
         // ---- instruction fetch
         fl_free = !fl_v || (cy_cmp && !crep_lc(1'b0));   // pass 130
         rsel = cy_cmp && c_redir && c_k != K_TW;
@@ -1962,6 +2008,22 @@ module dsp56_core #(
     reg [23:0] rr_v; reg rr_l;
     // pass 38 step 6: stack effect of the register-to-register move, precomputed at icyc_pre (see complete)
     reg rrq_stk, rrq_shw, rrq_slw, rrq_spw; reg [3:0] rrq_sp;
+    // pass 135 (timing): plan of the NEXT T0 for the no-take case (p_take = 0: the instruction keeps executing; then
+    // finish_cycle only does c_dead - 1 (cy_dead), c_done[] (int_acc under cy_int, then cy_pa), c_intdone = 1 (cy_int); no
+    // take/late_fix/complete). All inputs only change on T0 edges and icyc_pre is never a T0 edge, so this equals the plan
+    // the T0 edge would form from c_* (sim check P135 PLAN at T0).
+    reg [6:0] pl_nt;
+    always @(posedge clk) if (icyc_pre) begin : p135pre reg dn0, dn1, brk;
+        // finish_cycle order: int_acc(0), int_acc(1) (cy_int; one sequential access per Icyc), then the Port A slot (cy_pa)
+        dn0 = c_done[0]; dn1 = c_done[1]; brk = 1'b0;
+        if (cy_int) begin
+            if (c_av[0] && !c_aext[0] && !dn0) begin dn0 = 1'b1; brk = c_seq; end
+            if (c_av[1] && !c_aext[1] && !dn1 && !brk && (!c_seq || dn0)) dn1 = 1'b1;
+        end
+        if (!cy_dead && cy_pa) begin if (cy_pa_idx) dn1 = 1'b1; else dn0 = 1'b1; end
+        pl_nt <= p135_plan(c_k, c_op, cy_dead ? c_dead - 2'd1 : c_dead, c_seq, c_pmv, c_jb, c_intdone || cy_int,
+                           c_av[0], c_av[1], c_aext[0], c_aext[1], dn0, dn1, c_asp[0], c_asp[1]);
+    end
     always @(posedge clk) if (icyc_pre) begin : rrpre
         reg [3:0] t; reg [24:0] f; f = rd24f(c_rrsrc);
         t = sp; if (c_rrsrc == 6'h3C) t = t - 4'd1;
