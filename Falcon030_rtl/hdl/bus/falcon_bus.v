@@ -181,7 +181,7 @@ module falcon_bus #(
 `endif
     localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
                S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8,
-               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12, S_DSPD = 4'd13, S_DSPW = 4'd14;
+               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12, S_DSPD = 4'd13, S_DSPW = 4'd14, S_STD = 4'd15;
     // TT6 (3 Dec 2026, EXPERIMENTAL, TT-RAM only, MC68030 UM 7.3.7 / 12.3 burst operation): a TT-RAM read with CBREQ that fits
     // one long is answered as a synchronous burst line fill. The controller reads the whole 16-byte line in one slot (8 READs,
     // critical long first, wrapping), mem_eack as in TT5b; then S_TTD drives long0 with STERM + CBACK (the clock TT5b loads
@@ -229,6 +229,16 @@ module falcon_bus #(
     // S_CHK on a miss (+1 clock). The long-read continuation (buf2_lng=1) keeps the S_IDLE A3:1 fast hit.
     reg [24:1] buf2_a;
     reg        buf2_v, rd2_pend, buf2_lng, rd2_lng, a_eq;
+    // P133 ST-EACK (10 Dec 2026): ST-RAM read cycles = 4 clocks (one wait state), as COMBEL on a real Falcon (logic
+    // analyser traces, atari-forum t=45254: no 3-clock RAM cycle, default jumper = 1 wait state, RAM cycles 4 clocks or more).
+    // Before: DSACK on the clock that saw cpu_ack = 5 clocks idle. Now DSACK goes out on the clock that sees mem_eack (the
+    // controller's READ edge, 5 clk_sd = one clk_cpu before cpu_q/cpu_ack), the word is loaded in S_STD one clock later,
+    // before the 030 latches it at the end of S4 (MC68030 UM 7.2.4/7.3.1: DSACKx recognised at the S2 falling edge, data
+    // latched at the S4 falling edge one clock later; TT5b uses the same rule for TT-RAM). The buf2 continuation word of an
+    // ST-RAM long read gets one wait state (S_BHW), so a long read stays 4+4 = 8 clocks (was 5+3) and no ST-RAM cycle is
+    // shorter than the Falcon's 4 clocks. ROM, vector mirror, IO, TT-RAM and writes are unchanged. SDRAM slots unchanged.
+    reg        cyc_er;     // this cycle is an ST-RAM read (early DSACK on mem_eack)
+    reg        buf2_st;    // buf2 holds the A+2 word of an ST-RAM read (continuation answered with one wait state)
     reg        cyc_tt;     // TT2: this memory cycle is a 32-bit TT-RAM cycle (DSACK 00, both words)
     reg [2:0]  ewt_s;
     reg [2:0]  b_idle;
@@ -268,7 +278,7 @@ module falcon_bus #(
             cpu_sterm_n <= 1'b1; cpu_cback_n <= 1'b1; mem_rd4 <= 1'b0; cyc_bst <= 1'b0; bsel <= 1'b0;
             mem_w2 <= 1'b0; mem_wdata2 <= 16'd0; mem_be2 <= 2'b00; cyc_tt <= 1'b0;
             wpend <= 1'b0;
-            buf2_lng <= 1'b0; rd2_lng <= 1'b0; a_eq <= 1'b0; b_idle <= 3'd0;
+            buf2_lng <= 1'b0; rd2_lng <= 1'b0; a_eq <= 1'b0; b_idle <= 3'd0; cyc_er <= 1'b0; buf2_st <= 1'b0;
         end else case (state)
             S_IDLE: if (wpend) begin
                 // TT2: posted write still waiting for the controller; no new cycle, no grant
@@ -285,14 +295,16 @@ module falcon_bus #(
                 cpu_ciin_n <= cachable;
                 if (iack) state <= S_IACK;
                 else if (buf_hit) begin
-                    din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; state <= S_END;
+                    din_r <= {buf2, buf2};
+                    if (buf2_st) state <= S_STD;                   // P133: ST-RAM continuation, one wait state
+                    else begin cpu_dsack_n <= 2'b01; state <= S_END; end
                 end
                 else if (is_ram || is_rom || is_vec || is_tt) begin
                     if (!cpu_rw && !is_ram && !is_tt) begin cpu_dsack_n <= 2'b01; state <= S_WEND; end  // ROM write: dropped
                     else begin
                         mem_a <= mem_a_c; mem_we <= mem_we_c;
                         mem_be <= mem_be_c; mem_wdata <= mem_wdata_c;
-                        mem_w2 <= is_tt && !cpu_rw; mem_wdata2 <= cpu_dout[15:0]; mem_be2 <= {l_lmd, l_lld}; cyc_tt <= is_tt;
+                        mem_w2 <= is_tt && !cpu_rw; mem_wdata2 <= cpu_dout[15:0]; mem_be2 <= {l_lmd, l_lld}; cyc_tt <= is_tt; cyc_er <= is_ram && cpu_rw;
                         mem_rd2 <= is_tt ? cpu_rw : (long_rd || wb_rd2); mem_rd4 <= bst_c; cyc_bst <= bst_c; rd2_pend <= !is_tt && (long_rd || wb_rd2); buf2_a <= {is_tt, a24[23:2], 1'b1}; // A1=0 -> A+2
                         rd2_lng <= long_rd;
                         a_eq <= {is_tt, a24[23:1]} == buf2_a;
@@ -340,7 +352,16 @@ module falcon_bus #(
                 // cpu_ack is no longer in the din_r CE cone (DSP15: cpu_ack -> din_r CE -0.231). The value on the
                 // ack clock, the DSACK and the cycle count are unchanged; before DSACK the 030 does not sample D.
                 din_r <= {mem_rdata_s, mem_rdata_s};
-                if (mem_ack_s) begin mem_req <= 1'b0; state <= S_END; cpu_dsack_n <= 2'b01; end
+                if (cyc_er && mem_eack) begin cpu_dsack_n <= 2'b01; state <= S_STD; end   // P133: DSACK now, the word next clock
+                else if (mem_ack_s) begin mem_req <= 1'b0; state <= S_END; cpu_dsack_n <= 2'b01; end
+            end
+            S_STD: begin
+                // P133: ST-RAM read after the early DSACK: cpu_q/cpu_ack are written 5 clk_sd after mem_eack, so they are in by
+                // this clock (by construction, checked in simulation). Buffer continuation (S_IDLE buf_hit): DSACK here, din_r
+                // was loaded in S_IDLE. In both cases the 030 latches din_r at the end of S4, half a clock after this edge.
+                if (mem_req) begin din_r <= {mem_rdata_s, mem_rdata_s}; mem_req <= 1'b0; end
+                else cpu_dsack_n <= 2'b01;
+                state <= S_END;
             end
             S_TTD: begin   // TT5b: mem_ack and both words are in (by construction of mem_eack): 32-bit port data
                 din_r <= {mem_rdata_s, mem_rdata2}; mem_req <= 1'b0;
@@ -383,7 +404,7 @@ module falcon_bus #(
             end
             S_END, S_WEND: begin
                 // second burst word: written by sdram.v one clk32 after the ack edge, so one clk_cpu later
-                if (rd2_pend) begin buf2 <= mem_rdata2; buf2_v <= 1'b1; buf2_lng <= rd2_lng; rd2_pend <= 1'b0; end
+                if (rd2_pend) begin buf2 <= mem_rdata2; buf2_v <= 1'b1; buf2_lng <= rd2_lng; buf2_st <= cyc_er; rd2_pend <= 1'b0; end
                 if (cpu_as_n) begin
                 cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1; state <= S_IDLE;
 `ifdef DSP_ENABLE
@@ -394,6 +415,10 @@ module falcon_bus #(
             default: state <= S_IDLE;
         endcase
         if (!reset && wpend && mem_ack_s) begin mem_req <= 1'b0; wpend <= 1'b0; end   // TT2: posted write taken
+`ifdef __ICARUS__
+        // P133 check: the early-DSACK word must be in on the S_STD clock
+        if (!reset && state == S_STD && mem_req && !mem_ack_s) begin $display("P133 EACK WITHOUT ACK t=%0t", $time); $fatal; end
+`endif
         // BLI-11h C5: buf2 lifetime (after the case so it wins over the S_END capture)
         if (!reset) begin
             b_idle <= (state == S_IDLE && cpu_as_n) ? (b_idle == BUF_IDLE ? b_idle : b_idle + 3'd1) : 3'd0;

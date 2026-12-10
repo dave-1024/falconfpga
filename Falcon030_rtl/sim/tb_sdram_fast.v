@@ -28,7 +28,7 @@ module tb_sdram_fast;
     reg lf_tgl = 0, lf_bank = 0; reg [23:4] lf_a = 0; reg [6:0] lf_n = 0; reg [10:0] lf_ra = 0; wire lf_done_tgl; wire [15:0] lf_q;
     reg dma_req = 0, dma_we = 0; reg [23:1] dma_a = 0; reg [15:0] dma_d = 0; wire dma_ack; wire [15:0] dma_q;
     reg ld_req = 0; reg [23:1] ld_a = 0; reg [15:0] ld_d = 0; wire ld_ack;
-    wire mem_req, mem_we, mem_ack, mem_rd2; wire [23:1] mem_a; wire [1:0] mem_be; wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
+    wire mem_eack; wire mem_req, mem_we, mem_ack, mem_rd2; wire [23:1] mem_a; wire [1:0] mem_be; wire [15:0] mem_wdata, mem_rdata, mem_rdata2;
     wire ext_wr_tog;
     // S7 FDC stream test: falcon_fdc_ram_master drives the DMA port while fdc_mode = 1
     reg fdc_mode = 0, fdc_go = 0; reg [15:0] fbuf [0:511]; reg [9:0] frp = 0; reg [15:0] fdat = 0; reg frdy_d = 0;
@@ -79,7 +79,7 @@ module tb_sdram_fast;
         .dma_req(x_dma_req), .dma_we(x_dma_we), .dma_a(x_dma_a), .dma_d(x_dma_d), .dma_ack(dma_ack), .dma_q(dma_q),
         .ld_req(ld_req), .ld_a(ld_a), .ld_d(ld_d), .ld_ack(ld_ack),
         .cpu_req(mem_req), .cpu_a(mem_a), .cpu_we(mem_we), .cpu_be(mem_be), .cpu_d(mem_wdata), .cpu_rd2(mem_rd2),
-        .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2), .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog),
+        .cpu_ack(mem_ack), .cpu_q(mem_rdata), .cpu_q2(mem_rdata2), .cpu_ack_32(), .cpu_q_32(), .ext_wr_tog(ext_wr_tog), .cpu_eack(mem_eack),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q));
 
     wire ctl_clk = clk_sd; localparam real TCK = 12.5; wire ctl_oe = ~dut.dq_oen[0];
@@ -91,7 +91,7 @@ module tb_sdram_fast;
         .cpu_a(cpu_a), .cpu_dout(cpu_dout), .cpu_din(cpu_din), .cpu_as_n(cpu_as_n), .cpu_ds_n(cpu_ds_n), .cpu_rw(cpu_rw),
         .cpu_siz(cpu_siz), .cpu_fc(3'b101), .cpu_dsack_n(cpu_dsack_n), .cpu_berr_n(cpu_berr_n), .cpu_avec_n(cpu_avec_n),
         .cpu_ciin_n(cpu_ciin_n), .mem_req(mem_req), .mem_a(mem_a), .mem_we(mem_we), .mem_be(mem_be), .mem_wdata(mem_wdata),
-        .mem_ack(mem_ack), .mem_rdata(mem_rdata), .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog),
+        .mem_ack(mem_ack), .mem_rdata(mem_rdata), .mem_rd2(mem_rd2), .mem_rdata2(mem_rdata2), .ext_wr_tog(ext_wr_tog), .mem_eack(mem_eack),
         .io_cyc(), .io_a(), .io_uds(), .io_lds(), .io_rw(), .io_wr(), .io_wdata(), .io_rdata(16'h0), .io_ext(1'b0), .io_done(1'b0),
         .iack_mfp(), .mfp_vector(8'h0), .mfp_dtack(1'b0), .br_want(1'b0), .bus_grant(), .cyc_tog());
 
@@ -258,7 +258,9 @@ module tb_sdram_fast;
             cpu_as_n <= 0; cpu_ds_n <= 0; t = 0;
             @(posedge clk_cpu); while (cpu_dsack_n === 2'b11 && t < 400) begin @(posedge clk_cpu); t = t + 1; end
             if (t >= 400) begin errors = errors + 1; $display("%t DSACK timeout A=%h", $time, a); end
-            rd = cpu_din[31:16]; clocks = t + 1;
+            // P133: data latched as the MC68030 / WF68K30L does: DSACK seen at the S2 falling edge, data at the S4 falling
+            // edge one clock later (here: the falling edge after the clock that first shows DSACK)
+            @(negedge clk_cpu); rd = cpu_din[31:16]; clocks = t + 1;
             @(posedge clk_cpu); cpu_as_n <= 1; cpu_ds_n <= 1;
         end endtask
     // long access as the 030 does it on this 16-bit port (dynamic bus sizing, DSACK1 only): SIZ=long at A with the

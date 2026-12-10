@@ -184,7 +184,16 @@ module falcon_core (
     wire [31:0] vlog2 = pwalk_d;                  // slot reused: previous FC=5 long read data
     wire [23:0] a24w = cpu_a[23:0];
     wire        wr_done = dsack_d && !(&cpu_dsack_n) && !cpu_rw;
-    wire        rd_done = dsack_d && !(&cpu_dsack_n) &&  cpu_rw;
+    wire        rd_done0 = dsack_d && !(&cpu_dsack_n) &&  cpu_rw;
+    // P133: the HUD takes read data one clock after the DSACK edge (with the address of that edge). An early DSACK (ST-RAM
+    // reads, TT5b, the DSP port) loads cpu_din one clock after DSACK; the old capture on the DSACK edge saw the previous word.
+    // The next cycle's AS cannot be seen before this clock (minimum cycle 3 clocks), so pend flags do not overlap.
+    reg         rd_done;
+    reg  [23:0] a24_q;
+    always @(posedge clk_cpu) begin
+        rd_done <= !reset && rd_done0;
+        a24_q   <= a24w;
+    end
     always @(posedge clk_cpu) begin
         dsack_d <= &cpu_dsack_n;
         if (reset) begin
@@ -264,16 +273,16 @@ module falcon_core (
             if (berr1_seen) walk_pend <= 1'b0;
             else if (walk_pend && rd_done) begin
                 walk_pend <= 1'b0;
-                if (!a24w[1]) begin
+                if (!a24_q[1]) begin
                     pwalk_a <= walk_a; pwalk_d <= walk_d;
-                    walk_a  <= a24w;
+                    walk_a  <= a24_q;
                     walk_d  <= {cpu_din[31:16], 16'h0000};
                 end else begin
-                    if (a24w[23:2] != walk_a[23:2]) begin
+                    if (a24_q[23:2] != walk_a[23:2]) begin
                         pwalk_a <= walk_a; pwalk_d <= walk_d;
                         walk_d[31:16] <= 16'h0000;
                     end
-                    walk_a <= {a24w[23:2], 2'b00};
+                    walk_a <= {a24_q[23:2], 2'b00};
                     walk_d[15:0] <= cpu_din[31:16];
                 end
             end

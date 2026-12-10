@@ -337,6 +337,9 @@ module falcon_sdram_fast #(
                     end else begin
                         cmd_f <= CMD_RD; sa <= {4'b0000, s_col};
                         rp0[0] <= 1'b1; dwin <= win; d_rd2 <= s_rd2;
+                        // P133 ST-EACK: early ack for a CPU-port read, 5 clk_sd before cpu_q/cpu_ack (rp0[4] of this READ),
+                        // as TT5b. falcon_bus uses it only for ST-RAM reads (cyc_er); the blitter ignores it.
+                        if (win == W_CPU) cpu_eack <= 1'b1;
                     end
                 end
                 if (sc == 4'd3 && win != W_NONE && s_ttr) begin
