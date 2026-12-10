@@ -7,3 +7,9 @@ GRP_LOC grp_dsp56 R[26:100]C[106:178];
 // 5.547 (P93h); every ns lands on the clk_sd80 -> clk_32 SDRAM output setup (clk_32 has a fixed pad latency). The shorter
 // route to the BPLL2/3 pair (pll_usb48 at PLL_B[3]: 2.599 / 2.603 / 2.907) is used instead. No logic change.
 INS_LOC "pll_hdmi/u_pll/PLL_inst" PLL_B[2];
+// Pass 141g (clock resource): clk_cpu030_n (pll_hdmi CLKOUT6, the WF68K30L falling-edge registers: WPG_F, RETRY, STZ_F,
+// DSACK/STERM/BERR/HALT samples, DATA_INMUX...) was never on a clock network (absent from "Global Clock Signals" in p138-p141f):
+// general routing gave it 4.9-8.8 ns insertion vs 2.1-2.3 ns for clk_cpu030 (LW), so every clk_cpu030_n -> clk_cpu030 half-cycle
+// path (incl. WPG_F -> ALU_BSY_M_L -> T10b latch -> NEXT_FETCH_STATE -> ADR_EFF_I, the unlisted clk_cpu030 TNS class) lost ~4.6 ns
+// and the loss varied with routing. Route it on a global clock line. Clock routing only: same logic, same edges.
+CLOCK_LOC "clk_cpu030_n" BUFG = CLK;
