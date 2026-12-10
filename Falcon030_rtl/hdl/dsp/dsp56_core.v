@@ -123,6 +123,7 @@ module dsp56_core #(
     // reads in the same edge go through SSH()/SSL(), which bypass the pending write (pass 3).
     reg [15:0] ssh [0:15];
     reg [15:0] ssl [0:15];
+    reg [3:0]  sslq [0:15];   // pass 129 (timing): lqv() of each ssl word, written with it (LC==1..4 flags for a popped LC)
     reg        sh_we, sl_we; reg [3:0] sh_wa, sl_wa; reg [15:0] sh_wd, sl_wd;
     // pass 41 step C (timing): control-flow stack traffic kept apart from MOVE-type stack traffic. sh_*/sl_* = writes by
     // moves / bit ops to SSH/SSL; shc_*/slc_* = pushes by JSR / DO / long interrupt. spl = SP as changed by control-flow
@@ -206,7 +207,18 @@ module dsp56_core #(
     // pass 31 (timing): lq[k] = (lc_b == k+1) for the CURRENT lc_b, set wherever lc_b is written (compare on each
     // source, before the write mux), so lcq(1'b0) == lq[lc_s]. Sim: every use is checked (P31 LQ -> ILL).
     reg [3:0] lq; reg p31_bad = 1'b0;
+    // pass 130 (timing): lq_np = lq without the stack pops (loop_pop, REP-end restore from rt_b). The REP terms
+    // c_rep && !lcq (fl_free in plan_cycle, rr in pre_sel) use it. Whenever lq takes a popped (ssl) value, c_rep is 0
+    // at plan_cycle (loop_pop writes lq only when !rep_arm && !c_rep; the REP-end restore clears c_rep; c_rep is set
+    // again only from rep_arm), so the term is 0 either way: same value on every edge (sim check P130 LQNP -> ILL).
+    // Takes the SP -> stack RAM read out of the fl_free / abort / f_doom -> nf_nd / nf_lf / q_pddec cone.
+    reg [3:0] lq_np;
     function [3:0] lqv; input [15:0] v; lqv = {v == 16'd4, v == 16'd3, v == 16'd2, v == 16'd1}; endfunction
+    function crep_lc; input dummy; begin crep_lc = c_rep && !lq_np[lc_s];   // pass 130: = c_rep && !lcq(1'b0)
+`ifndef DSP56_SYN
+        if (crep_lc !== (c_rep && !lcq(1'b0))) begin p31_bad = 1'b1; $display("P130 LQNP MISMATCH t=%0t", $time); end
+`endif
+    end endfunction
     function lcq; input dummy; begin lcq = lq[lc_s];
 `ifndef DSP56_SYN
         if (lcq !== lceq1(lc_b, lc_s)) begin p31_bad = 1'b1; $display("P31 LQ MISMATCH t=%0t", $time); end
@@ -424,6 +436,7 @@ module dsp56_core #(
     function [15:0] SSL; input [3:0] ad; SSL = (sl_we && sl_wa == ad) ? sl_wd : (slc_we && slc_wa == ad) ? slc_wd : ssl[ad]; endfunction
     function [15:0] SSHC; input [3:0] ad; SSHC = (shc_we && shc_wa == ad) ? shc_wd : ssh[ad]; endfunction   // pass 41 C
     function [15:0] SSLC; input [3:0] ad; SSLC = (slc_we && slc_wa == ad) ? slc_wd : ssl[ad]; endfunction
+    function [3:0] SSLQC; input [3:0] ad; SSLQC = (slc_we && slc_wa == ad) ? lqv(slc_wd) : sslq[ad]; endfunction   // pass 129: = lqv(SSLC(ad))
     task sh_write; input [3:0] ad; input [15:0] v; begin
 `ifndef DSP56_SYN
         if (sh_we || shc_we) begin dbg_ill_t0 = 1'b1; $display("SSH: second write in one edge"); end
@@ -619,7 +632,7 @@ module dsp56_core #(
         6'h0E: a = sx24(v); 6'h0F: b = sx24(v);
         6'h39: sr = v[15:0]; 6'h3A: omr = v[7:0]; 6'h3B: sp = v[3:0];
         6'h3C: begin sp = sp + 4'd1; spd = spd + 4'd1; sh_write(sp, v[15:0]); end          // write SSH = push (pass 41 D: spd)
-        6'h3D: sl_write(sp, v[15:0]); 6'h3E: la = v[15:0]; 6'h3F: begin lc = v[15:0]; lc_b = v[15:0]; lq = {2'b00, lw2, lw1}; lc_s = 2'd0; lcw = 1'b1;   // pass 48: per-source flags
+        6'h3D: sl_write(sp, v[15:0]); 6'h3E: la = v[15:0]; 6'h3F: begin lc = v[15:0]; lc_b = v[15:0]; lq = {2'b00, lw2, lw1}; lq_np = {2'b00, lw2, lw1}; lc_s = 2'd0; lcw = 1'b1;   // pass 48: per-source flags
 `ifndef DSP56_SYN
             if ({lw2, lw1} !== {v[15:0] == 16'd2, v[15:0] == 16'd1}) begin dbg_ill_t0 = 1'b1; $display("P48 LW MISMATCH t=%0t", $time); end
 `endif
@@ -985,7 +998,11 @@ module dsp56_core #(
 `endif
         if (cy_fdo) fdo_pop = 1'b1;   // pass 112: spl = splt - 2 from here on (splt does not see this pop)
         v16 = SSLC(spl); sr[15] = v16[15]; sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; if (!cy_fdo) splt = splt - 4'd1;            // pop PC/SR: restore LF
-        la = SSHC(spl); if (rep_arm || c_rep) begin rep_tmp = SSLC(spl); rt_b = SSLC(spl); rt_s = 2'd0; end else begin lc = SSLC(spl); lc_b = SSLC(spl); lq = lqv(SSLC(spl)); lc_s = 2'd0; end sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; if (!cy_fdo) splt = splt - 4'd1;   // pop LA/LC (LC parked in TEMP while a REP runs)
+        la = SSHC(spl); if (rep_arm || c_rep) begin rep_tmp = SSLC(spl); rt_b = SSLC(spl); rt_s = 2'd0; end else begin lc = SSLC(spl); lc_b = SSLC(spl); lq = SSLQC(spl); lc_s = 2'd0;
+`ifndef DSP56_SYN
+            if (lq !== lqv(SSLC(spl))) begin dbg_ill_t0 = 1'b1; $display("P129 SSLQ MISMATCH t=%0t", $time); end
+`endif
+        end sp = sp - 4'd1; spl = spl - 4'd1; spd = spd - 4'd1; if (!cy_fdo) splt = splt - 4'd1;   // pop LA/LC (LC parked in TEMP while a REP runs)
     end endtask
     // DO/REP count: immediate/register (c_cnt) or the X:/Y: word read by this instruction (pass 7). In plan (pre=1)
     // an internal read is not done yet: use the pre-read word (same value, checked by PRE-READ MISMATCH).
@@ -1097,8 +1114,8 @@ module dsp56_core #(
         K_RTS: begin sp = sp - 4'd1; spl = spl - 4'd1; splt = splt - 4'd1; spd = spd - 4'd1; end   // pass 41 C
         K_RTI: begin stk_chk(spl); sr = SSLC(spl); sp = sp - 4'd1; spl = spl - 4'd1; splt = splt - 4'd1; spd = spd - 4'd1; end
         K_DO: begin la = c_ext[15:0];   // LA/LC pushed when the DO opcode Icyc finished
-                      lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lc_s = 2'd0; push(c_pc + 16'd2, sr); sr[15] = 1'b1; end
-        K_REP: begin rep_tmp = lc; rt_b = lc_b; rt_s = lc_s; lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lc_s = 2'd0; rep_arm = 1'b1; end
+                      lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lq_np = lqv(cnt_now(0)); lc_s = 2'd0; push(c_pc + 16'd2, sr); sr[15] = 1'b1; end
+        K_REP: begin rep_tmp = lc; rt_b = lc_b; rt_s = lc_s; lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lq_np = lqv(cnt_now(0)); lc_s = 2'd0; rep_arm = 1'b1; end
         K_ENDDO: loop_pop;
         // pass 18: RESET instruction = software reset of IPR and the on-chip peripherals (UM A-196; Tables 10-1, 10-5,
         // 11-1, 11-8; 11.3.4 "hardware or software reset clears the port control register bits"). Core state (SR, OMR,
@@ -1312,7 +1329,7 @@ module dsp56_core #(
     // P99 PZ (shadows) -> ILL.
     reg pz_tw, pz_cmp, pz_flv, pz_ab1, pz_ab2;
     task pre_sel; reg rr, tk, rd; begin
-        rr = c_rep && !lcq(1'b0);           // repeat again (LC != 1)
+        rr = crep_lc(1'b0);                 // repeat again (LC != 1); pass 130
         tk = !cy_dead && pz_cmp;            // = !cy_dead && cy_cmp
         rd = c_redir && !pz_tw;             // redirect flushes FL (except an interrupt word)
 `ifndef DSP56_SYN
@@ -1624,7 +1641,7 @@ module dsp56_core #(
             cy_cmp = (npend <= 1);
         end
         // ---- instruction fetch
-        fl_free = !fl_v || (cy_cmp && !(c_rep && !lcq(1'b0)));
+        fl_free = !fl_v || (cy_cmp && !crep_lc(1'b0));   // pass 130
         rsel = cy_cmp && c_redir && c_k != K_TW;
         faddr = rsel ? c_tgt : fpc;
         faddr_p1 = rsel ? c_tgt_p1 : fpc_p1;   // pass 26: precomputed +1
@@ -2091,7 +2108,7 @@ module dsp56_core #(
             c_lfr = 1'b0; t2e <= 1'b1;   // pass 45 (set here, not from icyc_last in p45t2: cur_w -> icyc_last same-edge race in sim)
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
-            lc_b = lc; lq = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0; lcw = 1'b0;   // pass 25: count trackers (see lceq1)
+            lc_b = lc; lq = lqv(lc); lq_np = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0; lcw = 1'b0;   // pass 25: count trackers (see lceq1)
             // pass 41 step A: arbitration result of the previous T0 edge (as the old code left it in ic_cnt/iv_*)
 `ifndef DSP56_SYN
             if (ar_v !== o_av || (ar_v && {ar_vec, ar_lvl, ar_src} !== {o_avec, o_alvl, o_asrc})) begin
@@ -2133,8 +2150,8 @@ module dsp56_core #(
 `ifndef DSP56_SYN
             if (mw_dup) begin dbg_ill_t0 = 1'b1; $display("TWO WRITES TO ONE INTERNAL RAM IN ONE EDGE"); end
 `endif
-            if (sl_we) ssl[sl_wa] <= sl_wd;
-            else if (slc_we) ssl[slc_wa] <= slc_wd;
+            if (sl_we) begin ssl[sl_wa] <= sl_wd; sslq[sl_wa] <= lqv(sl_wd); end   // pass 129: sslq written with ssl
+            else if (slc_we) begin ssl[slc_wa] <= slc_wd; sslq[slc_wa] <= lqv(slc_wd); end
         end   // pass 25: K_ILL flag now set in the decode block (dec_ill), same edge
         // pass 28b: next-fetch decision at icyc_pre in its own always block (see fdecide block)   // pass 22: decode is combinational (below); flag as before at the last T2/TW edge
         end

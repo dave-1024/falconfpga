@@ -505,9 +505,63 @@ module falcon_ddr3_fb #(
     // next three HDMI rows (in vblank: the first four picture rows). With vdbl
     // three rows span two native lines, so the slot of the line on screen
     // (cur) is never the one refilled.
+    // pass 129 (timing): the HDMI-row prefetch terms INPIC/NROW(dcy + k), k = 1..3, and dcy < r_vbot depend only on dcy,
+    // rgeom and rcnt. They are registered (dbp) from the next-state values of those three registers, so dbp holds
+    // DBP(dcy, rgeom, rcnt) on every clock (sim check P129 DBP under __ICARUS__, plus P127 FWANT against the old expressions).
+    function [33:0] DBP;
+        input [9:0] y0; input [21:0] g; input [10:0] c;
+        integer k; reg [9:0] y, d, nr; reg inr; reg [2:0] inp; reg [29:0] nrs;
+        begin
+            inp = 3'd0; nrs = 30'd0;
+            for (k = 1; k <= 3; k = k + 1) begin
+                y = y0 + k;
+                inr = (y >= g[9:0]) && (y < g[19:10]);
+                d = y - g[9:0];
+                nr = !inr ? 10'd0 : g[21] ? {2'b00, d[9:2]} : g[20] ? {1'b0, d[9:1]} : d;
+                inp[k-1] = inr && ({1'b0, nr} < c);
+                nrs[(k-1)*10 +: 10] = nr;
+            end
+            DBP = {(y0 < g[19:10]), inp, nrs};
+        end
+    endfunction
+    reg  [21:0] rgeom_nx; reg [10:0] rcnt_nx;   // next-state view of rgeom/rcnt: the same conditions, in the same order, as the clk block
+`ifdef __ICARUS__
+    always_comb begin
+`else
+    always @* begin
+`endif
+        rgeom_nx = rgeom; rcnt_nx = rcnt;
+        if (!start) begin end else begin   // same if-form as the clk block (X-safe in simulation)
+            if (rsw) begin rgeom_nx = cgeom; rcnt_nx = ccnt; end
+            if ((TRIPLE == 0) && tog_edge && (cy_hold == 10'd480)) begin rgeom_nx = g_st; rcnt_nx = 11'd1024; end
+            if (q == Q_WAIT && dly[DLYB] && have_frame) begin
+                if (TRIPLE != 0) begin rgeom_nx = cgeom; rcnt_nx = ccnt; end
+                else begin rgeom_nx = g_st; rcnt_nx = 11'd1024; end
+            end
+        end
+    end
+    reg  [9:0]  dcy_nx;   // same if-form as the dcy register (X-safe in simulation)
+`ifdef __ICARUS__
+    always_comb
+`else
+    always @*
+`endif
+        begin dcy_nx = dcy; if (tog_s[2] != tog_d) dcy_nx = cy_hold; end
+    reg  [33:0] dbp = {1'b1, 3'b111, 10'd1, 10'd1, 10'd0};   // DBP(0, GEOM0, 1024)
+    always @(posedge clk) dbp <= DBP(dcy_nx, rgeom_nx, rcnt_nx);
+    wire        db_lt = dbp[33];
+    wire [2:0]  db_in = dbp[32:30];
+    wire [9:0]  db_n1 = dbp[9:0], db_n2 = dbp[19:10], db_n3 = dbp[29:20];
+
     reg  [9:0]  fwant;
     reg         fgo;
+    // pass 129: always_comb in simulation (an always @* does not re-evaluate on the registers TAGHIT/NROW/INPIC read inside
+    // the functions, so the sim value went stale); always @* for Gowin (same logic).
+`ifdef __ICARUS__
+    always_comb begin
+`else
     always @* begin
+`endif
         fgo = 1'b0; fwant = 10'd0;
         if (in_vbl) begin
             if (vb_t480) begin   // pass 127: registered vblank terms (VBP), same values as INPIC/NROW(r_vtop + k)
@@ -516,17 +570,18 @@ module falcon_ddr3_fb #(
                 else if (vb_in[1] && !TAGHIT(vb_n2))   begin fgo = 1'b1; fwant = vb_n2; end
                 else if (vb_in[2] && !TAGHIT(vb_n3))   begin fgo = 1'b1; fwant = vb_n3; end
             end
-        end else if (dcy < r_vbot) begin
-            if      (INPIC(dcy + 10'd1) && !TAGHIT(NROW(dcy + 10'd1))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd1); end
-            else if (INPIC(dcy + 10'd2) && !TAGHIT(NROW(dcy + 10'd2))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd2); end
-            else if (INPIC(dcy + 10'd3) && !TAGHIT(NROW(dcy + 10'd3))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd3); end
+        end else if (db_lt) begin   // pass 129: registered dcy terms (dbp), same values as INPIC/NROW(dcy + k)
+            if      (db_in[0] && !TAGHIT(db_n1)) begin fgo = 1'b1; fwant = db_n1; end
+            else if (db_in[1] && !TAGHIT(db_n2)) begin fgo = 1'b1; fwant = db_n2; end
+            else if (db_in[2] && !TAGHIT(db_n3)) begin fgo = 1'b1; fwant = db_n3; end
         end
     end
 
 `ifdef __ICARUS__
     // pass 127: the old vblank expressions, sim only; fgo/fwant must match on every clock.
-    reg [9:0] fwant_ref; reg fgo_ref;
-    always @* begin
+    reg [9:0] fwant_ref; reg fgo_ref; reg p127_chk_n = 1'b0;
+    // pass 129: evaluated at the clock edge (an always @* does not see the registers the functions read)
+    always @(posedge clk) begin
         fgo_ref = 1'b0; fwant_ref = 10'd0;
         if (in_vbl) begin
             if (r_vtop < 10'd480) begin
@@ -535,11 +590,13 @@ module falcon_ddr3_fb #(
                 else if (INPIC(r_vtop + 10'd2) && !TAGHIT(NROW(r_vtop + 10'd2)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd2); end
                 else if (INPIC(r_vtop + 10'd3) && !TAGHIT(NROW(r_vtop + 10'd3)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd3); end
             end
-        end else begin fgo_ref = fgo; fwant_ref = fwant; end
-    end
-    reg p127_chk_n = 1'b0;
-    always @(posedge clk) begin
+        end else if (dcy < r_vbot) begin
+            if      (INPIC(dcy + 10'd1) && !TAGHIT(NROW(dcy + 10'd1))) begin fgo_ref = 1'b1; fwant_ref = NROW(dcy + 10'd1); end
+            else if (INPIC(dcy + 10'd2) && !TAGHIT(NROW(dcy + 10'd2))) begin fgo_ref = 1'b1; fwant_ref = NROW(dcy + 10'd2); end
+            else if (INPIC(dcy + 10'd3) && !TAGHIT(NROW(dcy + 10'd3))) begin fgo_ref = 1'b1; fwant_ref = NROW(dcy + 10'd3); end
+        end
         if (fgo !== fgo_ref || (fgo && fwant !== fwant_ref)) $display("P127 FWANT MISMATCH t=%0t", $time);
+        if (dbp !== DBP(dcy, rgeom, rcnt)) $display("P129 DBP MISMATCH t=%0t", $time);
         if (!p127_chk_n) begin p127_chk_n <= 1'b1; $display("P127 FB CHECK ON"); end
     end
 `endif
