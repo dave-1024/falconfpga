@@ -524,31 +524,24 @@ module falcon_ddr3_fb #(
             DBP = {(y0 < g[19:10]), inp, nrs};
         end
     endfunction
-    reg  [21:0] rgeom_nx; reg [10:0] rcnt_nx;   // next-state view of rgeom/rcnt: the same conditions, in the same order, as the clk block
-`ifdef __ICARUS__
-    always_comb begin
-`else
-    always @* begin
-`endif
-        rgeom_nx = rgeom; rcnt_nx = rcnt;
-        if (!start) begin end else begin   // same if-form as the clk block (X-safe in simulation)
-            if (rsw) begin rgeom_nx = cgeom; rcnt_nx = ccnt; end
-            if ((TRIPLE == 0) && tog_edge && (cy_hold == 10'd480)) begin rgeom_nx = g_st; rcnt_nx = 11'd1024; end
-            if (q == Q_WAIT && dly[DLYB] && have_frame) begin
-                if (TRIPLE != 0) begin rgeom_nx = cgeom; rcnt_nx = ccnt; end
-                else begin rgeom_nx = g_st; rcnt_nx = 11'd1024; end
-            end
-        end
-    end
-    reg  [9:0]  dcy_nx;   // same if-form as the dcy register (X-safe in simulation)
-`ifdef __ICARUS__
-    always_comb
-`else
-    always @*
-`endif
-        begin dcy_nx = dcy; if (tog_s[2] != tog_d) dcy_nx = cy_hold; end
+    // pass 131 (timing): the next-state select is LATE. dbp candidates are formed for each source of rgeom/rcnt (held,
+    // cgeom/ccnt, g_st/1024) and of dcy (held, cy_hold), all from registers, and the load conditions of the clk block
+    // (same conditions, same priority) pick one at the dbp D input. Before (pass 129) the select fed the geometry maths
+    // (cvalid -> rsw -> rgeom_nx -> DBP -> dbp, 27 levels). Same value on every clock (sim check P129 DBP).
+    // TRIPLE != 0 uses only the held and cgeom candidates, TRIPLE == 0 only held and g_st (the others are constant-pruned).
+    wire        ld_q = (q == Q_WAIT) && dly[DLYB] && have_frame;
+    wire        ld_c = (TRIPLE != 0) && (rsw || ld_q);
+    wire        ld_g = (TRIPLE == 0) && ((tog_edge && (cy_hold == 10'd480)) || ld_q);
+    wire [33:0] dbp_hh = DBP(dcy, rgeom, rcnt),     dbp_yh = DBP(cy_hold, rgeom, rcnt);
+    wire [33:0] dbp_hc = (TRIPLE != 0) ? DBP(dcy, cgeom, ccnt)  : 34'd0, dbp_yc = (TRIPLE != 0) ? DBP(cy_hold, cgeom, ccnt)  : 34'd0;
+    wire [33:0] dbp_hg = (TRIPLE == 0) ? DBP(dcy, g_st, 11'd1024) : 34'd0, dbp_yg = (TRIPLE == 0) ? DBP(cy_hold, g_st, 11'd1024) : 34'd0;
     reg  [33:0] dbp = {1'b1, 3'b111, 10'd1, 10'd1, 10'd0};   // DBP(0, GEOM0, 1024)
-    always @(posedge clk) dbp <= DBP(dcy_nx, rgeom_nx, rcnt_nx);
+    always @(posedge clk) begin   // same if-form as the clk block (X-safe in simulation)
+        if (!start) dbp <= tog_edge ? dbp_yh : dbp_hh;
+        else if (ld_c) dbp <= tog_edge ? dbp_yc : dbp_hc;
+        else if (ld_g) dbp <= tog_edge ? dbp_yg : dbp_hg;
+        else dbp <= tog_edge ? dbp_yh : dbp_hh;
+    end
     wire        db_lt = dbp[33];
     wire [2:0]  db_in = dbp[32:30];
     wire [9:0]  db_n1 = dbp[9:0], db_n2 = dbp[19:10], db_n3 = dbp[29:20];
