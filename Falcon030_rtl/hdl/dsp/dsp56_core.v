@@ -331,13 +331,18 @@ module dsp56_core #(
     // pass 33 (timing): parallel fetch targets. c_tgtT/c_tgtN = c_tgt for c_cond = 1/0; the Port A controls and
     // iv_ret are built for both and c_cond is the last mux level (was: c_cond -> c_tgt -> faddr -> fint -> cy_fetch -> Port A).
     reg [15:0] c_tgtT, c_tgtN, faddrT, faddrN, iresT, iresN; reg fintT, fintN, fetchT, fetchN;
-    reg [26:0] paT, paN;
+    reg [26:0] paT, paN; reg p134_wr;
+    reg p134_fiT, p134_fiN, p134_vf, p134_vint, p134_rep, p134_x; reg [26:0] p134_old;   // pass 134 factored Port A enable
     // pass 33 step 2: +1 / tsel candidates; the icyc_pre snapshot (nf_*) keeps both and fdecide selects with nf_cond
     reg [15:0] c_tp1T, c_tp1N, fa1T, fa1N; reg [1:0] c_tselT, c_tselN;
     // {acc_v, acc_sp, pa_a, acc_wr, pa_xy, pa_ps_n, pa_ds_n, cur_w} for one fetch candidate (no side effects)
     function [26:0] pa_sel(input fe, input fi, input [15:0] fa);
         reg v; reg [1:0] sp; reg [15:0] aa; reg wr, xy, ps, ds; reg [3:0] w; begin
-        v = 1'b0; sp = acc_sp; aa = pa_a; wr = acc_wr; xy = pa_xy;
+        // pass 134 (timing): acc_wr no longer holds in an Icyc without a Port A access. Every reader qualifies it with acc_v
+        // (dsp56_porta rd_req/wr_req = acc_v & ~/acc_wr, the core's acc_wd write and P45 check), so the held value was never
+        // seen; it is now cy_pa & c_awr, which drops the late fetch decision (fl_free/fint/vector) from its CE cone.
+        // Same value whenever acc_v = 1 (sim check P134 ACCWR -> ILL).
+        v = 1'b0; sp = acc_sp; aa = pa_a; wr = cy_pa && c_awr[cy_pa_idx]; xy = pa_xy;
         if (cy_pa) begin v = 1'b1; sp = c_asp[cy_pa_idx]; aa = c_aa[cy_pa_idx]; wr = c_awr[cy_pa_idx]; end
         else if (fe && !fi) begin v = 1'b1; sp = 2'd0; aa = fa; wr = 1'b0; end
         if (v) begin ps = (sp != 2'd0); ds = (sp == 2'd0); xy = (sp != 2'd2);
@@ -1707,6 +1712,7 @@ module dsp56_core #(
         // pass 33: both candidates (fl_free, pdata_int, cy_pa do not depend on c_cond)
         faddrT = rsel ? c_tgtT : fpc; faddrN = rsel ? c_tgtN : fpc;
         fintT = (faddrT < 16'd512); fintN = (faddrN < 16'd512);
+        p134_fiT = fintT; p134_fiN = fintN;   // pass 134: pre-vector-override values
         fetchT = fl_free && (fintT ? !pdata_int : !cy_pa); fetchN = fl_free && (fintN ? !pdata_int : !cy_pa);
         iresT = faddrT; iresN = faddrN;
 `ifndef DSP56_SYN
@@ -1740,6 +1746,9 @@ module dsp56_core #(
             if (w_v && as_ok) begin o_av = 1'b1; o_avec = w_vec; o_alvl = w_lvl; o_asrc = w_src; end
 `endif
         end
+        // pass 134: early vector terms for the factored Port A enable (registers only, plus c_k before the abort rules)
+        p134_vf = (ic_vf != 2'd0); p134_rep = (ic_vf == 2'd2 && c_k == K_REP);
+        p134_vint = ((iv_vec + {15'h0, ic_vf == 2'd1}) < 16'd512);
         if (ic_vf != 2'd0) begin
             vaddr = iv_vec + {15'h0, ic_vf == 2'd1}; vint = (vaddr < 16'd512);
             pz_ab1 = (ic_vf == 2'd2) && pz_tw && !fl_v && (vint ? !pdata_int : !cy_pa);
@@ -1876,7 +1885,30 @@ module dsp56_core #(
             || (c_cond ? fetchT : fetchN) !== cy_fetch) begin
             dbg_ill_t0 = 1'b1; $display("P33 PARTGT MISMATCH t=%0t", $time); end
 `endif
+`ifndef DSP56_SYN
+        // pass 134 check: the old acc_wr (hold when no access) equals the new one whenever there is an access
+        p134_wr = cy_pa ? c_awr[cy_pa_idx] : (cy_fetch && !fint) ? 1'b0 : acc_wr;
+`endif
+        // pass 134 (timing): the held Port A fields (acc_sp, pa_a, pa_xy; acc_v) take their enable from a factored form of
+        // "external fetch, no data slot" instead of the per-candidate fetch/fint after the vector override (the abort-rule
+        // and override muxes left that cone). With !cy_pa: no vector word pending -> fl_free && !fint (selected by c_cond,
+        // last); vector word pending -> taken && !vint = fl_free && !vint && !(REP blocks ii1) (taken with !vint and !cy_pa
+        // needs only fl_free; a not-taken vint case is internal anyway). Same tuple (sim check P134 PA -> ILL).
+        p134_x = fl_free && (p134_vf ? (!p134_vint && !p134_rep) : !(c_cond ? p134_fiT : p134_fiN));
+        p134_old = {acc_v, acc_sp, pa_a, acc_wr, pa_xy, pa_ps_n, pa_ds_n, cur_w};
         {acc_v, acc_sp, pa_a, acc_wr, pa_xy, pa_ps_n, pa_ds_n, cur_w} = c_cond ? paT : paN;
+`ifndef DSP56_SYN
+        if (acc_v && acc_wr !== p134_wr) begin dbg_ill_t0 = 1'b1; $display("P134 ACCWR MISMATCH t=%0t", $time); end
+        if ({acc_v, acc_sp, pa_a, pa_xy} !== {cy_pa || p134_x,
+                cy_pa ? c_asp[cy_pa_idx] : p134_x ? 2'd0 : p134_old[25:24],
+                cy_pa ? c_aa[cy_pa_idx] : p134_x ? (c_cond ? faddrT : faddrN) : p134_old[23:8],
+                cy_pa ? (c_asp[cy_pa_idx] != 2'd2) : p134_x ? 1'b1 : p134_old[6]}) begin
+            dbg_ill_t0 = 1'b1; $display("P134 PA MISMATCH t=%0t", $time); end
+`endif
+        acc_v  = cy_pa || p134_x;
+        acc_sp = cy_pa ? c_asp[cy_pa_idx] : p134_x ? 2'd0 : p134_old[25:24];
+        pa_a   = cy_pa ? c_aa[cy_pa_idx] : p134_x ? (c_cond ? faddrT : faddrN) : p134_old[23:8];
+        pa_xy  = cy_pa ? (c_asp[cy_pa_idx] != 2'd2) : p134_x ? 1'b1 : p134_old[6];
         // pass 50 (timing): cur_w formed apart from the tuple: the Port A slot wait count (plan registers) and the
         // P-fetch wait count are ready early; only "external fetch" (fetch && !fint per candidate) and c_cond arrive late,
         // so they feed the last two levels (was: late fetch -> v -> sp mux -> bcr field mux -> c_cond). Same value
