@@ -13,3 +13,7 @@ INS_LOC "pll_hdmi/u_pll/PLL_inst" PLL_B[2];
 // path (incl. WPG_F -> ALU_BSY_M_L -> T10b latch -> NEXT_FETCH_STATE -> ADR_EFF_I, the unlisted clk_cpu030 TNS class) lost ~4.6 ns
 // and the loss varied with routing. Route it on a global clock line. Clock routing only: same logic, same edges.
 CLOCK_LOC "clk_cpu030_n" BUFG = CLK;
+// Pass 141h: t141g showed clk_cpu030 then lost its LW clock line (absent from Global Clock Signals; SDF insertion 1.4-11.9 ns on general
+// routing): cpu->sd80 setup skew +7 ns (mem_a_24 -> ca_r_24 -1.632), clk32->cpu hold -2.677, clk_cpu030 hold TNS -0.011. Pin both
+// CPU clocks to global clock lines so their insertion matches. Clock routing only.
+CLOCK_LOC "clk_cpu030" BUFG = CLK;
