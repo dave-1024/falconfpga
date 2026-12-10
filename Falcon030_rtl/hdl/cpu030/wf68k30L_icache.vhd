@@ -88,6 +88,10 @@ architecture RTL of WF68K30L_ICACHE is
     signal PH_W     : std_logic_vector(15 downto 0) := (others => '0');
     signal PH_L     : std_logic_vector(31 downto 2) := (others => '0');
     signal PH_FC2   : std_logic := '0';
+    -- [P141e] Fill-side tag check, computed once: TAG_RAM(FL_LINE) /= FL_TAG. P_VALID used the expression inside its
+    -- 64-iteration loop and Gowin gave each use its own copy of the tag array (17 x 7 = 119 RAM16SDP4 cells, each a
+    -- clk_cpu030 write endpoint on FL_GO / FL_LINE / FL_TAG). Same value, same clock: one lookup copy + one fill copy.
+    signal FL_TNEW  : std_logic;
     -- [IC] Part of the CPU: Gowin must not sweep the cache even when a build's CIIN decode never lets it fill
     -- (syn_keep on the storage nets, syn_preserve on the registers).
     attribute syn_keep : integer;
@@ -103,6 +107,7 @@ architecture RTL of WF68K30L_ICACHE is
     attribute syn_preserve of PH_W : signal is 1;
     attribute syn_preserve of PH_L : signal is 1;
     attribute syn_preserve of PH_FC2 : signal is 1;
+    attribute syn_keep of FL_TNEW : signal is 1; -- [P141e]
 begin
     LK_LINE <= to_integer(unsigned(LK_ADR(7 downto 4)));
     LK_LW   <= to_integer(unsigned(LK_ADR(3 downto 2)));
@@ -119,6 +124,7 @@ begin
     FL_DATA <= PH_W & FILL_DATA(31 downto 16) when FILL_MIS = '1' else FILL_DATA;
     LK_IDX  <= LK_LINE * 4 + LK_LW;
     FL_IDX  <= FL_LINE * 4 + FL_LW;
+    FL_TNEW <= '1' when TAG_RAM(FL_LINE) /= FL_TAG else '0'; -- [P141e]
 
     HIT <= '1' when EI = '1' and CDIS = '0' and VALID_L(LK_IDX) = '1' and (LK_HALF = '1' or VALID_H(LK_IDX) = '1') and
                     TAG_RAM(LK_LINE) = LK_ADR(31 downto 8) & LK_FC2 else '0'; -- [F164]
@@ -192,10 +198,10 @@ begin
                             VALID_L(i) <= '1';
                             if FL_GOH = '1' then
                                 VALID_H(i) <= '1';
-                            elsif TAG_RAM(FL_LINE) /= FL_TAG then
+                            elsif FL_TNEW = '1' then
                                 VALID_H(i) <= '0'; -- [F164] Low word only under a new tag.
                             end if;
-                        elsif TAG_RAM(FL_LINE) /= FL_TAG then
+                        elsif FL_TNEW = '1' then
                             VALID_H(i) <= '0'; -- New tag: the other long words of the line are not valid.
                             VALID_L(i) <= '0';
                         end if;
