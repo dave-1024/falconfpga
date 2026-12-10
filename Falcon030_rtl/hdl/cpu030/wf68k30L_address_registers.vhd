@@ -133,6 +133,10 @@ entity WF68K30L_ADDRESS_REGISTERS is
         AR_DEC              : in bit; -- Address register decrement.
         MV_SAVE             : in bit; -- [F126] MOVEM -(An) user mode: snapshot An.
         MV_RESTORE          : in bit; -- [F126] write fault: restore An (instruction restarts after RTE).
+        AQ_WR               : in bit := '0'; -- [P139] An(AQ_SEL) <= An +/- AQ_Q (ADDQ/SUBQ #q,An, A0-A6 only).
+        AQ_SEL              : in std_logic_vector(2 downto 0) := "000";
+        AQ_SUB              : in bit := '0';
+        AQ_Q                : in std_logic_vector(2 downto 0) := "000";
         AR_INC              : in bit; -- Address register increment.
         AR_WR_1             : in bit; -- Address register write.
         AR_WR_2             : in bit; -- Address register write.
@@ -205,6 +209,9 @@ signal MSP_REG          : std_logic_vector(31 downto 0); -- Master stack pointer
 signal PC_I             : std_logic_vector(31 downto 0); -- Active program counter.
 signal SCALE            : std_logic_vector(1 downto 0); -- Scale information for the index.
 signal SFC_REG          : std_logic_vector(2 downto 0); -- Special function code registers.
+signal AQ_QV            : std_logic_vector(31 downto 0); -- [P139]
+signal AQ_SUM           : std_logic_vector(31 downto 0); -- [P139]
+signal AQ_IDX           : integer range 0 to 6; -- [P139]
 signal USP_REG          : std_logic_vector(31 downto 0); -- User stack pointer (refers to A7 in the user mode.).
 begin
     IDX_SEL_I <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
@@ -227,6 +234,21 @@ begin
     end process INBUFFER;
 
     AR_PNTR_1 <= conv_integer(AR_SEL_RD_1);
+    -- [P139] Quick operand 1..8 (000 = 8), long add/subtract on the selected An (flops only; AQ_WR is the enable).
+    AQ_QV <= x"0000000" & '1' & "000" when AQ_Q = "000" else x"0000000" & '0' & AQ_Q;
+    AQ_IDX <= conv_integer(AQ_SEL) when AQ_SEL /= "111" else 0; -- A7 never written through AQ (AQ_WR guard).
+    AQ_SUM <= AR(AQ_IDX) - AQ_QV when AQ_SUB = '1' else AR(AQ_IDX) + AQ_QV;
+    -- synthesis translate_off
+    P_AQ_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (AQ_WR = '1' and ((AR_WR_1 = '1' and AR_PNTR_WB_1 = conv_integer(AQ_SEL)) or
+                                     (AR_WR_2 = '1' and AR_PNTR_WB_2 = conv_integer(AQ_SEL)) or
+                                     ((AR_INC = '1' or AR_DEC = '1') and AR_PNTR_1 = conv_integer(AQ_SEL)) or
+                                     MV_RESTORE = '1' or AQ_SEL = "111"))
+            report "P139: AQ write collides with another address register write" severity failure;
+    end process P_AQ_CHK;
+    -- synthesis translate_on
     AR_PNTR_2 <= conv_integer(AR_SEL_RD_2);
 
     P_IN_USE: process
@@ -968,6 +990,9 @@ begin
 
         if AR_WR_2 = '1' and AR_PNTR_WB_2 < 7 then
             AR(AR_PNTR_WB_2) <= AR_IN_2; -- Used for EXG and UNLK.
+        end if;
+        if AQ_WR = '1' and AQ_SEL /= "111" then -- [P139] Write-acknowledge clock of a previous write: no other writer.
+            AR(AQ_IDX) <= AQ_SUM;
         end if;
         if MV_RESTORE = '1' and MV_VALID = '1' and MV_PNTR < 7 then
             AR(MV_PNTR) <= MV_SNAP; -- [F126]

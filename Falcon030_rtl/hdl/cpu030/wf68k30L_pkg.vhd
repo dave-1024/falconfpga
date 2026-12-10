@@ -42,6 +42,7 @@
 --   2026-10-14 DIAG: DBG_EXC/DBG_ADR/DBG_A5 debug ports (unused ports are removed).
 --   2026-11-18 F164: LK_HALF on the I-cache, IC_LK_HALF on the bus interface (per-word I-cache valid bits).
 --   2026-11-18 F163: XNZVC_OUT port on the ALU (CCR forwarded to the early Bcc.B).
+--   2026-12-10 P139: AQ_WR/AQ_SEL/AQ_SUB/AQ_Q (control -> address registers), ADDQ/SUBQ #q,An under a write.
 --   2026-11-18 F161: DBCC_DNZ / DR_DEC ports (control, data registers) for the early taken DBcc.
 --   2026-11-24 F171: ADR_FAST_MV port (control out, address registers in).
 --   2026-11-24 F172: MOVEM_RA2 (control out) and RA_MORE2/RA_ILD/RA_IADR/RA_IFC (bus interface) ports.
@@ -209,6 +210,10 @@ component WF68K30L_ADDRESS_REGISTERS
         AR_DEC              : in bit;
         MV_SAVE             : in bit;
         MV_RESTORE          : in bit;
+        AQ_WR               : in bit := '0'; -- [P139]
+        AQ_SEL              : in std_logic_vector(2 downto 0) := "000";
+        AQ_SUB              : in bit := '0';
+        AQ_Q                : in std_logic_vector(2 downto 0) := "000";
         AR_INC              : in bit;
         AR_WR_1             : in bit;
         AR_WR_2             : in bit;
@@ -546,6 +551,10 @@ component WF68K30L_CONTROL
         CCR_IN              : in std_logic_vector(4 downto 0); -- [F160]
         DBCC_DNZ            : in bit; -- [F161]
         DR_DEC              : out bit; -- [F161]
+        AQ_WR               : out bit; -- [P139]
+        AQ_SEL              : out std_logic_vector(2 downto 0);
+        AQ_SUB              : out bit;
+        AQ_Q                : out std_logic_vector(2 downto 0);
         DBcc_COND           : in boolean;
         BRANCH_ATN          : in bit;
         RESET_STRB          : out bit;

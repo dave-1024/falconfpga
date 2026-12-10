@@ -382,6 +382,9 @@ signal DATA_BUFFER              : std_logic_vector(31 downto 0);
 signal DBcc_COND                : boolean;
 signal DBCC_DNZ                 : bit; -- [F161]
 signal DR_DEC                   : bit; -- [F161]
+signal AQ_WR                    : bit; -- [P139]
+signal AQ_SEL, AQ_Q             : std_logic_vector(2 downto 0); -- [P139]
+signal AQ_SUB                   : bit; -- [P139]
 signal DR_IN_1                  : std_logic_vector(31 downto 0);
 signal DR_IN_2                  : std_logic_vector(31 downto 0);
 signal DR_OUT_2                 : std_logic_vector(31 downto 0);
@@ -1492,6 +1495,10 @@ begin
             AR_DEC                  => AR_DEC,
             MV_SAVE                 => MV_SAVE,
             MV_RESTORE              => MV_RESTORE,
+            AQ_WR                   => AQ_WR, -- [P139]
+            AQ_SEL                  => AQ_SEL,
+            AQ_SUB                  => AQ_SUB,
+            AQ_Q                    => AQ_Q,
             AR_INC                  => AR_INC,
             AR_WR_1                 => AR_WR_1_REG,
             AR_WR_2                 => AR_WR_2,
@@ -1837,6 +1844,10 @@ begin
             CCR_IN                  => CCR_FWD, -- [F163] forwarded
             DBCC_DNZ                => DBCC_DNZ, -- [F161]
             DR_DEC                  => DR_DEC, -- [F161]
+            AQ_WR                   => AQ_WR, -- [P139]
+            AQ_SEL                  => AQ_SEL,
+            AQ_SUB                  => AQ_SUB,
+            AQ_Q                    => AQ_Q,
             ALU_COND                => ALU_COND,
             DBcc_COND               => DBcc_COND,
             BRANCH_ATN              => BRANCH_ATN,

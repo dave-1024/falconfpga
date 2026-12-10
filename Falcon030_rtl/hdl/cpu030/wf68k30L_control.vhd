@@ -434,6 +434,10 @@ entity WF68K30L_CONTROL is
         CCR_IN              : in std_logic_vector(4 downto 0); -- [F160] live X N Z V C for the early Bcc.
         DBCC_DNZ            : in bit; -- [F161] Dn.W /= 0 (unforwarded, no data register write this clock).
         DR_DEC              : out bit; -- [F161] Dn.W - 1 (early taken DBcc, register file port).
+        AQ_WR               : out bit; -- [P139] ADDQ/SUBQ #q,An committed in a write-acknowledge clock (address register port).
+        AQ_SEL              : out std_logic_vector(2 downto 0); -- [P139] An.
+        AQ_SUB              : out bit; -- [P139] SUBQ.
+        AQ_Q                : out std_logic_vector(2 downto 0); -- [P139] quick data (000 = 8).
         DBcc_COND           : in boolean;
         BRANCH_ATN          : in bit;
         RESET_STRB          : out bit;
@@ -585,6 +589,10 @@ constant F160_BCC_EARLY     : boolean := true; -- [F160] taken Bcc.B flushes in 
     signal BCC_EARLY            : bit; -- [F160]
 constant F163_CCR_FWD       : boolean := true; -- [F163] early Bcc.B also in the ALU_ACK clock of a CC op (CCR forwarded).
     signal CCR_FWD_OK           : bit; -- [F163] CC op (register destination) ends EXECUTE this clock: CCR forwarded.
+constant P139_AQW           : boolean := true; -- [P139] ADDQ/SUBQ #q,An commits in the write-acknowledge clock (no ALU).
+    signal AQW                  : bit; -- [P139]
+    signal AQW_OPS              : bit; -- [P139] operation qualifier (input of AQW_Q).
+    signal AQW_Q                : bit := '0'; -- [P139] registered qualifier.
 constant F161_DBCC_EARLY    : boolean := true; -- [F161] taken DBcc completes in its OPD_ACK clock.
     signal DBCC_EARLY           : bit; -- [F161]
     signal DISPL_DBCC           : std_logic_vector(31 downto 0); -- [F161]
@@ -679,6 +687,44 @@ begin
     -- synthesis translate_on
     WR_OLAP <= '1' when F165_WR_OLAP and EXEC_WB_STATE = WRITE_DEST and WR_RDY = '1' and DATA_VALID = '1' and
                         WFLT = '0' and FETCH_STATE = INIT_EXEC_WB and WR_OLAP_Q = '1' else '0';
+    -- [P139] MC68030UM 11.1: an instruction that only accesses on-chip registers overlaps a concurrent data write.
+    -- ADDQ/SUBQ #q,An (A0-A6, .W/.L; no CCR change) waiting in INIT_EXEC_WB behind a single-write operation in
+    -- WRITE_DEST is committed in the clock that write is acknowledged without a fault (WR_RDY with DATA_VALID, the
+    -- outcome is final there, posted or not): An <= An +/- q through the address register AQ port, no ALU pass, no
+    -- register mark, the next operation word is requested now and the state goes to START_OP. Until that clock
+    -- nothing of the ADDQ is visible, so a faulted write takes the unchanged FLT1/FLT2 path (frame PC = the ADDQ,
+    -- An unchanged). The next instruction is issued one clock later at the earliest and reads the new An (no
+    -- early-issue race, F145). Operation part registered (AQW_Q, as F166 WR_OLAP_Q); the acknowledge clock ANDs
+    -- flops only (WR_RDY, DATA_VALID, WFLT, IRQ_HOT, states). A7 excluded (F167/F169 stack pointer selection).
+    AQW_OPS <= '1' when P139_AQW and (OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) = "001" and BIW_0(2 downto 0) /= "111" and
+                        BIW_0(7 downto 6) /= "00" and BIW_0(7 downto 6) /= "11" and
+                        (OP_WB_I = MOVE or OP_WB_I = CLR or OP_WB_I = ADD or OP_WB_I = SUB or OP_WB_I = AND_B or OP_WB_I = OR_B or
+                         OP_WB_I = EOR or OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
+                         OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = NEG or OP_WB_I = NOT_B) and
+                        TRACE_MODE = "00" and LOOP_BSY = '0' else '0';
+    P_AQW_Q: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        AQW_Q <= AQW_OPS;
+    end process P_AQW_Q;
+    AQW <= '1' when P139_AQW and AQW_Q = '1' and FETCH_STATE = INIT_EXEC_WB and EXEC_WB_STATE = WRITE_DEST and
+                    WR_RDY = '1' and DATA_VALID = '1' and WFLT = '0' and IRQ_HOT = '0' and EXH_REQ = '0' and
+                    PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' else '0';
+    AQ_WR <= AQW;
+    AQ_SEL <= BIW_0(2 downto 0);
+    AQ_SUB <= '1' when OP = SUBQ else '0';
+    AQ_Q <= BIW_0(11 downto 9);
+    -- synthesis translate_off
+    P_AQW_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (AQW = '1' and AQW_OPS = '0') report "P139: AQW_Q set but the operation lists are not met" severity failure;
+        assert not (AQW = '1' and (ALU_INIT_I = '1' or WR_OLAP = '1' or ADR_MARK_USED_I = '1'))
+            report "P139: AQW with an ALU load or a register mark" severity failure;
+        assert not (AQW = '1' and (AR_INC_S = '1' or AR_DEC_S = '1' or SP_ADD_DISPL_S = '1'))
+            report "P139: AQW with a fetch-side An change" severity failure;
+    end process P_AQW_CHK;
+    -- synthesis translate_on
     -- [F166] MOVE's INIT terms: no MOVEM (F3_EARLY, WR_EARLY) term.
     ALU_BSY_MV <= '0' when ALU_BSY = '0' or WR_OLAP = '1' else '1';
     -- [F3] Back-to-back MOVEM register-to-memory writes. The outcome of a posted write is final in the S3 clock
@@ -730,6 +776,7 @@ begin
               '1' when NO_PIPELINE = true and FETCH_STATE = START_OP and ALU_BSY = '0' else
               '1' when NO_PIPELINE = false and FETCH_STATE = START_OP else
               '1' when NO_PIPELINE = false and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = START_OP and EARLY_OW = '1' else -- [F141]
+              '1' when NO_PIPELINE = false and AQW = '1' else -- [P139]
               '1' when NO_PIPELINE = false and MEM_FAST = '1' else '0'; -- [F165]
 
     -- [F141] Early issue. A register-only instruction that leaves INIT_EXEC_WB for START_OP asks for the next
@@ -1973,6 +2020,7 @@ begin
     AR_MARK_USED <= '1' when OP = UNLK and FETCH_STATE /= SWITCH_STATE and NEXT_FETCH_STATE = SWITCH_STATE else -- This is for An to SP.
                     '1' when OP = LINK and FETCH_STATE = SWITCH_STATE and NEXT_FETCH_STATE /= SWITCH_STATE else -- This is for SP to An.
                     '0' when FETCH_STATE /= INIT_EXEC_WB or NEXT_FETCH_STATE = INIT_EXEC_WB else -- Deactivate except in the end of INIT_EXEC_WB.
+                    '0' when AQW = '1' else -- [P139] committed through the AQ port: nothing to mark.
                     '1' when OP = ADDA or OP = SUBA else
                     '1' when (OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) = "001" else
                     '1' when OP = EXG and BIW_0(7 downto 3) /= "01000" else
@@ -2486,7 +2534,7 @@ begin
     --                         Bcc | BSR | CHK | DBcc | JSR | TRAPV | RTR | Scc | STOP | 
     --                         ADDI | ANDI | SUBI | CMPI | EORI | ORI | MULS | MULU, '0' when others;
 
-    FETCH_DEC: process(ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, 
+    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
                        OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
@@ -3467,6 +3515,8 @@ begin
                     when others =>
                         if F157_ALU_FREE then -- ASH.
                             NEXT_FETCH_STATE <= START_OP;
+                        elsif AQW = '1' then
+                            NEXT_FETCH_STATE <= START_OP; -- [P139] ADDQ/SUBQ #q,An committed through the AQ port.
                         elsif F157_OLAP = '1' then
                             -- [F157a] INIT overlapped the previous WRITEBACK. Leave so this
                             -- opcode is not re-inited forever.
