@@ -115,6 +115,13 @@
 --     merged into DBUFFER and the DIB) and starts its bus portions at E1 (ADR_OFFSET and SIZE_N preset).
 --     (2) Fill cycles skip the words of an entry that was valid at lookup (FB_KV0/FB_KV1 in DC_MISS and
 --     the F157w ADR_OUT_Q fill-address prediction); such an entry is no longer read again.
+--   2026-12-10 P138 F138_DC_GO: a cachable operand read whose registered lookup (DC_PV, DC_PH, DC_PH0) is a full
+--     miss starts from IDLE without START_CYCLE (PW_GO / F170_RD_GO with the data cache on). MC68030UM 6.1 / 7 (ECS):
+--     the external cycle runs in parallel with the cache lookup, so a miss costs no clock over an uncached read.
+--     Here the lookup of a read requested in the last clock of the cycle before is already registered in IDLE, so
+--     no bus cycle is ever started for a hit (hits and partial hits keep START_CYCLE: DC_RHIT / DC_RPART_S); no
+--     speculative AS. Tracking and the partial-hit mask are set up as for a chained read (ADR_NXT). Not with a fill
+--     in progress (FILL_PEND, DC_DECIDE, DC_FL_GO_I: BLI-11e) or a burst hold.
 --   2026-11-23 F170: F170_WR_GO: PW_GO (IDLE -> S0, no START_CYCLE) for an operand write after any cycle, not only
 --     after a posted write (MOVE <mem>,<mem> and read-modify-write: the write after the operand read). F170_RD_GO off.
 --     F170_RW_GO: posted write S5 chains into the next instruction's operand read (RW_GO, control F170_RW_Q).
@@ -347,6 +354,10 @@ constant F162_DQ            : boolean := true; -- [F162] restart (Q_MISS) in the
 constant F157_PHASE_A       : boolean := false; -- [F157a] Q_NMATCH refill after issue. Set false with the decoder switch.
 constant F172_RA_IGO        : boolean := true;  -- [F172] MOVEM read-ahead started from IDLE on hand-over (RA_IGO).
 constant F172_SP            : boolean := true;  -- [F172_SP] post synchronous (STERM) writes like DSACK writes (WP_GO in the STERM clock).
+constant F138_DC_GO         : boolean := true;  -- [P138] full-miss cachable read from IDLE without START_CYCLE.
+signal DC_GO                : bit; -- [P138] the registered lookup of the waiting read is a full miss.
+signal DC_GV                : bit := '0'; -- [P138] lookup valid for a read requested in the acknowledge clock of a write.
+signal PW_DC                : bit; -- [P138] PW_GO starts a cachable read (tracked as a chained read).
 constant F170_WR_GO         : boolean := true;  -- [F170] operand write from IDLE starts without START_CYCLE (PW_GO), any previous cycle.
 constant F170_RD_GO         : boolean := false; -- [F170] the same for an operand read (data cache off). Off: evaluation only.
 constant F170_RW_GO         : boolean := true;  -- [F170] posted write S5 rolls into a waiting operand read (RW_GO).
@@ -1452,10 +1463,14 @@ begin
     -- flush, data cache write strobe, ADR_LAT/FC_LAT from ADR_NXT/FC_NXT loaded on the same IDLE edge as before), so
     -- the address and data on the S0 edge are those the START_CYCLE path latched one clock later from the same request.
     -- F170_RD_GO: the same for an operand read in IDLE (data cache off).
+    -- [P138] Registered inputs only (DC_PV/DC_PH/DC_PH0 are the P_DCP flops, FILL/BST flags are flops).
+    DC_GO <= '1' when F138_DC_GO and DC_GV = '1' and DC_PH = '0' and DC_PH0 = '0' and
+                      DC_FL_GO_I = '0' and BST_HOLD = '0' else '0'; -- FILL_REQ = 0 follows from the PW_GO guards.
+    PW_DC <= '1' when PW_GO = '1' and OP_RD = '1' and DC_ON = '1' else '0';
     PW_GO <= '1' when BUS_CTRL_STATE = IDLE and
-                      ((WP_LAST = '1' and ((OP_RD = '0' and OP_WR = '1') or (OP_RD = '1' and DC_ON = '0'))) or -- [DC]
+                      ((WP_LAST = '1' and ((OP_RD = '0' and OP_WR = '1') or (OP_RD = '1' and (DC_ON = '0' or DC_GO = '1')))) or -- [DC] [P138]
                        (F170_WR_GO and OP_RD = '0' and OP_WR = '1') or -- [F170]
-                       (F170_RD_GO and OP_RD = '1' and DC_ON = '0')) -- [F170]
+                       (F170_RD_GO and OP_RD = '1' and (DC_ON = '0' or DC_GO = '1'))) -- [F170] [P138]
                       and RA_HELD = '0' -- [F2]
                       and FILL_PEND = '0' and DC_DECIDE = '0' -- [DC] BLI-11e: no operand cycle from IDLE ahead of pending D-cache fills
                       and RMC = '0' and (BUSY_EXH = '0' or EXH_STK = '1') and SIZE_N = "000" -- [XT2]
@@ -1612,12 +1627,15 @@ begin
                     when others => DC_MM <= "1000";
                 end case;
             end if;
-        elsif RESET_CPU_I = '1' or CHAIN_GO = '1' or RA_IGO = '1' or
+        elsif RESET_CPU_I = '1' or CHAIN_GO = '1' or RA_IGO = '1' or PW_DC = '1' or -- [P138]
               (BUS_CTRL_STATE = START_CYCLE and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0') then
             DC_MM <= "0000";
         end if;
         DC_PD <= DC_HIT_DATA;
         DC_PV <= To_StdULogic(OP_RD and not DATA_RDY_I);
+        -- [P138] As DC_PV, but a write's DATA_RDY (the posted write's acknowledge, WRITE_ACCESS) does not end the
+        -- waiting read: the read requested in that clock was looked up there (ADR_NXT is its address, P138 check).
+        DC_GV <= OP_RD and (not DATA_RDY_I or WRITE_ACCESS);
     end process P_DCP;
     -- A read waiting for the end of a prefetch: a hit is delivered on the S5 edge instead of the chained cycle.
     DC_CHIT <= '1' when OP_CHAIN_RAW = '1' and CH_WR = '0' and DC_PH = '1' and DC_PV = '1' and DATA_RDY_I = '0' else '0';
@@ -1711,6 +1729,12 @@ begin
         variable LS : OP_SIZETYPE;
     begin
         wait until CLK = '1' and CLK' event;
+        if PW_DC = '1' then -- [P138] the full-miss lookup that started this read belongs to it.
+            assert LA = ADR_NXT and LF = FC_NXT and LS = OP_SIZE report "P138: PW_DC read differs from its lookup" severity failure;
+            assert DC_PH = '0' and DC_PH0 = '0' and DC_GV = '1' report "P138: PW_DC without a full-miss lookup" severity failure;
+            assert FILL_PEND = '0' and DC_DECIDE = '0' and DC_FL_GO_I = '0' and BST_HOLD = '0' and NEXT_BUS_CTRL_STATE = DATA_C1C4
+                report "P138: PW_DC with a fill pending or not starting" severity failure;
+        end if;
         if DC_RPART = '1' or ((DC_PH0 = '1' or DC_PH1 = '1') and DC_PV = '1' and
            ((BUS_CTRL_STATE = START_CYCLE and NEXT_BUS_CTRL_STATE = DATA_C1C4 and RD_REQ = '1' and FILL_START = '0' and
              READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0') or
@@ -1820,9 +1844,9 @@ begin
         end if;
         if (BUS_CTRL_STATE = START_CYCLE and NEXT_BUS_CTRL_STATE = DATA_C1C4 and RD_REQ = '1' and FILL_START = '0' and
             READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0') or
-           (OP_CHAIN_GO = '1' and CH_WR = '0') then
+           (OP_CHAIN_GO = '1' and CH_WR = '0') or PW_DC = '1' then -- [P138] PW_DC
             DC_TRK <= '1'; -- A new read.
-            if OP_CHAIN_GO = '1' then
+            if OP_CHAIN_GO = '1' or PW_DC = '1' then -- [P138] the address latch loads ADR_NXT on this edge
                 DC_OA <= ADR_NXT; DC_OFC <= FC_NXT; DC_OA1 <= ADR_NXT(31 downto 2) + '1';
             else
                 DC_OA <= ADR_LAT; DC_OFC <= FC_LAT; DC_OA1 <= ADR_LAT(31 downto 2) + '1';
