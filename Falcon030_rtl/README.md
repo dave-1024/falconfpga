@@ -13,9 +13,17 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (9 Dec 2026): SONO, the current build
+## Status (11 Dec 2026): VBLFIX, the current build
 
-Main now builds **SONO**: the FDSND build below, with the Sonolumineszenz fixes (crash fixes, scrolling words, letterbox) and the hard-disk fixes. Gowin V1.9.12.03: timing met on every clock, clk_cpu030 **16.40 MHz**. The bitstream is `falcon_SONO.fs`, md5 `4fb585ee18afab268e49fdcbed6044f7`, and ends at about `0x4F3F00` (worked out from the file size). The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds exactly this pair and replaced the FDSND zip. Sonolumineszenz works through to its END picture; still being worked on: the missing Avena logo, a flicker on the beetle scene, short frames that flash as vertical bars, and a magenta line (see [docs/DSP.md](docs/DSP.md)).
+Main now builds **VBLFIX**: the SONO build below plus (1) **the VBL interrupt request is latched until the level-4 interrupt is acknowledged** (the Falcon's COMBEL / ST GLUE behaviour; the core could lose a request when the CPU answered late, and Sonolumineszenz then held striped frames for 0.3 to 1.4 s), (2) a few memory-access speed-ups (a speculative SDRAM read for byte and word reads that have a word buffer to check, taking an ST-RAM word read from 5 to 4 clocks; an early post of aligned long ST-RAM writes; a MOVE fast path that loads the write address from An sooner); these add to the earlier bus work in main: the ST-RAM early-DSACK four-clock read, and the optional TT-RAM five-clock long read with a burst for cache-line fills, and (3) a small placement group for the bus read-data register and its last two mux levels next to the SDRAM controller's read registers, which is what let this build meet its timing. Gowin V1.9.12.03: Gowin's timing report is met on every clock, clk_cpu030 **16.01 MHz** (16 MHz floor), clk32_core **32.01 MHz**; 76,712 LUT and 7,391 ALU. The margins are tiny (the worst setup slack is 0.015 ns on clk32_core, 0.025 ns on clk_cpu030), so the next source change can easily miss timing. The bitstream is `falcon_VBLFIX.fs` (40,450,655 bytes), md5 `59317e0f0277b117d6cec8e2a0d56347`, and ends at about `0x4D0650` (worked out from the file size). The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds exactly this pair and replaced the SONO zip.
+
+**Checked on the board (11 Dec 2026).** Sonolumineszenz (Avena) runs from start to the END picture with its music and was compared side by side with a Hatari 2.5.0 recording: the music matches (waveform correlation 0.965, level within 0.2 dB, same pitch, no dropouts), the pictures match closely, and the multi-frame striped freezes are gone (4 single striped frames remain in the whole run). Still open: the 3D intro scenes (landscape, dolphins, particles, head) last about twice as long as in Hatari, although the picture updates more often than in Hatari (so it looks like a difference in how the demo counts time, not low speed); the Avena logo shows its fade-out but not Hatari's fade-in and hold; 8 white-border frames (the pinned 100 Hz VGA letterboxing); beetle flicker and magenta line not re-checked. Also done today: the 68030 cycle profile ([`../MC68030_CYCLE_PROFILE.md`](../MC68030_CYCLE_PROFILE.md), 616 variants of 106 instructions, 52% matching or beating the MC68030 manual).
+
+**In flight:** DSP bug-hunting and demo timing against Hatari; the 68030's remaining slower instructions (traps and exceptions first) and odd-word STERM corner cases; 800×600 screen modes; Jaguar-style joypad ports from a USB gamepad; more timing margin. On hold: 100 Hz VGA letterboxing on HDMI, and the 68882 FPU (until a stable release).
+
+### Status (9 Dec 2026): SONO
+
+Main now builds **SONO**: the FDSND build below, with the Sonolumineszenz fixes (crash fixes, scrolling words, letterbox) and the hard-disk fixes. Gowin V1.9.12.03: timing met on every clock, clk_cpu030 **16.40 MHz**. The bitstream is `falcon_SONO.fs`, md5 `4fb585ee18afab268e49fdcbed6044f7`, and ends at about `0x4F3F00` (worked out from the file size). The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) held exactly this pair until it was replaced by the VBLFIX zip on 11 Dec 2026. Sonolumineszenz works through to its END picture; still being worked on: the missing Avena logo, a flicker on the beetle scene, short frames that flash as vertical bars, and a magenta line (see [docs/DSP.md](docs/DSP.md)).
 
 ### Status (8 Dec 2026): FDSND
 
@@ -26,14 +34,14 @@ on in the F12 menu (Settings > **Floppy sound**: On/Off, helper option `E`) and 
 heard with the option on, with silence when it was off.
 Gowin V1.9.12.03: timing met on every clock, clk_cpu030 **16.46 MHz** (16 MHz floor). The bitstream is
 `falcon_FDSND.fs`, md5 `31dacbd3f4693c90a58f9e2b2c259ab9`, and ends at `0x4FBC00` (about 1 MB below the helper at
-`0x600000`). The helper is unchanged: **falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`. The FDSND zip was replaced on 9 Dec 2026 by the SONO zip in
+`0x600000`). The helper is unchanged: **falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`. The FDSND zip was replaced on 9 Dec 2026 by the SONO zip, and that on 11 Dec 2026 by the VBLFIX zip, in
 [`../falcon_built/`](../falcon_built/), which is the only prebuilt download kept in the
 repository (a DSP-free core can still be built from main with `FALCON_DSP=0`).
 
 Also checked on the board: **ACE Tracker 2** (New Beat's Falcon tracker) loads, takes mouse clicks and played a song
 all the way through with sound (7 Dec). **Sonolumineszenz** (Avena) now runs all the way through on the board, to its
 END picture, and does not crash (9 Dec). Fixes for the broken scrolling words and the letterboxed picture are now in
-the source on main. The remaining differences (missing Avena logo, beetle-scene flicker, short frames that flash as vertical bars, a magenta line) are still being worked on. Next demo queued after it: **hmmm**. See [docs/DSP.md](docs/DSP.md).
+the source on main. The remaining differences (missing Avena logo, beetle-scene flicker, short frames that flash as vertical bars, a magenta line) are still being worked on. Next demo queued after it: **hmmm** (Avena). See [docs/DSP.md](docs/DSP.md).
 
 **DSP placement area (note, 8 Dec 2026).** The DSP placement box in `hdl/dsp/dsp_region.cst` (R26-100 C106-178) sits on
 top of the 68030, so the tools could not honour it and quietly dropped it. The placement is being corrected (David approved the fix on 8 Dec): a new box (R2-62 C2-80) is in progress on a local

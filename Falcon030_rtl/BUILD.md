@@ -9,16 +9,16 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (9 Dec 2026):** building from `main` makes the **SONO** bitstream: the **FDSND** build (the **DSP46** build,
+> **What you get (11 Dec 2026):** building from `main` makes the **VBLFIX** bitstream: the **SONO** build (the **FDSND** build (the **DSP46** build,
 > with the **DSP56001** (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)), plus the optional **floppy
 > drive sound** (a short click in the HDMI sound on each head step, switched on in the F12 menu,
-> Settings > **Floppy sound**)), with the Sonolumineszenz and hard-disk fixes,
+> Settings > **Floppy sound**)), with the Sonolumineszenz and hard-disk fixes), plus the fix that keeps the video interrupt raised until the processor answers it (it removed long striped frames in demos) and a few memory-speed gains,
 > and everything in the earlier USB1 build: the new
 > full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
 > original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
 > HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
-> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.40 MHz** (with the DSP).
-> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at about `0x4F3F00`, about 1 MB below
+> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.01 MHz** (with the DSP; the margins are tight, so a source change can miss timing: build, check the timing report, and flash only a build that passes).
+> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at about `0x4D0650`, about 1 MB below
 > that limit. The matching helper is
 > **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
@@ -124,7 +124,7 @@ without the DSP, which uses `place_option 3`.) The output file is
 `impl/pnr/falcon.fs` (in the folder you ran the command from). The script also checks that
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
 fails, do not flash the result. Which placement setting meets the timing changes from one
-source change to the next. On current main the DSP build (FDSND) uses **1** (16.46 MHz on Gowin
+source change to the next. On current main the DSP build (VBLFIX) uses **1** (16.01 MHz on Gowin
 V1.9.12.03, and timing met on every clock, including hold). The DSP-free build (`FALCON_DSP=0`)
 uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
 DSP area did not route at all. (Note, 8 December 2026: the placement box in `hdl/dsp/dsp_region.cst` on main overlaps the 68030's area and is silently dropped by the tools; David approved a fix on 8 December and the placement is being corrected on a local branch (in progress, not yet on main), so this page describes main as it is.) What was tried for the USB host is in
@@ -239,7 +239,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the SONO build it should be about `0x4F3F00`, about 1 MB below the limit (the FDSND build was `0x4FBC00`): if it is
+   `0x600000`. For the VBLFIX build it should be about `0x4D0650`, about 1 MB below the limit (the SONO build was `0x4F3F00` and the FDSND build `0x4FBC00`): if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA

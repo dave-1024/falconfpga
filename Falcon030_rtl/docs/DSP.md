@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 9 December 2026. Build: **SONO** (the FDSND build, itself the DSP46 build plus the optional floppy drive sound, with the Sonolumineszenz and hard-disk fixes), in main and in the ready-to-flash zip. The numbers and test results below were measured on DSP46; the SONO build meets timing too (clk_cpu030 16.40 MHz, bitstream ends at about `0x4F3F00`).*
+*Status as of 11 December 2026. Build: **VBLFIX** (the SONO build of 9 December plus the fix that keeps the video interrupt raised until it is answered; SONO was the FDSND build, itself the DSP46 build plus the optional floppy drive sound, with the Sonolumineszenz and hard-disk fixes), in main and in the ready-to-flash zip. The numbers and test results below were measured on DSP46; the VBLFIX build meets timing too (clk_cpu030 16.01 MHz, bitstream ends at about `0x4D0650`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -106,23 +106,33 @@ it possible to see what they ask the DSP to do:
 Maggie 26's missing 3D picture was the first of these and is now fixed. We are continuing to run
 demanding demos, and to compare the DSP against Hatari, to find whatever is still wrong.
 
-- **Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and
-  does not crash (9 December 2026). A look beside Hatari found two problems: the second scene, the
-  scrolling words on a white background, came out as streaks, and the picture was letterboxed,
-  squashed into a band with bars above and below. Fixes for both are in main and in the
-  ready-to-flash zip (SONO, 9 December 2026).
-  A full board capture showed the scrolling words readable, and the 3D scenes much taller, with a
-  smaller white border left above and below. The scattered dots seen around one of the broken
-  frames also appear in Hatari, so they look like part of the demo. Still being worked on, as
-  possible core bugs with no cause found yet: the Avena logo, which fades in on a white screen in
-  Hatari just before the scrolling words, does not appear on the board; a screen flicker on the
-  beetle / insect 3D scene, just before one of the broken frames, shows on the board and not in
-  Hatari; some short frames flash as vertical bars (a striped transition that Hatari shows for
-  about one frame and the board holds longer); and a magenta line shows across some frames. Earlier, the picture stopped on the first
+- **Sonolumineszenz** (Avena) now runs from start to END picture on the board, with its music, and
+  does not crash (9 December 2026; checked again on the VBLFIX build on 11 December 2026). A first
+  look beside Hatari (9 December) found two problems, the scrolling words coming out as streaks and the
+  picture being letterboxed; both were fixed (SONO build). On 11 December we recorded the whole demo on
+  the VBLFIX build and compared it with a Hatari recording:
+  - **Music:** the same tune at the same pitch and level (waveform match 0.965, level within 0.2 dB),
+    with no dropouts or clipping. The board plays 15 parts per million slower than Hatari, which is
+    a constant clock difference seen on earlier builds too.
+  - **Pictures:** the scenes match Hatari closely (the girl picture lines up with no shift; the board's
+    darkest areas are a little darker, which may come from the capture device).
+  - **Striped frames:** the long striped holds seen on earlier builds are gone. They came from the
+    video "new frame" interrupt being lost when the processor answered it late; the core now keeps it
+    raised until it is answered (see the front page). Only four single striped frames remain in the
+    whole run.
+  - **Still open, timing:** the 3D intro scenes (landscape, dolphins, particles, head) each last
+    about twice as long on the board as in Hatari, so the board runs up to about 38 seconds behind
+    by the end of the intro, then catches up in later scenes. The picture is updating more often
+    than in Hatari in those scenes, so this is not a slow core. It looks like the demo counts time
+    differently on our core. The cause is not known yet; this is the next thing we look at.
+  - **Still open, small:** the Avena logo shows only its fade-out, not Hatari's fade-in and hold;
+    some white-border frames (the pinned 100 Hz VGA letterboxing). A flicker on the beetle / insect
+    3D scene and a magenta line, seen on earlier builds, have not been re-checked.
+  Earlier, the picture stopped on the first
   3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
   DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
-  on main and in the 9 December zip.
+  on main and in the ready-to-flash zip.
 - **hmmm** (Avena) is queued next. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
