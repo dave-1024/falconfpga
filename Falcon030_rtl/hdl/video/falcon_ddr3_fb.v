@@ -159,21 +159,75 @@ module falcon_ddr3_fb #(
     end
     wire fb_on_w = on_s[2];
 
+    // FBWIN (9 Dec 2026): each native frame keeps the window it was written with. The live geometry above
+    // follows the Videl registers at the moment they are written, at any HDMI row. Applied directly to the buffer
+    // on screen, a mode change part-way down an HDMI frame paints the rows whose prefetched line was tagged for the
+    // old mapping magenta, and a taller new mapping on a buffer last written by a shorter frame shows that buffer's
+    // stale lines from an older frame (Sonolumineszenz 100-line 3D / 200-line letters, causes12 NOTES11). Now:
+    //   g_st   the live geometry once two consecutive samples agree (the multi-bit value crosses clock domains);
+    //   wgeom  g_st as of the newest line written into wbuf, so a frame closes with the geometry of its LAST line
+    //          (a mode change in the VBL handler, after that line, belongs to the next frame);
+    //   cgeom/ccnt  geometry and written line count of cbuf, taken when the frame closes;
+    //   rgeom/rcnt  those of rbuf, taken with rbuf at HDMI row 480 (or at reader start). The reader and the pixel
+    //          side use only these, so the mapping is constant for a whole HDMI frame and always belongs to the
+    //          buffer shown; native lines >= rcnt (not written by that frame) are not fetched and not shown (the
+    //          soc picture passes through, as outside the window).
+    // TRIPLE=0 (one buffer, written while shown): the live geometry is taken at HDMI row 480, no line limit.
+    // Geometry word: {vquad, vdbl, vbot[9:0], vtop[9:0]}.
+    localparam [21:0] GEOM0 = {1'b0, 1'b1, 10'd480, 10'd0};
+    wire [21:0] g_live = {vquad_s, vdbl_s, vbot_s, vtop_s};
+    reg  [21:0] g_q = GEOM0, g_st = GEOM0, wgeom = GEOM0, cgeom = GEOM0, rgeom = GEOM0;
+    reg  [10:0] ccnt = 11'd1024, rcnt = 11'd1024;
+    always @(posedge clk) begin
+        g_q <= g_live;
+        if (g_q == g_live) g_st <= g_live;
+    end
+    wire [9:0] r_vtop  = rgeom[9:0];
+    wire [9:0] r_vbot  = rgeom[19:10];
+    wire       r_vdbl  = rgeom[20];
+    wire       r_vquad = rgeom[21];
+
     function [9:0] NROW;
         input [9:0] y;
         reg [9:0] d;
         begin
-            if (y < vtop_s || y >= vbot_s) NROW = 10'd0;
+            if (y < r_vtop || y >= r_vbot) NROW = 10'd0;
             else begin
-                d = y - vtop_s;
-                NROW = vquad_s ? {2'b00, d[9:2]} : vdbl_s ? {1'b0, d[9:1]} : d;
+                d = y - r_vtop;
+                NROW = r_vquad ? {2'b00, d[9:2]} : r_vdbl ? {1'b0, d[9:1]} : d;
             end
         end
     endfunction
     function        INPIC;
         input [9:0] y;
-        INPIC = (y >= vtop_s) && (y < vbot_s);
+        INPIC = (y >= r_vtop) && (y < r_vbot) && ({1'b0, NROW(y)} < rcnt);
     endfunction
+    // pass 127 (timing): the vblank prefetch terms INPIC(r_vtop + k) / NROW(r_vtop + k), k = 1..3, and r_vtop < 480
+    // depend only on rgeom and rcnt, so they are registered on the same edges that load rgeom/rcnt (vbp, VBP of the
+    // loaded values). Same values on every clock (sim check P127 VBP under __ICARUS__). NROW(r_vtop) is always 0.
+    function [33:0] VBP;
+        input [21:0] g; input [10:0] c;
+        integer k; reg [9:0] y, d, nr; reg inr; reg [2:0] inp; reg [29:0] nrs;
+        begin
+            inp = 3'd0; nrs = 30'd0;
+            for (k = 1; k <= 3; k = k + 1) begin
+                y = g[9:0] + k;
+                inr = (y >= g[9:0]) && (y < g[19:10]);
+                d = y - g[9:0];
+                nr = !inr ? 10'd0 : g[21] ? {2'b00, d[9:2]} : g[20] ? {1'b0, d[9:1]} : d;
+                inp[k-1] = inr && ({1'b0, nr} < c);
+                nrs[(k-1)*10 +: 10] = nr;
+            end
+            VBP = {(g[9:0] < 10'd480), inp, nrs};
+        end
+    endfunction
+    reg  [33:0] vbp = {1'b1, 3'b111, 10'd1, 10'd1, 10'd0};   // VBP(GEOM0, 1024)
+    wire        vb_t480 = vbp[33];
+    wire [2:0]  vb_in   = vbp[32:30];
+    wire [9:0]  vb_n1 = vbp[9:0], vb_n2 = vbp[19:10], vb_n3 = vbp[29:20];
+`ifdef __ICARUS__
+    always @(posedge clk) if (vbp !== VBP(rgeom, rcnt)) $display("P127 VBP MISMATCH t=%0t", $time);
+`endif
 
     // ---------------- triple-buffer state (clk) ------------------------------
     reg  [1:0] wbuf = 2'd0;     // buffer the writer fills (native frame in progress)
@@ -199,13 +253,25 @@ module falcon_ddr3_fb #(
     wire [9:0]  cy_next = (cx == 10'd799) ? ((cy == 10'd524) ? 10'd0 : (cy + 10'd1)) : cy;
     wire [9:0]  next_line = (cy == 10'd524) ? 10'd0 : (cy + 10'd1);
     wire        tag_peek = (cx == 10'd797);
-    // HDMI row -> native line (pixel side; vtop/vbot/vdbl are quasi-static)
+    // FBWIN: the pixel side uses the window of the buffer on screen (rgeom/rcnt, clk). They change only at the
+    // reader's buffer switch (HDMI row 480, a few clocks into the row) or at reader start, so they are loaded here
+    // at row 486 (no picture row, quasi-static crossing) and followed continuously while the reader is not ready.
+    reg  [21:0] pgeom = GEOM0;
+    reg  [10:0] pcnt = 11'd1024;
+    reg         rdy_p = 1'b0;
+    always @(posedge clk_pixel)
+        if (!rdy_p || (cx == 10'd0 && cy == 10'd486)) begin pgeom <= rgeom; pcnt <= rcnt; end
+    wire [9:0] p_vtop  = pgeom[9:0];
+    wire [9:0] p_vbot  = pgeom[19:10];
+    wire       p_vdbl  = pgeom[20];
+    wire       p_vquad = pgeom[21];
+    // HDMI row -> native line (pixel side)
     function [9:0] PROW;
         input [9:0] y;
         reg [9:0] d;
         begin
-            d = y - vtop;
-            PROW = (y < vtop || y >= vbot) ? 10'd0 : (vquad ? {2'b00, d[9:2]} : vdbl ? {1'b0, d[9:1]} : d);
+            d = y - p_vtop;
+            PROW = (y < p_vtop || y >= p_vbot) ? 10'd0 : (p_vquad ? {2'b00, d[9:2]} : p_vdbl ? {1'b0, d[9:1]} : d);
         end
     endfunction
     wire [9:0]  nl_cyn  = PROW(cy_next);
@@ -226,12 +292,15 @@ module falcon_ddr3_fb #(
         if (cx == 10'd0)   line_tag   <= line_tag_n;
     end
     wire        vid_ready_h = rdy_s[2];
+    always @(posedge clk_pixel) rdy_p <= rdy_s[2];
     // fb_on (clk_32) into clk_pixel, 2 stages: same latency as the scanout's fbm_ps,
     // which blanks its own VGA picture while fb mode is on, so the two hand over cleanly.
     reg  [1:0]  on_ps = 2'b00;
     always @(posedge clk_pixel) on_ps <= {on_ps[0], fb_on};
     // Picture only; outside the window, in VGA (fb_on=0) and not-ready pass soc through.
-    wire        show = on_ps[1] && vid_ready_h && (cy < 10'd480) && (cy >= vtop) && (cy < vbot);
+    // FBWIN: native lines the buffer's frame did not write (>= pcnt) are not shown.
+    wire        show = on_ps[1] && vid_ready_h && (cy < 10'd480) && (cy >= p_vtop) && (cy < p_vbot) &&
+                       ({1'b0, nl_cy} < pcnt);
     // line_tag updates at cx==0 (NBA); pixel 0 must use the tag captured at 798.
     wire [15:0] line_tag_now = (cx == 10'd0) ? line_tag_n : line_tag;
     wire        tag_ok = line_tag_now[15] && (line_tag_now[9:0] == nl_cy);
@@ -436,23 +505,94 @@ module falcon_ddr3_fb #(
     // next three HDMI rows (in vblank: the first four picture rows). With vdbl
     // three rows span two native lines, so the slot of the line on screen
     // (cur) is never the one refilled.
+    // pass 129 (timing): the HDMI-row prefetch terms INPIC/NROW(dcy + k), k = 1..3, and dcy < r_vbot depend only on dcy,
+    // rgeom and rcnt. They are registered (dbp) from the next-state values of those three registers, so dbp holds
+    // DBP(dcy, rgeom, rcnt) on every clock (sim check P129 DBP under __ICARUS__, plus P127 FWANT against the old expressions).
+    function [33:0] DBP;
+        input [9:0] y0; input [21:0] g; input [10:0] c;
+        integer k; reg [9:0] y, d, nr; reg inr; reg [2:0] inp; reg [29:0] nrs;
+        begin
+            inp = 3'd0; nrs = 30'd0;
+            for (k = 1; k <= 3; k = k + 1) begin
+                y = y0 + k;
+                inr = (y >= g[9:0]) && (y < g[19:10]);
+                d = y - g[9:0];
+                nr = !inr ? 10'd0 : g[21] ? {2'b00, d[9:2]} : g[20] ? {1'b0, d[9:1]} : d;
+                inp[k-1] = inr && ({1'b0, nr} < c);
+                nrs[(k-1)*10 +: 10] = nr;
+            end
+            DBP = {(y0 < g[19:10]), inp, nrs};
+        end
+    endfunction
+    // pass 131 (timing): the next-state select is LATE. dbp candidates are formed for each source of rgeom/rcnt (held,
+    // cgeom/ccnt, g_st/1024) and of dcy (held, cy_hold), all from registers, and the load conditions of the clk block
+    // (same conditions, same priority) pick one at the dbp D input. Before (pass 129) the select fed the geometry maths
+    // (cvalid -> rsw -> rgeom_nx -> DBP -> dbp, 27 levels). Same value on every clock (sim check P129 DBP).
+    // TRIPLE != 0 uses only the held and cgeom candidates, TRIPLE == 0 only held and g_st (the others are constant-pruned).
+    wire        ld_q = (q == Q_WAIT) && dly[DLYB] && have_frame;
+    wire        ld_c = (TRIPLE != 0) && (rsw || ld_q);
+    wire        ld_g = (TRIPLE == 0) && ((tog_edge && (cy_hold == 10'd480)) || ld_q);
+    wire [33:0] dbp_hh = DBP(dcy, rgeom, rcnt),     dbp_yh = DBP(cy_hold, rgeom, rcnt);
+    wire [33:0] dbp_hc = (TRIPLE != 0) ? DBP(dcy, cgeom, ccnt)  : 34'd0, dbp_yc = (TRIPLE != 0) ? DBP(cy_hold, cgeom, ccnt)  : 34'd0;
+    wire [33:0] dbp_hg = (TRIPLE == 0) ? DBP(dcy, g_st, 11'd1024) : 34'd0, dbp_yg = (TRIPLE == 0) ? DBP(cy_hold, g_st, 11'd1024) : 34'd0;
+    reg  [33:0] dbp = {1'b1, 3'b111, 10'd1, 10'd1, 10'd0};   // DBP(0, GEOM0, 1024)
+    always @(posedge clk) begin   // same if-form as the clk block (X-safe in simulation)
+        if (!start) dbp <= tog_edge ? dbp_yh : dbp_hh;
+        else if (ld_c) dbp <= tog_edge ? dbp_yc : dbp_hc;
+        else if (ld_g) dbp <= tog_edge ? dbp_yg : dbp_hg;
+        else dbp <= tog_edge ? dbp_yh : dbp_hh;
+    end
+    wire        db_lt = dbp[33];
+    wire [2:0]  db_in = dbp[32:30];
+    wire [9:0]  db_n1 = dbp[9:0], db_n2 = dbp[19:10], db_n3 = dbp[29:20];
+
     reg  [9:0]  fwant;
     reg         fgo;
+    // pass 129: always_comb in simulation (an always @* does not re-evaluate on the registers TAGHIT/NROW/INPIC read inside
+    // the functions, so the sim value went stale); always @* for Gowin (same logic).
+`ifdef __ICARUS__
+    always_comb begin
+`else
     always @* begin
+`endif
         fgo = 1'b0; fwant = 10'd0;
         if (in_vbl) begin
-            if (vtop_s < 10'd480) begin
-                if      (!TAGHIT(NROW(vtop_s)))                                     begin fgo = 1'b1; fwant = NROW(vtop_s); end
-                else if (INPIC(vtop_s + 10'd1) && !TAGHIT(NROW(vtop_s + 10'd1)))   begin fgo = 1'b1; fwant = NROW(vtop_s + 10'd1); end
-                else if (INPIC(vtop_s + 10'd2) && !TAGHIT(NROW(vtop_s + 10'd2)))   begin fgo = 1'b1; fwant = NROW(vtop_s + 10'd2); end
-                else if (INPIC(vtop_s + 10'd3) && !TAGHIT(NROW(vtop_s + 10'd3)))   begin fgo = 1'b1; fwant = NROW(vtop_s + 10'd3); end
+            if (vb_t480) begin   // pass 127: registered vblank terms (VBP), same values as INPIC/NROW(r_vtop + k)
+                if      (!TAGHIT(10'd0))                begin fgo = 1'b1; fwant = 10'd0; end
+                else if (vb_in[0] && !TAGHIT(vb_n1))   begin fgo = 1'b1; fwant = vb_n1; end
+                else if (vb_in[1] && !TAGHIT(vb_n2))   begin fgo = 1'b1; fwant = vb_n2; end
+                else if (vb_in[2] && !TAGHIT(vb_n3))   begin fgo = 1'b1; fwant = vb_n3; end
             end
-        end else if (dcy < vbot_s) begin
-            if      (INPIC(dcy + 10'd1) && !TAGHIT(NROW(dcy + 10'd1))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd1); end
-            else if (INPIC(dcy + 10'd2) && !TAGHIT(NROW(dcy + 10'd2))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd2); end
-            else if (INPIC(dcy + 10'd3) && !TAGHIT(NROW(dcy + 10'd3))) begin fgo = 1'b1; fwant = NROW(dcy + 10'd3); end
+        end else if (db_lt) begin   // pass 129: registered dcy terms (dbp), same values as INPIC/NROW(dcy + k)
+            if      (db_in[0] && !TAGHIT(db_n1)) begin fgo = 1'b1; fwant = db_n1; end
+            else if (db_in[1] && !TAGHIT(db_n2)) begin fgo = 1'b1; fwant = db_n2; end
+            else if (db_in[2] && !TAGHIT(db_n3)) begin fgo = 1'b1; fwant = db_n3; end
         end
     end
+
+`ifdef __ICARUS__
+    // pass 127: the old vblank expressions, sim only; fgo/fwant must match on every clock.
+    reg [9:0] fwant_ref; reg fgo_ref; reg p127_chk_n = 1'b0;
+    // pass 129: evaluated at the clock edge (an always @* does not see the registers the functions read)
+    always @(posedge clk) begin
+        fgo_ref = 1'b0; fwant_ref = 10'd0;
+        if (in_vbl) begin
+            if (r_vtop < 10'd480) begin
+                if      (!TAGHIT(NROW(r_vtop)))                                     begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop); end
+                else if (INPIC(r_vtop + 10'd1) && !TAGHIT(NROW(r_vtop + 10'd1)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd1); end
+                else if (INPIC(r_vtop + 10'd2) && !TAGHIT(NROW(r_vtop + 10'd2)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd2); end
+                else if (INPIC(r_vtop + 10'd3) && !TAGHIT(NROW(r_vtop + 10'd3)))   begin fgo_ref = 1'b1; fwant_ref = NROW(r_vtop + 10'd3); end
+            end
+        end else if (dcy < r_vbot) begin
+            if      (INPIC(dcy + 10'd1) && !TAGHIT(NROW(dcy + 10'd1))) begin fgo_ref = 1'b1; fwant_ref = NROW(dcy + 10'd1); end
+            else if (INPIC(dcy + 10'd2) && !TAGHIT(NROW(dcy + 10'd2))) begin fgo_ref = 1'b1; fwant_ref = NROW(dcy + 10'd2); end
+            else if (INPIC(dcy + 10'd3) && !TAGHIT(NROW(dcy + 10'd3))) begin fgo_ref = 1'b1; fwant_ref = NROW(dcy + 10'd3); end
+        end
+        if (fgo !== fgo_ref || (fgo && fwant !== fwant_ref)) $display("P127 FWANT MISMATCH t=%0t", $time);
+        if (dbp !== DBP(dcy, rgeom, rcnt)) $display("P129 DBP MISMATCH t=%0t", $time);
+        if (!p127_chk_n) begin p127_chk_n <= 1'b1; $display("P127 FB CHECK ON"); end
+    end
+`endif
 
     always @(posedge clk) begin
         if (tog_edge) begin
@@ -476,10 +616,13 @@ module falcon_ddr3_fb #(
             pend      <= 1'b1;
             pend_y    <= cap_yl_s;
             pend_bank <= cap_yl_s[0];
+            wgeom     <= g_st;          // FBWIN: geometry of the newest line in wbuf
             if (cap_yl_s < last_y) begin
                 fr <= fr + 16'd1;
                 if (TRIPLE != 0) begin
                     cbuf     <= wbuf;
+                    cgeom    <= wgeom;  // FBWIN: the closed frame keeps the geometry of its last line
+                    ccnt     <= {1'b0, last_y} + 11'd1;
                     cvalid   <= 1'b1;
                     wbuf     <= OTHER(wbuf, rbuf_n);
                     pend_buf <= OTHER(wbuf, rbuf_n);
@@ -498,7 +641,9 @@ module falcon_ddr3_fb #(
             // HDMI vblank: show the newest complete frame. Lines already in the
             // FIFO belong to the old buffer, so their clk-side tags stop matching
             // and the vblank prefetch reloads the top lines from the new one.
-            if (rsw) rbuf <= cbuf;
+            if (rsw) begin rbuf <= cbuf; rgeom <= cgeom; rcnt <= ccnt; vbp <= VBP(cgeom, ccnt); end
+            // FBWIN, TRIPLE=0: one buffer; keep the live window steady for each HDMI frame.
+            if ((TRIPLE == 0) && tog_edge && (cy_hold == 10'd480)) begin rgeom <= g_st; rcnt <= 11'd1024; vbp <= VBP(g_st, 11'd1024); end
 
             // lane4 copy engine, independent of prefetch
             if (pend && !copying && !wreq && ws == W_IDLE) begin
@@ -523,9 +668,11 @@ module falcon_ddr3_fb #(
                     // show unwritten memory as magenta underflow.
                     if (dly[DLYB] && have_frame) begin
                         q <= Q_PREF; npref <= 3'd4; rpart <= 4'd0;
-                        fline <= NROW(vtop_s); fbuf <= (TRIPLE != 0) ? cbuf : 2'd0;
-                        rq_a <= LINEA((TRIPLE != 0) ? cbuf : 2'd0, NROW(vtop_s)); rq_line <= NROW(vtop_s);
-                        if (TRIPLE != 0) rbuf <= cbuf;
+                        // FBWIN: the first picture row is native line 0 in any window.
+                        fline <= 10'd0; fbuf <= (TRIPLE != 0) ? cbuf : 2'd0;
+                        rq_a <= LINEA((TRIPLE != 0) ? cbuf : 2'd0, 10'd0); rq_line <= 10'd0;
+                        if (TRIPLE != 0) begin rbuf <= cbuf; rgeom <= cgeom; rcnt <= ccnt; vbp <= VBP(cgeom, ccnt); end
+                        else begin rgeom <= g_st; rcnt <= 11'd1024; vbp <= VBP(g_st, 11'd1024); end
                         rreq <= 1'b1; wix_clr <= 1'b1;
                         for (k = 0; k < 4; k = k + 1) tags[k] <= 16'd0;
                     end

@@ -25,6 +25,16 @@ set DSP 1
 if {[info exists ::env(FALCON_DSP)] && $::env(FALCON_DSP) eq "0"} { set DSP 0 }
 if {$DSP} { puts $fh "`define DSP_ENABLE" }
 # no TTRAM (v1), no ST chipset, no 68000, no GSTMCU
+# margin-clean: diagnostics that are OFF by default (they only cost routing, not features). Set to 1 to rebuild them:
+#   FALCON_SD_WRITE_DEBUG=1  sd_card write ring + counters (helper console sdwlog / sdstate / sdrw)
+#   FALCON_PLL_WDOG_MSG=1    pll_wdog "P..." status line on U15 while the main PLL is unlocked
+#   FALCON_LOADER_FLAGS=1    the 12 loader status dots on the boot tray (+ loader_status[31:16] in the helper port status)
+#   FALCON_DEBUG_EXTRAS=1    all three
+set DBGX 0
+if {[info exists ::env(FALCON_DEBUG_EXTRAS)] && $::env(FALCON_DEBUG_EXTRAS) eq "1"} { set DBGX 1 }
+foreach {ev def} {FALCON_SD_WRITE_DEBUG SD_WRITE_DEBUG FALCON_PLL_WDOG_MSG PLL_WDOG_MSG FALCON_LOADER_FLAGS LOADER_FLAGS} {
+  if {$DBGX || ([info exists ::env($ev)] && $::env($ev) eq "1")} { puts $fh "`define $def" }
+}
 close $fh
 
 set_device GW5AST-LV138PG484AC1/I0 -device_version C
@@ -33,13 +43,14 @@ set_device GW5AST-LV138PG484AC1/I0 -device_version C
 add_file $F/hdl/top/falcon_top.sv
 add_file $F/hdl/top/falcon_soc.v
 add_file $F/hdl/top/falcon_core.v
+add_file $F/hdl/top/falcon_irq_latch.v
 add_file $F/hdl/top/tos_loader.v
 add_file $F/hdl/top/tos_mount_latch.v
 add_file $F/hdl/bus/falcon_bus.v
 add_file $F/hdl/bus/falcon_pbus.v
 add_file $F/hdl/bus/falcon_sdram_fast.v
 add_file $F/hdl/video/videl_regs.v
-add_file $F/hdl/video/falcon_videl_geom.v   ;# BLI-55 (outputs unused)
+add_file $F/hdl/video/falcon_videl_geom.v   ;# BLI-55: picture geometry/centring (feeds falcon_scanout geom_*)
 add_file $F/hdl/video/falcon_sdp_ram.v
 add_file $F/hdl/video/falcon_fb_base_x.v
 add_file $F/hdl/video/falcon_scanout.v
@@ -134,14 +145,13 @@ add_file $F/hdl/hdmi/tmds_channel.sv
 add_file $F/hdl/misc/dualshock2.v
 add_file $F/hdl/misc/hid.v
 add_file $F/hdl/misc/mcu_spi.v
-add_file $F/hdl/misc/osd_u8g2.v
 add_file $F/hdl/misc/falcon_osd_hdmi.v
 add_file $F/hdl/misc/sd_card.v
 add_file $F/hdl/misc/sd_rw.v
 add_file $F/hdl/misc/sdcmd_ctrl.v
 add_file $F/hdl/misc/sysctrl.v
 add_file $F/hdl/misc/floppy_click.v
-add_file $F/hdl/misc/atarist_keymap.v
+add_file $F/hdl/misc/atarist_keymap.v   ;# defines module keymap (instantiated by hid.v), despite the file name
 # SDR-1: sdram.v (32 MHz) replaced by hdl/bus/falcon_sdram_fast.v (80 MHz)
 add_file $F/hdl/tang/mega138kpro/gowin_dpb/fdc_dpram.v
 add_file $F/hdl/tang/mega138kpro/gowin_dpb/sector_dpram.v
@@ -164,7 +174,6 @@ add_file $F/hdl/tang/console138k/st_helper_ctrl.v
 add_file $F/hdl/tang/console138k/st_helper_mailbox.v
 add_file $F/hdl/tang/console138k/st_helper_mculink.v
 add_file $F/hdl/tang/console138k/st_helper_usb.v
-add_file $F/hdl/tang/console138k/st_helper_osd.v
 add_file $F/hdl/tang/console138k/usb_hid_host.v
 add_file $F/hdl/tang/console138k/st_helper_usbh.v
 add_file $F/hdl/tang/console138k/gowin_pll_usb48/gowin_pll_usb48.v
@@ -235,6 +244,10 @@ set_option -looplimit 2000
 set_option -co-place_io_registers 0
 set_option -replicate_resources 1
 set_option -show_init_in_vo 0
+# Pass 141f: output-only post-route netlist + SDF, to time the routed design off-tool (no SDC change).
+set_option -gen_posp 1
+set_option -gen_sdf 1
+set_option -gen_verilog_sim_netlist 1
 
 # Linserver V1.9.12.03 board build (timing_pairs must pass).
 run all

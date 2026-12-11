@@ -100,6 +100,9 @@ entity WF68K30L_ADDRESS_REGISTERS is
         ADR_MARK_USED       : in bit;
         ADR_FAST            : in bit; -- [F3] Load the write address without the calculation delay.
         ADR_FAST_MV         : in bit; -- [F171] MOVE (An)/(An)+ destination: load ADR_WB from ADR_EFF_NXT now.
+        ADR_FAST_MVF        : in bit; -- [F173] MOVE <mem>,(An) fast path: load ADR_WB from An (MVF_SEL) now.
+        MVF_SEL             : in std_logic_vector(2 downto 0); -- [F173]
+        MVF_BSY             : out bit; -- [F173] MVF_SEL marked in use.
         USE_APAIR           : in boolean;
         ADR_IN_USE          : out bit;
 
@@ -133,6 +136,10 @@ entity WF68K30L_ADDRESS_REGISTERS is
         AR_DEC              : in bit; -- Address register decrement.
         MV_SAVE             : in bit; -- [F126] MOVEM -(An) user mode: snapshot An.
         MV_RESTORE          : in bit; -- [F126] write fault: restore An (instruction restarts after RTE).
+        AQ_WR               : in bit := '0'; -- [P139] An(AQ_SEL) <= An +/- AQ_Q (ADDQ/SUBQ #q,An, A0-A6 only).
+        AQ_SEL              : in std_logic_vector(2 downto 0) := "000";
+        AQ_SUB              : in bit := '0';
+        AQ_Q                : in std_logic_vector(2 downto 0) := "000";
         AR_INC              : in bit; -- Address register increment.
         AR_WR_1             : in bit; -- Address register write.
         AR_WR_2             : in bit; -- Address register write.
@@ -205,6 +212,9 @@ signal MSP_REG          : std_logic_vector(31 downto 0); -- Master stack pointer
 signal PC_I             : std_logic_vector(31 downto 0); -- Active program counter.
 signal SCALE            : std_logic_vector(1 downto 0); -- Scale information for the index.
 signal SFC_REG          : std_logic_vector(2 downto 0); -- Special function code registers.
+signal AQ_QV            : std_logic_vector(31 downto 0); -- [P139]
+signal AQ_SUM           : std_logic_vector(31 downto 0); -- [P139]
+signal AQ_IDX           : integer range 0 to 6; -- [P139]
 signal USP_REG          : std_logic_vector(31 downto 0); -- User stack pointer (refers to A7 in the user mode.).
 begin
     IDX_SEL_I <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
@@ -227,6 +237,21 @@ begin
     end process INBUFFER;
 
     AR_PNTR_1 <= conv_integer(AR_SEL_RD_1);
+    -- [P139] Quick operand 1..8 (000 = 8), long add/subtract on the selected An (flops only; AQ_WR is the enable).
+    AQ_QV <= x"0000000" & '1' & "000" when AQ_Q = "000" else x"0000000" & '0' & AQ_Q;
+    AQ_IDX <= conv_integer(AQ_SEL) when AQ_SEL /= "111" else 0; -- A7 never written through AQ (AQ_WR guard).
+    AQ_SUM <= AR(AQ_IDX) - AQ_QV when AQ_SUB = '1' else AR(AQ_IDX) + AQ_QV;
+    -- synthesis translate_off
+    P_AQ_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (AQ_WR = '1' and ((AR_WR_1 = '1' and AR_PNTR_WB_1 = conv_integer(AQ_SEL)) or
+                                     (AR_WR_2 = '1' and AR_PNTR_WB_2 = conv_integer(AQ_SEL)) or
+                                     ((AR_INC = '1' or AR_DEC = '1') and AR_PNTR_1 = conv_integer(AQ_SEL)) or
+                                     MV_RESTORE = '1' or AQ_SEL = "111"))
+            report "P139: AQ write collides with another address register write" severity failure;
+    end process P_AQ_CHK;
+    -- synthesis translate_on
     AR_PNTR_2 <= conv_integer(AR_SEL_RD_2);
 
     P_IN_USE: process
@@ -261,6 +286,9 @@ begin
         if RESET = '1' or UNMARK = '1' then
             ADR_WB(32) <= '0';
             DELAY := false;
+        elsif ADR_FAST_MVF = '1' then
+            ADR_WB <= '1' & AR_OUT_2_I; -- [F173b] MOVE <mem>,(An): the destination address is An itself (AR port 2 = MVF_SEL).
+            DELAY := false;
         elsif ADR_MARK_USED = '1' and ADR_FAST_MV = '1' then
             ADR_WB <= '1' & ADR_EFF_NXT; -- [F171] MOVE (An)/(An)+: same value the DELAY clock would load.
             DELAY := false;
@@ -289,6 +317,25 @@ begin
 
     AR_OUT_1 <= AR_OUT_1_I;
     AR_OUT_2 <= AR_OUT_2_I;
+
+    -- [F173] MOVE <mem>,(An) fast path (control F173_MVF): ADR_FAST_MVF loads ADR_WB from AR port 2 (pointed at the
+    -- destination by control during FETCH_OPERAND, [F173b]) in the read-ready clock. Own load enable, not through
+    -- ADR_MARK_USED; ADR_EFF untouched. MVF_BSY: the destination An is still marked by an earlier operation.
+    MVF_BSY <= '1' when IDX_TRK = '1' else
+               '1' when AR_USED_1(3) = '1' and AR_USED_1(2 downto 0) = MVF_SEL else
+               '1' when AR_USED_2(3) = '1' and AR_USED_2(2 downto 0) = MVF_SEL else '0';
+    -- synthesis translate_off
+    P_F173_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (ADR_FAST_MVF = '1' and MVF_BSY = '1')
+            report "F173: MOVE fast-path destination An loaded while marked in use" severity failure;
+        assert not (ADR_FAST_MVF = '1' and AR_SEL_RD_2 /= MVF_SEL)
+            report "F173b: AR port 2 does not point at the MOVE destination" severity failure;
+        assert not (ADR_FAST_MVF = '1' and (ADR_MARK_USED = '1' or UNMARK = '1'))
+            report "F173b: fast-path ADR_WB load collides with ADR_MARK_USED/UNMARK" severity failure;
+    end process P_F173_CHK;
+    -- synthesis translate_on
 
     ADR_IN_USE <= '1' when ADR_WB(32) = '1' and ADR_WB(31 downto 2) = ADR_EFF_I(31 downto 2) else -- Actual long word address.
                   '1' when ADR_WB(32) = '1' and ADR_WB(31 downto 2) - '1' = ADR_EFF_I(31 downto 2) else -- Lock a misaligned access.
@@ -968,6 +1015,9 @@ begin
 
         if AR_WR_2 = '1' and AR_PNTR_WB_2 < 7 then
             AR(AR_PNTR_WB_2) <= AR_IN_2; -- Used for EXG and UNLK.
+        end if;
+        if AQ_WR = '1' and AQ_SEL /= "111" then -- [P139] Write-acknowledge clock of a previous write: no other writer.
+            AR(AQ_IDX) <= AQ_SUM;
         end if;
         if MV_RESTORE = '1' and MV_VALID = '1' and MV_PNTR < 7 then
             AR(MV_PNTR) <= MV_SNAP; -- [F126]

@@ -64,6 +64,10 @@ report_timing -setup -max_paths 10 -max_common_paths 1 -from_clock [get_clocks {
 report_timing -setup -max_paths 10 -max_common_paths 1 -from_clock [get_clocks {clk32_core}] -to_clock [get_clocks {clk_cpu030}]
 report_timing -setup -max_paths 10 -max_common_paths 1 -from_clock [get_clocks {clk_cpu030}] -to_clock [get_clocks {clk32_core}]
 report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_cpu030}] -to_clock [get_clocks {clk_cpu030}]
+// Pass 135 (10 Dec 2026): report-only, no constraint (approved by the overnight supervising agent). p134 showed clk_cpu030 TNS -22.466 / 24 endpoints and
+// Fmax 15.633 that no pair above lists; name every path into and out of clk_cpu030 whatever the other clock.
+report_timing -setup -max_paths 30 -to_clock [get_clocks {clk_cpu030}]
+report_timing -setup -max_paths 30 -from_clock [get_clocks {clk_cpu030}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk32_core}] -to_clock [get_clocks {clk_cpu030_n}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk32_core}] -to_clock [get_clocks {clk_cpu030}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_cpu030}] -to_clock [get_clocks {clk32_core}]
@@ -250,6 +254,9 @@ report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {c
 report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_sd80}] -to_clock [get_clocks {clk32_core}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk32_core}] -to_clock [get_clocks {clk_sd80}]
 report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_sd80}] -to_clock [get_clocks {clk32_core}]
+// DDR3 framebuffer clock (9 Dec 2026, margin plan fix 6a): report-only, no constraint change. falcon_ddr3_fb runs on
+// ddr3_rw_clk with ~3-4% margin and no other report_timing command prints its worst paths.
+report_timing -setup -max_paths 10 -max_common_paths 1 -from_clock [get_clocks {ddr3_rw_clk}] -to_clock [get_clocks {ddr3_rw_clk}]
 
 
 // ---------------------------------------------------------------------------

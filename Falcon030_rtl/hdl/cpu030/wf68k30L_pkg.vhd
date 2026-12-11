@@ -42,6 +42,7 @@
 --   2026-10-14 DIAG: DBG_EXC/DBG_ADR/DBG_A5 debug ports (unused ports are removed).
 --   2026-11-18 F164: LK_HALF on the I-cache, IC_LK_HALF on the bus interface (per-word I-cache valid bits).
 --   2026-11-18 F163: XNZVC_OUT port on the ALU (CCR forwarded to the early Bcc.B).
+--   2026-12-10 P139: AQ_WR/AQ_SEL/AQ_SUB/AQ_Q (control -> address registers), ADDQ/SUBQ #q,An under a write.
 --   2026-11-18 F161: DBCC_DNZ / DR_DEC ports (control, data registers) for the early taken DBcc.
 --   2026-11-24 F171: ADR_FAST_MV port (control out, address registers in).
 --   2026-11-24 F172: MOVEM_RA2 (control out) and RA_MORE2/RA_ILD/RA_IADR/RA_IFC (bus interface) ports.
@@ -129,6 +130,8 @@ component WF68K30L_DCACHE -- [DC] 68030 data cache (rewritten 2026-10-17)
         LK_FC     : in std_logic_vector(2 downto 0);
         LK_SZ     : in std_logic_vector(2 downto 0); -- Bytes: 1, 2 or 4.
         LK_HIT    : out std_logic;
+        LK_HIT0   : out std_logic; -- [P126]
+        LK_HIT1   : out std_logic; -- [P126]
         LK_DATA   : out std_logic_vector(31 downto 0);
         WR_GO     : in std_logic;
         WR_ADR    : in std_logic_vector(31 downto 0);
@@ -179,6 +182,9 @@ component WF68K30L_ADDRESS_REGISTERS
         ADR_MARK_USED       : in bit;
         ADR_FAST            : in bit;
         ADR_FAST_MV         : in bit; -- [F171]
+        ADR_FAST_MVF        : in bit; -- [F173]
+        MVF_SEL             : in std_logic_vector(2 downto 0); -- [F173]
+        MVF_BSY             : out bit; -- [F173]
         ADR_IN_USE          : out bit;
         ADR_MODE            : in std_logic_vector(2 downto 0);
         AMODE_SEL           : in std_logic_vector(2 downto 0);
@@ -207,6 +213,10 @@ component WF68K30L_ADDRESS_REGISTERS
         AR_DEC              : in bit;
         MV_SAVE             : in bit;
         MV_RESTORE          : in bit;
+        AQ_WR               : in bit := '0'; -- [P139]
+        AQ_SEL              : in std_logic_vector(2 downto 0) := "000";
+        AQ_SUB              : in bit := '0';
+        AQ_Q                : in std_logic_vector(2 downto 0) := "000";
         AR_INC              : in bit;
         AR_WR_1             : in bit;
         AR_WR_2             : in bit;
@@ -351,6 +361,8 @@ component WF68K30L_BUS_INTERFACE
         DC_LK_FC            : out std_logic_vector(2 downto 0);
         DC_LK_SZ            : out std_logic_vector(2 downto 0);
         DC_HIT              : in std_logic;
+        DC_HIT0             : in std_logic; -- [P126] E0 alone hits.
+        DC_HIT1             : in std_logic; -- [P126] The operand crosses into E1 and E1 alone hits.
         DC_HIT_DATA         : in std_logic_vector(31 downto 0);
         DC_WR_GO            : out std_logic; -- [DC] A write started (registered, the clock after).
         DC_WR_ADR           : out std_logic_vector(31 downto 0);
@@ -525,6 +537,9 @@ component WF68K30L_CONTROL
         F3_BYP              : out bit;
         ADR_FAST            : out bit;
         ADR_FAST_MV         : out bit; -- [F171]
+        ADR_FAST_MVF        : out bit; -- [F173]
+        MVF_SEL             : out std_logic_vector(2 downto 0); -- [F173]
+        MVF_BSY             : in bit; -- [F173]
         BKPT_CYCLE          : out bit;
         BKPT_INSERT         : out bit;
         LOOP_BSY            : in bit;
@@ -542,6 +557,10 @@ component WF68K30L_CONTROL
         CCR_IN              : in std_logic_vector(4 downto 0); -- [F160]
         DBCC_DNZ            : in bit; -- [F161]
         DR_DEC              : out bit; -- [F161]
+        AQ_WR               : out bit; -- [P139]
+        AQ_SEL              : out std_logic_vector(2 downto 0);
+        AQ_SUB              : out bit;
+        AQ_Q                : out std_logic_vector(2 downto 0);
         DBcc_COND           : in boolean;
         BRANCH_ATN          : in bit;
         RESET_STRB          : out bit;

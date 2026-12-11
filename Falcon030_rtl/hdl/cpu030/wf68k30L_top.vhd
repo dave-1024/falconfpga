@@ -302,6 +302,9 @@ signal WR_TAKE                  : bit;
 signal F3_BYP                   : bit;
 signal ADR_FAST                 : bit;
 signal ADR_FAST_MV              : bit; -- [F171]
+signal ADR_FAST_MVF             : bit; -- [F173]
+signal MVF_SEL                  : std_logic_vector(2 downto 0); -- [F173]
+signal MVF_BSY                  : bit; -- [F173]
 signal ALU_RESULT_MV            : std_logic_vector(31 downto 0);
 signal ALU_BSY                  : bit;
 signal ALU_COND                 : boolean;
@@ -382,6 +385,9 @@ signal DATA_BUFFER              : std_logic_vector(31 downto 0);
 signal DBcc_COND                : boolean;
 signal DBCC_DNZ                 : bit; -- [F161]
 signal DR_DEC                   : bit; -- [F161]
+signal AQ_WR                    : bit; -- [P139]
+signal AQ_SEL, AQ_Q             : std_logic_vector(2 downto 0); -- [P139]
+signal AQ_SUB                   : bit; -- [P139]
 signal DR_IN_1                  : std_logic_vector(31 downto 0);
 signal DR_IN_2                  : std_logic_vector(31 downto 0);
 signal DR_OUT_2                 : std_logic_vector(31 downto 0);
@@ -475,6 +481,8 @@ signal DC_LK_ADR                : std_logic_vector(31 downto 0);
 signal DC_LK_FC                 : std_logic_vector(2 downto 0);
 signal DC_LK_SZ                 : std_logic_vector(2 downto 0);
 signal DC_HIT                   : std_logic;
+signal DC_HIT0                  : std_logic; -- [P126]
+signal DC_HIT1                  : std_logic; -- [P126]
 signal DC_HIT_DATA              : std_logic_vector(31 downto 0);
 signal DC_WR_GO                 : std_logic;
 signal DC_WR_ADR                : std_logic_vector(31 downto 0);
@@ -1266,7 +1274,7 @@ begin
     -- This tiny logic provides signal transition on the negative
     -- clock edge.
     begin
-        wait until CLK_F = '1' and CLK_F' event; -- [F58] was the falling edge of CLK
+        wait until CLK = '0' and CLK' event; -- [F58] was the falling edge of CLK
         if (STATUSn_EXH and STATUSn_MAIN) = '1' then
             STATUSn <= '1';
         else
@@ -1394,6 +1402,8 @@ begin
             LK_FC     => DC_LK_FC,
             LK_SZ     => DC_LK_SZ,
             LK_HIT    => DC_HIT,
+            LK_HIT0   => DC_HIT0,
+            LK_HIT1   => DC_HIT1,
             LK_DATA   => DC_HIT_DATA,
             WR_GO     => DC_WR_GO_EFF,
             WR_ADR    => DC_WR_ADR,
@@ -1467,6 +1477,9 @@ begin
             ADR_MARK_USED           => ADR_MARK_USED,
             ADR_FAST                => ADR_FAST,
             ADR_FAST_MV             => ADR_FAST_MV, -- [F171]
+            ADR_FAST_MVF            => ADR_FAST_MVF, -- [F173]
+            MVF_SEL                 => MVF_SEL, -- [F173]
+            MVF_BSY                 => MVF_BSY, -- [F173]
             ADR_IN_USE              => ADR_IN_USE,
             ADR_MODE                => ADR_MODE,
             AMODE_SEL               => AMODE_SEL,
@@ -1488,6 +1501,10 @@ begin
             AR_DEC                  => AR_DEC,
             MV_SAVE                 => MV_SAVE,
             MV_RESTORE              => MV_RESTORE,
+            AQ_WR                   => AQ_WR, -- [P139]
+            AQ_SEL                  => AQ_SEL,
+            AQ_SUB                  => AQ_SUB,
+            AQ_Q                    => AQ_Q,
             AR_INC                  => AR_INC,
             AR_WR_1                 => AR_WR_1_REG,
             AR_WR_2                 => AR_WR_2,
@@ -1636,6 +1653,8 @@ begin
             DC_LK_FC            => DC_LK_FC,
             DC_LK_SZ            => DC_LK_SZ,
             DC_HIT              => DC_HIT,
+            DC_HIT0             => DC_HIT0,
+            DC_HIT1             => DC_HIT1,
             DC_HIT_DATA         => DC_HIT_DATA,
             DC_WR_GO            => DC_WR_GO,
             DC_WR_ADR           => DC_WR_ADR,
@@ -1815,6 +1834,9 @@ begin
             F3_BYP                  => F3_BYP,
             ADR_FAST                => ADR_FAST,
             ADR_FAST_MV             => ADR_FAST_MV, -- [F171]
+            ADR_FAST_MVF            => ADR_FAST_MVF, -- [F173]
+            MVF_SEL                 => MVF_SEL, -- [F173]
+            MVF_BSY                 => MVF_BSY, -- [F173]
             BKPT_CYCLE              => BKPT_CYCLE,
             BKPT_INSERT             => BKPT_INSERT,
             LOOP_BSY                => LOOP_BSY,
@@ -1831,6 +1853,10 @@ begin
             CCR_IN                  => CCR_FWD, -- [F163] forwarded
             DBCC_DNZ                => DBCC_DNZ, -- [F161]
             DR_DEC                  => DR_DEC, -- [F161]
+            AQ_WR                   => AQ_WR, -- [P139]
+            AQ_SEL                  => AQ_SEL,
+            AQ_SUB                  => AQ_SUB,
+            AQ_Q                    => AQ_Q,
             ALU_COND                => ALU_COND,
             DBcc_COND               => DBcc_COND,
             BRANCH_ATN              => BRANCH_ATN,

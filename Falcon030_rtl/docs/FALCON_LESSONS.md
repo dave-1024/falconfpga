@@ -984,3 +984,13 @@ commit that those sources do not state.
   and the HDMI side then doubled once; on a 15 kHz RGB monitor each line is shown on two monitor lines, and each monitor line is two
   HDMI rows. *Fix:* RGB monitor + VMODE bit 0 + height <= 120: 4 rows per native line in the DDR3 frame-buffer reader and the scanout's
   picture height. VGA, where VMODE bit 0 is the normal double scan, is unchanged.
+- **Diagnostics that stay built cost routing (margin-clean, 9 Dec 2026).** *Symptom:* every small change to the core moved the placement and some
+  path failed timing; the chip was about 80% full. *Cause (part of it):* a netlist audit found about 1,000 cells of leftover diagnostics that no
+  normal run uses: the SD write ring with its 32-bit counters (`sd_card DEBUG_LOG(1)`, 3 BSRAM, 362 flops on the 32 MHz clock, 109 loads on the
+  reset net), the `pll_wdog` "P..." status sender, the loader flag dots, and one net from the 68030's HALTED state to the board LED.
+  *Fix:* they are now switches that are off by default: `FALCON_SD_WRITE_DEBUG=1`, `FALCON_PLL_WDOG_MSG=1`, `FALCON_LOADER_FLAGS=1` (or
+  `FALCON_DEBUG_EXTRAS=1` for all) before `gw_sh Falcon030_rtl/build_falcon.tcl`, see [BUILD.md](../BUILD.md). With `DEBUG_LOG` off, SDC commands
+  9 to 11 return zero bytes (`sdwlog`/`sdstate`/`sdrw` print zeros). `pll_wdog` counters are 22 bits instead of 32. The LED goes through two
+  local flops. Sims: `sim/run_sdcard_dbg.sh` (DEBUG_LOG 0 against 1, cycle by cycle) and `sim/run_pll_wdog.sh` (narrowed against original).
+  *Lesson:* a file name does not say what module it holds: the audit's "dead" `atarist_keymap.v` defines the module `keymap`, which `hid.v`
+  instantiates. Check module names, not file names, before dropping a file from the build list.

@@ -11,7 +11,13 @@
 //     CR LF every ~0.5 s (115200 8N1), so a silent link can be told apart from a dead fabric.
 //   * status[7:0] = {retries main[3:0], 1'b0, lock ddr3, lock ae350, lock main} for the mailbox/OSD.
 // With all PLLs locking on the first try nothing changes: no I_RST pulse, U15 is the fabric's as before.
+//
+// margin-clean: the status-line sender (the "P..." UART, ~58 FF, ~90 LUT/ALU) is a diagnostic and is only built with
+// `define PLL_WDOG_MSG (off by default; tx then idles high, which is what the line did between messages anyway).
+// The lock-restart logic (I_RST pulses, retry count, status[7:0]) is always built and is unchanged; its counter is
+// now only as wide as T_WAIT needs (22 bits for 2.5 M instead of 32), with the same count-to-T_WAIT behaviour.
 // ===========================================================================
+`include "build_sel.vh"   // PLL_WDOG_MSG (optional, off by default) comes from here
 module pll_wdog #(
     parameter integer N       = 3,
     parameter [31:0]  T_WAIT  = 32'd2_500_000,   // 50 ms at 50 MHz
@@ -24,35 +30,42 @@ module pll_wdog #(
     output wire         tx,           // status UART, idle high
     output wire [7:0]   status
 );
+    // bits needed to hold 0..T_WAIT (cnt never exceeds T_WAIT: it restarts as soon as cnt >= T_WAIT); as pll_init.v
+    localparam integer CW = $clog2(T_WAIT + 1);
+    localparam [CW-1:0] TW = T_WAIT;
+
     reg [N-1:0] l_s0 = 0, l_s1 = 0;
     always @(posedge clk) begin l_s0 <= lock_a; l_s1 <= l_s0; end
 
     reg [3:0] retries [0:N-1];
     genvar g;
     generate for (g = 0; g < N; g = g + 1) begin : w
-        reg [31:0] cnt = 32'd0;
+        reg [CW-1:0] cnt = {CW{1'b0}};
         reg [4:0]  pulse = 5'd0;
         initial retries[g] = 4'd0;
         always @(posedge clk) begin
             if (pulse != 5'd0) begin
                 pulse <= pulse - 5'd1;
                 init_rst[g] <= (pulse != 5'd1);
-                cnt <= 32'd0;
+                cnt <= {CW{1'b0}};
             end else if (l_s1[g]) begin
-                cnt <= 32'd0; init_rst[g] <= 1'b0;
-            end else if (cnt >= T_WAIT) begin
+                cnt <= {CW{1'b0}}; init_rst[g] <= 1'b0;
+            end else if (cnt >= TW) begin
                 pulse <= 5'd17;
                 if (retries[g] != 4'hF) retries[g] <= retries[g] + 4'd1;
             end else
-                cnt <= cnt + 32'd1;
+                cnt <= cnt + 1'b1;
         end
     end endgenerate
 
     assign status = {retries[0], 1'b0, (N > 2) ? l_s1[2] : 1'b0, (N > 1) ? l_s1[1] : 1'b0, l_s1[0]};
 
+`ifdef PLL_WDOG_MSG
     // status line "P" hex 'a' 'd' 'm' CR LF while main (index 0) is not locked
     function [7:0] hexc(input [3:0] v); hexc = (v < 10) ? 8'h30 + v : 8'h37 + v; endfunction
-    reg [31:0] mt = 32'd0;
+    localparam integer MW = $clog2(T_MSG + 1);
+    localparam [MW-1:0] TM = T_MSG;
+    reg [MW-1:0] mt = {MW{1'b0}};
     reg [2:0]  ci = 3'd7;           // 7 = idle
     reg [8:0]  div = 9'd0;
     reg [3:0]  nbit = 4'd0;
@@ -80,9 +93,12 @@ module pll_wdog #(
             ci <= (ci == 3'd6) ? 3'd7 : ci + 3'd1;
         end else begin
             txr <= 1'b1;
-            if (l_s1[0]) mt <= 32'd0;
-            else if (mt >= T_MSG) begin mt <= 32'd0; ci <= 3'd0; end
-            else mt <= mt + 32'd1;
+            if (l_s1[0]) mt <= {MW{1'b0}};
+            else if (mt >= TM) begin mt <= {MW{1'b0}}; ci <= 3'd0; end
+            else mt <= mt + 1'b1;
         end
     end
+`else
+    assign tx = 1'b1;               // no status line: U15 idles high while por owns it
+`endif
 endmodule

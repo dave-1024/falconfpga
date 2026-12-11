@@ -588,6 +588,10 @@ always @(posedge clk) begin
 `endif
             end
 
+            // margin-clean: without DEBUG_LOG (the default build) commands 9..11 have no readout; answer zeros
+            // so the console's sdwlog / sdstate / sdrw print zeros ("0 events") instead of echoing the status byte.
+            if(!DEBUG_LOG && (command == 8'd9 || command == 8'd10 || command == 8'd11)) data_out <= 8'h00;
+
             // SDC CMD 7: LARGE FILE INSERTED, usually used for HDD images > 4GB
             if(command == 8'd7) begin
                // MCU reports that some large image has been inserted.

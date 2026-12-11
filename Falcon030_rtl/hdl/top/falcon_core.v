@@ -140,7 +140,10 @@ module falcon_core (
     wire lvl6 = mfp_irq;
     wire sel_dsp = 1'b0; wire dsp_done = 1'b0; wire [7:0] dsp_rdata = 8'hFF;
 `endif
-    always @(posedge clk_cpu) ipl_r <= lvl6 ? 3'b001 : vbl ? 3'b011 : hbl ? 3'b101 : 3'b111;
+    // P147: VBL request latched until the level-4 IACK (falcon_irq_latch), as on the Falcon/ST; was the 2-line vbl level.
+    wire vbl_pend;
+    falcon_irq_latch u_vbl_latch (.clk(clk_cpu), .reset(reset), .vbl(vbl), .fc(cpu_fc), .as_n(cpu_as_n), .a(cpu_a[19:1]), .pend(vbl_pend));
+    always @(posedge clk_cpu) ipl_r <= lvl6 ? 3'b001 : vbl_pend ? 3'b011 : hbl ? 3'b101 : 3'b111;
 
     assign dbg_reset_out = cpu_reset_out;
     // Sample on the falling edge of AS (address is valid). Program space is FC x10.
@@ -184,7 +187,16 @@ module falcon_core (
     wire [31:0] vlog2 = pwalk_d;                  // slot reused: previous FC=5 long read data
     wire [23:0] a24w = cpu_a[23:0];
     wire        wr_done = dsack_d && !(&cpu_dsack_n) && !cpu_rw;
-    wire        rd_done = dsack_d && !(&cpu_dsack_n) &&  cpu_rw;
+    wire        rd_done0 = dsack_d && !(&cpu_dsack_n) &&  cpu_rw;
+    // P133: the HUD takes read data one clock after the DSACK edge (with the address of that edge). An early DSACK (ST-RAM
+    // reads, TT5b, the DSP port) loads cpu_din one clock after DSACK; the old capture on the DSACK edge saw the previous word.
+    // The next cycle's AS cannot be seen before this clock (minimum cycle 3 clocks), so pend flags do not overlap.
+    reg         rd_done;
+    reg  [23:0] a24_q;
+    always @(posedge clk_cpu) begin
+        rd_done <= !reset && rd_done0;
+        a24_q   <= a24w;
+    end
     always @(posedge clk_cpu) begin
         dsack_d <= &cpu_dsack_n;
         if (reset) begin
@@ -264,16 +276,16 @@ module falcon_core (
             if (berr1_seen) walk_pend <= 1'b0;
             else if (walk_pend && rd_done) begin
                 walk_pend <= 1'b0;
-                if (!a24w[1]) begin
+                if (!a24_q[1]) begin
                     pwalk_a <= walk_a; pwalk_d <= walk_d;
-                    walk_a  <= a24w;
+                    walk_a  <= a24_q;
                     walk_d  <= {cpu_din[31:16], 16'h0000};
                 end else begin
-                    if (a24w[23:2] != walk_a[23:2]) begin
+                    if (a24_q[23:2] != walk_a[23:2]) begin
                         pwalk_a <= walk_a; pwalk_d <= walk_d;
                         walk_d[31:16] <= 16'h0000;
                     end
-                    walk_a <= {a24w[23:2], 2'b00};
+                    walk_a <= {a24_q[23:2], 2'b00};
                     walk_d[15:0] <= cpu_din[31:16];
                 end
             end

@@ -130,6 +130,22 @@ uses **3** (16.65 MHz). A design that routes with one setting may fail with anot
 DSP area did not route at all. (Note, 8 December 2026: the placement box in `hdl/dsp/dsp_region.cst` on main overlaps the 68030's area and is silently dropped by the tools; David approved a fix on 8 December and the placement is being corrected on a local branch (in progress, not yet on main), so this page describes main as it is.) What was tried for the USB host is in
 [docs/USB_HOST.md](docs/USB_HOST.md), "Timing"; the DSP build is in [docs/DSP.md](docs/DSP.md).
 
+### Debug switches that are off by default
+
+Three diagnostic parts are **not** built any more (9 Dec 2026, branch `margin-clean`). They have no effect on how the Falcon runs;
+leaving them out only frees routing and clock/reset load. To build one back in, set the environment variable to `1` before
+`gw_sh` (the script writes the matching `` `define `` into `hdl/tang/console138k/build_sel.vh`):
+
+| Variable | Define | What comes back |
+|---|---|---|
+| `FALCON_SD_WRITE_DEBUG=1` | `SD_WRITE_DEBUG` | `sd_card` write ring and counters (`DEBUG_LOG`): the helper console's `sdwlog`, `sdstate` and `sdrw` show real data. Without it, SDC commands 9 to 11 answer zero bytes, so those three commands print zeros and nothing hangs. The write-failure flag and the retry logic are always built. |
+| `FALCON_PLL_WDOG_MSG=1` | `PLL_WDOG_MSG` | `pll_wdog.v` sends its `P<retries><lock bits>` status line on U15 while the main PLL is unlocked. The PLL restart logic itself is always built. |
+| `FALCON_LOADER_FLAGS=1` | `LOADER_FLAGS` | The 12 coloured loader status dots on the boot tray (and the same flags in the helper's port-status bytes). The tray, the sector bits and the progress bar are always built. |
+| `FALCON_DEBUG_EXTRAS=1` | all three | |
+
+The board LED that shows the 68030 HALTED state now goes through two small flops on `clk_cpu030` (about 120 ns late) instead of
+straight out of the CPU.
+
 ---
 
 ## 4. Build the helper (optional)

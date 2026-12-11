@@ -109,6 +109,19 @@
 --   2026-11-18 F162: Q_MISS (stream restart) also in the clock of a dismissed opcode ready (F162_DQ), so the
 --     refill after a flush with a queue read in flight starts one or two clocks earlier.
 --   2026-11-18 F164: IC_LK_HALF = F_ADR(1) to the I-cache (per-word valid bits, a 4n+2 stream start hits).
+--   2026-12-09 P126: data cache per-entry hit/miss (MC68030UM 6.1.2). (1) A read that crosses a long word
+--     boundary whose first entry E0 hits and second E1 misses (DC_RPART: started in START_CYCLE, DC_RPART_S,
+--     or chained behind a prefetch on the S5 edge, DC_RPART_C) takes E0's bytes from the cache (DC_MM/DC_MD,
+--     merged into DBUFFER and the DIB) and starts its bus portions at E1 (ADR_OFFSET and SIZE_N preset).
+--     (2) Fill cycles skip the words of an entry that was valid at lookup (FB_KV0/FB_KV1 in DC_MISS and
+--     the F157w ADR_OUT_Q fill-address prediction); such an entry is no longer read again.
+--   2026-12-10 P138 F138_DC_GO: a cachable operand read whose registered lookup (DC_PV, DC_PH, DC_PH0) is a full
+--     miss starts from IDLE without START_CYCLE (PW_GO / F170_RD_GO with the data cache on). MC68030UM 6.1 / 7 (ECS):
+--     the external cycle runs in parallel with the cache lookup, so a miss costs no clock over an uncached read.
+--     Here the lookup of a read requested in the last clock of the cycle before is already registered in IDLE, so
+--     no bus cycle is ever started for a hit (hits and partial hits keep START_CYCLE: DC_RHIT / DC_RPART_S); no
+--     speculative AS. Tracking and the partial-hit mask are set up as for a chained read (ADR_NXT). Not with a fill
+--     in progress (FILL_PEND, DC_DECIDE, DC_FL_GO_I: BLI-11e) or a burst hold.
 --   2026-11-23 F170: F170_WR_GO: PW_GO (IDLE -> S0, no START_CYCLE) for an operand write after any cycle, not only
 --     after a posted write (MOVE <mem>,<mem> and read-modify-write: the write after the operand read). F170_RD_GO off.
 --     F170_RW_GO: posted write S5 chains into the next instruction's operand read (RW_GO, control F170_RW_Q).
@@ -233,6 +246,8 @@ entity WF68K30L_BUS_INTERFACE is
         DC_LK_FC            : out std_logic_vector(2 downto 0);
         DC_LK_SZ            : out std_logic_vector(2 downto 0);
         DC_HIT              : in std_logic;
+        DC_HIT0             : in std_logic; -- [P126] E0 alone hits.
+        DC_HIT1             : in std_logic; -- [P126] The operand crosses into E1 and E1 alone hits.
         DC_HIT_DATA         : in std_logic_vector(31 downto 0);
         DC_WR_GO            : out std_logic; -- [DC] A write started (registered, the clock after).
         DC_WR_ADR           : out std_logic_vector(31 downto 0);
@@ -339,6 +354,17 @@ constant F162_DQ            : boolean := true; -- [F162] restart (Q_MISS) in the
 constant F157_PHASE_A       : boolean := false; -- [F157a] Q_NMATCH refill after issue. Set false with the decoder switch.
 constant F172_RA_IGO        : boolean := true;  -- [F172] MOVEM read-ahead started from IDLE on hand-over (RA_IGO).
 constant F172_SP            : boolean := true;  -- [F172_SP] post synchronous (STERM) writes like DSACK writes (WP_GO in the STERM clock).
+constant F142_EP            : boolean := true;  -- [P142] early post: aligned long ST-RAM write acknowledged at S3 of its first word portion.
+signal EP_ELIG              : bit; -- [P142] the running portion is the first word of an aligned long write that may be posted early.
+signal EP_GO                : bit; -- [P142] post it on this S3 edge.
+signal EP_PEND              : bit := '0'; -- [P142] an early-posted write still has its second portion on the bus.
+-- synthesis translate_off
+signal EP_N                 : natural := 0; -- [P142] sim: early posts so far.
+-- synthesis translate_on
+constant F138_DC_GO         : boolean := true;  -- [P138] full-miss cachable read from IDLE without START_CYCLE.
+signal DC_GO                : bit; -- [P138] the registered lookup of the waiting read is a full miss.
+signal DC_GV                : bit := '0'; -- [P138] lookup valid for a read requested in the acknowledge clock of a write.
+signal PW_DC                : bit; -- [P138] PW_GO starts a cachable read (tracked as a chained read).
 constant F170_WR_GO         : boolean := true;  -- [F170] operand write from IDLE starts without START_CYCLE (PW_GO), any previous cycle.
 constant F170_RD_GO         : boolean := false; -- [F170] the same for an operand read (data cache off). Off: evaluation only.
 constant F170_RW_GO         : boolean := true;  -- [F170] posted write S5 rolls into a waiting operand read (RW_GO).
@@ -356,6 +382,8 @@ signal SIZE_N               : std_logic_vector(2 downto 0) := "000";
 signal SIZE_DEC             : std_logic_vector(2 downto 0); -- [PH2-WP] SIZE_N after this portion.
 signal WP_NEG               : bit := '0'; -- [T9] CLK_F part of WP_GO.
 signal WP_GO                : bit; -- [PH2-WP] Post the write on this S3 edge.
+signal EP_NEG               : bit := '0'; -- [P142] WP_NEG for a 16-bit DSACK (CLK_F flip flop) for EP_GO.
+signal WP_NEGE              : bit := '0'; -- [P142] WP_NEG and not EP_PEND (CLK_F flip flop) for WR_EARLY.
 signal WPG_F                : bit := '0'; -- [M1e] CLK_F flip flop: WP_GO's CLK_F and CLK-registered terms, see WR_EARLY_L.
 signal WP_DONE              : bit := '0'; -- [PH2-WP] The running write was posted.
 signal DOB_HOLD             : bit := '0'; -- [PH2-WP] Keep the faulted write's data for the frame.
@@ -476,6 +504,18 @@ signal DC_PH                : std_logic := '0'; -- [DC] Registered lookup of the
 signal DC_PD                : std_logic_vector(31 downto 0) := (others => '0'); -- its operand,
 signal DC_PV                : std_logic := '0'; -- a read request was pending (no DATA_RDY).
 signal DC_CHIT              : bit; -- [DC] S5 of a prefetch: the waiting read hits instead of chaining.
+signal DC_PH0               : std_logic := '0'; -- [P126] Registered lookup, E0 alone hits (same cancels as DC_PH).
+signal DC_PH1               : std_logic := '0'; -- [P126] Registered lookup, the request crosses into E1 and E1 alone hits.
+signal DC_RPART             : bit; -- [P126] A crossing read with E0 hit, E1 miss starts: E1's portions only.
+signal DC_RPART_S           : bit; -- [P126] ... in START_CYCLE (same conditions as DC_RHIT),
+signal DC_RPART_C           : bit; -- [P126] ... chained behind a prefetch on its S5 edge (same conditions as DC_CHIT).
+signal DC_PA                : std_logic_vector(1 downto 0) := "00"; -- [P126] A1:0 of the registered lookup (DC_PH0).
+signal DC_PN0               : std_logic_vector(2 downto 0); -- [P126] Operand bytes in E0 (4 - A1:0), the start offset.
+signal DC_PREM              : std_logic_vector(2 downto 0); -- [P126] Operand bytes in E1, the start SIZE.
+signal DC_MM                : std_logic_vector(3 downto 0) := "0000"; -- [P126] DBUFFER bytes taken from the cache (bit 3 = 31:24).
+signal DC_MD                : std_logic_vector(31 downto 0) := (others => '0'); -- [P126] Their data (the lookup's operand).
+signal DC_MRG               : std_logic_vector(31 downto 0); -- [P126] DATA_INMUX with the cached E0 bytes merged in.
+signal FB_KV0, FB_KV1       : std_logic := '0'; -- [P126] E0 / E1 of the tracked read was valid at lookup: no fill.
 signal OP_CHAIN_RAW         : bit; -- [DC] The chain decision before the hit.
 attribute syn_preserve : integer;
 attribute syn_preserve of CIIN_LAT : signal is 1;
@@ -507,7 +547,7 @@ signal BST_PIN              : std_logic; -- [TT8] Burst cycle still on the bus: 
 signal BST_SIZ              : std_logic_vector(1 downto 0) := "00"; -- [TT8] SIZE of the burst cycle.
 begin
 
-    P_SYNC_N: process(CLK_F)
+    P_SYNC_N: process(CLK) -- [P141i] falling edge of CLK (DFFN on the clk_cpu030 tree; was CLK_F = clk_cpu030_n)
     variable WPN_V, RTY_V : bit; -- [M1e] next WP_NEG / RETRY (for WPG_F).
     -- [F58] The negative-edge half of P_SYNC, clocked by CLK_F (rising edge = falling edge
     -- of CLK). BUS_FLT_VAR is now the signal BUS_FLT_N (written here, read in P_SYNC).
@@ -520,7 +560,7 @@ begin
     -- Remark: launching BUS_FLT on the positive clock edge significantly enhances the 
     -- system performance concerning the maximum clock frequency.
     begin
-        if CLK_F = '1' and CLK_F' event then
+        if CLK = '0' and CLK' event then
             DSACK_In <= DSACKn;
             HALT_In <= To_Bit(HALTn);
             BUS_FLT_N <= not BERRn;
@@ -552,6 +592,8 @@ begin
                 WPN_V := '0';
             end if;
             WP_NEG <= WPN_V;
+            if DSACKn = "01" then EP_NEG <= WPN_V; else EP_NEG <= '0'; end if; -- [P142] DSACK_In = "01" folded in.
+            WP_NEGE <= WPN_V and not EP_PEND; -- [P142] EP_PEND is a CLK flip flop: the value it has at the next CLK edge.
             --
             RTY_V := RETRY;
             if BERRn = '0' and HALTn = '0' and BUS_CTRL_STATE = DATA_C1C4 and SIZE_N /= "000" then
@@ -564,7 +606,7 @@ begin
             -- BUS_CTRL_STATE, SLICE_CNT_P, BUS_FLT, RESET_OUT_I: CLK flip flops, constant until the next CLK edge),
             -- with their values for the coming low phase. See WR_EARLY_L.
             if WPN_V = '1' and RTY_V = '0' and WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
-               BUS_FLT = '0' and RESET_OUT_I = '0' then
+               BUS_FLT = '0' and RESET_OUT_I = '0' and EP_PEND = '0' then -- [P142] EP_PEND: CLK flip flop, constant in the low phase.
                 WPG_F <= '1';
             else
                 WPG_F <= '0';
@@ -692,7 +734,7 @@ begin
         if BUSY_EXH = '0' and DOB_HOLD = '0' then
             OUTBUFFER <= WP_BUFFER; -- Used for exception stack frame type A and B.
             if RA_DIB_HOLD = '0' then -- [F2] A faulted read-ahead keeps its data (DIB) while prefetches run.
-                INBUFFER <= DATA_INMUX; -- Used for exception stack frame type B.
+                INBUFFER <= DC_MRG; -- Used for exception stack frame type B. [P126] DATA_INMUX with the cached E0 bytes of a partial hit.
             end if;
         end if;
         -- [F2] A read-ahead that bus-errors runs before the control unit asked for that register, so the
@@ -822,6 +864,8 @@ begin
             SIZE_N <= "000";
         elsif PF_CHAIN_GO = '1' or DP_CHAIN_GO = '1' then
             SIZE_N <= "100"; -- [F65] [PH2] Next prefetch long, loaded on the S5 edge.
+        elsif DC_RPART_C = '1' then
+            SIZE_N <= DC_PREM; -- [P126] Chained partial hit: only the bytes in E1 go to the bus.
         elsif OP_CHAIN_GO = '1' or RA_GO = '1' or RA_IGO = '1' then -- [F172] RA_IGO [PH2] Operand size of the waiting request. [F2] Same size.
             case OP_SIZE is
                 when LONG => SIZE_N <= "100";
@@ -831,6 +875,8 @@ begin
         elsif BUS_CTRL_STATE /= DATA_C1C4 and NEXT_BUS_CTRL_STATE = DATA_C1C4 then
             if FILL_START = '1' then
                 SIZE_N <= "010"; -- [DC] Fill cycle: one word.
+            elsif DC_RPART_S = '1' then
+                SIZE_N <= DC_PREM; -- [P126] Only the bytes in E1 go to the bus.
             elsif RD_REQ = '1' or WR_REQ = '1' then
                 case OP_SIZE is
                     when LONG => SIZE_N <= "100";
@@ -987,6 +1033,8 @@ begin
             ADR_OFFSET <= (others => '0');
         elsif RETRY = '1' then
             null; -- Do not update if there is a retry cycle.
+        elsif DC_RPART = '1' then
+            ADR_OFFSET <= "000" & DC_PN0; -- [P126] E0 comes from the cache: the first portion is at E1 (START_CYCLE or chain edge).
         elsif CHAIN_GO = '1' then
             ADR_OFFSET <= (others => '0'); -- [F65] [PH2] New cycle starts at its base address.
         elsif BUS_CTRL_STATE /= IDLE and NEXT_BUS_CTRL_STATE = IDLE then
@@ -1048,6 +1096,8 @@ begin
             OFF_N := (others => '0');
         elsif RETRY = '1' then
             OFF_N := ADR_OFFSET;
+        elsif DC_RPART = '1' then
+            OFF_N := "000" & DC_PN0; -- [P126] As P_ADR_OFFS.
         elsif CHAIN_GO = '1' then
             OFF_N := (others => '0');
         elsif BUS_CTRL_STATE /= IDLE and NEXT_BUS_CTRL_STATE = IDLE then
@@ -1148,9 +1198,9 @@ begin
                     end if;
                 end if;
             end if;
-            M3 := not OK0(1) and not AB0;
-            M2 := not OK0(0) and not AB0;
-            M1 := DC_OX and not OK1(1) and not AB1;
+            M3 := not OK0(1) and not AB0 and not FB_KV0; -- [P126] as DC_MISS
+            M2 := not OK0(0) and not AB0 and not FB_KV0;
+            M1 := DC_OX and not OK1(1) and not AB1 and not FB_KV1;
             if M3 = '1' then
                 ADR_OUT_Q <= DC_OA(31 downto 2) & "00";
             elsif M2 = '1' then
@@ -1395,19 +1445,24 @@ begin
                       and RMC = '0' and BUSY_EXH = '0'
                       and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
                       and RETRY = '0' and BUS_FLT = '0' and RESET_CPU_I = '0' else '0';
-    WR_EARLY <= WP_GO;
+    -- [P142] The second portion of an early-posted write is not the waiting MOVEM write. WP_GO with WP_NEGE for WP_NEG
+    -- (EP_PEND folded into the CLK_F flip flop) so the S3 path keeps WP_GO's logic depth.
+    WR_EARLY <= '1' when WP_NEGE = '1' and WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
+                         BUS_FLT = '0' and RETRY = '0' and
+                         RMC = '0' and RESET_CPU_I = '0' and RESET_OUT_I = '0' and SIZE_DEC = "000" else '0';
     -- [M1e] WR_EARLY for the T10b low-phase latch in the control unit (ALU_BSY_M_F): while CLK is low, WPG_F equals
     -- WP_GO's CLK_F and CLK-registered terms (all set on the falling edge or constant since the rising edge), so
     -- WR_EARLY_L = WP_GO during the whole low phase, the only time the latch is open; the latch therefore holds the
     -- same value as before. RMC, RESET_CPU_I and SIZE_DEC stay live. This takes RETRY/WP_NEG -> WP_GO (3 LUT levels)
     -- out of the time-borrowing path CLK_F -> ALU_BSY_M -> latch -> NEXT_FETCH_STATE -> ADR_EFF_I that set the
     -- M1c/M1d Fmax (15.942 MHz = 2 x 31.36 ns half cycle). Same function, same clocks.
-    WR_EARLY_L <= '1' when WPG_F = '1' and RMC = '0' and RESET_CPU_I = '0' and SIZE_DEC = "000" else '0';
+    WR_EARLY_L <= '1' when WPG_F = '1' and RMC = '0' and RESET_CPU_I = '0' and SIZE_DEC = "000" else '0'; -- [P142] EP_PEND is folded into WPG_F (P_SYNC_N), off the WPG_F -> ADR_EFF_I path.
     -- synthesis translate_off
     P_M1E_CHK: process
     begin
         wait until CLK = '1' and CLK' event; -- End of the low phase (latch closing): values before this edge.
-        assert WR_EARLY_L = WP_GO report "M1e: WR_EARLY_L differs from WP_GO in the low phase" severity failure;
+        assert WR_EARLY_L = (WP_GO and not EP_PEND) report "M1e: WR_EARLY_L differs from WP_GO in the low phase" severity failure;
+        assert WR_EARLY = (WP_GO and not EP_PEND) report "P142: WR_EARLY differs from WP_GO and not EP_PEND" severity failure;
     end process P_M1E_CHK;
     -- synthesis translate_on
 
@@ -1424,10 +1479,14 @@ begin
     -- flush, data cache write strobe, ADR_LAT/FC_LAT from ADR_NXT/FC_NXT loaded on the same IDLE edge as before), so
     -- the address and data on the S0 edge are those the START_CYCLE path latched one clock later from the same request.
     -- F170_RD_GO: the same for an operand read in IDLE (data cache off).
+    -- [P138] Registered inputs only (DC_PV/DC_PH/DC_PH0 are the P_DCP flops, FILL/BST flags are flops).
+    DC_GO <= '1' when F138_DC_GO and DC_GV = '1' and DC_PH = '0' and DC_PH0 = '0' and
+                      DC_FL_GO_I = '0' and BST_HOLD = '0' else '0'; -- FILL_REQ = 0 follows from the PW_GO guards.
+    PW_DC <= '1' when PW_GO = '1' and OP_RD = '1' and DC_ON = '1' else '0';
     PW_GO <= '1' when BUS_CTRL_STATE = IDLE and
-                      ((WP_LAST = '1' and ((OP_RD = '0' and OP_WR = '1') or (OP_RD = '1' and DC_ON = '0'))) or -- [DC]
+                      ((WP_LAST = '1' and ((OP_RD = '0' and OP_WR = '1') or (OP_RD = '1' and (DC_ON = '0' or DC_GO = '1')))) or -- [DC] [P138]
                        (F170_WR_GO and OP_RD = '0' and OP_WR = '1') or -- [F170]
-                       (F170_RD_GO and OP_RD = '1' and DC_ON = '0')) -- [F170]
+                       (F170_RD_GO and OP_RD = '1' and (DC_ON = '0' or DC_GO = '1'))) -- [F170] [P138]
                       and RA_HELD = '0' -- [F2]
                       and FILL_PEND = '0' and DC_DECIDE = '0' -- [DC] BLI-11e: no operand cycle from IDLE ahead of pending D-cache fills
                       and RMC = '0' and (BUSY_EXH = '0' or EXH_STK = '1') and SIZE_N = "000" -- [XT2]
@@ -1532,6 +1591,29 @@ begin
     DC_RHIT <= '1' when BUS_CTRL_STATE = START_CYCLE and RD_REQ_IN = '1' and DC_PH = '1' and DC_PV = '1' and RMC = '0' and RA_HELD = '0' and -- [F2]
                         READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0' and
                         FILL_REQ = '0' and RESET_CPU_I = '0' else '0';
+    -- [P126] MC68030UM 6.1.2: "Misaligned data transfers may span two data cache entries. In this case, the
+    -- processor checks for a hit one entry at a time ... a portion of the access results in a hit and a portion
+    -- results in a miss. The hit and miss are treated independently." A crossing read whose E0 hits and E1
+    -- misses (DC_PH = 0, DC_PH0 = 1) takes E0's bytes from the lookup (DC_MD, the same registered lookup
+    -- DC_RHIT delivers) and runs only E1's portions: SIZE_N = bytes in E1, ADR_OFFSET = bytes in E0. Same
+    -- start conditions as DC_RHIT. The E1 entry is then filled as before; E0 is not read or filled again.
+    -- (E0 miss with E1 hit still runs every portion: E1 is not refilled, see FB_KV1.)
+    -- Both entries are looked up with the same registered lookup as DC_PH (DC_PH0: E0 alone; DC_PH0 = 1 with
+    -- DC_PH = 0 means the operand crosses into E1 and E1 misses, so no size or alignment term is needed:
+    -- P_P126_CHK checks it). The read can start in START_CYCLE (DC_RPART_S, as DC_RHIT) or be chained behind a
+    -- prefetch on its S5 edge (DC_RPART_C, as DC_CHIT; ADR_LAT is loaded from ADR_NXT on that edge).
+    -- Not covered, as before this change none of them is looked up: PW_GO / RW_GO reads (data cache off only)
+    -- and the MOVEM read-aheads RA_GO / RA_IGO (DC_ON = 0, behind a cache-inhibited read, or RA_GO behind an
+    -- aligned long). They read every portion from the bus, as a cache miss, and do not fill.
+    DC_RPART_S <= '1' when BUS_CTRL_STATE = START_CYCLE and RD_REQ_IN = '1' and DC_PH = '0' and DC_PH0 = '1' and DC_PV = '1' and
+                           RMC = '0' and RA_HELD = '0' and
+                           READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0' and
+                           FILL_REQ = '0' and RESET_CPU_I = '0' else '0';
+    DC_RPART_C <= '1' when OP_CHAIN_RAW = '1' and CH_WR = '0' and DC_PH = '0' and DC_PH0 = '1' and DC_PV = '1' and
+                           DATA_RDY_I = '0' else '0';
+    DC_RPART <= DC_RPART_S or DC_RPART_C;
+    DC_PN0 <= "100" - ('0' & DC_PA); -- Bytes in E0 (a word at A1:0 = 3: one).
+    DC_PREM <= ('0' & DC_PA) when OP_SIZE = LONG else "001"; -- Bytes in E1.
     FILL_START <= '1' when BUS_CTRL_STATE = START_CYCLE and FILL_REQ = '1' and READ_ACCESS = '0' and
                            WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0' else '0';
     RD_REQ <= RD_REQ_IN and not DC_RHIT and not FILL_START and not RA_HELD; -- [F2] a held read-ahead is handed over instead
@@ -1545,8 +1627,31 @@ begin
     begin
         wait until CLK = '1' and CLK' event;
         DC_PH <= DC_HIT and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [TT6] a burst long written in this clock
+        DC_PH0 <= DC_HIT0 and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [P126]
+        DC_PH1 <= DC_HIT1 and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [P126]
+        DC_PA <= ADR_NXT(1 downto 0); -- [P126] The looked-up address' A1:0 (DC_LK_ADR).
+        -- [P126] Cached E0 bytes of a partial hit, kept until the operand's DBUFFER load. Cleared at every other
+        -- new cycle start (a resumed split cycle, START_CYCLE with READ_ACCESS set, keeps them).
+        if DC_RPART = '1' then
+            DC_MD <= DC_PD;
+            if OP_SIZE = WORD then
+                DC_MM <= "0010"; -- Word at A1:0 = 3: its first byte (15:8).
+            else
+                case DC_PA is
+                    when "01" => DC_MM <= "1110";
+                    when "10" => DC_MM <= "1100";
+                    when others => DC_MM <= "1000";
+                end case;
+            end if;
+        elsif RESET_CPU_I = '1' or CHAIN_GO = '1' or RA_IGO = '1' or PW_DC = '1' or -- [P138]
+              (BUS_CTRL_STATE = START_CYCLE and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0') then
+            DC_MM <= "0000";
+        end if;
         DC_PD <= DC_HIT_DATA;
         DC_PV <= To_StdULogic(OP_RD and not DATA_RDY_I);
+        -- [P138] As DC_PV, but a write's DATA_RDY (the posted write's acknowledge, WRITE_ACCESS) does not end the
+        -- waiting read: the read requested in that clock was looked up there (ADR_NXT is its address, P138 check).
+        DC_GV <= OP_RD and (not DATA_RDY_I or WRITE_ACCESS);
     end process P_DCP;
     -- A read waiting for the end of a prefetch: a hit is delivered on the S5 edge instead of the chained cycle.
     DC_CHIT <= '1' when OP_CHAIN_RAW = '1' and CH_WR = '0' and DC_PH = '1' and DC_PV = '1' and DATA_RDY_I = '0' else '0';
@@ -1590,7 +1695,7 @@ begin
     -- clock after the last cycle (DC_FL_GO). With CIIN asserted (every ST cycle) no fill cycle runs.
     P_DC_CAP: process
     begin
-        wait until CLK_F = '1' and CLK_F' event;
+        wait until CLK = '0' and CLK' event;
         if ((T_SLICE = S2 or T_SLICE = S3) and STERMn = '0') or T_SLICE = S4 then
             DC_PORT <= DATA_PORT_IN; -- Same sample as IN_MUX.
         end if;
@@ -1599,10 +1704,12 @@ begin
     DC_OX <= '1' when (DC_OSZ = "100" and DC_OA(1 downto 0) /= "00") or (DC_OSZ = "010" and DC_OA(1 downto 0) = "11") else '0';
     DC_NEED <= '1' when DC_FILL_EN = '1' and FB_CA = '1' and FB_BE0 = '0' and FB_BE1 = '0' and DC_ORMC = '0' and
                         DC_OFC /= "111" else '0';
-    DC_MISS(3) <= not FB_OK0(1) and not FB_AB0;
-    DC_MISS(2) <= not FB_OK0(0) and not FB_AB0;
-    DC_MISS(1) <= DC_OX and not FB_OK1(1) and not FB_AB1;
-    DC_MISS(0) <= DC_OX and not FB_OK1(0) and not FB_AB1;
+    -- [P126] An entry that was valid at lookup (FB_KV0/1) is not filled again (UM 6.1.2: only the entry that
+    -- missed goes to the bus). Its words that the operand did read still update it (DC_FL_OK, unchanged).
+    DC_MISS(3) <= not FB_OK0(1) and not FB_AB0 and not FB_KV0;
+    DC_MISS(2) <= not FB_OK0(0) and not FB_AB0 and not FB_KV0;
+    DC_MISS(1) <= DC_OX and not FB_OK1(1) and not FB_AB1 and not FB_KV1;
+    DC_MISS(0) <= DC_OX and not FB_OK1(0) and not FB_AB1 and not FB_KV1;
     FILL_REQ <= '1' when (FILL_PEND = '1' or (DC_DECIDE = '1' and DC_NEED = '1')) and DC_MISS /= "0000" and
                          RESET_CPU_I = '0' else '0';
     FILL_WADR <= DC_OA(31 downto 2) & '0' when DC_MISS(3) = '1' else
@@ -1629,6 +1736,41 @@ begin
     DC_FL_BE0 <= FB_BE0 and not BST_DW;
     DC_FL_BE1 <= FB_BE1 and not BST_DW;
     -- synthesis translate_off
+    -- [P126] The registered lookup that DC_PH0/DC_PH1/DC_PA/DC_PD come from belongs to the read that uses it:
+    -- same address, function code and size (START_CYCLE: ADR_LAT/FC_LAT; chained: ADR_NXT/FC_NXT), and a partial
+    -- hit is a crossing operand. No other chain fires with DC_RPART_C.
+    P_P126_CHK: process
+        variable LA : std_logic_vector(31 downto 0);
+        variable LF : std_logic_vector(2 downto 0);
+        variable LS : OP_SIZETYPE;
+    begin
+        wait until CLK = '1' and CLK' event;
+        if PW_DC = '1' then -- [P138] the full-miss lookup that started this read belongs to it.
+            assert LA = ADR_NXT and LF = FC_NXT and LS = OP_SIZE report "P138: PW_DC read differs from its lookup" severity failure;
+            assert DC_PH = '0' and DC_PH0 = '0' and DC_GV = '1' report "P138: PW_DC without a full-miss lookup" severity failure;
+            assert FILL_PEND = '0' and DC_DECIDE = '0' and DC_FL_GO_I = '0' and BST_HOLD = '0' and NEXT_BUS_CTRL_STATE = DATA_C1C4
+                report "P138: PW_DC with a fill pending or not starting" severity failure;
+        end if;
+        if DC_RPART = '1' or ((DC_PH0 = '1' or DC_PH1 = '1') and DC_PV = '1' and
+           ((BUS_CTRL_STATE = START_CYCLE and NEXT_BUS_CTRL_STATE = DATA_C1C4 and RD_REQ = '1' and FILL_START = '0' and
+             READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0') or
+            (OP_CHAIN_GO = '1' and CH_WR = '0' and DATA_RDY_I = '0'))) then
+            if OP_CHAIN_GO = '1' then
+                assert LA = ADR_NXT and LF = FC_NXT and LS = OP_SIZE report "P126: chained read differs from its lookup" severity failure;
+            else
+                assert LA = ADR_LAT and LF = FC_LAT and LS = OP_SIZE report "P126: read differs from its lookup" severity failure;
+            end if;
+        end if;
+        if DC_RPART = '1' then
+            assert (OP_SIZE = LONG and DC_PA /= "00") or (OP_SIZE = WORD and DC_PA = "11")
+                report "P126: partial hit of an operand that does not cross" severity failure;
+            assert DC_PA = LA(1 downto 0) report "P126: DC_PA" severity failure;
+            assert not (DC_RPART_C = '1' and (PF_CHAIN_GO = '1' or DP_CHAIN_GO = '1' or RA_GO = '1' or OP_CHAIN_GO = '0'))
+                report "P126: chained partial hit with another chain" severity failure;
+            assert DC_RPART_S = '0' or DC_RPART_C = '0' report "P126: both partial starts" severity failure;
+        end if;
+        LA := ADR_NXT; LF := FC_NXT; LS := OP_SIZE;
+    end process P_P126_CHK;
     P_TT6_CHK: process
     begin
         wait until CLK = '1' and CLK' event;
@@ -1718,9 +1860,9 @@ begin
         end if;
         if (BUS_CTRL_STATE = START_CYCLE and NEXT_BUS_CTRL_STATE = DATA_C1C4 and RD_REQ = '1' and FILL_START = '0' and
             READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0') or
-           (OP_CHAIN_GO = '1' and CH_WR = '0') then
+           (OP_CHAIN_GO = '1' and CH_WR = '0') or PW_DC = '1' then -- [P138] PW_DC
             DC_TRK <= '1'; -- A new read.
-            if OP_CHAIN_GO = '1' then
+            if OP_CHAIN_GO = '1' or PW_DC = '1' then -- [P138] the address latch loads ADR_NXT on this edge
                 DC_OA <= ADR_NXT; DC_OFC <= FC_NXT; DC_OA1 <= ADR_NXT(31 downto 2) + '1';
             else
                 DC_OA <= ADR_LAT; DC_OFC <= FC_LAT; DC_OA1 <= ADR_LAT(31 downto 2) + '1';
@@ -1733,6 +1875,13 @@ begin
             DC_ORMC <= RMC;
             FB_OK0 <= "00"; FB_OK1 <= "00"; FB_BE0 <= '0'; FB_BE1 <= '0'; FB_AB0 <= '0'; FB_AB1 <= '0';
             FB_CA <= '1'; FB_PF <= '0';
+            -- [P126] Entries valid at the lookup of this request (a chained read: the DC_CHIT / DC_RPART_C conditions).
+            if OP_CHAIN_GO = '1' and DATA_RDY_I = '1' then
+                FB_KV0 <= '0'; FB_KV1 <= '0';
+            else
+                FB_KV0 <= DC_PH0 and DC_PV;
+                FB_KV1 <= DC_PH1 and DC_PV;
+            end if;
         elsif BUS_CTRL_STATE = DATA_C1C4 and ((READ_ACCESS = '1' and DC_TRK = '1') or FILL_ACC = '1') then
             E1 := ADR_OUT_I(31 downto 2) /= DC_OA(31 downto 2);
             if BUS_FLT = '1' then
@@ -1965,10 +2114,16 @@ begin
         end if;
     end process P_CIIN;
 
+    -- [P126] Operand bytes of a partial hit's E0 come from the cache lookup (DC_MD), the rest from the bus.
+    DC_MRG(31 downto 24) <= DC_MD(31 downto 24) when DC_MM(3) = '1' else DATA_INMUX(31 downto 24);
+    DC_MRG(23 downto 16) <= DC_MD(23 downto 16) when DC_MM(2) = '1' else DATA_INMUX(23 downto 16);
+    DC_MRG(15 downto 8) <= DC_MD(15 downto 8) when DC_MM(1) = '1' else DATA_INMUX(15 downto 8);
+    DC_MRG(7 downto 0) <= DATA_INMUX(7 downto 0); -- The last operand byte is always in E1.
+
     IN_MUX: process
     -- This is the input multiplexer which can handle up to four bytes.
     begin
-    wait until CLK_F = '1' and CLK_F' event; -- [F58] was the falling edge of CLK
+    wait until CLK = '0' and CLK' event; -- [F58] was the falling edge of CLK
         --
         if ((T_SLICE = S2 or T_SLICE = S3) and STERMn = '0') or T_SLICE = S4 then
             case BUS_WIDTH is
@@ -2120,24 +2275,26 @@ begin
         elsif DC_RHIT = '1' or DC_CHIT = '1' then
             DBUFFER <= DC_PD; -- [DC] Served by the data cache: no bus cycle.
             DATA_RDY_I <= '1';
+        elsif EP_GO = '1' then
+            DATA_RDY_I <= RDY_VAR; -- [P142] Early post at the first portion (RDY_VAR is 0 from here to the end of the operand).
         elsif WP_GO = '1' then
-            DATA_RDY_I <= RDY_VAR and not WR_TAKE; -- [PH2-WP] Posted: the outcome of the last portion is final here. [F3] Taken early.
+            DATA_RDY_I <= RDY_VAR and not WR_TAKE and not EP_PEND; -- [PH2-WP] Posted: the outcome of the last portion is final here. [F3] Taken early. [P142]
         elsif WRITE_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' and SIZE_Z = '1' then -- [BLI-51] SIZE_Z: a write ended by waited STERM got no DATA_RDY and re-ran forever
-            if WP_DONE = '0' then
+            if WP_DONE = '0' and EP_PEND = '0' then -- [P142]
                 DATA_RDY_I <= RDY_VAR;
             end if;
         elsif READ_ACCESS = '1' and BUS_CTRL_STATE = DATA_C1C4 and BUS_CYC_RDY = '1' then
             case OP_SIZE is
                 when LONG =>
                     if SIZE_Z = '1' then -- [TT6] SIZE_Z
-                        DBUFFER <= DATA_INMUX;
+                        DBUFFER <= DC_MRG; -- [P126] DATA_INMUX unless E0 came from the cache.
                         if RA_ACC = '0' or RA_MATCH = '1' then -- [F2] A read-ahead nobody asked for yet is held.
                             DATA_RDY_I <= RDY_VAR;
                         end if;
                     end if;
                 when WORD =>
                     if SIZE_Z = '1' then -- [TT6] SIZE_Z
-                        DBUFFER <= x"0000" & DATA_INMUX(15 downto 0);
+                        DBUFFER <= x"0000" & DC_MRG(15 downto 0); -- [P126]
                         if RA_ACC = '0' or RA_MATCH = '1' then -- [F2]
                             DATA_RDY_I <= RDY_VAR;
                         end if;
@@ -2192,6 +2349,55 @@ begin
             WP_DONE <= '0'; -- Cleared on the S5 edge (also when it chains).
         end if;
     end process P_WP_DONE;
+
+    -- [P142] Early post (MC68030UM 11.1: "execution of an instruction that only accesses on-chip registers can be
+    -- overlapped entirely with a concurrent data write"; the bus controller runs the write's bus cycles on its own).
+    -- A long write at A1:0 = 0 to a 16-bit port is two word portions back to back (DATA_C1C4 rolls S5 into S0 with
+    -- no IDLE in between, so ADR_LATCH/FC_LATCH/WP_BUFFER/SIZE_N/ADR_OFFSET are already held by the bus controller).
+    -- Its DATA_RDY is reported at S3 of the FIRST portion when that portion ended cleanly (WP_GO's terms), instead of
+    -- at S3 of the second: the control unit goes on with the next operation while the second word is written.
+    -- Only where the second portion cannot fault when the first did not: an aligned long word (never crosses a
+    -- device or page boundary, so with the MMU on it uses the ATC entry of the first portion and cannot get a new
+    -- translation or write-protect fault), ST-RAM space below $E00000 (A31:24 = 0), program/data space FC 1/5,
+    -- no exception processing, no RMC, no reset. Everything else is unchanged. Any later request waits for the
+    -- bus as before (no IDLE until the second portion ends; requests are masked while BUS_BSY), so the order of
+    -- bus cycles on the pins is identical; only the core's waiting time changes.
+    EP_ELIG <= '1' when F142_EP and WRITE_ACCESS = '1' and SIZE_N = "100" and ADR_OFFSET = "000000" and
+                        ADR_LAT(1 downto 0) = "00" and ADR_LAT(31 downto 24) = x"00" and ADR_LAT(23 downto 21) /= "111" and
+                        FC_LAT(1 downto 0) = "01" and
+                        PF_ACC = '0' and FILL_ACC = '0' and BUSY_EXH = '0' and RMC = '0' else '0';
+    EP_GO <= '1' when EP_ELIG = '1' and EP_NEG = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
+                      BUS_FLT = '0' and RETRY = '0' and RESET_CPU_I = '0' and RESET_OUT_I = '0' else '0';
+    P_EP: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        if RESET_CPU_I = '1' then
+            EP_PEND <= '0';
+        elsif EP_GO = '1' then
+            EP_PEND <= '1';
+        elsif BUS_CTRL_STATE /= DATA_C1C4 or (BUS_CYC_RDY = '1' and SIZE_Z = '1') then
+            EP_PEND <= '0'; -- S5 edge of the last portion.
+        end if;
+    end process P_EP;
+    -- synthesis translate_off
+    P_EP_CHK: process
+    variable EP_D : bit := '0';
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (EP_GO = '1' and SIZE_DEC /= "010") report "P142: early post with more than one portion left" severity failure;
+        assert (EP_NEG = '1') = (WP_NEG = '1' and DSACK_In = "01") report "P142: EP_NEG differs" severity failure;
+        assert not (EP_GO = '1' and WP_GO = '1') report "P142: EP_GO with WP_GO" severity failure;
+        assert not (EP_PEND = '1' and BUS_FLT = '1' and BUS_CTRL_STATE = DATA_C1C4)
+            report "P142: bus error on the second portion of an early-posted write" severity failure;
+        assert not (EP_PEND = '1' and (WRITE_ACCESS = '0' or (CHAIN_GO = '1' and SIZE_Z = '0')))
+            report "P142: early-posted write lost its access" severity failure;
+        assert not (EP_PEND = '1' and EP_D = '0' and DATA_RDY_I = '1')
+            report "P142: DATA_RDY while an early-posted write is on the bus" severity failure;
+        if EP_GO = '1' then EP_D := '1'; else EP_D := '0'; end if;
+        if EP_GO = '1' then EP_N <= EP_N + 1; end if;
+    end process P_EP_CHK;
+    -- synthesis translate_on
+
     OPCODE_RDY <= OPCODE_RDY_I;
     OPCODE_RDY_2 <= OPCODE_RDY_2_I; -- [F147]
     OPCODE_VALID_2 <= OPCODE_VALID_2_I;
@@ -2263,9 +2469,9 @@ begin
         end if;
     end process SLICES;
 
-    SLICES_N: process(CLK_F)
+    SLICES_N: process(CLK) -- [P141i] falling edge of CLK
     begin
-        if CLK_F = '1' and CLK_F' event then -- [F58] was the falling edge of CLK (in SLICES)
+        if CLK = '0' and CLK' event then -- [F58] was the falling edge of CLK (in SLICES)
             SLICE_CNT_N <= SLICE_CNT_P; -- Follow the P counter.
         end if;
     end process SLICES_N;

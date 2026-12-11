@@ -305,7 +305,7 @@ begin
     variable IRQ_TMP_2 : std_logic_vector(2 downto 0) := "000";
     variable IRQ_HELD  : std_logic_vector(2 downto 0) := "000";
     begin
-        wait until CLK_F = '1' and CLK_F' event; -- [F58] was the falling edge of CLK
+        wait until CLK = '0' and CLK' event; -- [F58] was the falling edge of CLK
         if IRQ_TMP_1 = IRQ_TMP_2 then
             IRQ <= IRQ_TMP_2;
             IRQ_HELD := IRQ_TMP_2;

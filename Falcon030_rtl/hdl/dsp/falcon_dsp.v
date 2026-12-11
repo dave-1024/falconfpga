@@ -99,8 +99,9 @@ module falcon_dsp #(parameter integer DS_CLKS = 4) (
     // rising edge (start of T2, one full clk_32 later) and dsp56_porta latches pa_d_in at the T3 falling edge (zero
     // wait) or a later one (wait states, address unchanged, so pa_q stays valid). Replaces the async read.
     wire [23:0] pa_di = pa_q;
-    dsp56_top #(.Q_FALLBACK(1), .RD_PASS(1)) dsp (   // pass 25: RD_PASS - core takes pa_q (T2-clocked BSRAM data) at T0, full-period path   // pass 23: clk_q tied to clk_32 -> Port A fallback strobes (RD/WR low T2..T3)
-        .clk_dsp(clk_32), .clk_q(clk_32), .reset_n(dsp_rst_n), .moda_irqa_n(dsp_rst_n ? ext_int_n : 1'b1), .modb_irqb_n(dsp_rst_n), .nmi_n(1'b1),
+    dsp56_top #(.Q_FALLBACK(1), .RD_PASS(1), .RST_PRE(1)) dsp (   // pass 112: RST_PRE - per-block reset copies made from rs[1]
+   // pass 25: RD_PASS - core takes pa_q (T2-clocked BSRAM data) at T0, full-period path   // pass 23: clk_q tied to clk_32 -> Port A fallback strobes (RD/WR low T2..T3)
+        .clk_dsp(clk_32), .clk_q(clk_32), .reset_n(dsp_rst_n), .reset_pre_n(rs[1]), .moda_irqa_n(dsp_rst_n ? ext_int_n : 1'b1), .modb_irqb_n(dsp_rst_n), .nmi_n(1'b1),
         .h_addr({8'hFF, 10'h288, a}), .h_ds(h_ds), .h_rw(rw), .h_wdata(wdata), .h_rdata(h_rd), .h_rdata_oe(h_rd_oe),
         .h_dsack0_n(h_dsack0_n), .h_iack_n(!iack6), .h_ieomfp(!mfp_int), .h_mfpint_n(!(mfp_int || !hreq_n)),
         .hreq_n(hreq_n), .ivr(ivr), .h_flags(hflags),

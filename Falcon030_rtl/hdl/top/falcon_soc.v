@@ -677,7 +677,7 @@ module falcon_soc (
     wire signed [12:0] geom_hoff;
     wire        geom_st_path;
     wire signed [11:0] geom_xsh, geom_ysh;   // BLI-55 S27: picture position from the Videl border registers
-    falcon_videl_geom u_videl_geom (   // outputs unused: no behaviour change
+    falcon_videl_geom u_videl_geom (   // outputs feed falcon_scanout geom_* (GEOM_PLACE) below
         .clk_32(clk_32), .mode(geom_mode_s32),
         .hht(geom_hht_s32), .hbe(geom_hbe_s32), .hdb(geom_hdb_s32), .hde(geom_hde_s32),
         .vdb(geom_vdb_s32), .vde(geom_vde_s32), .vmode(geom_vmode_s32),
@@ -742,6 +742,10 @@ module falcon_soc (
     wire [9:0] ld_sect;
 
     // Sticky flags on clk_32 (por32 only). Live bits 6/7/10 follow the inputs.
+    // margin-clean: the 12 status dots (and loader_status[31:16] for the helper's port status, which no helper code reads)
+    // are only built with `define LOADER_FLAGS (off by default: 0 = no dot lit, same as "nothing seen yet").
+    // The tray, the sector bits and the yellow progress strip stay.
+`ifdef LOADER_FLAGS
     reg [15:0] ld_flags;
     always @(posedge clk_32) begin
         if (loader_reset) begin
@@ -763,19 +767,28 @@ module falcon_soc (
             ld_flags[10] <= dbg_sticky;                                // live, waiting
         end
     end
+`else
+    wire [15:0] ld_flags = 16'd0;
+`endif
     assign loader_status = { ld_flags, 6'd0, ld_sect };
 
     reg  [1:0] rst_s, busy_s, err_s;
     reg  [9:0] sect_s, sect_p;
+`ifdef LOADER_FLAGS
     reg [15:0] flg_s, flg_p;
+`else
+    wire [15:0] flg_p = 16'd0;
+`endif
     always @(posedge clk_pixel) begin
         rst_s  <= { rst_s[0],  cpu_reset };
         busy_s <= { busy_s[0], ld_busy   };
         err_s  <= { err_s[0],  tos_err   };
         sect_s <= ld_sect;
         sect_p <= sect_s;
+`ifdef LOADER_FLAGS
         flg_s  <= ld_flags;
         flg_p  <= flg_s;
+`endif
     end
     // 8 CEA-style 75% bars across 640 px (cx[9:7]).
     reg [23:0] bar_rgb;
