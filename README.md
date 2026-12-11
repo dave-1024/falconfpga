@@ -49,7 +49,8 @@ are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **DSP bug-hunting and demo polish.** Sonolumineszenz now runs through to the end with its music. We are continuing
   to track down the remaining visual, audio and DSP edge cases, comparing demos side by side with Hatari (see the
   [DSP page](Falcon030_rtl/docs/DSP.md)). That includes the 3D scenes at the start of Sonolumineszenz, which last
-  longer on the board because each picture of them is drawn more slowly (see above).
+  longer on the board because each picture of them is drawn more slowly (see above). Next on the demo list is the
+  **Hmmm** demo, which has not been confirmed working yet — we have not investigated why yet.
 
 Also in progress: 800×600 screen modes, and the Falcon's Jaguar-style joypad ports driven from a USB gamepad. The
 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is known and on hold until that work is done.
@@ -344,6 +345,7 @@ This is a map of the work, not a timetable.
 - A few **DSP and demo edge cases** are still being fixed: the slower 3D scenes at the start of Sonolumineszenz,
   the Avena logo showing only its fade-out, and a beetle-scene flicker and magenta line seen earlier that have not
   been re-checked.
+- The **Hmmm** demo has not been confirmed working yet — it is next on the list to investigate, and we do not know why yet.
 - **100 Hz VGA letterboxing on HDMI** (white bars in some VGA-only demos), on hold until the current DSP and
   screen-mode work is done.
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
