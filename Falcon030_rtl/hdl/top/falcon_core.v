@@ -140,7 +140,10 @@ module falcon_core (
     wire lvl6 = mfp_irq;
     wire sel_dsp = 1'b0; wire dsp_done = 1'b0; wire [7:0] dsp_rdata = 8'hFF;
 `endif
-    always @(posedge clk_cpu) ipl_r <= lvl6 ? 3'b001 : vbl ? 3'b011 : hbl ? 3'b101 : 3'b111;
+    // P147: VBL request latched until the level-4 IACK (falcon_irq_latch), as on the Falcon/ST; was the 2-line vbl level.
+    wire vbl_pend;
+    falcon_irq_latch u_vbl_latch (.clk(clk_cpu), .reset(reset), .vbl(vbl), .fc(cpu_fc), .as_n(cpu_as_n), .a(cpu_a[19:1]), .pend(vbl_pend));
+    always @(posedge clk_cpu) ipl_r <= lvl6 ? 3'b001 : vbl_pend ? 3'b011 : hbl ? 3'b101 : 3'b111;
 
     assign dbg_reset_out = cpu_reset_out;
     // Sample on the falling edge of AS (address is valid). Program space is FC x10.
