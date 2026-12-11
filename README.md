@@ -36,14 +36,26 @@ We are now looking at a few processor and memory timings that could close that r
 are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
 **What we are working on now (11 Dec 2026).** Four things are in flight:
-- **Demo timing.** The 3D scenes at the start of Sonolumineszenz last twice as long on the board as in Hatari because the board draws each picture of them more slowly (about 15 pictures a second, against about 31 in Hatari). Most of that gap is Hatari being faster than a real Falcon. We are now checking a few processor and memory timings that could close the remaining gap to a real Falcon, which looks to be about 10 to 25 percent.
-- **DSP bug-hunting**, using demos such as Sonolumineszenz side by side with Hatari (see the [DSP page](Falcon030_rtl/docs/DSP.md)).
-- **Making the 68030 as fast as a real one.** We timed 616 variants of 106 instructions in simulation and compared each with the cycle counts in Motorola's MC68030 manual. 52% match the manual or beat it; most of the rest are a tick or two slower, with traps and exceptions the slowest. The results are in the [68030 cycle profile](MC68030_CYCLE_PROFILE.md). They are the to-do list.
-- **Screen modes and controllers.** 800×600 screen modes, and the Falcon's Jaguar-style joypad ports driven from a USB gamepad. The 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is known and on hold until that work is done.
+- **68030 speed.** Building on the data-cache, pipeline and memory speed-ups already in main, we are working on
+  overlapping memory writes with the instructions that follow them, and on speeding up multi-word arithmetic
+  (`ADDX` and `SUBX`). The list of instructions that are still slower than a real 68030 is the
+  [68030 cycle profile](MC68030_CYCLE_PROFILE.md).
+- **Blitter speed.** In GEMBENCH 6.31, measured against a stock Falcon030, the blitting test currently runs at 85%
+  of a stock Falcon's speed. We are trying out a faster memory-bus connection for the blitter in simulation, to cut
+  the time it spends on each memory access.
+- **Timing margin and cleanup.** We are removing unused debug logic and giving the design more spare timing, so that
+  new changes build and meet their timing check more reliably. **laoo**'s timing improvement (pull request #29,
+  merged today) was a big step here.
+- **DSP bug-hunting and demo polish.** Sonolumineszenz now runs through to the end with its music. We are continuing
+  to track down the remaining visual, audio and DSP edge cases, comparing demos side by side with Hatari (see the
+  [DSP page](Falcon030_rtl/docs/DSP.md)). That includes the 3D scenes at the start of Sonolumineszenz, which last
+  longer on the board because each picture of them is drawn more slowly (see above).
+
+Also in progress: 800×600 screen modes, and the Falcon's Jaguar-style joypad ports driven from a USB gamepad. The
+100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is known and on hold until that work is done.
+The maths co-processor (68882 FPU) is on hold until there is a stable release.
 
 **Done recently (see [What works now](#what-works-now)).** The DSP and USB host are in main together; the floppy drive click sound is in; the video-interrupt fix that removed the striped frozen frames is in; we **profiled the 68030 against Motorola's manual** ([68030 cycle profile](MC68030_CYCLE_PROFILE.md), [`mc68030_profile.csv`](mc68030_profile.csv)); and we did **bus speed work** on ST-RAM and TT-RAM reads and writes (see [Speed work](#speed-work-done-on-the-processor-and-the-memory-bus)).
-
-Also in the background: more spare timing in the design, so that small changes stop breaking builds. **laoo**'s timing improvement (pull request #29, merged today) was a big step here. The maths co-processor (68882 FPU) is on hold until there is a stable release.
 
 **New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
 each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
@@ -147,11 +159,14 @@ desktop, booted from a hard-disk image on the IDE port, with memory protection o
 FrontBench on the current build (PR29): **2155 lastcount** (740 Frames on this loop). Taken from
 the HDMI output on 11 December 2026. An earlier build, YM1, scored 1963.
 
-![GEMBENCH 6.31 results on the current build: Display 156%, CPU 283%, Average 210%](docs/img/gembench_DEC11.png)
+![GEMBENCH 6.31 on the current build, compared with a stock Falcon 68030: Display 97%, CPU 111%, Average 104%](docs/img/gembench_falcon_baseline_DEC11.png)
 
-GEMBENCH 6.31 on the current build (PR29), in ST medium (640×200, 4 colours) under TOS 4.04, with the
-blitter and the processor's caches on, running from the Falcon's main memory (ST-RAM): Display 156%,
-CPU 283%, average 210%. An earlier build, S8, scored 147%, 278% and 202%.
+GEMBENCH 6.31 on the current build (PR29), compared with a **stock Falcon030** (the "Reference" column on the
+left; the board is the "System" column on the right). Both run TOS 4.04 in ST medium (640×200, 4 colours), with
+the blitter on, the processor's caches on, and from the Falcon's main memory (ST-RAM). Against a stock Falcon the
+board scores Display 97%, CPU 111%, average 104%. The blitting test is at 85%, so the blitter is still a little
+slower than a stock Falcon's. (Earlier screenshots compared the board with an STE, which is a slower machine, so
+their percentages were much higher.)
 
 ## What works now
 
@@ -251,8 +266,11 @@ CPU 283%, average 210%. An earlier build, S8, scored 147%, 278% and 202%.
   2026. Requested by **Łukasz Jokiel**.
 - **14 MB** of the Falcon's main memory (ST-RAM). The processor's instruction and data caches are
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
-- The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM).
-- **GEMBENCH** and **FrontBench** both run. Period software such as Treasure Island Dizzy (through
+- The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). The blitter works,
+  but it is still a little slower than a stock Falcon's: 85% in GEMBENCH 6.31's blitting test.
+- **GEMBENCH** and **FrontBench** both run. Compared with a stock Falcon030, GEMBENCH 6.31 on the current build
+  scores Display 97%, CPU 111%, average 104%, so the core is about as fast as a stock Falcon overall, and a bit
+  faster on processor work (see the [screenshot above](#screenshots)). Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
 - **ACE Tracker 2** (New Beat's Falcon music tracker) runs on the board: it loads, takes mouse
@@ -318,6 +336,22 @@ list is in the [Falcon README](Falcon030_rtl/README.md).
 ## What doesn't work yet, and what's next
 
 This is a map of the work, not a timetable.
+
+**Known gaps at a glance (11 Dec 2026):**
+- The **blitter** works, but is still a little slower than a stock Falcon's (85% in GEMBENCH 6.31's blitting test).
+- A few **DSP and demo edge cases** are still being fixed: the slower 3D scenes at the start of Sonolumineszenz,
+  the Avena logo showing only its fade-out, and a beetle-scene flicker and magenta line seen earlier that have not
+  been re-checked.
+- **100 Hz VGA letterboxing on HDMI** (white bars in some VGA-only demos), on hold until the current DSP and
+  screen-mode work is done.
+- A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
+- The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on the board.
+- **TOS 4.04 with the Atari hard-disk tools** (HDX / AHDI / HDDRIVER) has not been tried yet on the IDE or SCSI
+  disks. (The IDE and SCSI hard disks themselves work with EmuTOS.)
+- There is **no maths co-processor (68882 FPU)**, on hold until there is a stable release.
+- The on-screen menu's **Reset** option does not work yet.
+
+More detail on each item is below.
 
 ### In progress
 
