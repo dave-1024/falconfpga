@@ -182,6 +182,9 @@ component WF68K30L_ADDRESS_REGISTERS
         ADR_MARK_USED       : in bit;
         ADR_FAST            : in bit;
         ADR_FAST_MV         : in bit; -- [F171]
+        ADR_FAST_MVF        : in bit; -- [F173]
+        MVF_SEL             : in std_logic_vector(2 downto 0); -- [F173]
+        MVF_BSY             : out bit; -- [F173]
         ADR_IN_USE          : out bit;
         ADR_MODE            : in std_logic_vector(2 downto 0);
         AMODE_SEL           : in std_logic_vector(2 downto 0);
@@ -534,6 +537,9 @@ component WF68K30L_CONTROL
         F3_BYP              : out bit;
         ADR_FAST            : out bit;
         ADR_FAST_MV         : out bit; -- [F171]
+        ADR_FAST_MVF        : out bit; -- [F173]
+        MVF_SEL             : out std_logic_vector(2 downto 0); -- [F173]
+        MVF_BSY             : in bit; -- [F173]
         BKPT_CYCLE          : out bit;
         BKPT_INSERT         : out bit;
         LOOP_BSY            : in bit;

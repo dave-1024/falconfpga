@@ -176,6 +176,13 @@
 --     UNLK_WAIT_ALU use a flip flop (UNLK_FO_Q) set in SWITCH / FETCH_OPERAND so the ready clock
 --     only ANDs the flop with RD_RDY / DATA_VALID / ALU_BSY / fault guards (as F166 WR_OLAP_Q).
 --     (F168_LU_Q).
+--   2026-12-11 F173: MOVE <mem>,(An) (source (An), d16(An), (d8,An,Xn)/full format, abs, PC-relative; not #imm,
+--     (An)+, -(An)) takes the F165 MEM_FAST path: in the read-ready clock the ALU loads from DATA_TO_CORE, ADR_WB loads
+--     An straight from the register file (address unit ADR_FAST_MVF/MVF_SEL, registered target, the ADR_EFF path is
+--     untouched), MVX_Q is set and the F171 write follows in EXECUTE. INIT_EXEC_WB is skipped: -1 clock between the
+--     read data and the write (MC68030UM 11.6.1/11.6.6: the MOVE head overlaps the fea tail). No early next-opword
+--     request (the write can fault). Destination An still marked by an earlier operation (MVF_BSY, registered
+--     MVF_HZQ) keeps the INIT path.
 --   2026-11-24 F171: MOVE <ea>,(An)/(An)+/-(An) (not #imm) presents its write in the EXECUTE clock instead of WRITE_DEST
 --   2026-11-24 F172: MOVEM_RA2: MOVEM memory to register, CALC_AEFF of a register that is not the last (F172_RA_IGO).
 --     (F171_MV_WX). In the INIT clock (ADR_MARK_USED) the destination address goes straight into ADR_WB
@@ -413,6 +420,9 @@ entity WF68K30L_CONTROL is
         F3_BYP              : out bit; -- [F3]
         ADR_FAST            : out bit; -- [F3]
         ADR_FAST_MV         : out bit; -- [F171]
+        ADR_FAST_MVF        : out bit; -- [F173] MOVE <mem>,(An) fast path: ADR_WB <= An (MVF_SEL) now.
+        MVF_SEL             : out std_logic_vector(2 downto 0); -- [F173] destination An.
+        MVF_BSY             : in bit; -- [F173] destination An marked in use (address unit).
 
         BKPT_CYCLE          : out bit;
         BKPT_INSERT         : out bit;
@@ -562,6 +572,10 @@ constant F165_WR_OLAP       : boolean := true; -- [F165] next op loads in the wr
     signal WR_OLAP              : bit; -- [F165]
 constant F166_MV_OLAP       : boolean := true; -- [F166] WR_OLAP for a following MOVE, registered operation qualifier.
 constant F166_MV_AMODE      : boolean := true; -- [F166] MOVE destination address mode for the whole INIT_EXEC_WB stay.
+constant F173_MVF          : boolean := true; -- [F173] MOVE <mem>,(An): ALU load + write address in the read-ready clock (no INIT).
+    signal MVF_OPS              : bit; -- [F173] operation/mode qualifies.
+    signal MVF_FAST             : bit; -- [F173] MEM_FAST taken by such a MOVE.
+    signal MVF_HZQ              : bit := '1'; -- [F173] registered MVF_BSY.
 constant F171_MV_WX         : boolean := true; -- [F171] MOVE <ea>,(An)/(An)+: write requested in EXECUTE (ADR_FAST + RESULT_MV bypass).
     signal MVX_FAST             : bit; -- [F171] ADR_FAST term for MOVE (An)/(An)+ destination in INIT_EXEC_WB.
     signal MVX_Q                : bit := '0'; -- [F171] registered: MOVE (An)/(An)+ loaded the ALU with ADR_FAST last clock.
@@ -748,10 +762,26 @@ begin
                          BIW_0(5 downto 0) /= "111100" else '0'; -- Not #imm: its fetch side is the limit and the F165 WR_OLAP would be lost (survey 4 -> 5).
     ADR_FAST <= F3_EARLY and ALU_INIT_I;
     ADR_FAST_MV <= MVX_FAST; -- [F171]
+    -- [F173] MOVE <mem>,(An) (MC68030UM 11.6.1/11.6.6: the write may start right after the read data): in the
+    -- read-ready clock (MEM_FAST) the ALU loads from DATA_TO_CORE, ADR_WB loads from An (address unit, registered
+    -- target), MVX_Q is set, and EXECUTE raises the write next clock as F171. Source modes that change an address
+    -- register ((An)+, -(An)) and #imm are excluded, so source and destination cannot clash; -(An)/(An)+
+    -- destinations keep the INIT path. No early next-opword request (the write can still fault).
+    MVF_OPS <= '1' when F173_MVF and OP = MOVE and PHASE2 = false and BIW_0(8 downto 6) = "010" and
+                        (BIW_0(5 downto 3) = "010" or BIW_0(5 downto 3) = "101" or BIW_0(5 downto 3) = "110" or
+                         (BIW_0(5 downto 3) = "111" and BIW_0(2 downto 0) /= "100")) else '0';
+    MVF_SEL <= BIW_0(11 downto 9);
+    MVF_FAST <= MEM_FAST and MVF_OPS;
+    ADR_FAST_MVF <= MVF_FAST;
+    P_F173_HZ: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        MVF_HZQ <= MVF_BSY; -- Registered (conservative by one clock): nothing marks while this MOVE is in FETCH_OPERAND.
+    end process P_F173_HZ;
     P_F171_MVX: process
     begin
         wait until CLK = '1' and CLK' event;
-        MVX_Q <= MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I;
+        MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I); -- [F173]
     end process P_F171_MVX;
     F3_BYP <= F3_BYP_I or MVX_Q; -- [F171] RESULT_MV (the MOVE's operand) in the clock after its ALU load.
     P_F3: process
@@ -777,7 +807,7 @@ begin
               '1' when NO_PIPELINE = false and FETCH_STATE = START_OP else
               '1' when NO_PIPELINE = false and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = START_OP and EARLY_OW = '1' else -- [F141]
               '1' when NO_PIPELINE = false and AQW = '1' else -- [P139]
-              '1' when NO_PIPELINE = false and MEM_FAST = '1' else '0'; -- [F165]
+              '1' when NO_PIPELINE = false and MEM_FAST = '1' and MVF_OPS = '0' else '0'; -- [F165] [F173] not for MOVE <mem>,(An)
 
     -- [F141] Early issue. A register-only instruction that leaves INIT_EXEC_WB for START_OP asks for the next
     -- operation word in INIT_EXEC_WB already, so the decoder's (registered) acknowledge arrives in the START_OP
@@ -821,7 +851,8 @@ begin
     -- decision of the INIT path. MOVE/TST/CMPI read no data register. ALU_BSY = '0': no operation in EXECUTE,
     -- WRITEBACK or WRITE_DEST.
     MEM_FAST <= '0' when not F165_MEM_FAST or FETCH_STATE /= FETCH_OPERAND or RD_RDY = '0' or DATA_VALID /= '1' else
-                '0' when MEM_OPS = '0' or ALU_BSY = '1' or LOOP_BSY = '1' or OP = BTST else -- BTST: bit number path not checked.
+                '0' when (MEM_OPS = '0' and MVF_OPS = '0') or ALU_BSY = '1' or LOOP_BSY = '1' or OP = BTST else -- BTST: bit number path not checked.
+                '0' when MVF_OPS = '1' and MVF_HZQ = '1' else -- [F173] destination An not final.
                 '0' when TRACE_MODE /= "00" or IRQ_HOT = '1' or EXH_REQ = '1' else
                 '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' or WR_FLT = '1' or WFLT = '1' else
                 '0' when DR_IN_USE = '1' and OP /= MOVE and OP /= TST and OP /= CMPI else '1';
@@ -1993,7 +2024,8 @@ begin
                             NEG | NEGX | NOT_B | OR_B | ORI | ORI_TO_CCR | ROTL | ROTR | ROXL | ROXR | RTR | SBCD |
                             SUB | SUBI | SUBQ | SUBX | SWAP | TAS | TST, '0' when others;
 
-    ADR_MARK_USED_I <= '1' when OP = MOVE and FETCH_STATE = INIT_EXEC_WB and PHASE2 = true else -- Destination address calculation done.
+    ADR_MARK_USED_I <= '1' when MVF_FAST = '1' else -- [F173] MOVE <mem>,(An) in the read-ready clock.
+                       '1' when OP = MOVE and FETCH_STATE = INIT_EXEC_WB and PHASE2 = true else -- Destination address calculation done.
                        '0' when FETCH_STATE /= INIT_EXEC_WB or ALU_BSY_M_F = '1' else -- [T10b] Deactivate except in the end of INIT_EXEC_WB.
                        '1' when OP = BFCHG or OP = BFCLR or OP = BFINS or OP = BFSET or OP = BSR  or OP = JSR or OP = LINK or OP = PEA  else
                        '1' when (OP = ADDI or OP = ANDI or OP = EOR or OP = EORI or OP = ORI or OP = SUBI) and BIW_0(5 downto 3) /= "000" else
@@ -2035,7 +2067,7 @@ begin
     DR_MARK_USED <= '1' when OP_WB_I = CAS and EXEC_WB_STATE = EXECUTE and ALU_COND = false else
                     '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = EXECUTE and ALU_COND = false else
                     '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = WRITEBACK and PHASE2 = false else
-                    '1' when MEM_FAST = '1' and (OP = MOVE or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) else -- [F165] Dn destination.
+                    '1' when MEM_FAST = '1' and MVF_OPS = '0' and (OP = MOVE or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) else -- [F165] Dn destination.
                     '0' when FETCH_STATE /= INIT_EXEC_WB or NEXT_FETCH_STATE = INIT_EXEC_WB else -- Deactivate except in the end of INIT_EXEC_WB.
                     '1' when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
                     '1' when (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else

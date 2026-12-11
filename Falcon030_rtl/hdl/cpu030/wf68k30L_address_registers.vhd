@@ -100,6 +100,9 @@ entity WF68K30L_ADDRESS_REGISTERS is
         ADR_MARK_USED       : in bit;
         ADR_FAST            : in bit; -- [F3] Load the write address without the calculation delay.
         ADR_FAST_MV         : in bit; -- [F171] MOVE (An)/(An)+ destination: load ADR_WB from ADR_EFF_NXT now.
+        ADR_FAST_MVF        : in bit; -- [F173] MOVE <mem>,(An) fast path: load ADR_WB from An (MVF_SEL) now.
+        MVF_SEL             : in std_logic_vector(2 downto 0); -- [F173]
+        MVF_BSY             : out bit; -- [F173] MVF_SEL marked in use.
         USE_APAIR           : in boolean;
         ADR_IN_USE          : out bit;
 
@@ -186,6 +189,7 @@ signal ADR_EFF_NXT      : std_logic_vector(31 downto 0); -- [F171] D input of AD
 signal AR               : AR_TYPE; -- Address registers A0 to A6.
 signal AR_OUT_1_I       : std_logic_vector(31 downto 0);
 signal AR_OUT_2_I       : std_logic_vector(31 downto 0);
+signal AR_MVF           : std_logic_vector(31 downto 0); -- [F173] destination An of the MOVE fast path.
 signal ADR_WB           : std_logic_vector(32 downto 0);
 signal AR_PNTR_1        : integer range 0 to 7;
 signal MV_SNAP          : std_logic_vector(31 downto 0); -- [F126]
@@ -283,6 +287,9 @@ begin
         if RESET = '1' or UNMARK = '1' then
             ADR_WB(32) <= '0';
             DELAY := false;
+        elsif ADR_MARK_USED = '1' and ADR_FAST_MVF = '1' then
+            ADR_WB <= '1' & AR_MVF; -- [F173] MOVE <mem>,(An): the destination address is An itself.
+            DELAY := false;
         elsif ADR_MARK_USED = '1' and ADR_FAST_MV = '1' then
             ADR_WB <= '1' & ADR_EFF_NXT; -- [F171] MOVE (An)/(An)+: same value the DELAY clock would load.
             DELAY := false;
@@ -311,6 +318,24 @@ begin
 
     AR_OUT_1 <= AR_OUT_1_I;
     AR_OUT_2 <= AR_OUT_2_I;
+
+    -- [F173] MOVE <mem>,(An) fast path (control F173_MVF): An read straight from the register file into ADR_WB
+    -- in the read-ready clock (registered target only; ADR_EFF and the AR read ports are not touched while the
+    -- source read is in flight). MVF_BSY: the destination An is still marked by an earlier operation.
+    AR_MVF <= AR(conv_integer(MVF_SEL)) when MVF_SEL /= "111" else
+              MSP_REG when SBIT = '1' and MBIT = '1' else
+              ISP_REG when SBIT = '1' and MBIT = '0' else USP_REG;
+    MVF_BSY <= '1' when IDX_TRK = '1' else
+               '1' when AR_USED_1(3) = '1' and AR_USED_1(2 downto 0) = MVF_SEL else
+               '1' when AR_USED_2(3) = '1' and AR_USED_2(2 downto 0) = MVF_SEL else '0';
+    -- synthesis translate_off
+    P_F173_CHK: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        assert not (ADR_MARK_USED = '1' and ADR_FAST_MVF = '1' and MVF_BSY = '1')
+            report "F173: MOVE fast-path destination An loaded while marked in use" severity failure;
+    end process P_F173_CHK;
+    -- synthesis translate_on
 
     ADR_IN_USE <= '1' when ADR_WB(32) = '1' and ADR_WB(31 downto 2) = ADR_EFF_I(31 downto 2) else -- Actual long word address.
                   '1' when ADR_WB(32) = '1' and ADR_WB(31 downto 2) - '1' = ADR_EFF_I(31 downto 2) else -- Lock a misaligned access.
