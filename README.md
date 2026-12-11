@@ -21,6 +21,11 @@ Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it u
 a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
 **Sonolumineszenz** (Avena) now runs all the way through on the board, to its END picture, and does not crash. A look beside Hatari found the scrolling-words scene broken and the picture letterboxed. Fixes for both are in the source on main and in the ready-to-flash build (9 December 2026): the scrolling words are readable, and the 3D scenes are much taller, with a smaller white border left above and below. The scattered dots seen around one of the broken frames also appear in Hatari, so they look like part of the demo. Still being worked on, as possible core bugs with no cause found yet: the Avena logo, which fades in on a white screen in Hatari just before the scrolling words, does not appear on the board; a screen flicker on the beetle / insect 3D scene, on the board and not in Hatari; some short frames flash as vertical bars (a striped transition that Hatari shows for about one frame and the board holds longer); and a magenta line across some frames. The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
+**What we are working on now (11 Dec 2026).** Three things are in flight:
+- **Measuring the 68030 processor core against the real chip.** We timed 616 variants of 106 instructions in simulation and compared each with the cycle counts in Motorola's MC68030 manual. About half match the manual or beat it; most of the rest are a tick or two slower, with traps and exceptions the slowest. The results are in the [68030 cycle profile](MC68030_CYCLE_PROFILE.md). They are the to-do list for making the core as fast as a real 68030.
+- **DSP bug-hunting**, using demos such as Sonolumineszenz side by side with Hatari (see the [DSP page](Falcon030_rtl/docs/DSP.md)).
+- **Demo and video fixes**: the remaining picture differences in demos (the missing Avena logo, a flicker, vertical bars, a magenta line, and letterboxing in some VGA-only demos).
+
 **New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
 each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
 Settings > **Floppy sound**). It is off after power-on. Requested by **Łukasz Jokiel**.
@@ -261,6 +266,11 @@ This is a map of the work, not a timetable.
 Some of these are not in main yet; each item says so where that is the case. Where a board test is mentioned, it has been a
 short run only.
 
+- **68030 cycle profile.** The processor core's instructions (616 variants) have been timed in simulation and
+  compared with Motorola's MC68030 manual: see the [68030 cycle profile](MC68030_CYCLE_PROFILE.md)
+  (with the full table as [`mc68030_profile.csv`](mc68030_profile.csv)). The next step is speeding up
+  the slowest ones, starting with traps and exceptions.
+
 - **Timing margin and cleanup.** The core was running with very little spare timing, so a small change
   could make a build miss its timing or fail to route. This was becoming a real block on development.
   We are removing unused debug wiring to free up routing, and reworking some of the slowest paths so
@@ -326,7 +336,8 @@ The Falcon has no ACSI port (that was an ST interface).
   [Falcon README](Falcon030_rtl/README.md). There is **no maths co-processor (FPU)**. A real stock
   Falcon has none either.
 - Making the processor **as fast as a real 68030** is still going on. The list is in the
-  [Falcon README](Falcon030_rtl/README.md#planned).
+  [Falcon README](Falcon030_rtl/README.md#planned), and the instruction-by-instruction comparison with
+  the MC68030 manual is in the [68030 cycle profile](MC68030_CYCLE_PROFILE.md).
 
 Later: more EmuTOS testing, and using NetBSD as another processor test.
 
@@ -434,7 +445,8 @@ the header in each file wins.
 ## More detail
 
 The step-by-step build and flash guide is [Falcon030_rtl/BUILD.md](Falcon030_rtl/BUILD.md).
-Technical status is in the [Falcon README](Falcon030_rtl/README.md). How the project got here,
+Technical status is in the [Falcon README](Falcon030_rtl/README.md). How each 68030 instruction's speed compares with the real chip is in the
+[68030 cycle profile](MC68030_CYCLE_PROFILE.md). How the project got here,
 including older screenshots, is in [docs/FALCON_HISTORY.md](docs/FALCON_HISTORY.md). The previous
 ST/STE front page is kept as a record: [ST core front page (archive)](docs/README_ST_core_archive.md).
 
@@ -443,6 +455,7 @@ ST/STE front page is kept as a record: [ST core front page (archive)](docs/READM
 | [`Falcon030_rtl/`](Falcon030_rtl/) | The Falcon core. See its [README](Falcon030_rtl/README.md) and [BUILD.md](Falcon030_rtl/BUILD.md). |
 | [`falcon_built/`](falcon_built/) | A [ready-to-flash build](falcon_built/) of the core, helper and a known-working config, with flashing and SD card instructions. |
 | [`Historic_retired_workbench/`](Historic_retired_workbench/) | **Retired, kept for the record** (one zip and a short [README](Historic_retired_workbench/README.md)): the ST/STE 68030 core (`Atarist_030_wip/`), the older reference trees (`reference/`) and the history notes (`docs/history/`). Old ST front page: [archive](docs/README_ST_core_archive.md). |
+| [`MC68030_CYCLE_PROFILE.md`](MC68030_CYCLE_PROFILE.md) | The 68030 cycle profile: processor-core instructions timed and compared with the MC68030 manual (data in [`mc68030_profile.csv`](mc68030_profile.csv)). |
 | [`docs/`](docs/) | Project-wide docs ([index](docs/README.md)), images, [history](docs/FALCON_HISTORY.md), and the [ST front-page archive](docs/README_ST_core_archive.md). |
 | [`CONTEXT.md`](CONTEXT.md) | The project's current state, for people and tools picking the work up. Older engineering notes are in the archive above. |
 | [`tools/`](tools/) | Small board scripts. |
