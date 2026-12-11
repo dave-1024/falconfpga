@@ -448,7 +448,7 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
-- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide
+- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide; and for the 68030 timing fix that takes two false paths off the `clk_cpu030` clock (pull request #29), with its two new test programs
 - **Steven Tattersall** (Avena): his Falcon demos (3K Fish, Maggie 26, Binliner, Sonolumineszenz and more, at
   [clarets.org/steve/demos](https://clarets.org/steve/demos/index.html)), their published source code, and his DSP
   MOD player are used as test material for the DSP. The demos stay his work; they are not in this repository.
