@@ -77,8 +77,8 @@ switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a 
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
 programs such as Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. The processor runs at 16 MHz
 (the current build, PR29, measures 16.89 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
-hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). TOS 4.04 + HDX /
-HDDRIVER has not been tried yet.
+hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). Łukasz has used Atari hard-disk tools successfully under TOS 4.04; we have not tried them
+ourselves yet, though we see no reason they should not work after the hard-disk bugfix.
 
 **[Download a ready-to-flash build](falcon_built/)** — the PR29 bitstream (the VBLFIX build plus laoo's timing improvement from pull request #29: the Sonolumineszenz and hard-disk fixes, the striped-frame fix, floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
@@ -220,8 +220,9 @@ their percentages were much higher.)
 - **IDE hard disk.** A hard-disk image on the SD card is presented as a real IDE drive (the
   Falcon's internal IDE port). EmuTOS sees it as drive C:, can list it, read a file, and write a
   file (checked on the board, 3 December 2026, with EmuTOS 1.4 UK and a FAT16 image). TOS 4.04
-  sees the hardware, but the usual Atari hard-disk tools (HDX / AHDI / HDDRIVER) have not been
-  tried yet. You can set the drive name in `falcon.ini`, because some of those tools expect a
+  sees the hardware; Łukasz has used Atari hard-disk tools successfully under TOS 4.04, and while
+  we have not tried them ourselves yet, we see no reason they should not work after the hard-disk
+  bugfix. You can set the drive name in `falcon.ini`, because some of those tools expect a
   particular name. A short guide: [Using a hard-disk image (IDE)](Falcon030_rtl/docs/IDE.md).
 - **SCSI-2 hard disk.** A hard-disk image on the SD card is presented as a real SCSI disk (the
   Falcon's SCSI-2 port, an NCR 5380 reached through the DMA chip). Up to seven drives can be
@@ -233,8 +234,9 @@ their percentages were much higher.)
   receiving data." That bug is fixed. On the board on 9 December 2026, a 1.5 MB file and a
   256 KB file both copied from IDE to SCSI with no alert, and both copies matched the
   originals. This fix is in main and in the ready-to-flash zips from 9 December on (SONO, VBLFIX, and the current PR29), not in the 8 December FDSND zip.
-  TOS 4.04 with AHDI 6.061v has not been tried yet.
-  TOS 4.04 + HDX / HDDRIVER has not been tried yet. You can set the name the drive
+  Łukasz has used Atari hard-disk tools (including AHDI 6.06) successfully under TOS 4.04; we have
+  not tried them ourselves yet, though we see no reason they should not work after the hard-disk
+  bugfix. You can set the name the drive
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection works.
@@ -346,8 +348,9 @@ This is a map of the work, not a timetable.
   screen-mode work is done.
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
 - The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on the board.
-- **TOS 4.04 with the Atari hard-disk tools** (HDX / AHDI / HDDRIVER) has not been tried yet on the IDE or SCSI
-  disks. (The IDE and SCSI hard disks themselves work with EmuTOS.)
+- **TOS 4.04 with the Atari hard-disk tools** (HDX / AHDI / HDDRIVER): Łukasz has used them successfully,
+  though we have not tried them ourselves yet (we see no reason they should not work after the hard-disk
+  bugfix; both IDE and SCSI work with EmuTOS).
 - There is **no maths co-processor (68882 FPU)**, on hold until there is a stable release.
 - The on-screen menu's **Reset** option does not work yet.
 
