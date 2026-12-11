@@ -1,12 +1,14 @@
-# FalconFPGA ready-to-flash build (VBLFIX: Sonolumineszenz runs cleanly, DSP + USB host, floppy drive sound)
+# FalconFPGA ready-to-flash build (PR29: Sonolumineszenz runs cleanly, DSP + USB host, floppy drive sound, more spare timing)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-This zip is the **11 December 2026 board build of the current main**, flashed into the development board and booted there from flash: core build **VBLFIX**, helper **falcon3+usbh7**, and a known-working `falcon.ini`. It replaces the SONO zip of 9 December 2026. Gowin's timing report for this build met its timing on every clock (the 68030 clock measures 16.01 MHz and the main core clock 32.01 MHz).
+This zip is the **11 December 2026 board build of the current main**, flashed into the development board and booted there from flash: core build **PR29**, helper **falcon3+usbh7**, and a known-working `falcon.ini`. It replaces the VBLFIX zip made earlier the same day. Gowin's timing report for this build met its timing on every clock (the 68030 clock measures 16.89 MHz and the main core clock 35.80 MHz).
 
-**What is new in this build.** Compared with the SONO zip of 9 December 2026, the core has a **fix for the vertical-bar freezes in demos** and the **bus speed work** on the processor's memory accesses: ST-RAM reads now answer early as on a real Falcon (a four-clock read), word reads and aligned long writes are a clock sooner, and the optional TT-RAM long read takes five clocks instead of six and fills the processor's cache in a burst. We also **profiled the 68030 core against Motorola's manual** (616 variants of 106 instructions, 52% matching or beating it; see the [68030 cycle profile](https://github.com/dave-1024/falconfpga/blob/main/MC68030_CYCLE_PROFILE.md) and the [table](https://github.com/dave-1024/falconfpga/blob/main/mc68030_profile.csv)); that profile is the to-do list for making the core as fast as a real 68030. The fix works like this: on a real Falcon, the "new frame" interrupt that the video chip sends to the processor stays raised until the processor has answered it. In our core the request could be missed in some timing situations, and a demo would then hold a half-drawn striped picture for several frames. The core now keeps the request raised until it is answered. Everything else is the same as before, including the floppy drive sound (press **F12**, then Settings > **Floppy sound**: On/Off; it is off after power-on; requested by **Łukasz Jokiel**), the DSP, the USB host and the helper.
+**What is new in this build.** Compared with the VBLFIX zip made earlier on 11 December 2026, the core has **laoo's timing improvement (pull request #29)**. It takes two paths inside the 68030 out of the timing check that the design never actually uses. The Falcon runs exactly as before, but the design has much more spare timing: the 68030 clock measures 16.89 MHz against its 16 MHz minimum, where VBLFIX had 16.01 MHz. The build was checked on the board on 11 December 2026: GEMBENCH 6.31 (ST medium, TOS 4.04) scored Display 156%, CPU 283%, average 210%; FrontBench scored 2155 lastcount; and Sonolumineszenz ran from start to finish with clean stereo sound. The helper and `falcon.ini` are unchanged.
+
+VBLFIX itself, compared with the SONO zip of 9 December 2026, had a **fix for the vertical-bar freezes in demos** and the **bus speed work** on the processor's memory accesses: ST-RAM reads now answer early as on a real Falcon (a four-clock read), word reads and aligned long writes are a clock sooner, and the optional TT-RAM long read takes five clocks instead of six and fills the processor's cache in a burst. We also **profiled the 68030 core against Motorola's manual** (616 variants of 106 instructions, 52% matching or beating it; see the [68030 cycle profile](https://github.com/dave-1024/falconfpga/blob/main/MC68030_CYCLE_PROFILE.md) and the [table](https://github.com/dave-1024/falconfpga/blob/main/mc68030_profile.csv)); that profile is the to-do list for making the core as fast as a real 68030. The fix works like this: on a real Falcon, the "new frame" interrupt that the video chip sends to the processor stays raised until the processor has answered it. In our core the request could be missed in some timing situations, and a demo would then hold a half-drawn striped picture for several frames. The core now keeps the request raised until it is answered. Everything else is the same as before, including the floppy drive sound (press **F12**, then Settings > **Floppy sound**: On/Off; it is off after power-on; requested by **Łukasz Jokiel**), the DSP, the USB host and the helper.
 
 **Sonolumineszenz (Avena demo): what works, and what we are working on.** We run this demo on the board and compare it with Hatari, an Atari emulator that shows what the demo should look like. On 11 December 2026 we recorded this build running the whole demo and compared it side by side with a Hatari recording.
 
@@ -19,7 +21,7 @@ This zip is the **11 December 2026 board build of the current main**, flashed in
 
 *What is still being worked on:*
 
-- **Timing of the 3D intro.** The intro scenes (landscape, dolphins, particles, head) each last about twice as long on the board as in Hatari, so the demo is behind Hatari by the end of the intro. The picture is not slow (it updates at least as often as Hatari does), so the demo's own timing looks different on our core. We do not yet know why. The demo catches most of this back up later, and the music ends a little later than in Hatari.
+- **Timing of the 3D intro.** The intro scenes (landscape, dolphins, particles, head) each last about twice as long on the board as in Hatari, so the demo is behind Hatari by the end of the intro. We found the reason on 11 December 2026: these scenes draw a fixed number of pictures without waiting for the screen, and the board draws each of those pictures more slowly (about 15 a second, against about 31 in Hatari). Most of that gap is Hatari drawing them faster than a real Falcon would; compared with a real Falcon, the board looks to be about 10 to 25 percent slower, and we are checking a few processor and memory timings that could close that. The demo catches most of the time back up later, and the music ends a little later than in Hatari.
 - **The Avena logo** now shows its fade-out, but not the long fade-in and hold that Hatari shows first.
 - **Some white borders** show on a few frames (the known 100 Hz VGA letterboxing on HDMI, which is on hold for now).
 - A screen flicker on the beetle / insect scene and a magenta line across some frames were seen on earlier builds; we have not re-checked them yet.
@@ -32,7 +34,7 @@ The USB host in it (added on 6 December 2026, unchanged since) is the **full-spe
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 11 December 2026. To build them yourself, build from **main**.
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 11 December 2026, with pull request #29 merged. To build them yourself, build from **main**.
 
 Only this latest build is kept here. If the DSP gives you trouble, a core without the DSP can be built from **main** with `FALCON_DSP=0` (see [BUILD.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/BUILD.md)); flash it the same way, with the same helper.
 
@@ -42,12 +44,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_VBLFIX.fs` | The FPGA design (the Falcon core, with the vertical-bar fix, the Sonolumineszenz and hard-disk fixes, the floppy drive sound, the DSP and the USB host) | 40,450,655 bytes | `59317e0f0277b117d6cec8e2a0d56347` |
+| `falcon_PR29.fs` | The FPGA design (the Falcon core, with laoo's timing improvement, the vertical-bar fix, the Sonolumineszenz and hard-disk fixes, the floppy drive sound, the DSP and the USB host) | 40,705,631 bytes | `5b88c57e21a41d89b7beb1800ef5918c` |
 | `helper_companion_falcon3_usbh7.bin` | The helper program (SD card, USB keyboards, mice and gamepads through the new USB host, on-screen menu, IDE and SCSI images) | 306,568 bytes | `a9c7d17d5a9b4bf1c21a19964c1cbb09` |
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it should be about `0x4D0650` (worked out from the size of the file, not read from the programmer), about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
+The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon3+usbh7, Dec  6 2026 15:51:13)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it should be about `0x4D8300` (as the programmer reported when this build was flashed), about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -69,7 +71,7 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_VBLFIX.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x4D0650`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
+| `0x000000` | the FPGA design (`falcon_PR29.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x4D8300`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
 | `0x600000` | the helper (`helper_companion_falcon3_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(old ST TOS slot `0x500000`)* | **Not used by the Falcon core.** The old ST core kept a TOS image here. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. This area is no longer reserved: the core may grow into it. Never flash the helper or a TOS image here. |
 
@@ -110,15 +112,15 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_VBLFIX.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_PR29.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file should end at about `0x4D0650`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file should end at about `0x4D8300`).
 
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_VBLFIX.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_PR29.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -212,7 +214,7 @@ This is not a finished product. In this build:
 - **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** does not boot yet. A disk image was tried: the loader starts, then returns to the TOS 4.04 desktop.
 - A few rare processor bugs are still open. There is no maths co-processor (FPU); a real stock Falcon has none either.
-- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.40 MHz, so it stays above that floor.
+- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.89 MHz, so it stays above that floor.
 
 More status, including what works and what is planned, is on the [project front page](https://github.com/dave-1024/falconfpga).
 
@@ -225,7 +227,7 @@ More status, including what works and what is planned, is on the [project front 
 - **Karl Stenerud**: Musashi, the hybrid guest CPU
 - **Jorge Cwik**: fx68k, the 68000 in MiSTeryNano
 - **Till Harbaum** and **MiSTle-Dev**: MiSTeryNano and FPGA-Companion on the Tang boards
-- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide
+- **laoo**: thanks for help with the SD card fix (from MiSTle-Dev's original code); and for the full-speed USB host with hub support (the host engine in the FPGA and the USB driver in the helper), its tests and its user guide; and for the 68030 timing improvement that gives the design more spare timing (pull request #29), with its two new test programs
 - **Steven Tattersall** (Avena): his Falcon demos (3K Fish, Maggie 26, Binliner, Sonolumineszenz and more, at [clarets.org/steve/demos](https://clarets.org/steve/demos/index.html)), their published source code, and his DSP MOD player are used as test material for the DSP. The demos stay his work and are not in this zip
 - **Motorola**: the DSP56000 / DSP56001 manuals the DSP was written from
 - **Lyndon Amsdon**: read out the Falcon's U44 gate chip (the equations behind the DSP host port)

@@ -98,7 +98,7 @@ The two mice were also tried directly in the socket.
 | 8BitDo NEOGEO pad, on its cable | `2dc8:9025` | full | works as the joystick in port 1 |
 | 8BitDo NEOGEO pad, through its dongle | `2dc8:9026` | full | buttons only (see [Gamepads](#gamepads)) |
 
-These tests were done on 6 Dec 2026, on the build before the DSP was added. The USB host and helper are the same in the current FDSND build; since then, mouse clicks were seen working in ACE Tracker 2 on the DSP build (7 Dec), but the table above has not been re-run on it.
+These tests were done on 6 Dec 2026, on the build before the DSP was added. The USB host and helper are the same in the current PR29 build; since then, mouse clicks were seen working in ACE Tracker 2 on the DSP build (7 Dec), but the table above has not been re-run on it.
 
 If you try another device, the two numbers the helper console prints for it (see below) are
 the useful thing to report, whether it works or not.

@@ -3,7 +3,7 @@
 This is the design and work record. What to plug in where, for users: [USB.md](USB.md).
 
 Status on 6 Dec 2026: this host is in **main** (merged from `usb-fs-host`) and was in the
-ready-to-flash USB1 zip of that day (that zip has since been replaced; the ready-to-flash zip in `falcon_built/` is now the SONO build (9 Dec 2026), which has the same USB host and helper). Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
+ready-to-flash USB1 zip of that day (that zip has since been replaced; the ready-to-flash zip in `falcon_built/` is now the PR29 build (11 Dec 2026), which has the same USB host and helper). Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
 the board, from a build that meets timing (see [Timing](#timing)). **In the board's flash
 since 6 Dec 2026.** Build and flash from **main** only.
 
@@ -115,7 +115,7 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
 
 On Gowin **V1.9.12.03** (the version this project builds with), current **main** uses
 **`place_option 3`**. That met timing when it was merged (6 Dec 2026): `clk_cpu030` **16.65 MHz**, no negative slack on
-any clock, and was board-booted. (The current FDSND build, with the DSP, measures 16.46 MHz, also with no negative slack.) `build_falcon.tcl` has this setting. After a change of the
+any clock, and was board-booted. (The current PR29 build, with the DSP, measures 16.89 MHz.) `build_falcon.tcl` has this setting. After a change of the
 RTL, check the timing report; if `clk_cpu030` is short of 16 MHz, try another
 `place_option` (0, 1, 2 or 3) and build again.
 

@@ -7,7 +7,7 @@ which is unchanged and now sits in the archive zip in [`Historic_retired_workben
 [Bugs found (Falcon core)](#bugs-found-falcon-core). Which lessons were actually used in later work is in
 [Lessons that were used later](#lessons-that-were-used-later). Last updated 8 Dec 2026.
 
-*This is a dated engineering log. Each entry is true as of its date; where a later entry fixes or replaces an earlier one, the later entry wins. Build names such as C5, S8f or B3 are old test builds, not the current one (the current ready-to-flash build is FDSND, 8 Dec 2026).*
+*This is a dated engineering log. Each entry is true as of its date; where a later entry fixes or replaces an earlier one, the later entry wins. Build names such as C5, S8f or B3 are old test builds, not the current one (the current ready-to-flash build is PR29, 11 Dec 2026).*
 
 What we learned on the 030 ST core (Atarist_030_wip, Tang Console 138K, AE350 helper) and want to keep
 doing from day one on a Falcon core. Background: `../BUILD.md`, `docs/history/investigations/float_panic/FLOAT_PANIC.md`, `docs/history/investigations/float_panic/BLITTER_REVIEW.md` (the last two in the archive).

@@ -1,6 +1,6 @@
 # CONTEXT: external memory for catching up after a context reset
 
-**Update this file whenever the project state changes.** Last full update: 11 Dec 2026, 11:00 UK. Current state is in this file and
+**Update this file whenever the project state changes.** Last full update: 11 Dec 2026, 14:30 UK. Current state is in this file and
 the front [`README.md`](README.md). Retired material (the ST core, the reference trees, the old handoff notes) is in one zip,
 [`Historic_retired_workbench/`](Historic_retired_workbench/README.md); paths in this file such as `reference/` or
 `Atarist_030_wip/` mean the same path inside that zip. The Grok chat / watcher handshake files are gone from the tree (git history only).
@@ -61,8 +61,19 @@ timing. clk_cpu030 must stay at or above 16 MHz. The ST/STE 68030 test bed (`Ata
 - Do not strip working features to free up routing (asked and dropped 8 Dec 2026: little or no effect on the Sonolumineszenz work).
 
 ## Current state (11 Dec 2026)
-**main = the commit that added falcon_built/falconfpga_tang138k_VBLFIX_2026-12-11.zip** (on top of a30dbdbc7, the merge of branch `p150-dinreg`). It builds
-**VBLFIX** (build run name t150, source commit 2c31751b6), the ready-to-flash build: SONO (9 Dec: FDSND = DSP46 + floppy drive sound, plus the
+**main = be6d50049 (PR #29 merged, laoo's credits line)** before this docs update. It builds
+**PR29**: laoo's PR #29 (merged as 7b5e11f on top of 092ac3d5a) plus the refreshed `GROUP grp_din` in `hdl/dsp/dsp_region.cst`
+(117 cells, was 112; the PR renumbered post-synthesis falcon_bus LUT names, old list failed PnR with CT1135). PR #29: DR_DNZ / DR_DEC
+select the register with DR_SEL_ADH_2 instead of DR_SEL_RD_2; STORE_DISPL for MOVEP memory to register comes from MOVEP_M2R_GO instead of
+NEXT_FETCH_STATE; adds sim/romtest/dbcc_bfins.S and movep_bcc.S. Gowin V1.9.12.03 on Gaming-Laptop: timing gate passed, clk_cpu030 **16.891 MHz**,
+clk32_core **35.795 MHz**, clk_sd80 **108.9 MHz**, levels 25, sdram/cpu_q -> din_r +5.543 ns; only negative row is the accepted report-only
+u_tos_mnt/hold_s -> sdram/rst_s (-0.343 ns). 77,872 LUT, 7,394 ALU. Bitstream `falcon.fs` (40,705,631 bytes) md5 `5b88c57e21a41d89b7beb1800ef5918c`,
+.bin ends at 0x4D8256, programmer reported end 0x4D8300. Flashed and verified on the board (11 Dec, 12:47-12:50 UK).
+Board suite on PR29 (11 Dec): GEMBENCH 6.31 (TOS 4.04, ST medium 640x200x4, blitter on, D+I cache on, ST-RAM) Display 156%, CPU 283%, average 210%;
+FrontBench 2155 lastcount; Sonolumineszenz start to finish with clean stereo audio; no freezes or glitches.
+The ready-to-flash zip is `falcon_built/falconfpga_tang138k_PR29_2026-12-11.zip` (falcon_PR29.fs, helper falcon3+usbh7, falcon.ini, README); it replaced the VBLFIX zip.
+
+Previous build, **VBLFIX** (build run name t150, source commit 2c31751b6): SONO (9 Dec: FDSND = DSP46 + floppy drive sound, plus the
 Sonolumineszenz and hard-disk fixes) plus
 - **P147:** the VBL interrupt request is latched until the level-4 IACK (the Falcon's COMBEL / ST GLUE behaviour). The core used to lose it when
   the CPU answered late, and Sonolumineszenz held striped frames for 0.3 to 1.4 s (t145). `hdl/top/falcon_irq_latch.v`.
@@ -75,7 +86,7 @@ Gowin V1.9.12.03, timing met on every clock in Gowin's report; clk_cpu030 **16.0
 quasi-static path with negative slack, clk32_core -> clk_sd80 `u_tos_mnt/hold_s -> sdram/rst_s` (-0.530 ns; Gowin's own TNS shows 0 for it); the board
 boots and runs fine with it. Bitstream `falcon_VBLFIX.fs` (40,450,655 bytes) md5 `59317e0f0277b117d6cec8e2a0d56347`, ends at about `0x4D0650`
 (0x4D0656 from the .bin size). Helper **falcon3+usbh7** (md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`) at 0x600000, unchanged. The only prebuilt download in the repo is
-`falcon_built/falconfpga_tang138k_VBLFIX_2026-12-11.zip` (the SONO zip of 9 Dec was removed; older zips are in git history and in
+`falcon_built/falconfpga_tang138k_VBLFIX_2026-12-11.zip`, since replaced by the PR29 zip (the SONO zip of 9 Dec was removed; older zips are in git history and in
 `~/repo_backups/falconfpga_backup_2026-12-08.zip` on linserver). TT-RAM is optional and off by default.
 
 **Works (checked on the board):** TOS 4.04 to the GEM desktop; all standard screen modes; SD read/write; USB keyboard, mouse, hubs, gamepads (USB host by laoo);
@@ -83,7 +94,7 @@ IDE and SCSI-2 with EmuTOS (TOS 4.04 + HDX not tried); FreeMiNT + XaAES + TeraDe
 click sound (F12 > Settings > Floppy sound); the DSP56001 (own design): DSPT1, DMA2DSP, 3K Fish, Maggie 26's 3D intro, DSP MOD player, Binliner plasma, ACE Tracker 2;
 **Sonolumineszenz (Avena) runs start to END picture with audio.** Side-by-side with Hatari 2.5.0 (11 Dec): audio correlation 0.965, level within 0.2 dB, pictures match,
 no multi-frame striped holds (4 single striped frames in the run). Open from that profile: the 3D intro scenes (landscape, dolphins, particles, head) last ~2x
-longer than in Hatari (board ~38 s behind by the end of the intro, although it updates more often: timer / VBL-count pacing suspected, not investigated), the Avena logo
+longer than in Hatari (board ~38 s behind by the end of the intro). Found 11 Dec afternoon: the intro renders a fixed ~1,063 frames (190/238/288 per scene, triple-buffered flip at $740FA, no VBL wait), so duration follows frame rate; Hatari ~31 fps (the earlier "~8 updates/s" was its AVI saving every 6th VBL), board ~15 fps. ~50% of frame time in the ST-RAM loop at $1757FA (move.l/addx.l/adda.l/dbf), ~16-20% polling DSP $FFFFA202; that loop is 16 clocks in Hatari, ~22-26 on a real Falcon, 27-28 on the board, so the board is ~10-25% behind a real Falcon. Being investigated: addx/adda.l 4 -> 2 clocks, overlapped/posted long writes, DSP host-port wait share. Still open: the Avena logo
 shows only the fade-out, 8 white-border frames (BLI-66 letterbox, pinned), beetle flicker and magenta line not re-checked.
 
 **68030 cycle profile:** `MC68030_CYCLE_PROFILE.md` and `mc68030_profile.csv`: 616 variants of 106 mnemonics timed in simulation against the MC68030 manual; 52% match or beat it.

@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 11 December 2026. Build: **VBLFIX** (the SONO build of 9 December plus the fix that keeps the video interrupt raised until it is answered; SONO was the FDSND build, itself the DSP46 build plus the optional floppy drive sound, with the Sonolumineszenz and hard-disk fixes), in main and in the ready-to-flash zip. The numbers and test results below were measured on DSP46; the VBLFIX build meets timing too (clk_cpu030 16.01 MHz, bitstream ends at about `0x4D0650`).*
+*Status as of 11 December 2026. Build: **PR29** (the VBLFIX build plus laoo's timing fix, pull request #29, which does not change how the Falcon runs but gives the clocks much more spare timing: clk_cpu030 16.89 MHz, bitstream ends at about `0x4D8300`; checked on the board with GEMBENCH 6.31 (Display 156%, CPU 283%, average 210%), FrontBench (2155 lastcount) and a full Sonolumineszenz run with clean stereo sound). VBLFIX was the SONO build of 9 December plus the fix that keeps the video interrupt raised until it is answered; SONO was the FDSND build, itself the DSP46 build plus the optional floppy drive sound, with the Sonolumineszenz and hard-disk fixes)), in main and in the ready-to-flash zip. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -122,9 +122,15 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
     whole run.
   - **Still open, timing:** the 3D intro scenes (landscape, dolphins, particles, head) each last
     about twice as long on the board as in Hatari, so the board runs up to about 38 seconds behind
-    by the end of the intro, then catches up in later scenes. The picture is updating more often
-    than in Hatari in those scenes, so this is not a slow core. It looks like the demo counts time
-    differently on our core. The cause is not known yet; this is the next thing we look at.
+    by the end of the intro, then catches up in later scenes. We found the reason later on
+    11 December 2026: these scenes draw a fixed number of pictures (about 1,063 in all) without
+    waiting for the screen, so how long they last depends on how fast each picture is drawn. The
+    board draws them at about 15 pictures a second, Hatari at about 31 (an earlier impression that
+    the board updated as often came from Hatari's recording, which saved only every sixth frame).
+    About half of each picture's time goes into one loop in the Falcon's main memory. Hatari runs
+    that loop faster than a real Falcon would, so most of the gap to Hatari is Hatari being too
+    fast; compared with a real Falcon, the board looks to be about 10 to 25 percent slower. We are
+    now looking at a few processor and memory timings that could close that remaining gap.
   - **Still open, small:** the Avena logo shows only its fade-out, not Hatari's fade-in and hold;
     some white-border frames (the pinned 100 Hz VGA letterboxing). A flicker on the beetle / insect
     3D scene and a magenta line, seen on earlier builds, have not been re-checked.

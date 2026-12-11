@@ -1,6 +1,6 @@
 # Falcon SCSI (SCSI1) - plan and design notes
 
-> **Status (8 Dec 2026):** this is the 3 Dec 2026 plan and result record. SCSI-2 works with EmuTOS and a FAT image (checked on the board) and is in every build since, including the current **FDSND** build. TOS 4.04 with HDX / HDDRIVER has not been tried yet. The build and helper named below (`falcon_SCSI1b.fs`, helper `falcon3`) are superseded; the current helper is falcon3+usbh7. For using SCSI, see [SCSI.md](SCSI.md).
+> **Status (8 Dec 2026):** this is the 3 Dec 2026 plan and result record. SCSI-2 works with EmuTOS and a FAT image (checked on the board) and is in every build since, including the current **PR29** build. TOS 4.04 with HDX / HDDRIVER has not been tried yet. The build and helper named below (`falcon_SCSI1b.fs`, helper `falcon3`) are superseded; the current helper is falcon3+usbh7. For using SCSI, see [SCSI.md](SCSI.md).
 
 ## In plain English
 
