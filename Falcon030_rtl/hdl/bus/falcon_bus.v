@@ -258,6 +258,7 @@ module falcon_bus #(
     // TT2 posted write: a TT-RAM write is acked (DSACK 00) on the clock that sees AS, with mem_req raised on the same edge;
     // wpend holds off the next CPU cycle (and a blitter grant) until the controller has taken the write (its posted ack).
     reg        wpend;
+    reg        spec;       // F174: S_CHK entered with a speculative mem_req already raised
     reg [3:0] wcnt;
     reg [5:0] dsp_wc = 6'd0;   // BLI-67 S_DSPW count
     localparam [5:0] DSP_WMAX = 6'd47;   // 48 clk_cpu = 3 us at 16 MHz
@@ -277,7 +278,7 @@ module falcon_bus #(
             cpu_ciin_n <= 1'b0; mem_rd2 <= 1'b0; buf2_v <= 1'b0; rd2_pend <= 1'b0;
             cpu_sterm_n <= 1'b1; cpu_cback_n <= 1'b1; mem_rd4 <= 1'b0; cyc_bst <= 1'b0; bsel <= 1'b0;
             mem_w2 <= 1'b0; mem_wdata2 <= 16'd0; mem_be2 <= 2'b00; cyc_tt <= 1'b0;
-            wpend <= 1'b0;
+            wpend <= 1'b0; spec <= 1'b0;
             buf2_lng <= 1'b0; rd2_lng <= 1'b0; a_eq <= 1'b0; b_idle <= 3'd0; cyc_er <= 1'b0; buf2_st <= 1'b0;
         end else case (state)
             S_IDLE: if (wpend) begin
@@ -309,7 +310,12 @@ module falcon_bus #(
                         rd2_lng <= long_rd;
                         a_eq <= {is_tt, a24[23:1]} == buf2_a;
                         // 4-phase: do not raise req while a leftover ack is still high
-                        if (buf_chk && !is_tt) state <= S_CHK;
+                        // F174: a byte/word read with a word buffer to check also raises mem_req now (speculative SDRAM
+                        // read in parallel with the S_CHK compare), so a miss costs no extra clock: 4-clock ST-RAM word
+                        // read like the Falcon (was 5). A hit answers from buf2 and the read in flight is dropped (wpend).
+                        if (buf_chk && !is_tt) begin
+                            spec <= !mem_ack_s; if (!mem_ack_s) mem_req <= 1'b1; state <= S_CHK;
+                        end
                         else if (mem_ack_s) state <= S_WAITACK;
                         else if (is_tt && !cpu_rw) begin   // TT2 posted write: zero wait states
                             mem_req <= 1'b1; wpend <= 1'b1; cpu_dsack_n <= 2'b00; state <= S_WEND;
@@ -339,8 +345,14 @@ module falcon_bus #(
                 end
                 else begin cpu_berr_n <= 1'b0; state <= S_END; end
             end
-            S_CHK: if (a_eq) begin   // byte/word buffer hit: the 030 fill for A+2, no SDRAM slot
-                din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; mem_rd2 <= 1'b0; state <= S_END;
+            S_CHK: if (a_eq) begin   // byte/word buffer hit: the 030 fill for A+2
+                din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; state <= S_END;
+                if (spec) wpend <= 1'b1; else mem_rd2 <= 1'b0;   // F174: drop the speculative read when its ack comes
+            end else if (spec) begin   // F174: miss, the read is already running: S_MEM's decision on this clock
+                din_r <= {mem_rdata_s, mem_rdata_s};
+                if (cyc_er && mem_eack) begin cpu_dsack_n <= 2'b01; state <= S_STD; end
+                else if (mem_ack_s) begin mem_req <= 1'b0; state <= S_END; cpu_dsack_n <= 2'b01; end
+                else state <= S_MEM;
             end else if (mem_ack_s) state <= S_WAITACK;
             else begin mem_req <= 1'b1; state <= S_MEM; end
             S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; state <= S_MEM; end
