@@ -183,6 +183,10 @@
 --     read data and the write (MC68030UM 11.6.1/11.6.6: the MOVE head overlaps the fea tail). No early next-opword
 --     request (the write can fault). Destination An still marked by an earlier operation (MVF_BSY, registered
 --     MVF_HZQ) keeps the INIT path.
+--   2026-12-11 F173b (timing, t144 61d5d2a52 missed: clk_cpu030 13.8 MHz, routing 55 min): no private 32-bit An mux
+--     (AR_MVF) any more - AR_SEL_RD_2 points at the destination during FETCH_OPERAND (port 2 is unused by these
+--     MOVEs) and ADR_WB loads AR_OUT_2; MVF_FAST no longer drives ADR_MARK_USED (the address unit loads on
+--     ADR_FAST_MVF alone), so the RD_RDY-qualified MEM_FAST stays out of the ADR_MARK_USED fan-out. Same cycles.
 --   2026-11-24 F171: MOVE <ea>,(An)/(An)+/-(An) (not #imm) presents its write in the EXECUTE clock instead of WRITE_DEST
 --   2026-11-24 F172: MOVEM_RA2: MOVEM memory to register, CALC_AEFF of a register that is not the last (F172_RA_IGO).
 --     (F171_MV_WX). In the INIT clock (ADR_MARK_USED) the destination address goes straight into ADR_WB
@@ -1251,7 +1255,8 @@ begin
                '1' when OP_WB_I = MOVES and BIW_1_WB(15) = '1' else
                '1' when OP_WB_I = MOVEM and MOVEM_ADn_WB = '1' else '0';
 
-    AR_SEL_RD_2 <= BIW_1(14 downto 12) when OP = CHK2 or OP = CMP2 else
+    AR_SEL_RD_2 <= BIW_0(11 downto 9) when MVF_OPS = '1' and FETCH_STATE = FETCH_OPERAND else -- [F173b] destination An for ADR_WB (port 2 unused by these MOVEs).
+                   BIW_1(14 downto 12) when OP = CHK2 or OP = CMP2 else
                    MOVEM_PNTR(2 downto 0) when OP = MOVEM else -- This is the non addressing output.
                    BIW_1(14 downto 12) when OP = MOVES else
                    BIW_0(2 downto 0) when OP = ADDQ or OP = MOVE or OP = SUBQ or OP = TST else
@@ -2024,8 +2029,7 @@ begin
                             NEG | NEGX | NOT_B | OR_B | ORI | ORI_TO_CCR | ROTL | ROTR | ROXL | ROXR | RTR | SBCD |
                             SUB | SUBI | SUBQ | SUBX | SWAP | TAS | TST, '0' when others;
 
-    ADR_MARK_USED_I <= '1' when MVF_FAST = '1' else -- [F173] MOVE <mem>,(An) in the read-ready clock.
-                       '1' when OP = MOVE and FETCH_STATE = INIT_EXEC_WB and PHASE2 = true else -- Destination address calculation done.
+    ADR_MARK_USED_I <= '1' when OP = MOVE and FETCH_STATE = INIT_EXEC_WB and PHASE2 = true else -- Destination address calculation done.
                        '0' when FETCH_STATE /= INIT_EXEC_WB or ALU_BSY_M_F = '1' else -- [T10b] Deactivate except in the end of INIT_EXEC_WB.
                        '1' when OP = BFCHG or OP = BFCLR or OP = BFINS or OP = BFSET or OP = BSR  or OP = JSR or OP = LINK or OP = PEA  else
                        '1' when (OP = ADDI or OP = ANDI or OP = EOR or OP = EORI or OP = ORI or OP = SUBI) and BIW_0(5 downto 3) /= "000" else
