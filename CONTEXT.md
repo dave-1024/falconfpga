@@ -60,6 +60,9 @@ timing. clk_cpu030 must stay at or above 16 MHz. The ST/STE 68030 test bed (`Ata
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 - Do not strip working features to free up routing (asked and dropped 8 Dec 2026: little or no effect on the Sonolumineszenz work).
 
+## Current state (12 Dec 2026)
+Main is still PR29 (below). Not in main yet, tested on the board on 11 Dec 2026: a combined build with further 68030 speed/timing work (write posting + 2-clock ADDX/SUBX), the faster blitter port, the P162 fix for ADDA/CMPA/SUBA (An)+ post-incrementing on the previous instruction's overlapped-write acknowledge, and the SDRAM reset-register timing clean-up. Board: GEMBENCH 6.31 vs stock Falcon030 Display 102%, CPU 111%, average 106%, blitting 2.070 s / 104% (PR29 2.520 s / 85%), VDI Scroll 6.000 s / 103%, RAM Access 16.910 s / 111%; FrontBench 2166 lastcount; Sonolumineszenz clean start to finish (~6.7 min, to the diver picture). Hmmm unpacks with no bombs after the CPU fix; a second bug, a silent hang at the start of the demo around the DSP upload / VBL handover, is under investigation (12 Dec). The 12 Dec 2026 docs update replaced the front-page FrontBench and GEMBENCH screenshots with this build's (2166; Display 102%) and removed old unreferenced FrontBench/GEMBENCH images.
+
 ## Current state (11 Dec 2026)
 **main = be6d50049 (PR #29 merged, laoo's credits line)** before this docs update. It builds
 **PR29**: laoo's PR #29 (merged as 7b5e11f on top of 092ac3d5a) plus the refreshed `GROUP grp_din` in `hdl/dsp/dsp_region.cst`
@@ -104,7 +107,7 @@ The slower rest (traps and exceptions worst) and odd-word STERM corner cases are
 **Pinned:** 100 Hz VGA letterboxing on HDMI (BLI-66) until the DSP and 800x600 work is done; the 68882 FPU (BLI-60) until a stable release.
 - A normal build takes 15 to 80 minutes; the same source can pass or fail timing depending on placement (front page says so). A build that fails its timing check is not flashed.
 
-**Queue.** **hmmm** (Avena) is queued next after the Sonolumineszenz pacing work; then Electric Night, Beams, Lost Blubb, BadMooD. Other open items: BLI-66
+**Queue.** **hmmm** (Avena) is being worked on (first bug fixed on the board, second hang under investigation); then Electric Night, Beams, Lost Blubb, BadMooD. Other open items: BLI-66
 letterbox, BLI-42 test tone, BLI-59 joypad (local branch `joypad`), BLI-60 FPU, HDX/HDDRIVER test.
 8 MB flash on David's board is a hardware fact (see Machines and access); the docs describe the layout (core at 0, helper at 0x600000).
 

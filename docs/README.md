@@ -48,7 +48,7 @@ one of those paths without a link, it means the same path inside that zip.
   freezes fixed (in main and in the ready-to-flash zip). Still being worked on: the 3D intro scenes last about
   twice as long as in Hatari, because the board draws their frames at about half Hatari's rate (most of that gap is Hatari being faster than a real Falcon; the board looks to be about 10 to 25 percent behind a real Falcon), and the Avena logo shows only its fade-out (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
   also done: the 68030 was profiled against Motorola's manual ([MC68030_CYCLE_PROFILE.md](../MC68030_CYCLE_PROFILE.md), [mc68030_profile.csv](../mc68030_profile.csv): 616 variants, 52% match or beat it), and the ST-RAM and TT-RAM bus cycles were sped up (see the top [README](../README.md#speed-work-done-on-the-processor-and-the-memory-bus));
-  **hmmm** is queued next.
+  **hmmm** is being worked on now: a 68030 bug that crashed it while unpacking is fixed in a board-tested build that is not in main yet, and a silent hang at the start of the demo is still being investigated. A combined 68030 and blitter speed-up, also board-tested but not in main yet, scores FrontBench 2166 lastcount and GEMBENCH 6.31 blitting 104% against a stock Falcon030 (see the top README).
 - `Atarist_030_wip/docs/TODO.md` (in the archive): ST-era open work, in order
   (historical; the ST core is retired for now).
 - Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and

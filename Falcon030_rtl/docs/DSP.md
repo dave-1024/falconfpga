@@ -139,7 +139,7 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
   DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
   on main and in the ready-to-flash zip.
-- **hmmm** (Avena) is queued next. Other demos from the same page have not been run on the board yet.
+- **hmmm** (Avena) is being worked on now (12 Dec 2026). A general 68030 bug that made it crash with two bombs while unpacking is fixed in a board-tested build that is not in main yet. After that fix it unpacks cleanly, but it then hangs silently at the very start of the demo, around the point where it hands work to the DSP; that is being investigated. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
 ## Known problems
