@@ -13,7 +13,7 @@ before you buy any hardware because of this repository. Please also read the [Cr
 this work stands on cores and tools written by other people.
 
 **Where it stands (12 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is in
-the core and running real software**, and it is in main. The current build is **PR29**, a
+the core and running real software**, and it is in main. The previous build was **PR29**, a
 ready-to-flash build made on 11 December: the VBLFIX build (the SONO build with a fix for striped, frozen frames in demos, plus a few
 small memory-speed gains for the processor) plus a timing improvement contributed by **laoo** (pull request #29).
 That improvement does not change what the Falcon does; it gives the design more spare timing, so the
@@ -35,22 +35,18 @@ than a real Falcon would; compared with a real Falcon, the board looks to be onl
 We are now looking at a few processor and memory timings that could close that remaining gap. The details, with what has and has not been checked,
 are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
-**Newer speed work, tested on the board but not in main yet (11–12 Dec 2026).** Since the PR29 build, we have
+**New in main (12 Dec 2026): faster 68030 and blitter, and a 68030 fix.** Since the PR29 build, we have
 put together further 68030 speed and timing improvements and a faster connection between the blitter and the
 Falcon's main memory, and tested the combined build on the board. Against a stock Falcon030 it scores
 GEMBENCH 6.31 Display 102% (was 97%), CPU 111%, average 106% (was 104%), and the blitting test now runs at 104%
 (was 85%), about 18% faster. FrontBench reaches **2166 lastcount**, a new high (was 2155). Sonolumineszenz runs
 cleanly from start to finish (about 6.7 minutes, through to the diver picture), with no visible glitches and no
 clipped or dropped sound. While testing the **Hmmm** demo we also found and fixed a general 68030 bug, which is
-described under [Fixed recently](#fixed-recently). This work is not in main yet, and the ready-to-flash download
-is still the PR29 build. Where the text below says "the current build", it means
-PR29, unless it says otherwise. We will put it into main once it has been through the rest of our board checks, and the docs and the
-download will be updated then.
+described under [Fixed recently](#fixed-recently). This work, together with that fix and a timing clean-up, is now
+in main, and it is the new ready-to-flash download in [`falcon_built/`](falcon_built/) (build **P162**, which replaces
+PR29). Where the text below says "the previous build" or "PR29", it means the 11 December build that came before it.
 
 **What we are working on now (12 Dec 2026).**
-- **Getting the new speed work into main.** The combined 68030 and blitter speed-ups described above are tested on
-  the board, together with the Hmmm processor fix and a timing clean-up. We are finishing the remaining board
-  checks before they go into main.
 - **The Hmmm demo.** Hmmm now unpacks and starts without crashing, thanks to the 68030 fix. It then stops
   silently at the very start of the demo, around the point where it hands work to the DSP. We are investigating
   that second problem now.
@@ -89,16 +85,16 @@ from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RA
 switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
 **crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
 programs such as Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. The processor runs at 16 MHz
-(the current build, PR29, measures 16.89 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
+(the current build measures 17.19 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
 hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). Łukasz has used Atari hard-disk tools successfully under TOS 4.04; we have not tried them
 ourselves yet, though we see no reason they should not work after the hard-disk bugfix.
 
-**[Download a ready-to-flash build](falcon_built/)** — the PR29 bitstream (the VBLFIX build plus laoo's timing improvement from pull request #29: the Sonolumineszenz and hard-disk fixes, the striped-frame fix, floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
+**[Download a ready-to-flash build](falcon_built/)** — the P162 bitstream (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up: the Sonolumineszenz and hard-disk fixes, the striped-frame fix, floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
 known-working config file, and a README with flashing instructions, SD card setup, a
 [USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
 [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
-image. This ready-made zip is the 11 December 2026 board build of main, and it replaces the VBLFIX zip made earlier the same day. It has everything the earlier zip had (the Sonolumineszenz fixes, the fix for copying larger files between IDE and SCSI, the floppy drive sound,
-the DSP, the USB host, the optional TT-RAM, the sound crackle fix, the screen-mode work and the fix for striped frames that hung on the screen in some demos), plus laoo's timing improvement. The core and the helper in it go
+image. This ready-made zip is the 12 December 2026 board build of main, and it replaces the PR29 zip of 11 December. It has everything the PR29 zip had (the Sonolumineszenz fixes, the fix for copying larger files between IDE and SCSI, the floppy drive sound,
+the DSP, the USB host, the optional TT-RAM, the sound crackle fix, the screen-mode work, the fix for striped frames that hung on the screen in some demos and laoo's timing improvement), plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and the timing clean-up. The core and the helper in it go
 together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends a little over 1 MB
 below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight (see the build notes below): a build that misses its timing check must not be flashed.
@@ -169,23 +165,23 @@ desktop, booted from a hard-disk image on the IDE port, with memory protection o
 
 ![FrontBench on the new combined 68030 and blitter speed-up build: 2166 Frames, 2166 lastcount](docs/img/frontbench_result_DEC12.png)
 
-FrontBench on the new combined 68030 and blitter speed-up build (tested on the board, not in main yet):
-**2166 lastcount** (2166 Frames). Taken from the HDMI output on 11 December 2026. The current main build, PR29,
+FrontBench on the combined 68030 and blitter speed-up build, now in main and in the ready-to-flash download:
+**2166 lastcount** (2166 Frames). Taken from the HDMI output on 11 December 2026. The previous main build, PR29,
 scored 2155, and an earlier build, YM1, scored 1963.
 
 ![GEMBENCH 6.31 on the new combined 68030 and blitter speed-up build, compared with a stock Falcon 68030: Display 102%, CPU 111%, Average 106%](docs/img/gembench_falcon_baseline_DEC12.png)
 
-GEMBENCH 6.31 on the new combined 68030 and blitter speed-up build (tested on the board, not in main yet), compared
+GEMBENCH 6.31 on the combined 68030 and blitter speed-up build, now in main and in the ready-to-flash download, compared
 with a **stock Falcon030** (the "Reference" column on the left; the board is the "System" column on the right). Both
 run TOS 4.04 in ST medium (640×200, 4 colours), with the blitter on, the processor's caches on, and from the
 Falcon's main memory (ST-RAM). Against a stock Falcon the board scores Display 102%, CPU 111% and average 106%.
-The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the current main build (PR29) it took
+The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the previous main build (PR29) it took
 2.520 seconds, 85%. VDI Scroll takes 6.000 seconds, 103% (was 6.675 seconds, 93%), and RAM Access takes
 16.910 seconds, 111%.
 
 ## What works now
 
-- **The DSP (DSP56001).** In main from 7 Dec 2026 (in the current build, **PR29**). This is our own design,
+- **The DSP (DSP56001).** In main from 7 Dec 2026 (still in the current build). This is our own design,
   written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
   core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
   built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
@@ -248,7 +244,7 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the cu
   disk to a SCSI disk on the desktop could fail, sometimes with "Your output device is not
   receiving data." That bug is fixed. On the board on 9 December 2026, a 1.5 MB file and a
   256 KB file both copied from IDE to SCSI with no alert, and both copies matched the
-  originals. This fix is in main and in the ready-to-flash zips from 9 December on (SONO, VBLFIX, and the current PR29), not in the 8 December FDSND zip.
+  originals. This fix is in main and in the ready-to-flash zips from 9 December on (SONO, VBLFIX, PR29, and the current P162), not in the 8 December FDSND zip.
   Łukasz has used Atari hard-disk tools (including AHDI 6.06) successfully under TOS 4.04; we have
   not tried them ourselves yet, though we see no reason they should not work after the hard-disk
   bugfix. You can set the name the drive
@@ -283,13 +279,11 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the cu
   2026. Requested by **Łukasz Jokiel**.
 - **14 MB** of the Falcon's main memory (ST-RAM). The processor's instruction and data caches are
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
-- The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). On the current main
-  build (PR29) the blitter is a little slower than a stock Falcon's (85% in GEMBENCH 6.31's blitting test). On the
-  new speed-up build tested on the board, which is not in main yet, the blitting test runs at 104%.
+- The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). With the blitter
+  speed-up now in main, GEMBENCH 6.31's blitting test runs at 104% of a stock Falcon's speed (it was 85% on PR29).
 - **GEMBENCH** and **FrontBench** both run. Compared with a stock Falcon030, GEMBENCH 6.31 on the current main
-  build (PR29) scores Display 97%, CPU 111%, average 104%, so the core is about as fast as a stock Falcon overall,
-  and a bit faster on processor work. The new speed-up build tested on the board, not in main yet, scores Display
-  102%, CPU 111%, average 106%, and FrontBench 2166 lastcount (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
+  build scores Display 102%, CPU 111%, average 106%, so the core is about as fast as a stock Falcon overall, and a
+  bit faster on processor and display work, and FrontBench reaches 2166 lastcount (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
 - **ACE Tracker 2** (New Beat's Falcon music tracker) runs on the board: it loads, takes mouse
@@ -315,8 +309,7 @@ The speed work is in main, and the 11 December builds carry it. It runs on the b
 
 ### Fixed recently
 
-*These fixes are tested on the board in the new speed-up build. They are not in main or the ready-to-flash
-download yet.*
+*These fixes are in main and in the ready-to-flash download (12 Dec 2026).*
 
 - **A general 68030 bug found while testing the Hmmm demo (11 Dec 2026).** When an `ADDA`, `CMPA` or `SUBA`
   instruction read its value from memory and stepped the address register on afterwards (`(An)+`), and the
@@ -377,10 +370,10 @@ list is in the [Falcon README](Falcon030_rtl/README.md).
 This is a map of the work, not a timetable.
 
 **Known gaps at a glance (12 Dec 2026):**
-- The **blitter** on the current main build (PR29) is a little slower than a stock Falcon's (85% in GEMBENCH 6.31's
-  blitting test). The faster blitter tested on the board (104%) is not in main yet.
+- The **blitter** is now slightly faster than a stock Falcon's (104% in GEMBENCH 6.31's blitting test), with the
+  speed-up in main.
 - The **Hmmm** demo: the first bug (a 68030 bug that made it crash with two bombs while unpacking) is fixed on the
-  board, but the fix is not in main yet. A second problem, a silent stop at the very start of the demo, around the
+  board, and the fix is now in main. A second problem, a silent stop at the very start of the demo, around the
   point where it hands work to the DSP, is being investigated.
 - A few **DSP and demo edge cases** are still being fixed: the slower 3D scenes at the start of Sonolumineszenz,
   the Avena logo showing only its fade-out, and a beetle-scene flicker and magenta line seen earlier that have not

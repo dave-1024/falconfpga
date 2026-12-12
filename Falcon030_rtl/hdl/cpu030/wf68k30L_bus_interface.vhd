@@ -305,6 +305,7 @@ entity WF68K30L_BUS_INTERFACE is
         BERRn               : in std_logic; -- Bus error (top level entity).
         AERR                : buffer bit; -- Core internal address error.
 
+        MMU_WSAFE           : in std_logic := '1'; -- [P159] the MMU passes the running write to physical ST-RAM without a fault (combinational, S0/S1).
         BUS_BSY             : out bit -- Bus is busy when '1'.
     );
 end entity WF68K30L_BUS_INTERFACE;
@@ -358,6 +359,10 @@ constant F142_EP            : boolean := true;  -- [P142] early post: aligned lo
 signal EP_ELIG              : bit; -- [P142] the running portion is the first word of an aligned long write that may be posted early.
 signal EP_GO                : bit; -- [P142] post it on this S3 edge.
 signal EP_PEND              : bit := '0'; -- [P142] an early-posted write still has its second portion on the bus.
+constant F159_EP1           : boolean := true;  -- [P159] first-portion post: aligned long ST-RAM write acknowledged in the S0/S1 clock of its first portion.
+signal EP1_GO               : bit; -- [P159] post it on the edge that ends S0/S1 of the first portion.
+signal EP1_LOW              : bit; -- [P159] a user-data write below $800 (Falcon supervisor-only page): never posted before its first portion ended.
+signal EP1_N                : natural := 0; -- [P159] sim: first-portion posts so far.
 -- synthesis translate_off
 signal EP_N                 : natural := 0; -- [P142] sim: early posts so far.
 -- synthesis translate_on
@@ -2275,6 +2280,8 @@ begin
         elsif DC_RHIT = '1' or DC_CHIT = '1' then
             DBUFFER <= DC_PD; -- [DC] Served by the data cache: no bus cycle.
             DATA_RDY_I <= '1';
+        elsif EP1_GO = '1' then
+            DATA_RDY_I <= RDY_VAR; -- [P159] First-portion post (S0/S1 clock).
         elsif EP_GO = '1' then
             DATA_RDY_I <= RDY_VAR; -- [P142] Early post at the first portion (RDY_VAR is 0 from here to the end of the operand).
         elsif WP_GO = '1' then
@@ -2367,13 +2374,38 @@ begin
                         FC_LAT(1 downto 0) = "01" and
                         PF_ACC = '0' and FILL_ACC = '0' and BUSY_EXH = '0' and RMC = '0' else '0';
     EP_GO <= '1' when EP_ELIG = '1' and EP_NEG = '1' and BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "001" and
+                      EP_PEND = '0' and -- [P159] not again after a first-portion post
                       BUS_FLT = '0' and RETRY = '0' and RESET_CPU_I = '0' and RESET_OUT_I = '0' else '0';
+    -- [P159] First-portion post (MC68030UM 11.1/11.2: the bus controller runs a data write on its own while the
+    -- integer unit goes on with instructions that need no bus; the write's own time is not added to the instruction).
+    -- P142 waits for the S3 outcome of the first word portion. Here DATA_RDY is reported one clock after S0 of the
+    -- first portion, before the target answered, when no answer other than a clean DSACK is possible:
+    --  * EP_ELIG: aligned long, logical A31:24 = 0 and A23:21 /= 7 (ST-RAM $000000-$DFFFFF), data space FC 1/5, no
+    --    prefetch/fill, no exception processing, no RMC. falcon_bus.v answers every write there with DSACK1 (is_ram:
+    --    no RAM-size or supervisor-page bus error on this Falcon; ROM, IO, IDE, DSP, cartridge and unmapped space are
+    --    outside the range, TT-RAM has A31:24 = 1).
+    --  * EP1_LOW: user-data writes below $800 are kept out anyway (a real Falcon bus-errors them; if that check is ever
+    --    added to falcon_bus.v, nothing here must change).
+    --  * MMU_WSAFE (wf68k30L_mmu.vhd, combinational in this clock, the same lookup that already reaches C_DSACKn/C_BERRn
+    --    within half a clock): TC.E = 0 or a TT0/TT1 match (no translation), or an ATC hit with B = 0, WP = 0, M = 1
+    --    (no fault, no table walk) to a physical page in ST-RAM. A miss, an M = 0 page or a translated page outside
+    --    ST-RAM keeps the P142 decision at S3. The second portion uses the same page (aligned long), and anything that
+    --    could change the MMU state (PMOVE/PFLUSH/PLOAD/PTEST) needs a bus cycle first, which waits for this write.
+    --  * The cycle is already latched: ADR_LAT/FC_LAT/SIZE_N/WP_BUFFER (and the data cache was updated by DC_WSTB on the
+    --    start edge, DC_WR_GO in this clock), so the control unit may change its request from the next clock on.
+    -- Every later request still waits for the bus (BUS_BSY until the last portion ends; reads, D-cache lookups (START_CYCLE
+    -- only), prefetches, IO cycles and a bus grant all need IDLE), so the order of cycles on the pins is unchanged; only
+    -- the core's waiting time changes. A bus error or retry on a posted portion stops the simulation (P_EP_CHK).
+    EP1_LOW <= '1' when FC_LAT(2) = '0' and ADR_LAT(23 downto 11) = "0000000000000" else '0';
+    EP1_GO <= '1' when F159_EP1 and EP_ELIG = '1' and EP1_LOW = '0' and MMU_WSAFE = '1' and
+                       BUS_CTRL_STATE = DATA_C1C4 and SLICE_CNT_P = "000" and EP_PEND = '0' and
+                       BUS_FLT = '0' and RETRY = '0' and HALT_In = '1' and RESET_CPU_I = '0' and RESET_OUT_I = '0' else '0';
     P_EP: process
     begin
         wait until CLK = '1' and CLK' event;
         if RESET_CPU_I = '1' then
             EP_PEND <= '0';
-        elsif EP_GO = '1' then
+        elsif EP_GO = '1' or EP1_GO = '1' then -- [P159]
             EP_PEND <= '1';
         elsif BUS_CTRL_STATE /= DATA_C1C4 or (BUS_CYC_RDY = '1' and SIZE_Z = '1') then
             EP_PEND <= '0'; -- S5 edge of the last portion.
@@ -2393,8 +2425,13 @@ begin
             report "P142: early-posted write lost its access" severity failure;
         assert not (EP_PEND = '1' and EP_D = '0' and DATA_RDY_I = '1')
             report "P142: DATA_RDY while an early-posted write is on the bus" severity failure;
-        if EP_GO = '1' then EP_D := '1'; else EP_D := '0'; end if;
+        assert not (EP_PEND = '1' and RETRY = '1')
+            report "P159: retry on a posted write" severity failure;
+        assert not (EP1_GO = '1' and (WRITE_ACCESS = '0' or SIZE_N /= "100" or ADR_OFFSET /= "000000"))
+            report "P159: first-portion post outside the first portion of a long write" severity failure;
+        if EP_GO = '1' or EP1_GO = '1' then EP_D := '1'; else EP_D := '0'; end if;
         if EP_GO = '1' then EP_N <= EP_N + 1; end if;
+        if EP1_GO = '1' then EP1_N <= EP1_N + 1; end if;
     end process P_EP_CHK;
     -- synthesis translate_on
 

@@ -201,30 +201,28 @@ module falcon_soc (
     wire        use_ld   = cpu_reset & ld_req;
 
     // blitter master shares the CPU arbiter port while falcon_bus has parked the CPU (blt_g32)
-    wire        blt_g32, blt_mreq, blt_mwe;
+    wire        blt_g32, blt_mtgl, blt_mwe;
     wire [23:1] blt_ma;
     wire [15:0] blt_mwd;
-    // SDR-1 S8f: the blitter (clk_32) reaches the 80 MHz controller through clk_cpu registers, never directly. clk_cpu and
-    // clk_32 edges coincide (clk_32 -> clk_cpu >= 31.25 ns, clk_cpu -> clk_sd >= 12.5 ns, as falcon_bus already does), so the
-    // 6.25 ns clk_32 <-> clk_sd edge pair is gone for the grant, request, address and write data (S8e -0.526 g_s -> cd_r).
-    // Grant and request are sampled on the same clk_cpu edge from clk_32 registers, so the mux never mixes stale halves.
-    reg         blt_g_c = 1'b0, blt_mreq_c = 1'b0, blt_mwe_c = 1'b0;
-    reg  [23:1] blt_ma_c = 23'd0;
-    reg  [15:0] blt_mwd_c = 16'h0000;
-    always @(posedge clk_cpu) begin
-        blt_g_c <= blt_g32; blt_mreq_c <= blt_mreq; blt_mwe_c <= blt_mwe; blt_ma_c <= blt_ma; blt_mwd_c <= blt_mwd;
-    end
-    // Read side: ack and data from the controller's clk_sd outputs into clk_cpu on the same edge (12.5 ns pair, like
-    // falcon_bus), then the blitter / write watch take them in clk_32 (31.25 ns pair). Data and ack move together and the
-    // data is held until the next CPU-port read, i.e. stable whenever the clk_32 side samples it (S8e -0.401 cq -> cpu_q_32).
-    reg         m_ack_c = 1'b0;
-    reg  [15:0] m_rdata_c = 16'h0000;
-    always @(posedge clk_cpu) begin m_ack_c <= mem_ack; m_rdata_c <= mem_rdata; end
-    wire        a_cpu_req = blt_g_c ? blt_mreq_c : cpu_req;
-    wire [24:1] a_cpu_a   = blt_g_c ? {1'b0, blt_ma_c} : mem_a;   // blitter: 24-bit, ST-RAM only
-    wire        a_cpu_we  = blt_g_c ? blt_mwe_c : mem_we;
-    wire [1:0]  a_cpu_be  = blt_g_c ? 2'b11 : mem_be;
-    wire [15:0] a_cpu_d   = blt_g_c ? blt_mwd_c : mem_wdata;
+    // SDR-1 S8f clock rules kept: the blitter (clk_32) reaches the 80 MHz controller only through clk_cpu registers
+    // (clk_32 -> clk_cpu >= 31.25 ns, clk_cpu -> clk_sd >= 12.5 ns, as falcon_bus does), never directly.
+    // P160: the request / acknowledge loop with the controller moved into falcon_blt_port.v (one clock domain, clk_cpu):
+    // posted blitter writes, early read ack, toggle handshake. m_ack_c / m_rdata_c are its clk_cpu copies of the controller's
+    // ack and data (for the blitter and the write watch below); a_cpu_* is the arbiter CPU-port mux.
+    wire        blt_g_c, blt_acc_tgl, blt_g_busy, blt_m_eack, m_ack_c, blt_cpu_ph;
+    wire [15:0] m_rdata_c;
+    wire        a_cpu_req, a_cpu_we;
+    wire [24:1] a_cpu_a;                  // blitter: 24-bit, ST-RAM only
+    wire [1:0]  a_cpu_be;
+    wire [15:0] a_cpu_d;
+    falcon_blt_port blt_port (
+        .clk_cpu(clk_cpu),
+        .blt_g32(blt_g32), .m_tgl(blt_mtgl), .m_a(blt_ma), .m_we(blt_mwe), .m_wdata(blt_mwd),
+        .acc_tgl(blt_acc_tgl), .g_busy(blt_g_busy), .m_eack(blt_m_eack), .m_ack(m_ack_c), .m_rdata(m_rdata_c), .cpu_ph(blt_cpu_ph),
+        .mem_ack(mem_ack), .mem_eack(mem_eack), .mem_rdata(mem_rdata),
+        .cpu_req(cpu_req), .cpu_a(mem_a), .cpu_we(mem_we), .cpu_be(mem_be), .cpu_d(mem_wdata),
+        .blt_g_c(blt_g_c), .a_cpu_req(a_cpu_req), .a_cpu_a(a_cpu_a), .a_cpu_we(a_cpu_we), .a_cpu_be(a_cpu_be), .a_cpu_d(a_cpu_d)
+    );
 
     // Dialog debug 6 (BLI-9): write watch on the 8-byte plane group the scanout probe shows (native line 100,
     // col 320). Every write accepted on the arbiter CPU port (CPU or blitter) to that group is logged into an
@@ -401,8 +399,8 @@ module falcon_soc (
         .sel(p_sel_blt), .a(p_a[5:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(blt_wd32),
         .rdata(blt_rdata), .done(blt_done),
         .br_want(blt_br), .bus_grant(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
-        .grant_32(blt_g32), .m_req(blt_mreq), .m_a(blt_ma), .m_we(blt_mwe), .m_wdata(blt_mwd),
-        .m_ack(m_ack_c), .m_rdata(m_rdata_c), .irq_n(blt_irq_n), .dbg(blt_dbg), .dbg_snap(blt_snap)
+        .grant_32(blt_g32), .m_tgl(blt_mtgl), .m_a(blt_ma), .m_we(blt_mwe), .m_wdata(blt_mwd),
+        .acc_tgl(blt_acc_tgl), .g_busy(blt_g_busy), .m_eack(blt_m_eack), .m_ack(m_ack_c), .m_rdata(m_rdata_c), .cpu_ph(blt_cpu_ph), .irq_n(blt_irq_n), .dbg(blt_dbg), .dbg_snap(blt_snap)
     );
 
     // ---- peripheral sub-bus (clk_32) ----

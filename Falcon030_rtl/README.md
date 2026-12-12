@@ -13,16 +13,16 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Status (12 Dec 2026): newer speed work tested on the board, not in main yet
+## Status (12 Dec 2026): P162, the current build
 
-Since PR29 (below, still what main builds), a combined build with further 68030 speed and timing improvements, a faster blitter-to-memory connection, a general 68030 fix and a timing clean-up has been tested on the board. It is not in main yet.
+Main now builds **P162**: PR29 (below) plus further 68030 speed and timing improvements (write posting and 2-clock ADDX/SUBX), a faster blitter-to-memory connection (`hdl/bus/falcon_blt_port.v`), a general 68030 fix, and a timing clean-up. The new placement of the design renumbered some post-synthesis `falcon_bus` LUT names, so `GROUP grp_din` in `hdl/dsp/dsp_region.cst` was refreshed (119 cells). Gowin V1.9.12.03 (Gaming-Laptop): setup and hold TNS 0.000 on all 56 clock rows, `timing_pairs` passes on every pair, clk_cpu030 **17.189 MHz**, clk32_core **35.593 MHz**, clk_sd80 **102.492 MHz**; 77,578 LUT and 7,409 ALU. The bitstream is `falcon_P162.fs` (40,345,269 bytes), md5 `254b19b4c2f04cd114666fa0affd41d6`; the `.bin` ends at `0x4CD320` and the programmer reported the end at `0x4CD400`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the PR29 zip.
 
 - Board results (11 Dec 2026, Tang Console 138K), GEMBENCH 6.31 against a stock Falcon030 (TOS 4.04, ST medium 640×200×4, blitter on, caches on, ST-RAM): Display **102%** (PR29: 97%), CPU **111%**, average **106%** (PR29: 104%), blitting **2.070 s / 104%** (PR29: 2.520 s / 85%), VDI Scroll **6.000 s / 103%** (PR29: 6.675 s / 93%), RAM Access **16.910 s / 111%**. FrontBench **2166** lastcount (PR29: 2155).
 - Sonolumineszenz ran cleanly from start to finish (about 6.7 minutes, through to the diver picture), with no visible glitches, no clipped samples and no audio dropouts.
 - **68030 `(An)+` bug, found with the Hmmm demo.** For `ADDA` / `CMPA` / `SUBA (An)+`, the address-register post-increment could be taken from the acknowledge of the previous instruction's still-pending overlapped write instead of from the instruction's own operand read. An was then incremented before the read, the read used An+size, and An ended up incremented twice. Fix: the increment now waits for the instruction's own completed read (and does not happen if that read ends in a bus error). On the board, Hmmm now unpacks with no bombs. A second Hmmm problem, a silent hang at the very start of the demo around the DSP upload and VBL handover, is still being investigated.
 - Timing: a reset signal into the SDRAM controller's clock that the tools had merged with an unrelated register, which left a negative (report-only) slack on the PR29 and combined builds, is now kept as its own register, so the builds meet timing cleanly. Unused debug logic is being removed to give later builds more spare timing, without changing cycle counts.
 
-## Status (11 Dec 2026): PR29, the current build
+## Status (11 Dec 2026): PR29, the previous build
 
 Main now builds **PR29**: the VBLFIX build below plus **laoo's timing fix (pull request #29, merged 11 Dec 2026)**. Two paths inside the 68030 that the timing tools counted but that the design never actually uses were taken out of the timing check (`DR_DNZ` / `DR_DEC` now select the register with `DR_SEL_ADH_2` instead of `DR_SEL_RD_2`, and `STORE_DISPL` for MOVEP memory to register comes from `MOVEP_M2R_GO` instead of `NEXT_FETCH_STATE`); the CPU behaviour is unchanged. The PR adds two test programs, `sim/romtest/dbcc_bfins.S` and `sim/romtest/movep_bcc.S`. Because the PR renumbered some post-synthesis `falcon_bus` LUT names, `GROUP grp_din` in `hdl/dsp/dsp_region.cst` was refreshed in the merge (117 cells, was 112; the box is unchanged), so main builds out of the box. Gowin V1.9.12.03 (Gaming-Laptop): the timing gate passed, clk_cpu030 **16.891 MHz** (VBLFIX 16.012 MHz), clk32_core **35.795 MHz**, clk_sd80 **108.9 MHz**, levels 25, `sdram/cpu_q -> din_r` +5.543 ns; the only negative row is the accepted report-only `u_tos_mnt/hold_s -> sdram/rst_s` (-0.343 ns). 77,872 LUT and 7,394 ALU. The bitstream is `falcon_PR29.fs` (40,705,631 bytes), md5 `5b88c57e21a41d89b7beb1800ef5918c`; the `.bin` ends at `0x4D8256` and the programmer reported the end at `0x4D8300`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the VBLFIX zip.
 
@@ -201,7 +201,7 @@ unchanged (the simulation regression and the speed run are identical to before).
 `main` makes exactly this bitstream. Previous flash 0 was AX2b (`84f068f`, md5 `85de0bc4...`).
 
 FrontBench on F1b (RGB mode, full run, DDR3 frame buffer): first pass lastcount **1956**, end-of-run
-screen **1945 Frames / 1945 lastcount** (`docs/img/frontbench_result_F1b.png`, shown in [docs/FALCON_HISTORY.md](../docs/FALCON_HISTORY.md); the front page shows the later 11 Dec 2026 PR29 run, `frontbench_result_DEC11.png`, 2155 lastcount);
+screen **1945 Frames / 1945 lastcount** (`docs/img/frontbench_result_F1b.png`, shown in [docs/FALCON_HISTORY.md](../docs/FALCON_HISTORY.md); the front page shows the later 11 Dec 2026 run of the speed-up build now in main, `frontbench_result_DEC12.png`, 2166 lastcount);
 S8f scored 1954 on the same test.
 
 **Done in F1b**

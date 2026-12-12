@@ -171,6 +171,7 @@ signal BF_BYTES_R           : integer range 0 to 5 := 0;
 signal PAD_OP_IN            : bit;
 signal PAD_OP_A             : bit;
 signal PAD_OP_R             : bit;
+constant P159_ADDX          : boolean := true; -- [P159] see control.
 constant PAD_EN             : bit := '1'; -- [T6] '0' restores the old (faster) timing.
 signal ALU_BSY_I            : bit := '0'; -- F57: explicit power-up value (Gowin drops the implicit one on set-type flops)
 signal CB_BCD               : std_logic;
@@ -1200,6 +1201,7 @@ begin
     -- via F157_WR_EXEC, while STATUS_REG still holds the input X.
     RESULT <= x"00000000" & RESULT_INTOP when F157_PHASE_B and
                   (OP = ADD or OP = ADDA or OP = ADDI or OP = ADDQ or
+                   (P159_ADDX and (OP = ADDX or OP = SUBX) and BIW_0(3) = '0') or -- [P159] register form: combinational RESULT (X_LATCH is stable), written in EXECUTE.
                    OP = CLR or OP = CMP or OP = CMPA or OP = CMPI or OP = CMPM or
                    OP = DBcc or OP = NEG or OP = NEGX or OP = SUB or OP = SUBA or
                    OP = SUBI or OP = SUBQ) else

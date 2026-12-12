@@ -139,7 +139,10 @@ module falcon_sdram_fast #(
 
     // ---- reset into clk_sd ----
     // S4: reset taken into a local clk32 register first (S3: the 868-fanout POR sync drove rst_s directly, -0.032 ns)
-    reg       rst_p = 1'b1;
+    // P162: syn_preserve keeps rst_p a separate flop next to the controller. Without it Gowin merged it with the
+    // logically identical u_tos_mnt/hold_s[0] (both <= soc_reset on clk_32), and the far-away hold_s drove rst_s
+    // (clk32_core -> clk_sd80 -1.402 ns, report-only quasi-static pair in P160).
+    (* syn_preserve = 1 *) reg rst_p = 1'b1;
     always @(posedge clk_32) rst_p <= reset;
     reg [1:0] rst_s = 2'b11;
     always @(posedge clk_sd) rst_s <= {rst_s[0], rst_p};
@@ -159,8 +162,9 @@ module falcon_sdram_fast #(
     reg        lft_p = 1'b0;
     reg [23:4] lfa_p;
     reg [6:0]  lfn_p;
+    reg        lfnz_p = 1'b0;   // P160 timing: (lfn_p != 0), registered on the same clk_32 edge as lfn_p (no added latency); takes the 7-bit compare off the clk_32 -> clk_sd lf_lnz path
     reg        lfb_p;
-    always @(posedge clk_32) begin lft_p <= lf_tgl; lfa_p <= lf_a; lfn_p <= lf_n; lfb_p <= lf_bank; end
+    always @(posedge clk_32) begin lft_p <= lf_tgl; lfa_p <= lf_a; lfn_p <= lf_n; lfnz_p <= (lf_n != 7'd0); lfb_p <= lf_bank; end
     reg [2:0]  lft_s = 3'b000;
     always @(posedge clk_sd) lft_s <= {lft_s[1:0], lft_p};
     wire       lf_start = lft_s[2] != lft_s[1];
@@ -303,7 +307,7 @@ module falcon_sdram_fast #(
 
             if (lf_inc) begin lf_inc <= 1'b0; lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1; lf_lnz <= (lf_left != 7'd1); end
             if (lf_start && !lf_act && lf_wleft == 10'd0) begin
-                lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_lnz <= (lfn_p != 7'd0); lf_bk <= lfb_p; lf_wo <= 3'd0;
+                lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_lnz <= lfnz_p; lf_bk <= lfb_p; lf_wo <= 3'd0;
                 lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
             end
             if (busy && win == W_LF) begin

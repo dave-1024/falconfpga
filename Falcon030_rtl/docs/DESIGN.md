@@ -2,7 +2,7 @@
 
 Copyright (C) 2026 FalconFPGA project (dave-1024). SPDX-License-Identifier: GPL-3.0-or-later.
 
-**Status note (updated 11 Dec 2026):** the current main build is **PR29** (VBLFIX plus laoo's timing fix, pull request #29; VBLFIX was the SONO build plus the video-interrupt latch and a few memory-speed gains; SONO was FDSND with the Sonolumineszenz and hard-disk fixes): DSP46 (the DSP56001, real since 7 Dec 2026, see
+**Status note (updated 12 Dec 2026):** the current main build is **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up); the previous build, **PR29** (11 Dec 2026), was VBLFIX plus laoo's timing fix, pull request #29; VBLFIX was the SONO build plus the video-interrupt latch and a few memory-speed gains; SONO was FDSND with the Sonolumineszenz and hard-disk fixes): DSP46 (the DSP56001, real since 7 Dec 2026, see
 [DSP.md](DSP.md)) plus an optional floppy drive sound (`hdl/misc/floppy_click.v`, F12 > Settings > Floppy sound, off at power-on). IDE and SCSI-2 are real.
 
 **Earlier status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter

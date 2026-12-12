@@ -23,6 +23,9 @@
 //     while ack is high). DTACK low until AS rises. Writes at or above $E00000 (ROM copy / IO) are
 //     dropped and acknowledged, like falcon_bus ROM writes; reads go to SDRAM (ROM reads: M11g).
 //   - INTn (low = done) goes to MFP GPIP3 like the ST/Falcon.
+`ifndef PH_POL
+`define PH_POL ~
+`endif
 module falcon_blitter (
     input  wire        clk_32,
     input  wire        reset,          // por | user_reset (sync, clk_32)
@@ -41,19 +44,25 @@ module falcon_blitter (
     input  wire        cpu_cyc_tog,    // toggles on each CPU bus cycle start
     // SDRAM arbiter port (clk_32), used only while grant_32 is high
     output wire        grant_32,
-    output reg         m_req,
+    output reg         m_tgl,          // P160: toggles per request (falcon_blt_port.v takes it, acc_tgl follows)
     output reg  [23:1] m_a,
     output reg         m_we,
     output reg  [15:0] m_wdata,
-    input  wire        m_ack,
+    input  wire        acc_tgl,
+    input  wire        g_busy,         // a request is at the controller
+    input  wire        m_eack,         // early ack of a read in flight (clk_cpu flop)
+    input  wire        m_ack,          // controller ack (clk_cpu flop)
     input  wire [15:0] m_rdata,
+    input  wire        cpu_ph,         // free-running clk_cpu toggle: 16 MHz bus phase reference
     output wire        irq_n,
     output wire [127:0] dbg,         // HUD: 4 x 32-bit live slots (clk_32, no handshake)
     output wire [255:0] dbg_snap     // HUD: frozen 8-entry blit-start ring (dialog debug)
 );
     // 16 MHz bus phases
-    reg ph = 1'b0;
-    always @(posedge clk_32) ph <= reset ? 1'b0 : ~ph;
+    // P160: phase locked to clk_cpu (cpu_ph toggles every clk_cpu edge, i.e. every other clk_32 edge); the bus phase used to
+    // start wherever the clk_32 reset release happened to fall, which moved every request by one clk_32 from boot to boot.
+    reg ph = 1'b0, cph_q = 1'b0;
+    always @(posedge clk_32) begin cph_q <= cpu_ph; ph <= `PH_POL(cpu_ph ^ cph_q); end
     wire enPhi1 = ~ph, enPhi2 = ph;
 
     reg [1:0] g_s = 2'b00;
@@ -133,31 +142,43 @@ module falcon_blitter (
     wire [23:1] bus_a     = b_ctrlOe ? b_oA   : (c_as_n ? 23'd0 : c_a);
     wire [2:0]  bus_fc    = b_ctrlOe ? 3'b101 : (c_as_n ? 3'b000 : 3'b101);
 
-    // master cycles -> SDRAM arbiter
-    reg        m_busy = 1'b0;          // request issued for this AS
-    reg        m_dtack_n = 1'b1;
-    reg [15:0] m_q = 16'd0;
+    // master cycles -> SDRAM arbiter (P160). A request is a toggle of m_tgl with m_a / m_we / m_wdata loaded on the same
+    // edge; falcon_blt_port.v takes it (acc_tgl follows) and runs the 4-phase handshake with the controller in clk_cpu.
+    //   write: posted. DTACK as soon as the request register is free (rq_free), so the cycle is 4 clocks; the data is in
+    //          m_wdata from the first clk_32 after DS and the cycle cannot end before it (S4 -> S6 needs DTACK sampled).
+    //   read:  DTACK from the early ack (m_eack, one clk_cpu before the data; the data is in m_rdata exactly one clk_cpu
+    //          after it, and stBlitter latches dmaInput two clk_32 after it samples DTACK).
+    //   write >= $E00000 (ROM copy / IO): dropped and acknowledged at once, like falcon_bus ROM writes.
+    reg        m_busy = 1'b0;          // this AS' request has been loaded
+    wire       rq_free = (m_tgl == acc_tgl);
+    wire       cyc_m  = b_ctrlOe && grant_32 && !b_oASn && !b_oDSn;
+    wire       drop_w = !b_oRWn && b_oA[23:21] == 3'b111;
+    wire       m_fire = cyc_m && !m_busy && rq_free;
+    wire       d_w    = cyc_m && !b_oRWn && (drop_w || m_busy || rq_free);
+    wire       d_r    = cyc_m &&  b_oRWn && m_busy && rq_free && (m_eack || m_ack);
+    wire       m_dtack_n = !(d_w || d_r);
+    wire       m_req  = (m_tgl != acc_tgl);       // (debug) a request is waiting for the port
     always @(posedge clk_32) begin
         if (reset) begin
-            m_req <= 1'b0; m_busy <= 1'b0; m_dtack_n <= 1'b1; m_we <= 1'b0;
+            m_tgl <= acc_tgl; m_busy <= 1'b0; m_we <= 1'b0;
         end else begin
-            if (!b_ctrlOe || b_oASn) begin
-                m_dtack_n <= 1'b1;
-                if (!m_req) m_busy <= 1'b0;
-            end
-            if (b_ctrlOe && grant_32 && !b_oASn && !b_oDSn && !m_busy && !m_ack) begin
+            if (!b_ctrlOe || b_oASn) m_busy <= 1'b0;
+            if (m_fire) begin
                 m_busy <= 1'b1;
                 m_a <= b_oA; m_we <= !b_oRWn; m_wdata <= b_oD;
-                if (!b_oRWn && b_oA[23:21] == 3'b111) m_dtack_n <= 1'b0;   // >= $E00000: drop write
-                else m_req <= 1'b1;
-            end
-            if (m_req && m_ack) begin
-                m_req <= 1'b0; m_q <= m_rdata; m_dtack_n <= 1'b0;
+                if (!drop_w) m_tgl <= ~m_tgl;
             end
         end
     end
+    wire [15:0] m_q = m_rdata;                    // stBlitter latches it at negIas: valid, see above
+    // the bus stays owned until the last posted write has been taken by the controller (the arbiter mux must not switch
+    // to the CPU while a blitter request is still on the port)
+    reg  drain_r = 1'b0;
+    always @(posedge clk_32) drain_r <= (m_tgl != acc_tgl) || g_busy;
+    reg  m_ev = 1'b0, m_evd = 1'b0;               // (debug) request loaded one clk_32 ago, registers valid
+    always @(posedge clk_32) begin m_ev <= m_fire && !drop_w; m_evd <= m_fire && drop_w; end
 
-    assign br_want = !b_oBRn || !b_oBGACKn;
+    assign br_want = !b_oBRn || !b_oBGACKn || drain_r;
     assign irq_n   = b_INTn;
 
     // ---- HUD debug (FAL_01): live, free-running, clk_32 ----
@@ -172,12 +193,11 @@ module falcon_blitter (
         d_busy_q <= b_INTn;                       // stBlitter INTn = busy (high while busy)
         if (b_INTn && !d_busy_q) d_st <= d_st + 16'd1;
         if (!b_INTn && d_busy_q) d_dn <= d_dn + 16'd1;
-        if (m_req && m_ack) begin
+        if (m_ev) begin
             if (m_we) begin d_wc <= d_wc + 16'd1; d_wa <= m_a; d_wd <= m_wdata; end
             else d_rc <= d_rc + 16'd1;
         end
-        if (b_ctrlOe && grant_32 && !b_oASn && !b_oDSn && !m_busy && !m_ack &&
-            !b_oRWn && b_oA[23:21] == 3'b111) d_wc <= d_wc + 16'd1;
+        if (m_evd) d_wc <= d_wc + 16'd1;
     end
     // Dialog debug 3 (BLI-9). Replica of stBlitter's own OP/HOP latch, fed from the private bus exactly as
     // stBlitter sees it (enPhi1, FC=101, AS, A23:6=$FF8A00>>6, RW, LDS/UDS, iDBUS=wdata), so r_op/r_hop equal
@@ -249,7 +269,7 @@ module falcon_blitter (
                 if (s_cd3 != 3'd0) s_cd3 <= s_cd3 - 3'd1;
                 else if (g_mix) s_cd3 <= 3'd4;
             end
-        end else if (m_req && m_ack && m_we) begin
+        end else if (m_ev && m_we) begin
             if (s_needw) begin
                 s_cur[27:22] <= {r_op, r_hop};
                 s_cur[7:0]   <= m_wdata[15:8];

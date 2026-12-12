@@ -1,6 +1,6 @@
 # Falcon IDE (IDE1) - plan and design notes
 
-> **Status (8 Dec 2026):** this is the 3 Dec 2026 plan and result record. IDE works with EmuTOS and a FAT image (checked on the board) and is in every build since, including the current **PR29** build. TOS 4.04 with HDX / HDDRIVER has not been tried yet. The build and helper named below (`falcon_IDE1.fs`, helper `falcon2`) are long superseded; the current helper is falcon3+usbh7. For using IDE, see [IDE.md](IDE.md).
+> **Status (8 Dec 2026):** this is the 3 Dec 2026 plan and result record. IDE works with EmuTOS and a FAT image (checked on the board) and is in every build since, including the current **P162** build. TOS 4.04 with HDX / HDDRIVER has not been tried yet. The build and helper named below (`falcon_IDE1.fs`, helper `falcon2`) are long superseded; the current helper is falcon3+usbh7. For using IDE, see [IDE.md](IDE.md).
 
 ## In plain English
 

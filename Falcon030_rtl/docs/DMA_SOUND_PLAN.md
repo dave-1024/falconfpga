@@ -1,6 +1,6 @@
 # DMA sound and the sound crossbar (DMA1b)
 
-Status: on `main` since 2 Dec 2026 (first flashed as **DMA1b**), and part of every build since, including the current **PR29** build. Source: `hdl/peri/falcon_dmasnd.v` (`f05c153` + Falcon-exact rates in `b675cab`). This page is the 2 Dec 2026 record; the DSP's serial output (SSI) has since been connected to the crossbar, see [DSP.md](DSP.md). (The helper named here, falcon1c, is long superseded; the current helper is falcon3+usbh7.)
+Status: on `main` since 2 Dec 2026 (first flashed as **DMA1b**), and part of every build since, including the current **P162** build. Source: `hdl/peri/falcon_dmasnd.v` (`f05c153` + Falcon-exact rates in `b675cab`). This page is the 2 Dec 2026 record; the DSP's serial output (SSI) has since been connected to the crossbar, see [DSP.md](DSP.md). (The helper named here, falcon1c, is long superseded; the current helper is falcon3+usbh7.)
 
 ## What the Falcon has
 

@@ -410,6 +410,7 @@ component WF68K30L_BUS_INTERFACE
         HALTn               : in std_logic;
         BERRn               : in std_logic;
         AERR                : out bit;
+        MMU_WSAFE           : in std_logic := '1'; -- [P159] the MMU passes the running write to physical ST-RAM without a fault.
         BUS_BSY             : out bit
     );
 end component;

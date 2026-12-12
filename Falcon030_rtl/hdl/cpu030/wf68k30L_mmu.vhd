@@ -79,7 +79,9 @@ entity WF68K30L_MMU is
         SR_OUT      : out std_logic_vector(15 downto 0);
         AN_WR       : out std_logic; -- [PMMU3] PTEST A = 1: write the last descriptor address to An (p. 9-63).
         AN_DATA     : out std_logic_vector(31 downto 0);
-        WALKING     : out std_logic
+        WALKING     : out std_logic;
+        W_SAFE      : out std_logic -- [P159] the core's running cycle goes out untranslated, or translated by an ATC hit
+                                    -- with no fault and no walk to a physical page in ST-RAM ($000000-$DFFFFF).
     );
 end entity WF68K30L_MMU;
 
@@ -283,6 +285,12 @@ begin
 
     ATC_CI <= CYC_CI when CYC_ON = '1' else '1' when WS = W_IDLE and HIT_OK = '1' and H_CI = '1' else '0';
     WALKING <= '1' when WS /= W_IDLE else '0';
+    -- [P159] For the bus interface's first-portion write post. H_PA(23:13) = physical A31:21 (PS >= 8: always translated).
+    -- XLATE_L = 0: TC.E = 0, FC 7, a TT0/TT1 match (pins = logical address, checked by the bus interface) or no bus.
+    W_SAFE <= '1' when WS = W_IDLE and
+                       ((CYC_ON = '1' and (CYC_X = '0' or (CYC_PA(23 downto 16) = x"00" and CYC_PA(15 downto 13) /= "111"))) or
+                        (CYC_ON = '0' and XLATE_L = '0') or
+                        (CYC_ON = '0' and HIT_OK = '1' and H_PA(23 downto 16) = x"00" and H_PA(15 downto 13) /= "111")) else '0';
 
     -- Walker bus master: one long (or a word pair on a 16-bit port), AS from a rising edge, data latched the
     -- clock after the termination, one idle clock between cycles.

@@ -607,6 +607,7 @@ constant F165_EW_B2B        : boolean := true; -- [F165] back-to-back extension 
 constant F162_BCC_INIT      : boolean := true; -- [F162] taken Bcc.B that missed the OPD_ACK clock (ALU busy) flushes in INIT.
     signal BCC_INIT             : bit; -- [F162]
 constant F162_MQ            : boolean := true; -- [F162] MOVEQ written in EXECUTE like the F157c ops.
+constant P159_ADDX          : boolean := true; -- [P159] ADDX/SUBX Dy,Dx: early OW_REQ, written in EXECUTE (X_LATCH, combinational RESULT), START_OP forward bypass. Memory form untouched.
 constant F160_BCC_EARLY     : boolean := true; -- [F160] taken Bcc.B flushes in its OPD_ACK clock.
     signal BCC_EARLY            : bit; -- [F160]
 constant F163_CCR_FWD       : boolean := true; -- [F163] early Bcc.B also in the ALU_ACK clock of a CC op (CCR forwarded).
@@ -829,6 +830,7 @@ begin
     EARLY_OW <= '0' when EARLY_ISSUE = false or TRACE_MODE /= "00" or IRQ_HOT = '1' else
                 '0' when (OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) = "001" else -- [F145] no early issue for ADDQ/SUBQ #,An (board AUTO failure, bld_aq).
                 '0' when OP = ADDA or OP = SUBA else -- [F159] no early issue for ADDA/SUBA (TOS 2.06 stacked menu, board g2an).
+                '1' when P159_ADDX and (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else -- [P159] register form only (BIW_0(3)=1 is -(Ay),-(Ax)).
                 '1' when EI_G1_MOVEQ and (OP = MOVEQ or OP = NOP or OP = EXG or OP = SWAP or OP = EXT or OP = EXTB) else -- [F157c] NOP: early OW_REQ
                 '1' when EI_G2_ADD and (OP = ADD or OP = ADDA or OP = ADDQ or OP = SUB or OP = SUBA or OP = SUBQ or OP = AND_B or OP = OR_B or
                           OP = EOR or OP = CMP or OP = CLR or OP = NEG or OP = NEGX or OP = NOT_B or OP = TST) and
@@ -893,6 +895,7 @@ begin
     -- ADDQ/SUBQ #,An stay on WRITEBACK (F145 board).
     F157_WR_EXEC <= '1' when F157_PHASE_B and EXEC_WB_STATE = EXECUTE and ALU_REQ = '1' and
                              (((OP_WB_I = ADD or OP_WB_I = SUB or OP_WB_I = AND_B or OP_WB_I = OR_B) and BIW_0_WB(8) = '0') or
+                              (P159_ADDX and (OP_WB_I = ADDX or OP_WB_I = SUBX) and BIW_0_WB(3) = '0') or -- [P159] register form
                               (F162_MQ and OP_WB_I = MOVEQ) or -- [F162]
                               ((OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
                                 OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = EOR or
@@ -1293,7 +1296,12 @@ begin
     -- (the instruction restarts after RTE and decrements again).
     AR_INC_S <= '1' when AR_DEC_I = '1' and ADR_MODE_I = "100" and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '0' else
               '1' when (OP = ADD or OP = CMP or OP = SUB) and ADR_MODE_I = "011" and ALU_INIT_I = '1' else
-              '1' when (OP = ADDA or OP = CMPA or OP = SUBA) and ADR_MODE_I = "011" and FETCH_STATE = FETCH_OPERAND and DATA_RDY = '1' else
+              -- [P162] RD_RDY with DATA_VALID, not DATA_RDY: DATA_RDY is also the acknowledge of a previous instruction's
+              -- write (MOVE <ea>,(Ak)+ etc. with the F165/F166/F171 write overlap), which can arrive while ADDA/CMPA/SUBA
+              -- (An)+ waits in FETCH_OPERAND. That acknowledge incremented An before the operand read, so the read used
+              -- An+size and An ended +2*size (move.l (a3),(a5)+ / adda.l (a3)+,a2 added (a3+4), a3 += 8).
+              -- As CMPM/RTS above and F124: no increment when the read ends with a bus error (restart after RTE).
+              '1' when (OP = ADDA or OP = CMPA or OP = SUBA) and ADR_MODE_I = "011" and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' else
               '1' when (OP = ADDI or OP = CMPI or OP = SUBI) and ADR_MODE_I = "011" and ALU_INIT_I = '1' else
               '1' when (OP = ADDQ or OP = SUBQ) and ADR_MODE_I = "011" and ALU_INIT_I = '1' else
               '1' when (OP = AND_B or OP = EOR or OP = OR_B) and ADR_MODE_I = "011" and ALU_INIT_I = '1' else
@@ -2622,7 +2630,7 @@ begin
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB; -- Proceed.
                             end if;
                         when ABCD | SBCD | ADDX | SUBX | PACK | UNPK =>
-                            if BIW_0(3) = '0' and DR_IN_USE = '0' then -- Check for destination addressing register. ADH.
+                            if BIW_0(3) = '0' and (DR_IN_USE = '0' or (P159_ADDX and (OP = ADDX or OP = SUBX) and F157_WR_EXEC = '1')) then -- Check for destination addressing register. ADH. [P159] same-edge forward as ADD.
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB; -- Register to register.
                             elsif BIW_0(3) = '1' and AR_IN_USE = '0' then -- Check for destination addressing register. ADH.
                                 NEXT_FETCH_STATE <= CALC_AEFF; -- Memory to memory.
@@ -3657,7 +3665,11 @@ begin
                     case OP_WB_I is
                         when ABCD | SBCD | ADDX | SUBX | PACK | UNPK =>
                             if BIW_0_WB(3) = '0' then -- Register to register.
-                                NEXT_EXEC_WB_STATE <= WRITEBACK;
+                                if P159_ADDX and F157_PHASE_B and (OP_WB_I = ADDX or OP_WB_I = SUBX) then
+                                    NEXT_EXEC_WB_STATE <= IDLE; -- [P159] write in EXECUTE (RESULT combinational, X_LATCH).
+                                else
+                                    NEXT_EXEC_WB_STATE <= WRITEBACK;
+                                end if;
                             else -- Memory to memory.
                                 NEXT_EXEC_WB_STATE <= WRITE_DEST;
                             end if;

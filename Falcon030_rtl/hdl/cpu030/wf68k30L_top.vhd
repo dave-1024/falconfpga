@@ -352,6 +352,7 @@ signal BKPT_CYCLE               : bit;
 signal BKPT_INSERT              : bit;
 signal BRANCH_ATN               : bit;
 signal BUS_BSY                  : bit;
+signal MMU_WSAFE                : std_logic; -- [P159] first-portion write post allowed by the MMU.
 signal BUSY_EXH                 : bit;
 signal BUSY_MAIN                : bit;
 signal BUSY_OPD                 : bit;
@@ -991,7 +992,8 @@ begin
             P_DATA_EN => DATA_EN, P_BUS_EN => BUS_EN, P_DSACKn => DSACKn, P_STERMn => STERMn, P_BERRn => BERRn,
             P_DATA_IN => DATA_IN, ATC_CI => ATC_CI, WALKING => MMU_WALKING,
             CMD => PMMU_OP, CMD_EXT => PMMU_EXT, CMD_EA => DATA_IN_EXH, CMD_FC => MMU_CMD_FC, CMD_TT => MMU_CMD_TT,
-            CMD_BUSY => MMU_CMD_BUSY, SR_WR => MMU_SR_WR, SR_OUT => MMU_SR_NEW, AN_WR => MMU_AN_WR, AN_DATA => MMU_AN_DATA);
+            CMD_BUSY => MMU_CMD_BUSY, SR_WR => MMU_SR_WR, SR_OUT => MMU_SR_NEW, AN_WR => MMU_AN_WR, AN_DATA => MMU_AN_DATA,
+            W_SAFE => MMU_WSAFE); -- [P159]
     -- [PMMU2b] FC operand of PFLUSH/PLOAD/PTEST (9.8): 10XXX immediate, 00000 SFC, 00001 DFC.
     MMU_CMD_FC <= PMMU_EXT(2 downto 0) when PMMU_EXT(4 downto 3) = "10" else MMU_DN_FC when PMMU_EXT(4 downto 3) = "01" else SFC when PMMU_EXT(0) = '0' else DFC;
     -- PTEST level 0 sets T when TT0/TT1 match the tested address, FC and R/W (Table 9-3).
@@ -1708,6 +1710,7 @@ begin
             BERRn               => C_BERRn,
             AERR                => AERR,
 
+            MMU_WSAFE           => MMU_WSAFE, -- [P159]
             BUS_BSY             => BUS_BSY
         );
 
