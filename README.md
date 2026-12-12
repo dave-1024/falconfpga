@@ -58,10 +58,12 @@ builds now meet their timing check cleanly on every clock.
   [DSP page](Falcon030_rtl/docs/DSP.md)).
 - **800×600 screen modes**, and the Falcon's **Jaguar-style joypad ports** driven from a USB
   gamepad.
+- **68882 FPU investigation.** We have started looking into a maths co-processor (68882 FPU),
+  though we are aware of the resource and routing constraints on the board and it may not prove
+  possible to fit.
 
 **On hold.** The 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is on hold
-until the DSP and 800×600 work is done. The maths co-processor (68882 FPU) is on hold until there
-is a stable release. Also kept for after a stable release: a possible future external SCSI
+until the DSP and 800×600 work is done. Also kept for after a stable release: a possible future external SCSI
 connection and a Falcon-shaped motherboard.
 
 **Also working:** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images and HDMI video
