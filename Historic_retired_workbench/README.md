@@ -41,8 +41,8 @@ other with their original relative links, so they work once unzipped.
 
 ## Left out on purpose
 
-The Grok chat / watcher workflow files (`docs/history/agent/` and the old patch-handoff folder
-`docs/history/handoff/`) are not in the zip. They were the build request and report handshake used
+The early build-and-report workflow files (the old handoff folder
+`docs/history/handoff/` and the related notes) are not in the zip. They were the build request and report handshake used
 from 24 Sep 2026 to bring up the early builds, and have not been used for a long time.
 They remain in git history.
 The notes inside the zip may still mention them.

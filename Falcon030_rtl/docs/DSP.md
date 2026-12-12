@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 12 December 2026. The current main build is **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix found with the Hmmm demo, and a timing clean-up; clk_cpu030 17.19 MHz), in main and in the ready-to-flash zip. Build described here: **PR29** (the VBLFIX build plus laoo's timing fix, pull request #29, which does not change how the Falcon runs but gives the clocks much more spare timing: clk_cpu030 16.89 MHz, bitstream ends at about `0x4D8300`; checked on the board with GEMBENCH 6.31 (Display 156%, CPU 283%, average 210%), FrontBench (2155 lastcount) and a full Sonolumineszenz run with clean stereo sound). VBLFIX was the SONO build of 9 December plus the fix that keeps the video interrupt raised until it is answered; SONO was the FDSND build, itself the DSP46 build plus the optional floppy drive sound, with the Sonolumineszenz and hard-disk fixes)), in main and in the ready-to-flash zip. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
+*Status as of 12 December 2026. The current main build is **P162** (the previous 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix found with the Hmmm demo, and a timing clean-up; clk_cpu030 17.19 MHz), in main and in the ready-to-flash zip. On the board it scores FrontBench 2166 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -39,7 +39,7 @@ The open list is at the end of this page.
 The build script (`build_falcon.tcl`) now builds the DSP in. `FALCON_DSP=0` in the environment
 builds the Falcon without it. A build with the DSP uses `place_option 1` and a placement
 constraint that gives the DSP its own area of the chip (`hdl/dsp/dsp_region.cst`, rows 26 to 100,
-columns 106 to 178). Without that area the design did not route. (Note, 8 December 2026: that box overlaps the 68030's own area, so the tools silently drop it. The placement is being corrected (David approved the fix on 8 December): a new box, rows 2 to 62 and columns 2 to 80, is in progress on a local branch and has not reached main; this page describes main as it is today.) The build is still done with
+columns 106 to 178). Without that area the design did not route. (Note, 8 December 2026: that box overlaps the 68030's own area, so the tools silently drop it. The DSP still builds and runs; this page describes main as it is.) The build is still done with
 Gowin V1.9.12.03 only; see [BUILD.md](../BUILD.md).
 
 Build numbers for DSP46 (Gowin V1.9.12.03, all clocks meet timing including hold):

@@ -12,102 +12,86 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (12 Dec 2026).** **The Falcon's DSP (the DSP56001 sound and maths chip) is in
-the core and running real software**, and it is in main. The previous build was **PR29**, a
-ready-to-flash build made on 11 December: the VBLFIX build (the SONO build with a fix for striped, frozen frames in demos, plus a few
-small memory-speed gains for the processor) plus a timing improvement contributed by **laoo** (pull request #29).
-That improvement does not change what the Falcon does; it gives the design more spare timing, so the
-processor clock now has comfortable room above its 16 MHz minimum (it measures 16.89 MHz, where VBLFIX
-had 16.01 MHz). This build was checked on the board today with GEMBENCH, FrontBench and Sonolumineszenz,
-and all three ran cleanly. The DSP is our own design, written from
-scratch for this project, and its multiplier uses two of the FPGA's built-in DSP blocks. It passes our own DSP self-test, runs our
-DSP sound-DMA test, and runs real software that uses it: the 3K Fish demo by Steven Tattersall /
-Avena; **Maggie 26's DSP-rendered 3D intro**, which now displays correctly (it used to stay black);
-a **DSP-mixed MOD player**, which plays music on the board; and **Binliner's DSP plasma effect** (also Avena).
-**Sonolumineszenz** (Avena) now runs cleanly from start to END picture on the board, with its music, and
-**looks and sounds very close to Hatari** in a side-by-side check made today: the music is the same tune at the same pitch and loudness,
-the pictures match closely, and the striped frames that used to hang on the screen for a second or more are gone.
-What is left is timing: the 3D scenes at the start of the demo last about twice as long on the board as in Hatari, so the demo runs
-behind Hatari for the first few minutes before catching up. We found out why today: those scenes draw a fixed
-number of pictures and do not wait for the screen, so how long they last depends on how fast each picture is
-drawn. The board draws them at about half the rate Hatari does. Most of that gap is Hatari drawing them faster
-than a real Falcon would; compared with a real Falcon, the board looks to be only about 10 to 25 percent slower.
-We are now looking at a few processor and memory timings that could close that remaining gap. The details, with what has and has not been checked,
-are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+**Where it stands (12 Dec 2026).** The current build on main is **P162**, and it is the
+ready-to-flash download in [`falcon_built/`](falcon_built/). It includes the Falcon's **DSP**
+(the DSP56001 sound and maths chip), the full-speed USB host, floppy drive sound, and the latest
+68030 and blitter speed-ups. The processor runs at 16 MHz, and this build's timing check measures
+17.19 MHz, which we keep at or above 16 MHz. Against a stock Falcon030 it scores GEMBENCH 6.31
+Display 102%, CPU 111%, average 106%, and the blitting test runs at 104% (it was 85% before the
+blitter speed-up). FrontBench reaches **2166 lastcount**, a new high.
 
-**New in main (12 Dec 2026): faster 68030 and blitter, and a 68030 fix.** Since the PR29 build, we have
-put together further 68030 speed and timing improvements and a faster connection between the blitter and the
-Falcon's main memory, and tested the combined build on the board. Against a stock Falcon030 it scores
-GEMBENCH 6.31 Display 102% (was 97%), CPU 111%, average 106% (was 104%), and the blitting test now runs at 104%
-(was 85%), about 18% faster. FrontBench reaches **2166 lastcount**, a new high (was 2155). Sonolumineszenz runs
-cleanly from start to finish (about 6.7 minutes, through to the diver picture), with no visible glitches and no
-clipped or dropped sound. While testing the **Hmmm** demo we also found and fixed a general 68030 bug, which is
-described under [Fixed recently](#fixed-recently). This work, together with that fix and a timing clean-up, is now
-in main, and it is the new ready-to-flash download in [`falcon_built/`](falcon_built/) (build **P162**, which replaces
-PR29). Where the text below says "the previous build" or "PR29", it means the 11 December build that came before it.
+The DSP is our own design, written from scratch for this project, and it is running real
+software on the board: the 3K Fish demo by Steven Tattersall / Avena, **Maggie 26's DSP-rendered
+3D intro** (which used to stay black), a **DSP-mixed MOD player**, and **Binliner's DSP plasma
+effect**. **Sonolumineszenz** (Avena) runs cleanly from start to finish, about 6.7 minutes through
+to the diver picture, with its music and no visible glitches or dropped sound. In a side-by-side
+check with Hatari (an Atari emulator) on 11 December 2026, the music was the same tune at the same
+pitch and loudness, and the pictures matched closely. Some differences remain:
+
+- The 3D scenes at the start last about twice as long on the board as in Hatari. These scenes
+  draw a fixed number of pictures without waiting for the screen, so how long they last depends on
+  how fast each picture is drawn, and the board draws them at about half the rate Hatari does.
+  Most of that gap is Hatari drawing them faster than a real Falcon would; compared with a real
+  Falcon, the board looks to be only about 10 to 25 percent slower.
+- The Avena logo shows only its fade-out.
+- A beetle-scene flicker and a magenta line seen on earlier builds have not been re-checked.
+
+The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
+
+P162 also fixes a general 68030 bug found while testing the **Hmmm** demo: an `ADDA`, `CMPA` or
+`SUBA` instruction that reads from memory and steps an address register on afterwards (`(An)+`)
+could step it on too early. Hmmm now unpacks with no bombs. It then stops silently at the very
+start of the demo, around the point where it hands work to the DSP, and that start hang is under
+active investigation. A timing clean-up of a reset signal in the memory controller also means
+builds now meet their timing check cleanly on every clock.
 
 **What we are working on now (12 Dec 2026).**
-- **The Hmmm demo.** Hmmm now unpacks and starts without crashing, thanks to the 68030 fix. It then stops
-  silently at the very start of the demo, around the point where it hands work to the DSP. We are investigating
-  that second problem now.
+- **The Hmmm demo:** the silent stop at the start of the demo (see above).
 - **68030 speed.** The list of instructions that are still slower than a real 68030 is the
   [68030 cycle profile](MC68030_CYCLE_PROFILE.md).
-- **Timing margin and cleanup.** We are removing unused debug logic and giving the design more spare timing, so that
-  new changes build and meet their timing check more reliably, without making the Falcon any slower. Freeing up
-  routed connections matters more here than saving logic space.
-- **DSP bug-hunting and demo polish.** We are continuing to track down the remaining visual, audio and DSP edge
-  cases, comparing demos side by side with Hatari (see the [DSP page](Falcon030_rtl/docs/DSP.md)).
+- **Timing margin and cleanup.** We are removing unused debug logic and giving the design more
+  spare timing, so that new changes build and meet their timing check more reliably, without
+  making the Falcon any slower. Freeing up routed connections matters more here than saving logic
+  space.
+- **DSP bug-hunting and demo polish.** We are continuing to track down the remaining visual, audio
+  and DSP edge cases, comparing demos side by side with Hatari (see the
+  [DSP page](Falcon030_rtl/docs/DSP.md)).
+- **800×600 screen modes**, and the Falcon's **Jaguar-style joypad ports** driven from a USB
+  gamepad.
 
-Also in progress: 800×600 screen modes, and the Falcon's Jaguar-style joypad ports driven from a USB gamepad. The
-100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is known and on hold until that work is done.
-The maths co-processor (68882 FPU) is on hold until there is a stable release. Kept for after a stable
-release are a look at adding a 68882, the 100 Hz VGA letterboxing, and a possible future external SCSI connection
-and a Falcon-shaped motherboard.
+**On hold.** The 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is on hold
+until the DSP and 800×600 work is done. The maths co-processor (68882 FPU) is on hold until there
+is a stable release. Also kept for after a stable release: a possible future external SCSI
+connection and a Falcon-shaped motherboard.
 
-**Done recently (see [What works now](#what-works-now)).** The DSP and USB host are in main together; the floppy drive click sound is in; the video-interrupt fix that removed the striped frozen frames is in; we **profiled the 68030 against Motorola's manual** ([68030 cycle profile](MC68030_CYCLE_PROFILE.md), [`mc68030_profile.csv`](mc68030_profile.csv)); and we did **bus speed work** on ST-RAM and TT-RAM reads and writes (see [Speed work](#speed-work-done-on-the-processor-and-the-memory-bus)).
+**Also working:** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images and HDMI video
+work. The **left** USB socket is a full-speed USB host with hub support (written by **laoo**): it
+takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads. The **right** socket
+keeps the original low-speed host (one keyboard or mouse, no hub). This needs the matching helper,
+**falcon3+usbh7**. The on-screen menu appears when you press **F12** (its Reset option does not work
+yet). All the standard Falcon screen modes work, including a true-colour GEM desktop. Screen modes
+that games and demos set up themselves (overscan and custom sizes) are placed on the HDMI picture
+the way a real Falcon places them, and a picture too big for the screen is shrunk to fit it. This
+also fixed the **flickering logo in Llamazap**. **YM2149 sound** and the Falcon's own **DMA sound**
+(with the sound crossbar) play over HDMI, and sound is on by default. EmuTOS and FreeMiNT also
+boot, and FreeMiNT with the TeraDesk desktop runs from an IDE hard-disk image. There is an
+**optional, experimental 16 MB of TT-RAM** (off unless you switch it on, see
+[TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with. The occasional crackle in the HDMI sound
+has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period programs such as
+Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
+disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**New (8 Dec 2026): floppy drive sound.** The floppy drive makes a short click in the HDMI sound
-each time its head steps. You can switch it on or off in the on-screen menu (press **F12**, then
-Settings > **Floppy sound**). It is off after power-on. Requested by **Łukasz Jokiel**.
-
-The rest, as before: TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images
-and HDMI video work. The **left** USB socket is a new full-speed USB host with hub support (written
-by **laoo**): it takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads.
-The **right** socket keeps the original low-speed host (one keyboard or mouse, no hub). This needs
-the matching helper, **falcon3+usbh7**. The on-screen menu appears when you press **F12** (its
-Reset option does not work yet). All the standard Falcon screen modes work, including a true-colour
-GEM desktop. Screen modes that games and demos set up themselves (overscan and custom sizes) are
-now placed on the HDMI picture the way a real Falcon places them, and a picture too big for the
-screen is shrunk to fit it. This also fixed the **flickering logo in Llamazap**.
-**YM2149 sound** and the Falcon's own **DMA sound** (with the sound crossbar) play over HDMI, and
-sound is on by default. EmuTOS and FreeMiNT also boot, and FreeMiNT with the TeraDesk desktop runs
-from an IDE hard-disk image. There is an **optional, experimental 16 MB of TT-RAM** (off unless you
-switch it on, see [TT-RAM](docs/TT-RAM.md)) that FreeMiNT also runs with, and a fix for the occasional
-**crackle in the HDMI sound**. Usual tests such as GEMBENCH and FrontBench run, as do period
-programs such as Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. The processor runs at 16 MHz
-(the current build measures 17.19 MHz, which we keep at or above 16 MHz). **IDE** and **SCSI-2**
-hard disks work with EmuTOS and a FAT image on the SD card (checked on the board). Łukasz has used Atari hard-disk tools successfully under TOS 4.04; we have not tried them
-ourselves yet, though we see no reason they should not work after the hard-disk bugfix.
-
-**[Download a ready-to-flash build](falcon_built/)** — the P162 bitstream (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up: the Sonolumineszenz and hard-disk fixes, the striped-frame fix, floppy drive sound, USB host and DSP), the falcon3+usbh7 helper, a
-known-working config file, and a README with flashing instructions, SD card setup, a
-[USB guide](Falcon030_rtl/docs/USB.md), an [IDE user guide](Falcon030_rtl/docs/IDE.md), a
-[SCSI user guide](Falcon030_rtl/docs/SCSI.md) and credits. You still need to supply your own TOS 4.04
-image. This ready-made zip is the 12 December 2026 board build of main, and it replaces the PR29 zip of 11 December. It has everything the PR29 zip had (the Sonolumineszenz fixes, the fix for copying larger files between IDE and SCSI, the floppy drive sound,
-the DSP, the USB host, the optional TT-RAM, the sound crackle fix, the screen-mode work, the fix for striped frames that hung on the screen in some demos and laoo's timing improvement), plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and the timing clean-up. The core and the helper in it go
-together: flash both. The DSP core must stay below the helper firmware at `0x600000`; this build ends a little over 1 MB
-below it, so follow the flashing steps exactly. To build it yourself, build from **main** (see
-[below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight (see the build notes below): a build that misses its timing check must not be flashed.
-
-> **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some
-> HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a
-> Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**,
-> or put `var A=0` in `falcon.ini`.
-
-> **Build only with Gowin EDA V1.9.12.03.** A later version (V1.9.12.04) has been seen to give a
-> black screen with no picture, even when the build itself succeeds. Thanks to **Łukasz Jokiel**
-> for finding and reporting this. The same problem was also reported for the stock MiSTeryNano and
-> NanoMig cores. Details are in the [build guide](Falcon030_rtl/BUILD.md).
+**[Download a ready-to-flash build](falcon_built/)** — the P162 bitstream (the faster 68030 and
+blitter, the 68030 `(An)+` fix, the timing clean-up, the DSP, the USB host, floppy drive sound and
+all the earlier fixes), the falcon3+usbh7 helper, a known-working config file, and a README with
+flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md), an
+[IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
+credits. You still need to supply your own TOS 4.04 image. This zip is the 12 December 2026 board
+build of main. The core and the helper in it go together: flash both. The core must stay below
+the helper firmware at `0x600000`; this build ends a little over 1 MB below it, so follow the
+flashing steps exactly. To build it yourself, build from **main** (see
+[below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight
+(see the build notes below): a build that misses its timing check must not be flashed.
 
 ## Screenshots
 
@@ -132,8 +116,8 @@ tone from the DSP. Taken from the HDMI output on 7 December 2026.
 ![The Falcon core's GEM desktop in 320x200 true colour, with a window showing a colour grid](docs/img/falcon_truecolour_desktop.png)
 
 The Falcon core's GEM desktop, running in 320×200 true colour (65,536 colours), with a window
-showing a colour grid. Taken from the HDMI output on 2 December 2026. This first appeared on the
-SD1 build and looks the same on later builds, including the current one.
+showing a colour grid. Taken from the HDMI output on 2 December 2026. It looks the same on
+the current build.
 
 ![Treasure Island Dizzy (Codemasters, 1989) running via GameX](docs/img/dizzy_gamex.png)
 
@@ -163,39 +147,33 @@ Falcon core, all working.
 Real capture from the board's HDMI output, 3 Dec 2026: FreeMiNT with XaAES and the TeraDesk
 desktop, booted from a hard-disk image on the IDE port, with memory protection on. Tested working.
 
-![FrontBench on the new combined 68030 and blitter speed-up build: 2166 Frames, 2166 lastcount](docs/img/frontbench_result_DEC12.png)
+![FrontBench on the current P162 build: 2166 Frames, 2166 lastcount](docs/img/frontbench_result_DEC12.png)
 
-FrontBench on the combined 68030 and blitter speed-up build, now in main and in the ready-to-flash download:
-**2166 lastcount** (2166 Frames). Taken from the HDMI output on 11 December 2026. The previous main build, PR29,
-scored 2155, and an earlier build, YM1, scored 1963.
+FrontBench on the current P162 build, which is in main and in the ready-to-flash download:
+**2166 lastcount** (2166 Frames). The previous ready-to-flash build scored 2155.
 
-![GEMBENCH 6.31 on the new combined 68030 and blitter speed-up build, compared with a stock Falcon 68030: Display 102%, CPU 111%, Average 106%](docs/img/gembench_falcon_baseline_DEC12.png)
+![GEMBENCH 6.31 on the current P162 build, compared with a stock Falcon 68030: Display 102%, CPU 111%, Average 106%](docs/img/gembench_falcon_baseline_DEC12.png)
 
-GEMBENCH 6.31 on the combined 68030 and blitter speed-up build, now in main and in the ready-to-flash download, compared
-with a **stock Falcon030** (the "Reference" column on the left; the board is the "System" column on the right). Both
-run TOS 4.04 in ST medium (640×200, 4 colours), with the blitter on, the processor's caches on, and from the
-Falcon's main memory (ST-RAM). Against a stock Falcon the board scores Display 102%, CPU 111% and average 106%.
-The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the previous main build (PR29) it took
-2.520 seconds, 85%. VDI Scroll takes 6.000 seconds, 103% (was 6.675 seconds, 93%), and RAM Access takes
+GEMBENCH 6.31 on the current P162 build, compared with a **stock Falcon030** (the "Reference"
+column on the left; the board is the "System" column on the right). Both run TOS 4.04 in ST medium
+(640×200, 4 colours), with the blitter on, the processor's caches on, and from the Falcon's main
+memory (ST-RAM). Against a stock Falcon the board scores Display 102%, CPU 111% and average 106%.
+The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed (it took 2.520 seconds, 85%,
+before the blitter speed-up). VDI Scroll takes 6.000 seconds, 103%, and RAM Access takes
 16.910 seconds, 111%.
 
 ## What works now
 
-- **The DSP (DSP56001).** In main from 7 Dec 2026 (still in the current build). This is our own design,
+- **The DSP (DSP56001).** In main since 7 December 2026. This is our own design,
   written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
   core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
   built-in multipliers). Hatari is our second reference. On the board it boots, passes our DSP self-test
   (DSPT1), runs our DSP sound-DMA test (DMA2DSP) without hanging, and plays a tone from the DSP out of
   the HDMI sound. It also runs real DSP software: Steven Tattersall's 3K Fish demo; **Maggie 26's
   DSP-rendered 3D intro**, which now displays correctly; a **DSP-mixed MOD player**, which plays
-  music on the board; and **Binliner's DSP plasma effect**. **Sonolumineszenz** (Avena) runs from
-  start to END picture on the board without crashing, with its music, and looks and sounds very close to
-  Hatari (checked on 11 December 2026: same tune, pitch and loudness, matching pictures, and no more
-  striped frames that hang on the screen; run again on the PR29 build the same day, start to finish
-  with clean stereo sound). Still being worked on: the 3D scenes at the start run about
-  twice as long as in Hatari (they draw a fixed number of pictures, and the board draws each one more slowly), the Avena logo shows only its fade-out, and a few white-border frames (the
-  100 Hz VGA letterboxing, on hold). A beetle-scene flicker and a magenta line seen on earlier builds have
-  not been re-checked. What was and was not checked is on the [DSP page](Falcon030_rtl/docs/DSP.md).
+  music on the board; and **Binliner's DSP plasma effect**. It also runs **Sonolumineszenz**
+  (Avena) from start to finish (see the top of this page). What was and was not checked is
+  on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
 - **TOS alert boxes** (the small message boxes with buttons, such as "Save Desktop?") show their
@@ -231,9 +209,7 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the pr
 - **IDE hard disk.** A hard-disk image on the SD card is presented as a real IDE drive (the
   Falcon's internal IDE port). EmuTOS sees it as drive C:, can list it, read a file, and write a
   file (checked on the board, 3 December 2026, with EmuTOS 1.4 UK and a FAT16 image). TOS 4.04
-  sees the hardware; Łukasz has used Atari hard-disk tools successfully under TOS 4.04, and while
-  we have not tried them ourselves yet, we see no reason they should not work after the hard-disk
-  bugfix. You can set the drive name in `falcon.ini`, because some of those tools expect a
+  sees the hardware. You can set the drive name in `falcon.ini`, because some of those tools expect a
   particular name. A short guide: [Using a hard-disk image (IDE)](Falcon030_rtl/docs/IDE.md).
 - **SCSI-2 hard disk.** A hard-disk image on the SD card is presented as a real SCSI disk (the
   Falcon's SCSI-2 port, an NCR 5380 reached through the DMA chip). Up to seven drives can be
@@ -244,10 +220,7 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the pr
   disk to a SCSI disk on the desktop could fail, sometimes with "Your output device is not
   receiving data." That bug is fixed. On the board on 9 December 2026, a 1.5 MB file and a
   256 KB file both copied from IDE to SCSI with no alert, and both copies matched the
-  originals. This fix is in main and in the ready-to-flash zips from 9 December on (SONO, VBLFIX, PR29, and the current P162), not in the 8 December FDSND zip.
-  Łukasz has used Atari hard-disk tools (including AHDI 6.06) successfully under TOS 4.04; we have
-  not tried them ourselves yet, though we see no reason they should not work after the hard-disk
-  bugfix. You can set the name the drive
+  originals. This fix is in main and in the current download. You can set the name the drive
   reports (the SCSI INQUIRY strings) in `falcon.ini`. A short guide:
   [Using a hard-disk image (SCSI)](Falcon030_rtl/docs/SCSI.md).
 - **FreeMiNT** 1.19 boots from a floppy image. The processor's memory protection works.
@@ -258,7 +231,7 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the pr
   that only the 68030 can reach. Switch it on in the F12 menu (Settings > TT-RAM) and restart; with
   it off the core behaves like a normal Falcon. FreeMiNT with XaAES and TeraDesk boots with it on and
   shows the TT-RAM as free memory, and a TT-RAM stress test (TT8TEST) passes with no errors
-  (checked on the board on 5 December 2026 with the merged main build, after first passing on 4 December 2026). Some programs don't work with TT-RAM on, the same
+  (checked on the board, 4 and 5 December 2026). Some programs don't work with TT-RAM on, the same
   as on a real Falcon with a fast-RAM board. How to use it, and what to expect:
   [TT-RAM: an optional 16 MB add-on](docs/TT-RAM.md).
 - **YM2149 sound over HDMI.** The sound chip the Falcon shares with the ST (beeps, key clicks and
@@ -280,7 +253,7 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the pr
 - **14 MB** of the Falcon's main memory (ST-RAM). The processor's instruction and data caches are
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). With the blitter
-  speed-up now in main, GEMBENCH 6.31's blitting test runs at 104% of a stock Falcon's speed (it was 85% on PR29).
+  speed-up in main, GEMBENCH 6.31's blitting test runs at 104% of a stock Falcon's speed.
 - **GEMBENCH** and **FrontBench** both run. Compared with a stock Falcon030, GEMBENCH 6.31 on the current main
   build scores Display 102%, CPU 111%, average 106%, so the core is about as fast as a stock Falcon overall, and a
   bit faster on processor and display work, and FrontBench reaches 2166 lastcount (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
@@ -305,7 +278,7 @@ The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed; on the pr
 - **Faster TT-RAM (the optional 16 MB).** A long read from TT-RAM now takes five clocks instead of six, and the
   processor's cache-line fills from TT-RAM use a memory burst. TT-RAM is still experimental and off by default.
 
-The speed work is in main, and the 11 December builds carry it. It runs on the board.
+This speed work is in main and in the current download, and it runs on the board.
 
 ### Fixed recently
 
@@ -330,15 +303,14 @@ The speed work is in main, and the 11 December builds carry it. It runs on the b
 
 - **More spare timing (11 Dec 2026, pull request #29 by laoo).** Two paths inside the 68030 that the
   timing tools counted but that the design never actually uses were taken out of the timing check.
-  The Falcon runs exactly as before, but the processor clock now has much more room: the build
-  measures 16.89 MHz against a 16 MHz minimum, where the previous build had 16.01 MHz, and the
-  other clocks gained room too. In main, and in the current ready-to-flash build.
+  The Falcon runs exactly as before, but the processor clock had much more room above its
+  16 MHz minimum afterwards, and the other clocks gained room too. In main, and in the current ready-to-flash build.
 
 - **Striped frames that hung on the screen (11 Dec 2026).** On a real Falcon, the video chip's "new
   frame" interrupt stays raised until the processor answers it. In our core it could be missed in some
   timing situations, and a demo such as Sonolumineszenz would then hold a striped, half-drawn picture
   for a second or more. The interrupt is now kept raised until it is answered, and the long striped
-  holds are gone (checked on the board). This is in main and in the 11 December ready-to-flash build.
+  holds are gone (checked on the board). This is in main and in the current download.
 - **Small speed-ups to the processor's memory accesses (11 Dec 2026).** A few reads and writes of the
   Falcon's main memory now finish a clock sooner, as on a real Falcon. In main.
 - **Crackle in the HDMI sound.** A rare clash inside the HDMI sound path could put a one-sample
@@ -370,71 +342,46 @@ list is in the [Falcon README](Falcon030_rtl/README.md).
 This is a map of the work, not a timetable.
 
 **Known gaps at a glance (12 Dec 2026):**
-- The **blitter** is now slightly faster than a stock Falcon's (104% in GEMBENCH 6.31's blitting test), with the
-  speed-up in main.
-- The **Hmmm** demo: the first bug (a 68030 bug that made it crash with two bombs while unpacking) is fixed on the
-  board, and the fix is now in main. A second problem, a silent stop at the very start of the demo, around the
-  point where it hands work to the DSP, is being investigated.
-- A few **DSP and demo edge cases** are still being fixed: the slower 3D scenes at the start of Sonolumineszenz,
-  the Avena logo showing only its fade-out, and a beetle-scene flicker and magenta line seen earlier that have not
-  been re-checked.
-- **100 Hz VGA letterboxing on HDMI** (white bars in some VGA-only demos), on hold until the current DSP and
-  screen-mode work is done.
+- The **Hmmm** demo stops silently at the very start, after the 68030 fix let it unpack (see
+  the top of this page). This is under active investigation.
+- Some **DSP and demo differences** remain in Sonolumineszenz (see
+  the top of this page).
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
-- The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on the board.
-- **TOS 4.04 with the Atari hard-disk tools** (HDX / AHDI / HDDRIVER): Łukasz has used them successfully,
-  though we have not tried them ourselves yet (we see no reason they should not work after the hard-disk
-  bugfix; both IDE and SCSI work with EmuTOS).
-- There is **no maths co-processor (68882 FPU)**, on hold until there is a stable release.
+- The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on
+  the board.
 - The on-screen menu's **Reset** option does not work yet.
-
-More detail on each item is below.
+- **On hold:** the 100 Hz VGA letterboxing on HDMI, and the 68882 FPU (see
+  the top of this page).
 
 ### In progress
 
-Some of these are not in main yet; each item says so where that is the case. Where a board test is mentioned, it has been a
-short run only.
+Where a board test is mentioned, it has been a short run only.
 
-- **68030 cycle profile (done, now the to-do list).** The processor core's instructions (616 variants of 106 instructions) have been timed in simulation and
-  compared with Motorola's MC68030 manual: see the [68030 cycle profile](MC68030_CYCLE_PROFILE.md)
-  (with the full table as [`mc68030_profile.csv`](mc68030_profile.csv)). 52% match the manual or beat it. The remaining slower ones,
-  starting with traps and exceptions, and a few odd-word memory-access corner cases, are being worked down.
-
-- **Timing margin and cleanup.** The core was running with very little spare timing, so a small change
-  could make a build miss its timing or fail to route. This was becoming a real block on development.
-  Some of the slowest paths have been reworked and are already in main, and **laoo**'s pull request #29
-  (merged 11 December 2026) gave the processor clock much more spare timing. More work can still be done to
-  give future builds spare timing. The aim is that small changes stop
-  breaking builds.
-
-- **DSP bug-hunting and demo timing.** The DSP is in main and runs real software, including Maggie 26's 3D intro,
-  DSP-mixed music, and Binliner's plasma effect. **Sonolumineszenz** (Avena) now runs from start to END picture on the board
-  and looks and sounds very close to Hatari (side-by-side check, 11 December 2026). Open from that check: the 3D scenes at the
-  start last about twice as long on the board as in Hatari. These scenes draw a fixed number of pictures without
-  waiting for the screen, and the board draws each of those pictures more slowly (about 15 a second, against about
-  31 in Hatari); most of that gap is Hatari being faster than a real Falcon, and the board looks to be about
-  10 to 25 percent behind a real Falcon, so the board runs behind Hatari until later scenes catch up; the Avena logo shows
-  only its fade-out; and a few white-border frames (the 100 Hz VGA letterboxing below). A beetle-scene flicker and a magenta
-  line seen earlier have not been re-checked. Also open: a DSP tone that kept playing after our test program had ended (we do
-  not yet know whether the test or the core is at fault). See the [DSP page](Falcon030_rtl/docs/DSP.md). ACE Tracker 2 (a Falcon
-  music tracker) took mouse clicks on the board and played a song (checked 7 December); a USB keyboard has not yet been
-  re-checked on this DSP build.
+- **68030 speed.** The remaining slower instructions, starting with traps and exceptions, and a
+  few odd-word memory-access corner cases, are being worked down. See the
+  [68030 cycle profile](MC68030_CYCLE_PROFILE.md) (full table:
+  `mc68030_profile.csv`).
+- **Timing margin and cleanup.** The core was running with very little spare timing, so a small
+  change could make a build miss its timing or fail to route. Some of the slowest paths have been
+  reworked, and **laoo**'s pull request #29 (merged 11 December 2026) gave the processor clock
+  much more spare timing. More work is under way so that small changes stop breaking builds.
+- **DSP bug-hunting.** Open items include a DSP tone that kept playing after our test program had
+  ended (we do not yet know whether the test or the core is at fault). See the
+  [DSP page](Falcon030_rtl/docs/DSP.md).
 - **A real 800×600 HDMI output.** Some custom screen modes are bigger than a 640×480 HDMI picture.
   They are now shown shrunk to fit the 640×480 picture (checked on the board), which is in main.
-  Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now
-  every mode stays at 640×480. A true-colour picture 800 pixels wide is also still too much work
-  for the video loader, so those stay cropped. Some demos made only for a VGA monitor
-  (Binliner, for example) currently appear letterboxed on HDMI, with bars above and below the
-  picture. The demo itself runs; we are still working out the cause, and it is not the DSP.
+  Making the HDMI picture itself switch up to 800×600 did not work on the board, so for now every
+  mode stays at 640×480. A true-colour picture 800 pixels wide is also still too much work for the
+  video loader, so those stay cropped.
 - **The Falcon's Jaguar-style joypad ports.** A USB gamepad already works as the ordinary joystick
   in port 1 (see [the USB guide](Falcon030_rtl/docs/USB.md)). The Falcon's two enhanced joypad
   ports, as used by Jaguar-style pads (games such as Llamazap), are being driven from a normal USB
   gamepad: d-pad, A, B, C, Option and Pause. That part passes simulation. It has not been tried on
   the board or played yet.
-- **HDX / HDDRIVER test** on TOS 4.04, for both **IDE** and **SCSI**, to confirm that original
-  Atari hard-disk tools work with the new ports (drive names are settable in `falcon.ini`). Łukasz has used
-  Atari hard-disk tools, including the AHDI 6.06 driver, successfully under TOS 4.04; we have not tried them
-  ourselves yet.
+- **Atari hard-disk tools on TOS 4.04.** IDE and SCSI both work with EmuTOS. **Łukasz Jokiel** has
+  used Atari hard-disk tools, including the AHDI 6.06 driver, successfully under TOS 4.04 on his
+  own board. We have not tried them ourselves yet, though we see no reason they should not work.
+  Drive names can be set in `falcon.ini`, because some of these tools expect a particular name.
 - **TT-RAM follow-up.** Testing the three AUTO-folder tools together under TOS 4.04 on the Falcon
   core (see [TT-RAM](docs/TT-RAM.md)).
 - **Recording test tone.** The Tang Console has no audio input (that would need an add-on, such
@@ -444,10 +391,10 @@ short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-- **More demos for a standard Falcon.** Sonolumineszenz now runs all the way through and is being compared scene by scene with Hatari.
-  **Hmmm** (Avena) is being worked on now (see above). After it come other well-known demos made for a standard 16 MHz Falcon that use
-  the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost Blubb** (Lazer) and the
-  Doom-style game **BadMooD**. Each will be compared with the Hatari emulator.
+- **More demos for a standard Falcon.** After Hmmm come other well-known demos made for a standard
+  16 MHz Falcon that use the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost
+  Blubb** (Lazer) and the Doom-style game **BadMooD**. Each will be compared with the Hatari
+  emulator.
 
 **Parked:** analogue (headphone / line) output, and 48 kHz conversion into HDMI. Sound is HDMI
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
@@ -466,7 +413,7 @@ The Falcon has no ACSI port (that was an ST interface).
   the TOS 4.04 desktop. The kernel does not start.
 - A few **processor bugs** are still open (rare crash reports, a trace mode that can loop, and a
   serial-port stall after one kind of blitter operation). Details are in the
-  [Falcon README](Falcon030_rtl/README.md). There is **no maths co-processor (FPU)**; a 68882 is on hold until there is a stable release. A real stock
+  [Falcon README](Falcon030_rtl/README.md). There is **no maths co-processor (FPU)**. A real stock
   Falcon has none either.
 - Making the processor **as fast as a real 68030** is still going on. The list is in the
   [Falcon README](Falcon030_rtl/README.md#planned), and the instruction-by-instruction comparison with

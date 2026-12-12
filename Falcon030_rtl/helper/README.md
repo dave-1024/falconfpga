@@ -1,7 +1,7 @@
 # AE350 helper firmware
 
 > **falcon3+usbh7** (6 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
-> `helper_companion.bin` at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
+> `helper_companion.bin` (shipped in the ready-to-flash zip as `helper_companion_falcon3_usbh7.bin`) at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
 > matching core (current main builds P162; the same helper was used with the USB1 and DSP46 cores before it). It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
 > mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
 > the USB host stack for hubs, full-speed devices and gamepads on the **left** USB socket (see below).
@@ -21,7 +21,7 @@ The Tang Console 138K SOM has an Andes AE350 RISC-V SoC. In the `ST_HELPER` buil
 on MiSTeryNano: SD card, floppy images, USB keyboard/mouse, the OSD and a serial console. The BL616 stays the USB
 JTAG/serial bridge and is never reflashed.
 
-## falcon1 changes (BLI-15)
+## falcon1 changes
 - **F12 menu shows on HDMI.** The core side was missing: the Falcon top now has `hdl/misc/falcon_osd_hdmi.v`
   (the companion's 128x64 menu, 4x scaled, centred). The helper code for the menu is unchanged upstream code.
 - **Falcon-only console.** `mount a` / `eject a` for the one floppy (the Falcon has no ACSI, which was an ST

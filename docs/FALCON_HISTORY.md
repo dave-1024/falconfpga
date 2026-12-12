@@ -88,10 +88,11 @@ assistant.
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The current ready-to-flash pair is **P162** (12 Dec 2026: PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up). Before it, **PR29** (11 Dec 2026: VBLFIX plus laoo's timing fix, pull request #29; VBLFIX, earlier the same day, was SONO plus the video-interrupt fix that removed the long striped frames in demos; before it, SONO of 9 Dec 2026 was FDSND, that is DSP46 plus the floppy drive sound, with the Sonolumineszenz and hard-disk fixes; USB host and DSP; PR29 ends at about `0x4D8300`)
+  `0x500000` is no longer reserved). The current ready-to-flash pair is **P162** (12 Dec 2026: the previous 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up),
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)
+  Before P162, the ready-to-flash pair was the 11 December build, which added laoo's timing fix (pull request #29) and, earlier that day, the video-interrupt fix that removed the long striped frames in demos. The 9 December build before that added the Sonolumineszenz and hard-disk fixes to the 8 December build, which had added the floppy drive sound to the DSP build.
 - Flash map for the retired **ST** core: FPGA design at 0, TOS at 0x500000, helper at 0x600000.
 
 ## SOM DDR3 faults

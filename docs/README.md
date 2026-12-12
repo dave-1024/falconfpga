@@ -22,18 +22,24 @@ one of those paths without a link, it means the same path inside that zip.
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (12 Dec 2026): Falcon build **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix found with the Hmmm demo, and a timing clean-up; clk_cpu030 17.19 MHz). The previous build, **PR29** (11 Dec 2026), was VBLFIX plus laoo's timing fix, pull request #29, clk_cpu030 16.89 MHz; VBLFIX was SONO plus the fix that keeps the video interrupt raised until the processor answers it, which removed the long striped frames in demos, and a few memory-speed gains; SONO was FDSND, that is DSP46 plus the floppy drive sound, with the Sonolumineszenz and hard-disk fixes; helper **falcon3+usbh7**. It adds the
-  **DSP56001** to everything below: [the DSP page](../Falcon030_rtl/docs/DSP.md) says what has been checked and
-  what is still being tested. Before it, the USB1 build had clk_cpu030 16.65 MHz. The left
-  USB socket is the new full-speed host with hub support; the right socket keeps the original
-  low-speed host. The core and the helper must be updated together. Also in this build: optional
-  experimental 16 MB TT-RAM (off by default), YM2149 and DMA sound over HDMI (without the old
-  crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image checked; TOS 4.04 + HDX /
-  HDDRIVER not yet), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture
-  buffer in DDR3, all standard screen modes and the SD write fix. The ready-to-flash zip in
-  [`falcon_built/`](../falcon_built/) is the P162 pair, and the only prebuilt download kept (earlier zips are gone; the PR29 zip of 11 Dec 2026 was replaced by it on 12 Dec 2026, and the helper is unchanged). See the top [README](../README.md), the
-  [USB](../Falcon030_rtl/docs/USB.md), [IDE](../Falcon030_rtl/docs/IDE.md) and
-  [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
+- Current on main (12 Dec 2026): Falcon build **P162**, with the 68030 and blitter speed-ups,
+  the 68030 `(An)+` fix found with the Hmmm demo, and a timing clean-up (clk_cpu030
+  17.19 MHz). It builds on the 11 December build, which added laoo's timing fix (pull request #29)
+  and the fix that keeps the video interrupt raised until the processor answers it (this removed
+  the long striped frames in demos). The helper is **falcon3+usbh7**.
+  - The **DSP56001** is in this build: [the DSP page](../Falcon030_rtl/docs/DSP.md) says what has
+    been checked and what is still being tested.
+  - The left USB socket is the full-speed host with hub support; the right socket keeps the
+    original low-speed host. The core and the helper must be updated together.
+  - Also in this build: optional experimental 16 MB TT-RAM (off by default), YM2149 and DMA sound
+    over HDMI (without the old crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image
+    checked), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in
+    DDR3, all standard screen modes and the SD write fix.
+  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the P162 pair, and
+    the only prebuilt download kept (it replaced the 11 December zip on 12 Dec 2026, and the
+    helper is unchanged).
+  - See the top [README](../README.md), the [USB](../Falcon030_rtl/docs/USB.md),
+    [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
   items that still apply to the Falcon are also listed on the root README.
 - [../Falcon030_rtl/README.md](../Falcon030_rtl/README.md):
