@@ -133,8 +133,9 @@ Details: ST front-page archive [`README_ST_core_archive.md`](../../../docs/READM
   68000 for bus-bound code. Raising clk_cpu reduces the CPU-side overhead.
 - Read-modify-write (TAS/CAS): grants are blocked while RMCn is low, but the
   ST-side AS is released between the read and the write.
-- The core has the 68030 PMMU (`wf68k30L_mmu.vhd`, merged 31 Oct 2026; ../../../docs/PMMU_DESIGN.md) but no FPU:
-  FPU opcodes take a Line-F trap. It has the 68030 instruction and data caches
+- The core has the 68030 PMMU (`wf68k30L_mmu.vhd`, merged 31 Oct 2026; ../../../docs/PMMU_DESIGN.md) and, on the Falcon build, a co-processor sequencer
+  (`wf68k30L_cpseq.vhd`) that talks to the built-in MC68882 FPU (`hdl/fpu/`). Without the FPU
+  (`FALCON_FPU=0`) FPU opcodes take a Line-F trap. It has the 68030 instruction and data caches
   (merged on main 17 Oct 2026, docs/ICACHE_DESIGN.md, docs/DCACHE_DESIGN.md). The bridge drives CIIN from a per-cycle
   decode: every ST-side cycle is inhibited, only the reserved fast-RAM range $01000000-$01FFFFFF is cachable. PMMU TT0/TT1
   and page-table CI bits also inhibit caching. This was written for the ST test bed, where EmuTOS 1.4, TOS 2.06 and TOS 1.04 were the targets. On the Falcon core, TOS 4.04 (which uses the PMMU) boots to the desktop.

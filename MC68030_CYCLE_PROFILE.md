@@ -159,7 +159,7 @@ Memory bit-field writes on fields inside one word take 8 clocks against UM 14–
 
 - **BKPT, STOP, trace exceptions, interrupt latency, privilege-violation and bus/address-error exception timing.** They need external stimulus, or they stop the loop.
 - **MMU:** PLOAD/PTEST only at level 0 with translation off, and PMOVE with translation off. Table-walk timing is not profiled.
-- **FPU / coprocessor instructions:** there is no 68882 in the core (F-line traps are measured as exceptions). CALLM/RTM do not exist on the 68030.
+- **FPU / coprocessor instructions:** this profile was measured before the FPU was added, so it has no 68882 in the core (F-line traps are measured as exceptions); the FPU1 build's co-processor timing is not in this table. CALLM/RTM do not exist on the 68030.
 - **No UM value:** `nbcd (a4)` (no memory-form NBCD entry) and `divu #0` (zero-divide exception time is not tabulated). Both are measured but not compared.
 - **UM maxima:** MUL/DIV, CMP2, CHK2 and CAS2 UM figures are worst-case. Faster core values there are `within max`, not "faster".
 - **Data cache:** off throughout (UM 11.6 assumption). D-cache-hit timings are not profiled.

@@ -1,6 +1,6 @@
 # CONTEXT: external memory for catching up after a context reset
 
-**Update this file whenever the project state changes.** Last full update: 11 Dec 2026, 14:30 UK. Current state is in this file and
+**Update this file whenever the project state changes.** Last full update: 15 Dec 2026. Current state is in this file and
 the front [`README.md`](README.md). Retired material (the ST core, the reference trees, the old handoff notes) is in one zip,
 [`Historic_retired_workbench/`](Historic_retired_workbench/README.md); paths in this file such as `reference/` or
 `Atarist_030_wip/` mean the same path inside that zip. The Grok chat / watcher handshake files are gone from the tree (git history only).
@@ -60,10 +60,15 @@ timing. clk_cpu030 must stay at or above 16 MHz. The ST/STE 68030 test bed (`Ata
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 - Do not strip working features to free up routing (asked and dropped 8 Dec 2026: little or no effect on the Sonolumineszenz work).
 
-## Current state (12 Dec 2026)
+## Current state (15 Dec 2026)
+Main now builds **FPU1** (15 Dec 2026): P162 plus the built-in **MC68882 FPU** (`hdl/fpu/`, own design from the Motorola MC68881/MC68882 manual; 68030-side co-processor sequencer `hdl/cpu030/wf68k30L_cpseq.vhd`; `FALCON_FPU=0` leaves it out; TOS finds it by itself at boot and sets the `_FPU` cookie), the DSP host-port hand-over fix (a word could be lost or sent twice when the 68030 and the DSP touched the host port on the same tick; transfers now wait one tick), and the routing/timing fixes that made it fit: the bus pre-compute (`falcon_bus.v`, both `mem_ack` outcomes pre-computed, no added latency, lockstep-checked), placement group names regenerated from each build's own netlist after any change (the busfix renamed `state_*_s1` to `state_*_s0`, which had silently emptied `grp_eack`), the core audit (AUD1-5: bitfield unit, An± shared adder, ALU operand mux, shared fast shifter, stack-pointer adders; about 6,000 LUT freed, no instruction slower, lockstep-checked), and `grp_cpseq` widened to R[40:100]C[40:99] in `hdl/dsp/dsp_region.cst`. The device is nearly full and routing is chaotic near the limit: small changes can fail to route (investigate before altering). Every build must pass four gates before flashing: fully routed, TNS 0, timing_pairs pass, bin below 0x600000.
+falcon_FPU1.fs 41,514,069 bytes, md5 `e9c1aae69e41ea6a1c4b477b13eb14d0` (build c2b4), .bin ends 0x4F0B94, programmer end about 0x4F0C00; clk_cpu030 16.52 MHz, clk32_core 32.03 MHz, clk_sd80 90.36 MHz; 84,345 LUT, 8,524 ALU; worst setup slack +0.031 ns (clk32_core). Board (15 Dec): GEMBENCH 6.31 Display 102%, CPU 107%, average 104% (Float Math now runs on the FPU, 96%, and is included in CPU; earlier builds had no FPU and skipped it), blitting 2.070 s / 104%, VDI Scroll 5.995 s / 103%, RAM Access 16.910 s / 111%; FrontBench 2165 lastcount (P162 2166); Sonolumineszenz clean start to finish; our FPU test programs pass (FLINETST, FPUTEST); transcendentals within 1 ulp. **Hmmm now runs through** (5 test runs of about 10 minutes: 4 clean, 1 with a late hang: music stopped ~8 min, hang ~1 min later; still being watched). The ready-to-flash zip is `falcon_built/falconfpga_tang138k_FPU1_2026-12-15.zip` (falcon_FPU1.fs, helper falcon3+usbh7, falcon.ini, README); it replaced the P162 zip.
+**Open on the FPU:** the fixed co-processor hand-over cost (about 48 CPU clocks per FPU instruction, so short instructions such as FMOVE reg-reg are slower than a real 68882's table), a faster FTAN (not bit-exact, needs a decision), and a bit-for-bit comparison with a real 68882 (none available).
+
+## Previous state (12 Dec 2026)
 Main now builds **P162** (merged 12 Dec 2026): PR29 (below) plus the combined 68030 speed/timing work (write posting + 2-clock ADDX/SUBX), the faster blitter port (`falcon_blt_port.v`), the P162 fix for ADDA/CMPA/SUBA (An)+ post-incrementing on the previous instruction's overlapped-write acknowledge, and the SDRAM `rst_p` syn_preserve reset timing clean-up; `GROUP grp_din` refreshed (119 cells). falcon_P162.fs 40,345,269 bytes, md5 `254b19b4c2f04cd114666fa0affd41d6`, .bin ends 0x4CD320, programmer end 0x4CD400; TNS 0.000 setup/hold on all 56 clock rows, timing_pairs passes every pair, clk_cpu030 17.189 MHz, clk32_core 35.593 MHz, clk_sd80 102.492 MHz; 77,578 LUT, 7,409 ALU. Board (11 Dec): GEMBENCH 6.31 vs stock Falcon030 Display 102%, CPU 111%, average 106%, blitting 2.070 s / 104% (PR29 2.520 s / 85%), VDI Scroll 6.000 s / 103%, RAM Access 16.910 s / 111%; FrontBench 2166 lastcount; Sonolumineszenz clean start to finish (~6.7 min, to the diver picture); P162 flashed 11 Dec 23:21 UK, Hmmm unpacks with no bombs after the CPU fix. A second Hmmm bug, a silent hang at the start of the demo around the DSP upload / VBL handover, is under investigation (12 Dec). The ready-to-flash zip is `falcon_built/falconfpga_tang138k_P162_2026-12-12.zip` (falcon_P162.fs, helper falcon3+usbh7, falcon.ini, README); it replaced the PR29 zip.
 
-## Current state (11 Dec 2026)
+## Earlier state (11 Dec 2026)
 **main = be6d50049 (PR #29 merged, laoo's credits line)** before this docs update. It builds
 **PR29**: laoo's PR #29 (merged as 7b5e11f on top of 092ac3d5a) plus the refreshed `GROUP grp_din` in `hdl/dsp/dsp_region.cst`
 (117 cells, was 112; the PR renumbered post-synthesis falcon_bus LUT names, old list failed PnR with CT1135). PR #29: DR_DNZ / DR_DEC
@@ -104,11 +109,11 @@ shows only the fade-out, 8 white-border frames (BLI-66 letterbox, pinned), beetl
 The slower rest (traps and exceptions worst) and odd-word STERM corner cases are the to-do list for making the core as fast as a real 68030.
 
 **In flight:** demo pacing and DSP bug-hunting against Hatari; 800x600 screen modes; Jaguar joypad ports from a USB gamepad (simulation only); more timing margin.
-**Pinned:** 100 Hz VGA letterboxing on HDMI (BLI-66) until the DSP and 800x600 work is done; the 68882 FPU (BLI-60) until a stable release.
+**Pinned:** 100 Hz VGA letterboxing on HDMI (BLI-66) until the DSP and 800x600 work is done. (The 68882 FPU, BLI-60, is done and on main as of 15 Dec 2026.)
 - A normal build takes 15 to 80 minutes; the same source can pass or fail timing depending on placement (front page says so). A build that fails its timing check is not flashed.
 
-**Queue.** **hmmm** (Avena) is being worked on (first bug fixed on the board, second hang under investigation); then Electric Night, Beams, Lost Blubb, BadMooD. Other open items: BLI-66
-letterbox, BLI-42 test tone, BLI-59 joypad (local branch `joypad`), BLI-60 FPU, HDX/HDDRIVER test.
+**Queue.** **hmmm** (Avena) now runs through (both bugs fixed; one late hang in five test runs is still being watched); then Electric Night, Beams, Lost Blubb, BadMooD. Other open items: BLI-66
+letterbox, BLI-42 test tone, BLI-59 joypad (local branch `joypad`), HDX/HDDRIVER test.
 8 MB flash on David's board is a hardware fact (see Machines and access); the docs describe the layout (core at 0, helper at 0x600000).
 
 ## History (short)

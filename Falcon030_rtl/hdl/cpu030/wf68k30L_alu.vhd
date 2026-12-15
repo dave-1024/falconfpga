@@ -605,78 +605,68 @@ begin
                  else RESULT_BITFIELD(39 downto 8);
 
     P_BITFIELD_OP: process(BF_DATA_IN, BF_LOWER_BND, BF_OFFSET, BF_UPPER_BND, BF_WIDTH, BIW_1, OP, OP1)
-    variable BF_NZ      : boolean;
-    variable BFFFO_CNT  : std_logic_vector(5 downto 0);
+    -- [AUD1] Same results as the per-bit loops (bit exact, every L 0..39, U 0..39, W 1..32), built
+    -- from one shared 72 bit right shifter and thermometer masks instead of per-bit variable indexing.
+    variable L, U, W    : unsigned(6 downto 0);
+    variable SH_IN      : unsigned(71 downto 0);
+    variable SH_N       : unsigned(6 downto 0);
+    variable SH_OUT     : unsigned(71 downto 0);
+    variable M, MI, X   : std_logic_vector(39 downto 0);
+    variable TI         : signed(7 downto 0);
+    variable P          : integer range 0 to 39;
+    variable FOUND      : boolean;
+    variable CNT        : unsigned(5 downto 0);
+    variable R          : std_logic_vector(39 downto 0);
     begin
-        BF_NZ := false; -- F56: defined on every path (no latch); BFFFO sets it again below.
-        BFFFO_CNT := "000000";
-        RESULT_BITFIELD <= BF_DATA_IN; -- Default.
+        L := to_unsigned(BF_LOWER_BND, 7); U := to_unsigned(BF_UPPER_BND, 7); W := to_unsigned(BF_WIDTH, 7);
+        for i in 0 to 39 loop
+            if i >= BF_LOWER_BND and i <= BF_UPPER_BND then M(i) := '1'; else M(i) := '0'; end if;
+        end loop;
+        if OP = BFINS then
+            SH_IN := unsigned(OP1) & to_unsigned(0, 40);
+            SH_N := to_unsigned(39, 7) - U + W; -- 39 - U + W, 1..71
+        else
+            SH_IN := to_unsigned(0, 32) & unsigned(BF_DATA_IN);
+            SH_N := L;
+        end if;
+        SH_OUT := shift_right(SH_IN, to_integer(SH_N));
+        R := BF_DATA_IN; -- Default.
         case OP is
-            when BFCHG =>
-                for i in RESULT_BITFIELD'range loop
-                    if i >= BF_LOWER_BND and i <= BF_UPPER_BND then
-                        RESULT_BITFIELD(i) <= not BF_DATA_IN(i);
+            when BFCHG => R := BF_DATA_IN xor M;
+            when BFCLR => R := BF_DATA_IN and not M;
+            when BFSET => R := BF_DATA_IN or M;
+            when BFEXTS | BFEXTU =>
+                for i in 0 to 31 loop
+                    if i < BF_WIDTH then
+                        if i <= 39 - BF_LOWER_BND then R(i + 8) := SH_OUT(i); end if;
+                    elsif OP = BFEXTS then
+                        R(i + 8) := BF_DATA_IN(BF_UPPER_BND);
+                    else
+                        R(i + 8) := '0';
                     end if;
                 end loop;
-            when BFCLR =>
-                for i in RESULT_BITFIELD'range loop
-                    if i >= BF_LOWER_BND and i <= BF_UPPER_BND then
-                        RESULT_BITFIELD(i) <= '0';
-                    end if;
+            when BFFFO =>
+                X := BF_DATA_IN and M;
+                FOUND := false; P := 0;
+                for i in 0 to 39 loop
+                    if X(i) = '1' then FOUND := true; P := i; end if; -- highest set bit wins
                 end loop;
-            when BFEXTS => -- Result is in (39 downto 8).
-                for i in 31 downto 0 loop
-                    if i <= BF_WIDTH - 1 and BF_LOWER_BND + i <= 39 then
-                        RESULT_BITFIELD(i + 8) <= BF_DATA_IN(BF_LOWER_BND + i);
-                    end if;
-                end loop;
-                --
-                for i in RESULT_BITFIELD'range loop
-                    if i >= 8 + BF_WIDTH then
-                        RESULT_BITFIELD(i) <= BF_DATA_IN(BF_UPPER_BND);
-                    end if;
-                end loop;
-            when BFEXTU => -- Result is in (39 downto 8).
-                for i in 31 downto 0 loop
-                    if i <= BF_WIDTH - 1 and BF_LOWER_BND + i <= 39 then
-                        RESULT_BITFIELD(i + 8) <= BF_DATA_IN(BF_LOWER_BND + i);
-                    end if;
-                end loop;
-                --
-                for i in RESULT_BITFIELD'range loop
-                    if i >= 8 + BF_WIDTH then
-                        RESULT_BITFIELD(i) <= '0';
-                    end if;
-                end loop;
-            when BFFFO => -- Result is in (39 downto 8).
-                BF_NZ := false;
-                BFFFO_CNT := "000000";
-                for i in BF_DATA_IN'range loop
-                    if i <= BF_UPPER_BND and i >= BF_LOWER_BND then
-                        if BF_DATA_IN(i) = '0' and BF_NZ = false then
-                            BFFFO_CNT := BFFFO_CNT + '1';
-                        else
-                            BF_NZ := true;
-                        end if;
-                    end if;
-                end loop;
-                --
-                RESULT_BITFIELD <= (BF_OFFSET + BFFFO_CNT) & x"00";
+                if FOUND then
+                    CNT := resize(U - to_unsigned(P, 7), 6);
+                elsif BF_UPPER_BND >= BF_LOWER_BND then
+                    CNT := resize(U - L + 1, 6);
+                else
+                    CNT := (others => '0');
+                end if;
+                R := (BF_OFFSET + std_logic_vector(CNT)) & x"00";
             when BFINS =>
-                for i in RESULT_BITFIELD'range loop
-                    if i <= BF_WIDTH - 1 and (BF_UPPER_BND - i) >= 0 then
-                        RESULT_BITFIELD(BF_UPPER_BND - i) <= OP1(BF_WIDTH - i - 1);
-                    end if;
+                TI := signed(resize(U, 8)) - signed(resize(W, 8)) + 1; -- lowest inserted bit (may be < 0)
+                for j in 0 to 39 loop
+                    if j <= BF_UPPER_BND and to_signed(j, 8) >= TI then R(j) := SH_OUT(j); end if;
                 end loop;
-            when BFSET =>
-                for i in RESULT_BITFIELD'range loop
-                    if i >= BF_LOWER_BND and i <= BF_UPPER_BND then
-                        RESULT_BITFIELD(i) <= '1';
-                    end if;
-                end loop;
-            when others => -- BFTST. 
-                null; -- no calculation required for BFTST.
+            when others => null; -- BFTST.
         end case;
+        RESULT_BITFIELD <= R;
     end process P_BITFIELD_OP;
 
     P_BITOP: process(BITPOS, OP, OP2)
@@ -1010,12 +1000,12 @@ begin
     -- the bit-serial loop: LSx/ASL C = last bit out (0 beyond the size), ASR fills with the sign,
     -- ASL V = any MSB change, ROx modulo size, ROXx modulo size+1 through X.
     P_FAST_SHIFT: process(RESULT_SHIFTOP, SHIFT_WIDTH, OP, OP_SIZE, XFLAG_SHFT)
-        variable SZ, N, M  : natural;
-        variable D, SM, R, X1, HM : unsigned(31 downto 0);
-        variable E, F       : unsigned(32 downto 0);
-        variable ES, FSG    : signed(32 downto 0);
-        variable W          : unsigned(64 downto 0);
-        variable L, LR, LM  : unsigned(32 downto 0);
+        -- [AUD4] Same R/C/V/X as the original per-op shifters (bit exact for every op, size, count 0..63 and X),
+        -- from one shared 66 bit right funnel shifter: left shifts go through it bit reversed, rotates as {D,D}.
+        variable SZ, N, M, K : natural;
+        variable D, SM, R, X1, HM, DR : unsigned(31 downto 0);
+        variable FI, FO     : unsigned(65 downto 0);
+        variable L          : unsigned(32 downto 0);
         variable C, V, X    : std_logic;
     begin
         case OP_SIZE is
@@ -1025,46 +1015,49 @@ begin
         end case;
         N := To_Integer(unsigned(SHIFT_WIDTH));
         D := unsigned(RESULT_SHIFTOP) and SM;
+        for i in 0 to 31 loop DR(i) := D(31 - i); end loop;
+        L := resize(D, 33); L(SZ) := XFLAG_SHFT;
+        FI := (others => '0'); K := 0;
+        case OP is
+            when ASL | LSL => FI(32 downto 0) := DR & '0'; K := N;
+            when LSR => FI(32 downto 0) := D & '0'; K := N;
+            when ASR =>
+                FI(32 downto 0) := D & '0';
+                if D(SZ - 1) = '1' then FI(65 downto 33) := (others => '1'); FI(32 downto SZ + 1) := (others => '1'); end if;
+                if N > 33 then K := 33; else K := N; end if; -- 33 already gives all sign bits.
+            when ROTL | ROTR =>
+                case SZ is
+                    when 32 => FI(63 downto 0) := D & D;
+                    when 16 => FI(31 downto 0) := D(15 downto 0) & D(15 downto 0);
+                    when others => FI(15 downto 0) := D(7 downto 0) & D(7 downto 0);
+                end case;
+                M := N mod SZ;
+                if OP = ROTR then K := M; else K := SZ - M; end if;
+            when ROXL | ROXR =>
+                case SZ is
+                    when 32 => FI(65 downto 0) := L & L;
+                    when 16 => FI(33 downto 0) := L(16 downto 0) & L(16 downto 0);
+                    when others => FI(17 downto 0) := L(8 downto 0) & L(8 downto 0);
+                end case;
+                M := N mod (SZ + 1);
+                if OP = ROXR then K := M; else K := SZ + 1 - M; end if;
+            when others => null;
+        end case;
+        FO := shift_right(FI, K);
         R := D; C := '0'; V := '0'; X := XFLAG_SHFT;
         case OP is
             when ASL | LSL =>
-                W := shift_left(resize(D, 65), N);
-                R := W(31 downto 0) and SM;
-                C := W(SZ);
+                for j in 0 to 31 loop R(j) := FO(32 - j) and SM(j); end loop;
+                C := FO(32 - SZ);
                 X1 := (D xor shift_left(D, 1)) and SM;
                 HM := SM and not shift_right(SM, N);
                 if OP = ASL and (X1 and HM) /= 0 then V := '1'; end if;
                 X := C;
-            when LSR =>
-                E := D & '0';
-                F := shift_right(E, N);
-                R := F(32 downto 1); C := F(0); X := C;
-            when ASR =>
-                case OP_SIZE is
-                    when LONG => ES := signed(D) & '0';
-                    when WORD => ES := resize(signed(D(15 downto 0)), 32) & '0';
-                    when others => ES := resize(signed(D(7 downto 0)), 32) & '0';
-                end case;
-                FSG := shift_right(ES, N);
-                R := unsigned(FSG(32 downto 1)) and SM; C := FSG(0); X := C;
-            when ROTL =>
-                M := N mod SZ;
-                R := (shift_left(D, M) or shift_right(D, SZ - M)) and SM;
-                C := R(0);
-            when ROTR =>
-                M := N mod SZ;
-                R := (shift_right(D, M) or shift_left(D, SZ - M)) and SM;
-                C := R(SZ - 1);
-            when ROXL | ROXR =>
-                L := resize(D, 33); L(SZ) := XFLAG_SHFT;
-                LM := resize(SM, 33); LM(SZ) := '1';
-                M := N mod (SZ + 1);
-                if OP = ROXL then
-                    LR := (shift_left(L, M) or shift_right(L, SZ + 1 - M)) and LM;
-                else
-                    LR := (shift_right(L, M) or shift_left(L, SZ + 1 - M)) and LM;
-                end if;
-                R := LR(31 downto 0) and SM; C := LR(SZ); X := C;
+            when LSR => R := FO(32 downto 1); C := FO(0); X := C;
+            when ASR => R := FO(32 downto 1) and SM; C := FO(0); X := C;
+            when ROTL => R := FO(31 downto 0) and SM; C := R(0);
+            when ROTR => R := FO(31 downto 0) and SM; C := R(SZ - 1);
+            when ROXL | ROXR => R := FO(31 downto 0) and SM; C := FO(SZ); X := C;
             when others => null;
         end case;
         FS_R <= std_logic_vector(R); FS_C <= C; FS_V <= V; FS_X <= X;
@@ -1734,4 +1727,4 @@ begin
     end process P_STATUS_REG;
     --
     STATUS_REG_OUT <= STATUS_REG;
-end BEHAVIOUR;
+end BEHAVIOUR;

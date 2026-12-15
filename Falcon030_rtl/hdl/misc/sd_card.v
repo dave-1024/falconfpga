@@ -53,6 +53,7 @@ module sd_card # (
     input [15:0]	  rstart, // up to sixteen different sources can request data (SCSI1b: was eight)
     input [15:0]	  wstart, 
     input [31:0]	  rsector,
+    input [95:0]   dq_snap,   // sd7q (BLI-103): DSP probe, cmd 10 bytes 0-11 when DEBUG_LOG=0
     input [239:0]  idx_dbg,   // [F100] IDX_DEBUG: replaces SDC cmd 10/11 readout when defined
 	output reg [3:0]  rsrc,     // source currently being process and for which 
     output			  rbusy,    //        busy and done are valid
@@ -591,6 +592,7 @@ always @(posedge clk) begin
             // margin-clean: without DEBUG_LOG (the default build) commands 9..11 have no readout; answer zeros
             // so the console's sdwlog / sdstate / sdrw print zeros ("0 events") instead of echoing the status byte.
             if(!DEBUG_LOG && (command == 8'd9 || command == 8'd10 || command == 8'd11)) data_out <= 8'h00;
+            if(!DEBUG_LOG && command == 8'd10 && byte_cnt <= 4'd7) data_out <= dq_snap[95 - 8*byte_cnt -: 8];   // sd7t: 8 bytes
 
             // SDC CMD 7: LARGE FILE INSERTED, usually used for HDD images > 4GB
             if(command == 8'd7) begin

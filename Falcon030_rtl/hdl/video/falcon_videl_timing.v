@@ -87,8 +87,19 @@ module falcon_videl_timing (
     wire [9:0]  nlines  = (height_q == 10'd0) ? 10'd200 : height_q;
     wire [9:0]  vdb_l   = vdb_q[10:1] + (vft_ntsc ? PAL_VOFS : 10'd0);
     wire [9:0]  vst_rgb = (vdb_l + nlines + 10'd4 > vtot) ? 10'd16 : vdb_l;
-    wire [9:0]  vstart  = !mon_rgb ? hdmi_vtop : vst_rgb;
-    wire [10:0] span    = vdbl_q ? {nlines, 1'b0} : {1'b0, nlines};
+    wire [9:0]  vstart_c = !mon_rgb ? hdmi_vtop : vst_rgb;
+    wire [10:0] span_c   = vdbl_q ? {nlines, 1'b0} : {1'b0, nlines};
+    // BLI-111 timing: one more clk_32 stage for the quasi-static picture geometry. The FPU build placement failed
+    // clk32_core setup by 0.565 ns height_q -> nlines -> vst_rgb -> vstart -> prow/in_pic -> de_n -> pline_o/line_base
+    // (31.6 ns in one clk_32). vstart/span/ld_line only change with the Videl registers, so a clock of latency is invisible.
+    (* syn_preserve = 1 *) reg [9:0]  vstart = 10'd0;
+    (* syn_preserve = 1 *) reg [10:0] span = 11'd0;
+    (* syn_preserve = 1 *) reg [9:0]  ld_line = 10'd0;
+    always @(posedge clk_32) begin
+        vstart  <= vstart_c;
+        span    <= span_c;
+        ld_line <= mon_rgb ? vstart_c : ((vstart_c >= 10'd2) ? vstart_c - 10'd2 : vstart_c + vtot - 10'd2);
+    end
 
     reg  [11:0] hc;
     reg  [9:0]  vl;
@@ -113,7 +124,6 @@ module falcon_videl_timing (
     wire        de_n    = in_pic && first && (hc < hde_end);
 
     // BLI-55 S25: base reload line (see the latch below)
-    wire [9:0]  ld_line = mon_rgb ? vstart : ((vstart >= 10'd2) ? vstart - 10'd2 : vstart + vtot - 10'd2);
     wire        ld_now  = (vl == ld_line) && (hc == 12'd0);
     reg         ld_d = 1'b0;
     initial base_ld = 1'b0;

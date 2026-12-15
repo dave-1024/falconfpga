@@ -92,6 +92,7 @@ module dsp56_core #(
     output reg         pa_xy,
     output reg         dbg_istart,    // an instruction starts executing in this Icyc
     output reg  [15:0] dbg_pc,
+    output wire [15:0] dbg_cpc,       // sd7u (BLI-103): c_pc (PC of the executing instruction), existing register, wires only
     output reg  [23:0] dbg_op,
     output wire        dbg_illegal,   // sticky: an unimplemented opcode was executed
     // pass 17: SCI (dsp56_sci): SCR/SCCR live here, the SCI module owns status/data; toggles carry the access events
@@ -114,6 +115,8 @@ module dsp56_core #(
     // as a 12-LUT ripple on the m -> mod -> r1 -> d_aext path). Only used in the modulo case (Mn 1..$7FFF, mq <= $8000).
     reg [15:0] mq [0:7];
     reg [7:0]  rwmask;
+    reg        mv_go = 1'b0; reg [5:0] mv_dst = 6'd0; reg [15:0] mv_val = 16'd0;   // BLI-103: early-commit write, done at the end of the T0 edge
+    reg        c_mvme = 1'b0;   // BLI-103: MOVEM internal-P read already committed to Rn/Nn/Mn in its dead Icyc
     reg [15:0] sr;
     reg [7:0]  omr;
     reg        htde, hcp, hsf0, hsf1; reg [23:0] hrx, htx;   // HSR bits / HI data (DSP side)
@@ -261,6 +264,7 @@ module dsp56_core #(
     reg [4:0]  c_k; reg c_iw;
     reg [23:0] c_op, c_ext;
     reg [15:0] c_pc;
+    reg [15:0] dbg_lc_r = 16'h0; always @(posedge clk) if (c_pc != 16'h0) dbg_lc_r <= c_pc; assign dbg_cpc = dbg_lc_r;   // sd7s-g (BLI-103): back to c_pc (sd7w exported LC here), one clk registered, bubbles (c_pc 0) held
     reg [1:0]  c_len;
     reg        c_last, c_rep, c_cond;
     reg [1:0]  c_dead;
@@ -306,7 +310,8 @@ module dsp56_core #(
     reg [15:0] d_lua;
     reg [5:0] d_rs0, c_rs0;   // pass 35: shared register read port select (late_fix)
     reg        d_bit; reg [1:0] d_bop; reg [4:0] d_bno; reg d_jb;
-    reg        jlr_v; reg [15:0] jlr_s;   // pass 67: JSR long at LA-1 return select (see jlr block)
+    reg        jlr_v; reg [15:0] jlr_s;
+    reg        lsn_r, c_lsn; reg [15:0] lsn_s, lsn_s1;   // BLI-103: 2-word conditional flow at LA-1, not taken -> loop start   // pass 67: JSR long at LA-1 return select (see jlr block)
     reg        d_twr, c_twr, f_doom;   // pass 54: K_TW opcode is a 2-word refill (isredir2); this Icyc's fetch is flushed later
 
     // pass 3: deferred (late) decode items, resolved at the T0 edge after finish (see predecode below)
@@ -1182,7 +1187,7 @@ module dsp56_core #(
                 endcase
             end else if (!c_seq && !c_bit) begin
                 for (i = 0; i < 2; i = i + 1)
-                    if (c_av[i] && !c_awr[i]) begin lw1 = i ? 1'b0 : ard0_e1; lw2 = i ? 1'b0 : ard0_e2; wr24(c_adst[i], c_ard[i]); end   // pass 48 (slot 1 never LC: P48 LW)
+                    if (c_av[i] && !c_awr[i] && !(i == 0 && c_mvme)) begin lw1 = i ? 1'b0 : ard0_e1; lw2 = i ? 1'b0 : ard0_e2; wr24(c_adst[i], c_ard[i]); end   // pass 48 (slot 1 never LC: P48 LW)
             end
             if (alu_we) begin if (c_alu[3]) b = alu_r; else a = alu_r; end
             if (c_k == K_PAR) sr[7:0] = ccr;
@@ -1292,7 +1297,7 @@ module dsp56_core #(
     end endtask
     reg ff_dec, ff_exit; reg [15:0] ff_next, cy_fnp1;
     task finish_cycle; reg [23:0] v; begin
-        rwmask = 8'h00; shift = 1'b0; rpt = 1'b0;
+        rwmask = 8'h00; shift = 1'b0; rpt = 1'b0; mv_go = 1'b0;   // BLI-103: mv_go = MOVEM early commit pending this edge
         fnx_p1 = cy_fnp1;   // pass 28: cy_fnext + 1, formed at icyc_pre (fdecide)
         ff_next = cy_fnext; ff_dec = cy_fdec; ff_exit = cy_fexit;   // pass 28: locals (the cy_* registers are written at icyc_pre only)
         if (cy_fetch) fw = cy_fext ? pa_rdata : fw_pre;
@@ -1307,6 +1312,19 @@ module dsp56_core #(
                 int_acc(1'b1);
                 c_intdone = 1'b1;
             end
+        // BLI-103 FIX (MOVEM internal P -> Rn/Nn/Mn): the register is committed at the end of the dead Icyc that did the
+        // internal P read (as MOVEP commits its peripheral read before its last Icyc), so the next instruction's AGU sees
+        // the new value. Hmmm (Falcon) relies on 'movem p:$015b,r0 / lua (r0)+,r1'; Hatari agrees. complete skips it.
+        if (cy_int && cy_dead && c_k == K_MOV && c_op[23:16] == 8'h07 && c_op[7] && c_av[0] && !c_aext[0] && !c_awr[0] && c_done[0]
+            && (c_adst[0][5:3] == 3'b010 || c_adst[0][5:3] == 3'b011 || c_adst[0][5:3] == 3'b100)) begin
+            // BLI-103 (area/timing): the write itself is done at the END of this T0 edge (mv_* below, after plan_cycle /
+            // pre_sel / the HI block), not here. Here it fed the new Rn/Nn/Mn (BSRAM pre-read -> r/n/m/mk/mq) into every
+            // later reader of the same edge (plan_cycle AGU, take), +1.7k LUTs and the yrom -> lc / dram -> cy_cmp paths.
+            // The register still changes on this edge (seen from the next icyc_pre on), and rwmask is set here as wr24 did,
+            // so take's AGU post-update of the same Rn still loses to the move (line 'move to Rn wins').
+            mv_go = 1'b1; mv_dst = c_adst[0]; mv_val = c_ard[0][15:0];
+            if (c_adst[0][5:3] == 3'b010) rwmask[c_adst[0][2:0]] = 1'b1;
+            c_mvme = 1'b1; end
         if (cy_dead) c_dead = c_dead - 2'd1;
         else begin
             if (cy_pa) begin
@@ -1499,6 +1517,7 @@ module dsp56_core #(
         for (k = 0; k < 2; k = k + 1) begin
             c_av[k] = d_av[k]; c_aext[k] = d_aext[k]; c_awr[k] = d_awr[k]; c_done[k] = 1'b0; c_asp[k] = d_asp[k];
             c_aa[k] = d_aa[k]; c_awd[k] = d_awd[k]; c_ard[k] = 24'h0; c_adst[k] = d_adst[k];
+            c_mvme = 1'b0;   // BLI-103 MOVEM early commit: cleared for every new instruction
             if (k == 0) begin ard0_e1 = 1'b0; ard0_e2 = 1'b0; ard0_m1 = 16'hFFFF; end   // pass 38: tracks c_ard[0] == 1
             c_asrcv[k] = d_asrcv[k]; c_asrc[k] = d_asrc[k];
         end
@@ -1575,6 +1594,18 @@ module dsp56_core #(
             // pass 14 FIX: no CCR change (UM JCLR/JSET/JSCLR/JSSET: "The condition codes are not affected")
         end
         // pass 26: candidates precomputed (c_pcl = c_pc + len, +1 forms) -> only a mux after the condition
+        // BLI-103 FIX: a 2-word conditional flow instruction (JScc/JSCLR/JSSET; UM p.8-6 allows them at LA-1) whose
+        // extension word is AT LA and which is NOT taken. The LA fetch was the loop end (LC-1, refetch from SSH), so
+        // the sequential successor is the loop start (SSH), not LA+1 (before: execution fell out of the loop with LF
+        // still set and the DO entries left on the stack, so a later RTS returned to a stale address). On the final
+        // pass the loop exited at that fetch (cy_fexit, LF/LA from the outer level) and LA+1 stays. The condition and
+        // SSH are registered at the K_TW opcode Icyc's icyc_pre (timing, like pass 67 jlr); sim check B103 LSN -> ILL.
+        c_lsn = 1'b0;
+        if ((c_ccv || c_jbv) && c_len == 2'd2 && lsn_r && !cy_fexit) begin c_lsn = 1'b1; c_pcl = lsn_s; c_pcl_p1 = lsn_s1; end
+`ifndef DSP56_SYN
+        if ((c_ccv || c_jbv) && (c_lsn !== (c_len == 2'd2 && sr[15] && la == c_pc + 16'd1) || (c_lsn && lsn_s !== SSHC(splt)))) begin
+            dbg_ill_t0 = 1'b1; $display("B103 LSN MISMATCH t=%0t", $time); end
+`endif
         if (c_ccv || c_jbv) begin c_tgt = c_cond ? c_jt : c_pcl; c_tgt_p1 = c_cond ? c_jt_p1 : c_pcl_p1; c_tsel = c_cond ? 2'd1 : 2'd2;
             c_tgtT = c_jt; c_tgtN = c_pcl; c_tp1T = c_jt_p1; c_tp1N = c_pcl_p1; c_tselT = 2'd1; c_tselN = 2'd2; end
         // pass 38 step 3 (timing): the +1 of the RTS/RTI target is formed in fdecide (m_fa + 1 when nf_p1x) instead of a
@@ -1867,7 +1898,7 @@ module dsp56_core #(
         fa_eq = rsel ? (c_tsel == 2'd1 ? (c_jt == eLA) : c_tsel == 2'd2 ? (c_pcl == eLA) : (c_tgt == eLA)) : (fpc == eLA);
 `ifndef DSP56_SYN
         if (cy_fetch && !cy_fiv && fa_eq !== (faddr == eLA)) begin dbg_ill_t0 = 1'b1; $display("P26 FAEQ MISMATCH"); end
-        if (rsel && (c_tgt_p1 !== c_tgt + 16'd1 || (c_tsel == 2'd1 && c_tgt !== c_jt) || (c_tsel == 2'd2 && c_tgt !== c_pc + {14'h0, c_len}))) begin
+        if (rsel && (c_tgt_p1 !== c_tgt + 16'd1 || (c_tsel == 2'd1 && c_tgt !== c_jt) || (c_tsel == 2'd2 && c_tgt !== (c_lsn ? lsn_s : c_pc + {14'h0, c_len})))) begin
             dbg_ill_t0 = 1'b1; $display("P26 TGT MISMATCH"); end
 `endif
         // pass 28 (timing): the next-fetch decision (cy_fnext/cy_fdec/cy_fexit/cy_fdo) is only read by finish_cycle at the
@@ -1883,7 +1914,18 @@ module dsp56_core #(
         // from SSH): only the LA word that executes does (UM 7.5.4; Hatari decrements when LA executes). Before, every
         // poll of JCLR #0,X:HSR,* at LA-2 ate one LC count (DO R1 with 152 words exited after ~10), and JSR / JMP / REP
         // at LA-1 counted LA twice. The flushed fetch continues sequentially (its successor is flushed as well).
-        f_doom = (c_k == K_TW) ? c_twr : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
+        // BLI-103 FIX 2: in the K_TW opcode Icyc the fetch is normally the word after the extension (flushed by the refill),
+        // but when the extension fetch itself slipped into this Icyc (port A busy one Icyc earlier, e.g. an external
+        // parallel-move write just before), the fetch IS the instruction's own extension word: it executes and must count
+        // as the loop end when it is at LA (2-word JScc/JSR/JSCLR/JSSET at LA-1). Before, that LA fetch was treated as
+        // flushed, LC was never decremented and the BLI-103 loop-start redirect looped for ever (Hmmm edge stepper).
+        // BLI-103 fix 2d (timing): "the fetch is the instruction's own extension word" (fpc == c_pc + 1) is the same as
+        // "no word waiting in FL" (!fl_v) in the K_TW opcode Icyc (the ext word was not fetched ahead): one flop-level bit
+        // instead of a 16-bit adder + compare in the f_doom -> nf_lf -> LC cone (fix 2 as a compare: clk32_core -6.96 ns).
+`ifndef DSP56_SYN
+        if (c_k == K_TW && c_twr && reset_n && $time > 0 && (fpc == c_pc + 16'd1) !== !fl_v) begin dbg_ill_t0 = 1'b1; $display("F2D OWNEXT MISMATCH t=%0t fpc=%h cpc=%h flv=%b", $time, fpc, c_pc, fl_v); end
+`endif
+        f_doom = (c_k == K_TW) ? (c_twr && fl_v) : c_redir ? !cy_cmp : (fl_v && !fl_2w && isflow1(fl_w));
         nf_fiv = cy_fiv; nf_lf = eLF && !f_doom; nf_lc1 = eLC1; nf_cond = c_cond;
         // pass 112 (timing): eSSH took SSHC at spl, and spl includes the DO memory-count exit pop decided from the word just
         // read (cy_fdo: pa_rdata -> ard0_e1 -> loop_pop -> spl -> 16:1 stack read -> nf_ssh, the worst clk32 path). splt is
@@ -2056,6 +2098,7 @@ module dsp56_core #(
     // pass 67 (timing): JSR-long-at-LA-1 return select, registered at icyc_pre of the JSR's executing Icyc (sr, la,
     // c_pc, c_len and the stack only change on T0 edges). Sim check P67 JLR MISMATCH -> ILL.
     always @(posedge clk) if (icyc_pre) begin jlr_v <= sr[15] && c_len == 2'd2 && la == c_pc + 16'd1; jlr_s <= SSHC(spl); end
+    always @(posedge clk) if (icyc_pre) begin lsn_r <= sr[15] && c_len == 2'd2 && la == c_pc + 16'd1; lsn_s <= SSHC(spl); lsn_s1 <= SSHC(spl) + 16'd1; end   // BLI-103
     reg jbr_n, jbr_d, jbr_x, jbr_tw; reg [15:0] dor_n, dor_d, dor_x; reg dor_en, dor_ed, dor_ex;
     always @(posedge clk) if (icyc_pre) begin : jbpre
         reg [24:0] f; reg [23:0] vn, vd, vx, mk; reg [15:0] t1, t2, t3; reg [3:0] s1, s2;
@@ -2300,6 +2343,12 @@ module dsp56_core #(
                 if (hi_txf && !hrdf_v) begin hrx = hi_txd; hrdf_v = 1'b1; hi_tx_take_v = 1'b1; end
                 if (!htde && hi_rxe) begin hi_rx_d_v = htx; htde = 1'b1; hi_rx_load_v = 1'b1; end
             end
+            if (mv_go) case (mv_dst[5:3])   // BLI-103 MOVEM internal-P early commit (see finish_cycle); same writes as wr24
+            3'b010: r[mv_dst[2:0]] = mv_val;
+            3'b011: n[mv_dst[2:0]] = mv_val;
+            default: begin m[mv_dst[2:0]] = mv_val; mk[mv_dst[2:0]] = smear(mv_val); mq[mv_dst[2:0]] = mv_val + 16'd1;
+                ml[mv_dst[2:0]] = (mv_val == 16'hFFFF) || mv_val[15]; mr[mv_dst[2:0]] = (mv_val == 16'h0000); end
+            endcase
             if (sh_we) begin ssh[sh_wa] <= sh_wd; sshi[sh_wa] <= (sh_wd < 16'd512); end      // the stack's single write port (pass 41 C: move or control, never both)
             else if (shc_we) begin ssh[shc_wa] <= shc_wd; sshi[shc_wa] <= (shc_wd < 16'd512); end   // pass 141: sshi written with ssh
             if (pw_e) pram[pw_a] <= pw_d;        // pass 22: internal RAM single write ports

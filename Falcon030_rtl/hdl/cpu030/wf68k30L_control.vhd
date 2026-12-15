@@ -467,7 +467,10 @@ entity WF68K30L_CONTROL is
         EX_TRACE            : out bit;
         TRAP_cc             : out bit;
         TRAP_ILLEGAL        : out bit; -- Used for BKPT.
-        TRAP_V              : out bit
+        TRAP_V              : out bit;
+        CP_GO               : out bit; -- [CP] CPOP in SLEEP: the coprocessor sequencer runs
+        CP_DONE             : in bit := '0'; -- [CP] sequencer finished (PC load + pipe flush in this clock)
+        CP_CIR              : in bit := '0' -- [CP] the current data cycle is a sequencer CIR access (its BERR is not a bus error)
     );
 end entity WF68K30L_CONTROL;
 
@@ -807,6 +810,7 @@ begin
     -- state and fetches new OPWORDS. so we define the trigger for the interrupt
     -- in the end of the FETCH phase. The SLEEP state is important for STOP.
     INT_TRIG <= '1' when FETCH_STATE = INIT_EXEC_WB or FETCH_STATE = SLEEP else '0';
+    CP_GO <= '1' when OP = CPOP and FETCH_STATE = SLEEP else '0'; -- [CP] level; the sequencer starts once from idle.
 
     OW_REQ <= '0' when BUSY_EXH = '1' else
               '0' when EXH_REQ = '1' and LOOP_BSY = '0' else -- Non interrupt exception requests, loop has priority.
@@ -1652,6 +1656,7 @@ begin
             '1' when EW_ACK = '1' and OW_VALID = '0' else
             '0' when FETCH_STATE = START_OP and EXEC_WB_STATE = IDLE else -- Disable when controller is not active.
             '0' when OP = BKPT else
+            '0' when CP_CIR = '1' else -- [CP] a CIR cycle's BERR is the sequencer's (no coprocessor: F-line).
             '1' when DATA_RDY = '1' and DATA_VALID = '0' else '0';
 
     SFC_RD <= '1' when OP = MOVEC and BIW_0(0) = '0' and BIW_1(11 downto 0) = x"000" else '0';
@@ -1908,7 +1913,8 @@ begin
                       '1' when OP = DBcc and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = false and DBcc_COND = false else '0';
     
     PC_LOAD <= PC_LOAD_I;
-    PC_LOAD_I <= '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
+    PC_LOAD_I <= '1' when OP = CPOP and FETCH_STATE = SLEEP and CP_DONE = '1' else -- [CP] NEW_PC of the sequencer (top AR_IN_1).
+                 '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
                  '1' when (OP = RTD or OP = RTR or OP = RTS) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else '0';
 
     -- The pipe is flushed for the system control instructions. Be aware, that the operations resulting in an exception
@@ -1926,6 +1932,7 @@ begin
     -- The decoder lifts the hold whenever the control unit waits for an operation or extension word.
     COF_PEND <= '1' when FETCH_STATE /= START_OP and
                          ((OP = BRA or OP = BSR or OP = JMP or OP = JSR or OP = RTS or OP = RTD or OP = RTR) or
+                          (OP = CPOP and FETCH_STATE = SLEEP) or -- [CP] the sequencer always reloads the PC.
                           (OP = Bcc and FETCH_STATE = SLEEP and ALU_COND = true) or -- Condition valid in SLEEP only.
                           (BCC_INIT = '1') or -- [F162]
                           (OP = DBcc and FETCH_STATE = SLEEP and LOOP_BSY = '0' and ALU_COND = false and DBcc_COND = false)) else '0';
@@ -1938,6 +1945,7 @@ begin
                      '1' when OP = DBcc and LOOP_EXIT_I = '1' and (ALU_COND = true or DBcc_COND = true) else -- Flush the pipe after a finished loop.
                      '1' when (OP = ANDI_TO_SR or OP = EORI_TO_SR or OP = MOVE_TO_SR or OP = ORI_TO_SR) and FETCH_STATE = SLEEP and NEXT_FETCH_STATE = START_OP else
                      '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
+                     '1' when OP = CPOP and FETCH_STATE = SLEEP and CP_DONE = '1' else -- [CP]
                      '1' when OP = MOVEC and BIW_0(0) = '1' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else -- Writing control registers.
                      '1' when (OP = RTD or OP = RTR or OP = RTS) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else '0';
 
@@ -1950,6 +1958,7 @@ begin
                 '0' when (ALU_BSY_M_F = '1' and F157_OLAP = '0') or FETCH_STATE /= INIT_EXEC_WB else -- [T10b] not live ALU_BSY_M
                 '0' when WR_FLT = '1' or WFLT = '1' else -- [FLT1] Nothing new after a data write fault.
                 '0' when BCC_INIT = '1' else -- [F162] decided from the live CCR, no ALU.
+                '0' when OP = CPOP else -- [CP] no ALU operation.
                 '0' when (OP = CHK2 or OP = CMP2 or OP = CMPM) and PHASE2 = false else
                 '0' when OP = MOVE and PHASE2 = true else -- no ALU required after second portion of address calculation.
                 '0' when OP = MOVEM and MOVEM_COND = false else
@@ -2176,7 +2185,7 @@ begin
                 '1' when TRACE_MODE = "01" and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' and OP = TRAPcc and ALU_COND = true else
                 '1' when TRACE_MODE = "01" and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' and OP = TRAPV and VBIT = '1' else
                 '1' when TRACE_MODE = "01" and SR_WR_I = '1' else -- Status register manipulations.
-                '1' when TRACE_MODE = "01" and (PC_ADD_DISPL_I or PC_LOAD_I) = '1' else '0'; -- All branches and jumps.
+                '1' when TRACE_MODE = "01" and (PC_ADD_DISPL_I or PC_LOAD_I) = '1' and OP /= CPOP else '0'; -- All branches and jumps. [CP] not the sequencer's PC load.
 
     P_STATUSn: process
     -- This logic is registered to enhance the system performance concerning fmax.
@@ -3549,6 +3558,12 @@ begin
                         else
                             NEXT_FETCH_STATE <= INIT_EXEC_WB; -- Register to memory.
                         end if;
+                    when CPOP => -- [CP] Every earlier operation finished (registers written, no write pending), then the sequencer.
+                        if ALU_BSY = '0' and EXEC_WB_STATE = IDLE and DATA_WR_I = '0' then
+                            NEXT_FETCH_STATE <= SLEEP;
+                        else
+                            NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                        end if;
                     when NOP =>
                         if not F157_ALU_FREE then -- ASH.
                             NEXT_FETCH_STATE <= INIT_EXEC_WB; -- Wait for all pending bus cycles to be completed.
@@ -3628,6 +3643,12 @@ begin
                         -- (trap decision) before the next instruction starts.
                         -- DBcc: evaluate conditions. [F161] Expired: padded to the UM 14 harness (DBCC_XHOLD, CNT < 5).
                         if NEXT_EXEC_WB_STATE = IDLE and DBCC_XHOLD = false then
+                            NEXT_FETCH_STATE <= START_OP;
+                        else
+                            NEXT_FETCH_STATE <= SLEEP;
+                        end if;
+                    when CPOP => -- [CP] No interrupt is taken in here: the sequencer ends the instruction.
+                        if CP_DONE = '1' then
                             NEXT_FETCH_STATE <= START_OP;
                         else
                             NEXT_FETCH_STATE <= SLEEP;

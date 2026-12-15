@@ -70,7 +70,10 @@ module dsp56_top #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0, parameter RS
     output wire        dbg_slot_end,   // end of a bus slot (instruction cycle)
     output wire [15:0] dbg_pc,
     output wire [23:0] dbg_ir_e,       // instruction in execute stage
-    output wire        dbg_retire
+    output wire        dbg_retire,
+    output wire [15:0] dbg_cpc,        // sd7u (BLI-103): core c_pc (wires only)
+    output wire        dbg_irst,       // sd7q (BLI-103): HI individual reset net (wire only)
+    output wire        dbg_hcack
 );
     wire [4:0]  rcnt; wire icyc_last; wire [3:0] cur_w;
     // pass 112 (timing, fan-out): reset_n drove ~2,300 loads from one flop. With RST_PRE = 1 every block gets its own
@@ -125,7 +128,8 @@ module dsp56_top #(parameter Q_FALLBACK = 0, parameter RD_PASS = 0, parameter RS
                          .sci_scr(c_scr), .sci_sccr(c_sccr), .sci_rst_o(c_srst), .sci_stx_t(c_stxt), .sci_stx_a(c_stxa), .sci_ssr_t(c_ssrt),
                          .sci_srx_t(c_srxt), .sci_iack_t(c_iackt), .sci_tack_t(c_tackt), .sci_stx_d(c_stxd), .sci_ssr(c_ssr), .sci_srx(c_srx),
                          .sci_irx(c_irx), .sci_irxe(c_irxe), .sci_itx(c_itx), .sci_iidle(c_iidle), .sci_itim(c_itim), .sci_rwuc_t(c_rwuct),
-                         .dbg_istart(dbg_retire), .dbg_pc(dbg_pc), .dbg_op(dbg_ir_e), .dbg_illegal(illegal));
+                         .dbg_istart(dbg_retire), .dbg_pc(dbg_pc), .dbg_cpc(dbg_cpc), .dbg_op(dbg_ir_e), .dbg_illegal(illegal));
+    assign dbg_irst = hi_irst; assign dbg_hcack = hi_hcack;   // sd7q: wires only
     dsp56_porta #(.Q_FALLBACK(Q_FALLBACK), .RD_PASS(RD_PASS)) u_porta (.clk_dsp(clk_dsp), .clk_q(clk_q), .reset_n(rst_pa_n), .rcnt(rcnt), .cur_w(cur_w), .acc_v(acc_v),
                          .acc_wr(acc_wr), .acc_wd(acc_wd), .rdata(rdata), .pa_d_in(pa_d_in), .pa_d_out(pa_d_out),
                          .pa_d_oe(pa_d_oe), .pa_rd_n(pa_rd_n), .pa_wr_n(pa_wr_n));

@@ -13,56 +13,80 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (12 Dec 2026): P162 on main
+## Current status (15 Dec 2026): FPU1 on main
 
-Main builds **P162**. It is the previous 11 December build plus:
+Main builds **FPU1**. It is the previous P162 build plus:
 
-- further 68030 speed and timing improvements (write posting and 2-clock ADDX/SUBX);
-- a faster connection between the blitter and the Falcon's main memory (`hdl/bus/falcon_blt_port.v`);
-- a general 68030 fix, found while testing the Hmmm demo (see below);
-- a timing clean-up: a reset signal into the SDRAM controller's clock that the tools had merged
-  with an unrelated register, which left a negative (report-only) slack, is now kept as its own
-  register, so builds meet timing cleanly.
+- **A built-in MC68882 FPU** (`hdl/fpu/`, our own design written from the Motorola MC68881/MC68882
+  manual) and a **co-processor sequencer** in the 68030 core (`hdl/cpu030/wf68k30L_cpseq.vhd`). The
+  sequencer runs the real 68030 co-processor dialogue for the line-F instructions, so software
+  sees the FPU as it would on a Falcon with a 68882 fitted. TOS finds it by itself at boot and sets
+  the `_FPU` cookie, so software that checks for an FPU finds it, and GEMBENCH
+  reports "LineF FPU inst.", and FSAVE / FRESTORE, FTRAPcc and the FPU traps work. `FALCON_FPU=0`
+  in the environment builds the core without it (see [BUILD.md](BUILD.md)); every FPU instruction
+  then takes the usual line-F error.
+- **Hmmm now runs through.** The DSP host-port hand-over fix (`hdl/dsp/`): when the 68030 read or
+  wrote the DSP's host port on the same clock tick as the DSP moved a word through it, a word could
+  be lost or sent twice; transfers now wait one tick in that case. Together with the P162 `(An)+`
+  fix below, Hmmm plays all the way through.
+- **Routing and timing fixes that made it all fit** (see the front page,
+  [Squeezing it all in](../README.md#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)):
+  the memory bus's next-state logic is worked out ahead of time for both possible "done" answers
+  (`hdl/bus/falcon_bus.v`, same behaviour, checked clock for clock against the old logic); the
+  placement group names in `hdl/dsp/dsp_region.cst` are regenerated from each build's own result
+  after every change; a clean-up of the 68030 core freed about 6,000 pieces of logic without making
+  any instruction slower (checked by lockstep simulation against the unchanged core); and the
+  co-processor sequencer's placement region was widened (`grp_cpseq`, columns 40 to 99).
 
-The new placement of the design renumbered some post-synthesis `falcon_bus` LUT names, so
-`GROUP grp_din` in `hdl/dsp/dsp_region.cst` was refreshed (119 cells).
+Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
+pair, clk_cpu030 **16.52 MHz**, clk32_core **32.03 MHz**, clk_sd80 **90.36 MHz**; 84,345 LUT and 8,524
+ALU. The tightest clock has only about 0.03 ns to spare. The bitstream is `falcon_FPU1.fs` (41,514,069
+bytes), md5 `e9c1aae69e41ea6a1c4b477b13eb14d0`; the `.bin` ends at `0x4F0B94` and the programmer
+reports the end at about `0x4F0C00`. The helper is unchanged (**falcon3+usbh7**, md5
+`a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/)
+holds this pair and replaced the P162 zip.
 
-Build (Gowin V1.9.12.03): setup and hold TNS 0.000 on all 56 clock rows, `timing_pairs`
-passes on every pair, clk_cpu030 **17.189 MHz**, clk32_core **35.593 MHz**, clk_sd80
-**102.492 MHz**; 77,578 LUT and 7,409 ALU. The bitstream is `falcon_P162.fs`
-(40,345,269 bytes), md5 `254b19b4c2f04cd114666fa0affd41d6`; the `.bin` ends at
-`0x4CD320` and the programmer reported the end at `0x4CD400`. The helper is
-unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
-ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and
-replaced the previous 11 December zip.
+- **Board results** (15 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against its stock Falcon030
+  reference (TOS 4.04, ST medium 640×200×4, blitter on, caches on, ST-RAM): Display **102%**, CPU
+  **107%**, average **104%**. Float Math now runs on the FPU (**96%**) and is included in the CPU
+  figure; earlier builds skipped it because they had no FPU. The other tests are as on P162
+  (blitting 2.070 s / 104%, VDI Scroll 5.995 s / 103%, RAM Access 16.910 s / 111%). FrontBench
+  **2165** lastcount (P162: 2166). Sonolumineszenz runs cleanly start to finish.
+- **FPU tests on the board.** Our own FPU test programs (every instruction kind, FSAVE / FRESTORE,
+  traps, privilege and divide-by-zero) pass with no failures. Basic operations give exactly the
+  right answer; the transcendental functions are within 1 ulp of the reference. A bit-for-bit match
+  with a real 68882 cannot be shown without one. A burst of FMUL.L instructions through the line-F
+  interface ran about five times quicker than the same work through a software dialog route.
+- **Hmmm soak.** Five runs of about ten minutes: four played all the way through; in one the music
+  stopped after about 8 minutes and the demo hung a minute later. Still being watched.
+- **Timing margin.** The design is nearly full and routing is chaotic: a small change can fail to
+  route. Every build must pass four checks before it is flashed (see the front page).
 
-- **Board results** (11 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against a stock Falcon030
-  (TOS 4.04, ST medium 640×200×4, blitter on, caches on, ST-RAM): Display **102%** (previous
-  build: 97%), CPU **111%**, average **106%** (previous build: 104%), blitting **2.070 s / 104%**
-  (previous build: 2.520 s / 85%), VDI Scroll **6.000 s / 103%** (previous build: 6.675 s / 93%),
-  RAM Access **16.910 s / 111%**. FrontBench **2166** lastcount (previous build: 2155).
-- **Sonolumineszenz** ran cleanly from start to finish (about 6.7 minutes, through to the diver
-  picture), with no visible glitches, no clipped samples and no audio dropouts.
-- **68030 `(An)+` bug, found with the Hmmm demo.** For `ADDA` /
+**In progress:** FPU follow-ups (a faster tangent, and trimming the fixed hand-over time for each FPU
+instruction); keeping an eye on the late Hmmm hang; DSP bug-hunting and demo timing against Hatari;
+the 68030's remaining slower instructions (traps and exceptions first) and odd-word STERM corner
+cases; 800×600 screen modes; Jaguar-style joypad ports from a USB gamepad; more timing margin. On
+hold: 100 Hz VGA letterboxing on HDMI (until the DSP and 800×600 work is done).
+
+## Recent milestones and history (newest first)
+
+- **12 Dec 2026, P162 (previous ready-to-flash build).** The 11 December build plus further 68030
+  speed and timing improvements (write posting and 2-clock ADDX/SUBX), a faster connection between the
+  blitter and the Falcon's main memory (`hdl/bus/falcon_blt_port.v`), a general 68030 fix found with the
+  Hmmm demo, and a timing clean-up (a reset signal into the SDRAM controller's clock that the tools
+  had merged with an unrelated register is now kept as its own register). clk_cpu030 **17.189 MHz**;
+  77,578 LUT; bitstream `falcon_P162.fs`, md5 `254b19b4c2f04cd114666fa0affd41d6`. On the board
+  (11 Dec 2026): GEMBENCH 6.31 Display **102%** (previous build: 97%), CPU **111%** (no FPU, so Float
+  Math was skipped), average **106%**, blitting **2.070 s / 104%** (previous build: 85%), VDI Scroll
+  **6.000 s / 103%**, RAM Access **16.910 s / 111%**; FrontBench **2166** lastcount (previous
+  build: 2155); Sonolumineszenz ran cleanly from start to finish.
+- **68030 `(An)+` bug, found with the Hmmm demo (fixed in P162).** For `ADDA` /
   `CMPA` / `SUBA (An)+`, the address-register post-increment could be taken
   from the acknowledge of the previous instruction's still-pending overlapped write instead of
   from the instruction's own operand read. An was then incremented before the read, the read used
   An+size, and An ended up incremented twice. Fix: the increment now waits for the instruction's
-  own completed read (and does not happen if that read ends in a bus error). On the board, Hmmm
-  now unpacks with no bombs. A second Hmmm problem, a silent hang at the very start of the demo
-  around the DSP upload and VBL handover, is under active investigation.
-- **Timing margin.** Unused debug logic is being removed to give later builds more spare timing,
-  without changing cycle counts.
-
-**In progress:** the Hmmm start hang; DSP bug-hunting and demo timing against Hatari; the 68030's
-remaining slower instructions (traps and exceptions first) and odd-word STERM corner cases;
-800×600 screen modes; Jaguar-style joypad ports from a USB gamepad; more timing margin. On hold:
-100 Hz VGA letterboxing on HDMI (until the DSP and 800×600 work is done), and the 68882 FPU (until
-a stable release).
-
-## Recent milestones and history (newest first)
-
-- **11 Dec 2026, PR29 (previous ready-to-flash build).** Added **laoo's timing fix (pull request
+  own completed read (and does not happen if that read ends in a bus error).
+- **11 Dec 2026, PR29.** Added **laoo's timing fix (pull request
   #29)**: two paths inside the 68030 that the timing tools counted but that the design never
   actually uses were taken out of the timing check (`DR_DNZ` / `DR_DEC` now
   select the register with `DR_SEL_ADH_2` instead of `DR_SEL_RD_2`, and
@@ -74,7 +98,7 @@ a stable release).
   `falcon_PR29.fs`, md5 `5b88c57e21a41d89b7beb1800ef5918c`. On the board:
   FrontBench **2155** lastcount, and Sonolumineszenz ran from start to finish with clean stereo
   audio. GEMBENCH 6.31 on this build read Display **156%**, CPU **283%**, average **210%**, but
-  those figures are **not** on the stock-Falcon baseline used for the P162 results above, so they
+  those figures are **not** on the stock-Falcon baseline used for the P162 results, so they
   should not be compared with them.
 
   *Demo timing, found 11 Dec 2026:* the Sonolumineszenz 3D intro runs a fixed number of rendered
@@ -140,7 +164,7 @@ a stable release).
 - **1 Dec 2026 (F1b).** The HDMI frame buffer in RGB-monitor mode moved to **DDR3**, with a 68030
   timing fix. FrontBench on F1b: **1945** lastcount
   (`docs/img/frontbench_result_F1b.png`, shown in
-  [docs/FALCON_HISTORY.md](../docs/FALCON_HISTORY.md); the front page shows the current P162 run,
+  [docs/FALCON_HISTORY.md](../docs/FALCON_HISTORY.md); the front page shows the P162 run,
   2166 lastcount).
 
 Older history is in [docs/FALCON_HISTORY.md](../docs/FALCON_HISTORY.md).
@@ -164,6 +188,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
 
 - `hdl/top`, `hdl/bus`, `hdl/video`, `hdl/peri` — Falcon-native RTL
 - `hdl/cpu030` — WF68K30L (local copy)
+- `hdl/fpu` — the built-in MC68882 FPU (`fpu68882_*`; its microcode and constants are the `.hex` files). The 68030-side co-processor sequencer is `hdl/cpu030/wf68k30L_cpseq.vhd`
 - `hdl/atarist`, `hdl/fdc1772`, `hdl/ikbd`, `hdl/hdmi`, `hdl/misc`, `hdl/tang`,
   `hdl/helper` — local copies of the modules the Falcon build uses
 - `hdl/usbh` — USB host engine for low and full speed (hubs; keyboards, mice and gamepads). The host stack

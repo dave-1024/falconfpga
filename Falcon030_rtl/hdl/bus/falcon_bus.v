@@ -16,6 +16,9 @@
 //   $FF8000-$FFFFFF  IO: decoded selects below; whitelisted stubs latch; anything else BERR
 //   everything else  BERR  (unmapped space must bus-error: that is how TOS tells the machine)
 // Interrupt acknowledge (FC=7, A19:16=F): level 6 = MFP (vectored, iack_mfp), others autovector.
+// BLI-110: CPU space (FC=7) is decoded on A19:16 (MC68030 UM 7.4): F = IACK, 2 = coprocessor (CPID A15:13 = 1 ->
+// MC68882 CIRs, fpu68882_top, 32-bit port DSACK1+0), everything else (breakpoint 0, MMU 1, other CPIDs) gets BERR
+// as on a Falcon with no device there (the 030 turns a coprocessor BERR into an F-line trap, BKPT into illegal).
 // BLI-58: DSP_ENABLE comes from build_sel.vh (written by build_falcon.tcl; the default build includes it; FALCON_DSP=0 leaves it out).
 `include "build_sel.vh"
 module falcon_bus #(
@@ -85,7 +88,11 @@ module falcon_bus #(
     // blitter bus arbitration (falcon_blitter.v): BR/BG equivalent without the 030 pins
     input  wire        br_want,       // clk_32 level: blitter requests / owns the bus
     output reg         bus_grant,     // CPU parked in S_IDLE; no new cycle until br_want drops
-    output reg         cyc_tog        // toggles at each CPU cycle start (blitter shared-mode count)
+    output reg         cyc_tog,       // toggles at each CPU cycle start (blitter shared-mode count)
+    // BLI-110: MC68882 (fpu68882_top) on the coprocessor CPU-space window
+    input  wire        fpu_sel,       // FC=7, A19:16=2, A15:13=CPID 1 (combinational from the address phase)
+    input  wire [1:0]  fpu_dsack_n,   // registered in fpu68882_top, held until AS negates
+    input  wire [31:0] fpu_din        // registered in fpu68882_top
 );
     wire [23:0] a24 = cpu_a[23:0];
     // TT1 (3 Dec 2026, EXPERIMENTAL): TT-RAM off = 24-bit bus, A31:24 not decoded (Hybrid030 BUS=24, the mode that
@@ -96,7 +103,8 @@ module falcon_bus #(
     wire [7:0] a_hi = cpu_a[31:24];
     wire top_ok = !ttram_en || a_hi == 8'h00 || a_hi == 8'hFF;
     wire is_tt  = ttram_en && a_hi == 8'h01;
-    wire iack   = (cpu_fc == 3'b111);
+    wire cpu_sp = (cpu_fc == 3'b111);                                // BLI-110: CPU space
+    wire iack   = cpu_sp && (cpu_a[19:16] == 4'hF);                   // interrupt acknowledge only
     wire is_vec = top_ok && cpu_rw && (a24[23:3] == 21'd0);
     wire is_ram = top_ok && !is_vec && (a24 < 24'hE00000);
     wire is_ide = top_ok && (a24[23:6] == 18'h3C000);                 // $F00000-$F0003F
@@ -179,9 +187,10 @@ module falcon_bus #(
 `else
     wire is_dsp = 1'b0;
 `endif
-    localparam S_IDLE = 4'd0, S_MEM = 4'd1, S_IO = 4'd2, S_IACK = 4'd3,
-               S_END = 4'd4, S_WEND = 4'd5, S_WAITACK = 4'd6, S_CHK = 4'd7, S_TTD = 4'd8,
-               S_B1 = 4'd9, S_B2 = 4'd10, S_B3 = 4'd11, S_B4 = 4'd12, S_DSPD = 4'd13, S_DSPW = 4'd14, S_STD = 4'd15;
+    localparam S_IDLE = 5'd0, S_MEM = 5'd1, S_IO = 5'd2, S_IACK = 5'd3,
+               S_END = 5'd4, S_WEND = 5'd5, S_WAITACK = 5'd6, S_CHK = 5'd7, S_TTD = 5'd8,
+               S_B1 = 5'd9, S_B2 = 5'd10, S_B3 = 5'd11, S_B4 = 5'd12, S_DSPD = 5'd13, S_DSPW = 5'd14, S_STD = 5'd15,
+               S_FPU = 5'd16;   // BLI-110
     // TT6 (3 Dec 2026, EXPERIMENTAL, TT-RAM only, MC68030 UM 7.3.7 / 12.3 burst operation): a TT-RAM read with CBREQ that fits
     // one long is answered as a synchronous burst line fill. The controller reads the whole 16-byte line in one slot (8 READs,
     // critical long first, wrapping), mem_eack as in TT5b; then S_TTD drives long0 with STERM + CBACK (the clock TT5b loads
@@ -249,12 +258,12 @@ module falcon_bus #(
     // BLI-11 (25 Nov 2026): instruction fetches from ROM and ST-RAM cachable (bisect4: boots, GEMBENCH
     // CPU 234% vs 218% ROM-I only). Data reads stay inhibited: ROM data caching (bisect3) halts TOS at
     // $E1C3B8, under investigation (WF68K30L D-cache fill path). Full target: (is_rom && !is_vec) || is_ram.
-    wire       cachable = (is_rom && !is_vec) || is_ram || is_tt; // BLI-11g BUILD C3: ROM and ST-RAM I+D (with CACR WA in ST-RAM, falcon_core)
+    wire       cachable = !cpu_sp && ((is_rom && !is_vec) || is_ram || is_tt);   // BLI-110: CPU space never cached // BLI-11g BUILD C3: ROM and ST-RAM I+D (with CACR WA in ST-RAM, falcon_core)
     wire       wb_rd2  = cpu_rw && (cpu_siz == 2'b10 || cpu_siz == 2'b01) && !a24[1] && cachable;
     wire       sz_wb   = cpu_siz == 2'b10 || cpu_siz == 2'b01;
     wire       buf_hit = buf2_v && buf2_lng && cpu_rw && cpu_siz == 2'b10 && a24[3:1] == buf2_a[3:1] && buf2_a[24] == is_tt;  // long continuation
     wire       buf_chk = buf2_v && !buf2_lng && cpu_rw && sz_wb;                                       // byte/word: S_CHK
-    reg [3:0] state;
+    reg [4:0] state;   // BLI-110: 5 bits (S_FPU)
     // TT2 posted write: a TT-RAM write is acked (DSACK 00) on the clock that sees AS, with mem_req raised on the same edge;
     // wpend holds off the next CPU cycle (and a blitter grant) until the controller has taken the write (its posted ack).
     reg        wpend;
@@ -264,6 +273,73 @@ module falcon_bus #(
     localparam [5:0] DSP_WMAX = 6'd47;   // 48 clk_cpu = 3 us at 16 MHz
     reg [1:0] br_s;
     always @(posedge clk) br_s <= reset ? 2'b00 : {br_s[0], br_want};
+
+    // P2-BUSFIX (15 Dec 2026): Shannon expansion of the state register on mem_ack (clk_sd80 cpu_ack_b, a late arrival
+    // from the SDRAM controller). the always_comb below is the state-only next-state logic of the case further down, evaluated for ack = 0 and 1; the
+    // two candidates are kept (syn_keep) so mem_ack enters only at the final 2:1 select. Cycle-identical to the old code
+    // (lockstep-checked against it); the case below keeps every other register and no longer assigns state.
+    (* syn_keep = 1 *) reg [4:0] st_a1;
+    (* syn_keep = 1 *) reg [4:0] st_a0;
+    reg [4:0] t; reg ak;
+    always_comb begin
+        st_a0 = S_IDLE; st_a1 = S_IDLE;
+        for (int ai = 0; ai < 2; ai = ai + 1) begin
+            ak = ai[0];
+            t = state;
+            case (state)
+                S_IDLE: if (wpend) ; else if (bus_grant || br_s[1]) ; else if (!cpu_as_n) begin
+                    if (iack) t = S_IACK;
+                    else if (cpu_sp) t = fpu_sel ? S_FPU : S_END;
+                    else if (buf_hit) t = buf2_st ? S_STD : S_END;
+                    else if (is_ram || is_rom || is_vec || is_tt) begin
+                        if (!cpu_rw && !is_ram && !is_tt) t = S_WEND;
+                        else if (buf_chk && !is_tt) t = S_CHK;
+                        else if (ak) t = S_WAITACK;
+                        else if (is_tt && !cpu_rw) t = S_WEND;
+                        else t = S_MEM;
+                    end
+                    else if (is_cart) t = S_END;
+`ifdef DSP_ENABLE
+                    else if (dsp_fast) begin
+`ifndef BLI67_NO_HWAIT
+                        if (r[2] && r[1:0] != 2'b00 && (cpu_rw ? !dsp_hfl[0] : !dsp_hfl[1])) t = S_DSPW; else
+`endif
+                        t = S_DSPD;
+                    end
+`endif
+                    else if (io_ok) t = S_IO;
+                    else t = S_END;
+                end
+                S_CHK: if (a_eq) t = S_END;
+                       else if (spec) begin if (cyc_er && mem_eack) t = S_STD; else if (ak) t = S_END; else t = S_MEM; end
+                       else if (ak) t = S_WAITACK; else t = S_MEM;
+                S_WAITACK: if (!ak) t = S_MEM;
+                S_MEM: if (cyc_tt) begin if (mem_eack) t = S_TTD; end
+                       else begin if (cyc_er && mem_eack) t = S_STD; else if (ak) t = S_END; end
+                S_STD: t = S_END;
+                S_TTD: t = cyc_bst ? S_B1 : S_END;
+                S_B1: t = S_B2;
+                S_B2: t = S_B3;
+                S_B3: t = S_B4;
+                S_B4: t = cpu_as_n ? S_IDLE : S_END;
+                S_IO: if (io_ext ? io_done : (wcnt == IO_WAIT - 1)) t = S_END;
+`ifdef DSP_ENABLE
+                S_DSPW: if ((io_rw ? dsp_hfl[0] : dsp_hfl[1]) || dsp_wc == DSP_WMAX) t = S_DSPD;
+                S_DSPD: t = S_END;
+`endif
+                S_IACK: if (cpu_a[3:1] == 3'd6) begin
+                            if (mfp_dtack) t = S_END;
+`ifdef DSP_ENABLE
+                            else if (dsp_irq && !mfp_irq_i) t = S_END;
+`endif
+                        end else t = S_END;
+                S_FPU: if (fpu_dsack_n == 2'b00) t = S_END; else if (cpu_as_n) t = S_IDLE;
+                S_END, S_WEND: if (cpu_as_n) t = S_IDLE;
+                default: t = S_IDLE;
+            endcase
+            if (ai == 1) st_a1 = t; else st_a0 = t;
+        end
+    end
     always @(posedge clk) begin
         io_wr <= 1'b0;
         if (reset) begin
@@ -294,14 +370,17 @@ module falcon_bus #(
                 // fetches only (program space FC=x10), data reads stay inhibited so blitter/DMA writes
                 // can never leave a stale D-cache line. IO, IDE, cartridge, vector mirror: inhibited.
                 cpu_ciin_n <= cachable;
-                if (iack) state <= S_IACK;
+                if (iack) ;
+                else if (cpu_sp) begin   // BLI-110: coprocessor 1 -> FPU; any other CPU-space cycle: BERR
+                    if (fpu_sel) ; else begin cpu_berr_n <= 1'b0; ; end
+                end
                 else if (buf_hit) begin
                     din_r <= {buf2, buf2};
-                    if (buf2_st) state <= S_STD;                   // P133: ST-RAM continuation, one wait state
-                    else begin cpu_dsack_n <= 2'b01; state <= S_END; end
+                    if (buf2_st) ;                   // P133: ST-RAM continuation, one wait state
+                    else begin cpu_dsack_n <= 2'b01; ; end
                 end
                 else if (is_ram || is_rom || is_vec || is_tt) begin
-                    if (!cpu_rw && !is_ram && !is_tt) begin cpu_dsack_n <= 2'b01; state <= S_WEND; end  // ROM write: dropped
+                    if (!cpu_rw && !is_ram && !is_tt) begin cpu_dsack_n <= 2'b01; ; end  // ROM write: dropped
                     else begin
                         mem_a <= mem_a_c; mem_we <= mem_we_c;
                         mem_be <= mem_be_c; mem_wdata <= mem_wdata_c;
@@ -314,15 +393,15 @@ module falcon_bus #(
                         // read in parallel with the S_CHK compare), so a miss costs no extra clock: 4-clock ST-RAM word
                         // read like the Falcon (was 5). A hit answers from buf2 and the read in flight is dropped (wpend).
                         if (buf_chk && !is_tt) begin
-                            spec <= !mem_ack_s; if (!mem_ack_s) mem_req <= 1'b1; state <= S_CHK;
+                            spec <= !mem_ack_s; if (!mem_ack_s) mem_req <= 1'b1; ;
                         end
-                        else if (mem_ack_s) state <= S_WAITACK;
+                        else if (mem_ack_s) ;
                         else if (is_tt && !cpu_rw) begin   // TT2 posted write: zero wait states
-                            mem_req <= 1'b1; wpend <= 1'b1; cpu_dsack_n <= 2'b00; state <= S_WEND;
+                            mem_req <= 1'b1; wpend <= 1'b1; cpu_dsack_n <= 2'b00; ;
                         end
-                        else begin mem_req <= 1'b1; state <= S_MEM; end
+                        else begin mem_req <= 1'b1; ; end
                     end
-                end else if (is_cart) begin din_r <= 32'hFFFFFFFF; cpu_dsack_n <= 2'b01; state <= S_END; end
+                end else if (is_cart) begin din_r <= 32'hFFFFFFFF; cpu_dsack_n <= 2'b01; ; end
 `ifdef DSP_ENABLE
                 else if (dsp_fast) begin   // BLI-58 pass 19: zero-wait 8-bit port, as the real U44 (DSK0 from address + DS)
                     io_a <= r[15:1]; io_uds <= uds; io_lds <= lds; io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16];
@@ -332,40 +411,40 @@ module falcon_bus #(
                     // host code reads several RX words back to back with no RXDF poll, relying on the real 030 being
                     // slower than the DSP; this core gets there first and read a stale word -> protocol desync -> hang.
 `ifndef BLI67_NO_HWAIT
-                    if (r[2] && r[1:0] != 2'b00 && (cpu_rw ? !dsp_hfl[0] : !dsp_hfl[1])) state <= S_DSPW;
+                    if (r[2] && r[1:0] != 2'b00 && (cpu_rw ? !dsp_hfl[0] : !dsp_hfl[1])) ;
                     else
 `endif
-                    begin dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; state <= S_DSPD; end
+                    begin dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; ; end
                 end
 `endif
                 else if (io_ok) begin
                     io_a <= r[15:1]; io_uds <= uds; io_lds <= lds;
                     io_rw <= cpu_rw; io_wdata <= cpu_dout[31:16]; cyc_dsp <= is_dsp;
-                    state <= S_IO;
+                    ;
                 end
-                else begin cpu_berr_n <= 1'b0; state <= S_END; end
+                else begin cpu_berr_n <= 1'b0; ; end
             end
             S_CHK: if (a_eq) begin   // byte/word buffer hit: the 030 fill for A+2
-                din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; state <= S_END;
+                din_r <= {buf2, buf2}; cpu_dsack_n <= 2'b01; rd2_pend <= 1'b0; ;
                 if (spec) wpend <= 1'b1; else mem_rd2 <= 1'b0;   // F174: drop the speculative read when its ack comes
             end else if (spec) begin   // F174: miss, the read is already running: S_MEM's decision on this clock
                 din_r <= {mem_rdata_s, mem_rdata_s};
-                if (cyc_er && mem_eack) begin cpu_dsack_n <= 2'b01; state <= S_STD; end
-                else if (mem_ack_s) begin mem_req <= 1'b0; state <= S_END; cpu_dsack_n <= 2'b01; end
-                else state <= S_MEM;
-            end else if (mem_ack_s) state <= S_WAITACK;
-            else begin mem_req <= 1'b1; state <= S_MEM; end
-            S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; state <= S_MEM; end
+                if (cyc_er && mem_eack) begin cpu_dsack_n <= 2'b01; ; end
+                else if (mem_ack_s) begin mem_req <= 1'b0; ; cpu_dsack_n <= 2'b01; end
+                else ;
+            end else if (mem_ack_s) ;
+            else begin mem_req <= 1'b1; ; end
+            S_WAITACK: if (!mem_ack_s) begin mem_req <= 1'b1; ; end
             S_MEM: if (cyc_tt) begin
                 // TT5b: TT-RAM read (TT writes are posted, never here): DSACK 00 on mem_eack, the long one clock later
-                if (mem_eack) begin if (!cyc_bst) cpu_dsack_n <= 2'b00; state <= S_TTD; end   // TT6 burst: STERM in S_TTD instead
+                if (mem_eack) begin if (!cyc_bst) cpu_dsack_n <= 2'b00; ; end   // TT6 burst: STERM in S_TTD instead
             end else begin
                 // BLI-58 P41: din_r follows mem_rdata on every S_MEM clock (not only on the ack clock), so the clk_sd80
                 // cpu_ack is no longer in the din_r CE cone (DSP15: cpu_ack -> din_r CE -0.231). The value on the
                 // ack clock, the DSACK and the cycle count are unchanged; before DSACK the 030 does not sample D.
                 din_r <= {mem_rdata_s, mem_rdata_s};
-                if (cyc_er && mem_eack) begin cpu_dsack_n <= 2'b01; state <= S_STD; end   // P133: DSACK now, the word next clock
-                else if (mem_ack_s) begin mem_req <= 1'b0; state <= S_END; cpu_dsack_n <= 2'b01; end
+                if (cyc_er && mem_eack) begin cpu_dsack_n <= 2'b01; ; end   // P133: DSACK now, the word next clock
+                else if (mem_ack_s) begin mem_req <= 1'b0; ; cpu_dsack_n <= 2'b01; end
             end
             S_STD: begin
                 // P133: ST-RAM read after the early DSACK: cpu_q/cpu_ack are written 5 clk_sd after mem_eack, so they are in by
@@ -373,59 +452,64 @@ module falcon_bus #(
                 // was loaded in S_IDLE. In both cases the 030 latches din_r at the end of S4, half a clock after this edge.
                 if (mem_req) begin din_r <= {mem_rdata_s, mem_rdata_s}; mem_req <= 1'b0; end
                 else cpu_dsack_n <= 2'b01;
-                state <= S_END;
+                ;
             end
             S_TTD: begin   // TT5b: mem_ack and both words are in (by construction of mem_eack): 32-bit port data
                 din_r <= {mem_rdata_s, mem_rdata2}; mem_req <= 1'b0;
-                if (cyc_bst) begin cpu_sterm_n <= 1'b0; cpu_cback_n <= 1'b0; state <= S_B1; end   // TT6: long0 + STERM + CBACK
-                else state <= S_END;
+                if (cyc_bst) begin cpu_sterm_n <= 1'b0; cpu_cback_n <= 1'b0; ; end   // TT6: long0 + STERM + CBACK
+                else ;
             end
             // TT6 beats: the core samples one long per rising edge while STERM is low (beat k is in bdin from edge E+1+k)
-            S_B1: begin bdin <= mem_bq1; bsel <= 1'b1; state <= S_B2; end
-            S_B2: begin bdin <= mem_bq2; state <= S_B3; end
-            S_B3: begin bdin <= mem_bq3; state <= S_B4; end
+            S_B1: begin bdin <= mem_bq1; bsel <= 1'b1; ; end
+            S_B2: begin bdin <= mem_bq2; ; end
+            S_B3: begin bdin <= mem_bq3; ; end
             S_B4: begin   // the 4th long was sampled on this edge: end of the burst
                 cpu_sterm_n <= 1'b1; cpu_cback_n <= 1'b1; bsel <= 1'b0; cyc_bst <= 1'b0; mem_rd4 <= 1'b0;
-                state <= cpu_as_n ? S_IDLE : S_END;   // the core may still hold AS of this cycle
+                ;   // the core may still hold AS of this cycle
             end
             S_IO: begin
                 io_wdata <= cpu_dout[31:16];
                 wcnt <= wcnt + 4'd1;
                 if (io_ext ? io_done : (wcnt == IO_WAIT - 1)) begin
-                    din_r <= {io_rdata, io_rdata}; io_wr <= !cpu_rw; cpu_dsack_n <= cyc_dsp ? 2'b10 : 2'b01; state <= S_END;   // DSP: DSACK0 = 8-bit port, byte on D31-24
+                    din_r <= {io_rdata, io_rdata}; io_wr <= !cpu_rw; cpu_dsack_n <= cyc_dsp ? 2'b10 : 2'b01; ;   // DSP: DSACK0 = 8-bit port, byte on D31-24
                 end
             end
 `ifdef DSP_ENABLE
             S_DSPW: begin   // BLI-67: wait for RXDF (read) / TXDE (write), bounded
                 dsp_wc <= dsp_wc + 6'd1; io_wdata <= cpu_dout[31:16];
                 if ((io_rw ? dsp_hfl[0] : dsp_hfl[1]) || dsp_wc == DSP_WMAX) begin
-                    dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; state <= S_DSPD;
+                    dsp_hen <= 1'b1; cpu_dsack_n <= 2'b10; ;
                 end
             end
             S_DSPD: begin   // S4 edge: read byte for the 030's S4-end latch; write data refreshed (HI latches it at HEN end)
-                din_r <= {4{dsp_hrd}}; io_wdata <= cpu_dout[31:16]; state <= S_END;
+                din_r <= {4{dsp_hrd}}; io_wdata <= cpu_dout[31:16]; ;
             end
 `endif
             S_IACK: begin
                 if (cpu_a[3:1] == 3'd6) begin
-                    if (mfp_dtack) begin din_r <= {4{mfp_vector}}; cpu_dsack_n <= 2'b01; state <= S_END; end
+                    if (mfp_dtack) begin din_r <= {4{mfp_vector}}; cpu_dsack_n <= 2'b01; ; end
 `ifdef DSP_ENABLE
-                    else if (dsp_irq && !mfp_irq_i) begin din_r <= {4{dsp_ivr}}; cpu_dsack_n <= 2'b10; state <= S_END; end   // U44 HACK -> IVR
+                    else if (dsp_irq && !mfp_irq_i) begin din_r <= {4{dsp_ivr}}; cpu_dsack_n <= 2'b10; ; end   // U44 HACK -> IVR
 `endif
-                end else begin cpu_avec_n <= 1'b0; state <= S_END; end
+                end else begin cpu_avec_n <= 1'b0; ; end
+            end
+            S_FPU: begin   // BLI-110: 68882 CIR access; fpu68882_top answers as a 32-bit port
+                if (fpu_dsack_n == 2'b00) begin din_r <= fpu_din; cpu_dsack_n <= 2'b00; ; end
+                else if (cpu_as_n) ;
             end
             S_END, S_WEND: begin
                 // second burst word: written by sdram.v one clk32 after the ack edge, so one clk_cpu later
                 if (rd2_pend) begin buf2 <= mem_rdata2; buf2_v <= 1'b1; buf2_lng <= rd2_lng; buf2_st <= cyc_er; rd2_pend <= 1'b0; end
                 if (cpu_as_n) begin
-                cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1; state <= S_IDLE;
+                cpu_dsack_n <= 2'b11; cpu_berr_n <= 1'b1; cpu_avec_n <= 1'b1; ;
 `ifdef DSP_ENABLE
                 dsp_hen <= 1'b0;   // HEN rising with AS negation seen (HEN width = 2 clk_cpu = 125 ns at 16 MHz)
 `endif
                 end
             end
-            default: state <= S_IDLE;
+            default: ;
         endcase
+        if (!reset) state <= mem_ack_s ? st_a1 : st_a0;   // P2-BUSFIX
         if (!reset && wpend && mem_ack_s) begin mem_req <= 1'b0; wpend <= 1'b0; end   // TT2: posted write taken
 `ifdef __ICARUS__
         // P133 check: the early-DSACK word must be in on the S_STD clock

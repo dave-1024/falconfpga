@@ -1129,8 +1129,13 @@ falcon_soc u_soc (
     .dbg_hold        ( soc_reset ),
     .dbg_lock        ( {wd_status, lk_loss} ),   // S8d DEBUG
     .dbg_sticky      ( tos_mnt_sticky ),
-    .loader_status   ( loader_status )
+    .loader_status   ( loader_status ),
+    .dsp_probe       ( dsp_probe )
 );
+// sd7q (BLI-103): lean DSP freeze probe read by the helper console 'sdstate' (SD cmd 10, 12 bytes).
+wire [18:0] dsp_probe; wire [95:0] dq_snap;
+// f1s (FPU882): Hmmm DSP probe ring (dspq, sd7q-sd7s-g, BLI-103) removed; helper cmd 10 snapshot reads 0.
+assign dq_snap = 96'h0;
 
 // ----- helper SPI (AE350) + OSD XML + SD images (TOS ROM = index 4) -----
 wire       mcu_sys_strobe, mcu_hid_strobe, mcu_osd_strobe, mcu_sdc_strobe, mcu_start;
@@ -1283,6 +1288,7 @@ sd_card #(.CLK_DIV(3'd0), .WRITE_FIX(1), .HARDEN(1), .DEBUG_LOG(SD_DEBUG_LOG)) s
               ide_own & ide_sd_wr[1], ide_own & ide_sd_wr[0], scsi_own & scsi_sd_wr[3], fdc_sd_wr & ~sd_tos_busy & ~hd_own }),
     .rsector(ide_own ? ide_sd_lba : scsi_own ? scsi_sd_lba : sd_tos_busy ? tos_sd_lba : fdc_sd_lba),
     .idx_dbg(240'd0),
+    .dq_snap(dq_snap),
     .rsrc(),
     .rbusy(sd_busy), .sd_err(sd_err), .rdone(sd_done),
     .inbyte(sd_wr_data),

@@ -163,7 +163,12 @@ entity WF68K30L_ADDRESS_REGISTERS is
         DBG_A5              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG (A5 for the exception probe)
         DBG_SP              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG STR: ISP
         DBG_AR              : out std_logic_vector(319 downto 0); -- [F77] DIAG_DUMP: A0..A6, USP, ISP, MSP
-        DBG_IDX             : out std_logic_vector(239 downto 0)  -- [F100] IDX_DEBUG latches (read via SDC cmd 10/11)
+        DBG_IDX             : out std_logic_vector(239 downto 0); -- [F100] IDX_DEBUG latches (read via SDC cmd 10/11)
+        CP_RSEL             : in std_logic_vector(2 downto 0) := "000"; -- [CP] sequencer read port (A7 = active SP)
+        CP_ROUT             : out std_logic_vector(31 downto 0);
+        CP_WR               : in bit := '0'; -- [CP] sequencer write port (lowest priority, core idle)
+        CP_WSEL             : in std_logic_vector(2 downto 0) := "000";
+        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0')
     );
 end entity WF68K30L_ADDRESS_REGISTERS;
     
@@ -187,6 +192,10 @@ type AR_TYPE is array(0 to 6) of std_logic_vector(31 downto 0);
 signal ADR_EFF_I        : std_logic_vector(31 downto 0);
 signal ADR_EFF_NXT      : std_logic_vector(31 downto 0); -- [F171] D input of ADR_EFF_I (normal operation).
 signal AR               : AR_TYPE; -- Address registers A0 to A6.
+signal SP_ACT, SP_STEP, SP_INC, SP_MI, SP_DEC_MI, SP_DEC_U, SP_DISP, SP_DISP4 : std_logic_vector(31 downto 0); -- [AUD5]
+signal AR_P1_CUR        : std_logic_vector(31 downto 0); -- [AUD2]
+signal AR_P1_DELTA      : std_logic_vector(31 downto 0); -- [AUD2]
+signal AR_P1_STEP       : std_logic_vector(31 downto 0); -- [AUD2]
 signal AR_OUT_1_I       : std_logic_vector(31 downto 0);
 signal AR_OUT_2_I       : std_logic_vector(31 downto 0);
 signal ADR_WB           : std_logic_vector(32 downto 0);
@@ -840,6 +849,9 @@ begin
                   MSP_REG when SBIT = '1' and MBIT = '1' else
                   ISP_REG when SBIT = '1' and MBIT = '0' else USP_REG;
 
+    CP_ROUT <= AR(conv_integer(CP_RSEL)) when CP_RSEL /= "111" else -- [CP] A7 = active stack pointer.
+               MSP_REG when SBIT = '1' and MBIT = '1' else
+               ISP_REG when SBIT = '1' else USP_REG;
     AR_OUT_2_I <= AR(AR_PNTR_2) when AR_PNTR_2 < 7 else 
                   MSP_REG when SBIT = '1' and MBIT = '1' else
                   ISP_REG when SBIT = '1' and MBIT = '0' else USP_REG;
@@ -867,6 +879,17 @@ begin
         end if;
     end process PROGRAM_COUNTER;
 
+    -- [AUD5] Shared stack pointer adders. Every use below is under SBIT/MBIT conditions that pick exactly
+    -- the register the shared operand selects, so each assignment gets the same value as before.
+    SP_ACT <= MSP_REG when SBIT = '1' and MBIT = '1' else ISP_REG when SBIT = '1' else USP_REG;
+    SP_STEP <= x"00000004" when OP_SIZE = LONG else x"00000002";
+    SP_INC <= SP_ACT + SP_STEP;                       -- AR_INC on A7: active SP
+    SP_MI <= MSP_REG when MBIT = '1' else ISP_REG;
+    SP_DEC_MI <= SP_MI - SP_STEP;                     -- ISP_DEC / AR_DEC on MSP or ISP (by MBIT only)
+    SP_DEC_U <= USP_REG - SP_STEP;                    -- AR_DEC on USP
+    SP_DISP <= SP_ACT + DISPLACEMENT;                 -- RTD / SP_ADD_DISPL on the active SP
+    SP_DISP4 <= SP_ACT + DISPLACEMENT + "100";
+
     STACK_POINTERS: process
     -- The registers are modeled in a way
     -- that write and simultaneously increment
@@ -874,6 +897,13 @@ begin
     -- different registers.
     begin
         wait until CLK = '1' and CLK' event;
+
+        -- [CP] Sequencer write of A7 (active SP), lowest priority: every later assignment below wins.
+        if CP_WR = '1' and CP_WSEL = "111" then
+            if SBIT = '1' and MBIT = '1' then MSP_REG <= CP_WDATA;
+            elsif SBIT = '1' then ISP_REG <= CP_WDATA;
+            else USP_REG <= CP_WDATA; end if;
+        end if;
 
         ---------------------------------------- MSP section ----------------------------------------
         if RESET = '1' then
@@ -883,27 +913,19 @@ begin
         end if;
         
         if AR_INC = '1' and AR_PNTR_1 = 7 and SBIT = '1' and MBIT = '1' then
-            case OP_SIZE is
-                when BYTE       => MSP_REG <= MSP_REG + "10"; -- Increment by two!
-                when WORD       => MSP_REG <= MSP_REG + "10"; -- Increment by two.
-                when others     => MSP_REG <= MSP_REG + "100"; -- Increment by four, (LONG).
-            end case;
+            MSP_REG <= SP_INC; -- [AUD5]
         end if;
         
         if (ISP_DEC = '1' and MBIT = '1') or (AR_DEC = '1' and AR_PNTR_1 = 7 and SBIT = '1' and MBIT = '1') then -- F8/H14: master-stack build decrement.
-            case OP_SIZE is
-                when BYTE       => MSP_REG <= MSP_REG - "10"; -- Decrement by two!
-                when WORD       => MSP_REG <= MSP_REG - "10"; -- Decrement by two.
-                when others     => MSP_REG <= MSP_REG - "100"; -- Decrement by four, (LONG).
-            end case;        
+            MSP_REG <= SP_DEC_MI; -- [AUD5]        
         end if;
 
         if MSP_WR = '1' then
             MSP_REG <= AR_IN_1;
         elsif SP_ADD_DISPL = '1' and AR_INC = '1' and SBIT = '1' and MBIT = '1' then
-            MSP_REG <= MSP_REG + DISPLACEMENT + "100"; -- Used for RTD. 
+            MSP_REG <= SP_DISP4; -- [AUD5] -- Used for RTD. 
         elsif SP_ADD_DISPL = '1' and SBIT = '1' and MBIT = '1' then
-            MSP_REG <= MSP_REG + DISPLACEMENT; 
+            MSP_REG <= SP_DISP; -- [AUD5] 
         end if;
 
         ---------------------------------------- ISP section ----------------------------------------
@@ -918,21 +940,13 @@ begin
         elsif RESET = '1' then
             ISP_REG <= (others => '0');
         elsif AR_INC = '1' and AR_PNTR_1 = 7 and SBIT = '1' and MBIT = '0' then
-            case OP_SIZE is
-                when BYTE       => ISP_REG <= ISP_REG + "10";
-                when WORD       => ISP_REG <= ISP_REG + "10";
-                when others     => ISP_REG <= ISP_REG + "100";
-            end case;
+            ISP_REG <= SP_INC; -- [AUD5]
         elsif (ISP_DEC = '1' and MBIT = '0') or (AR_DEC = '1' and AR_PNTR_1 = 7 and SBIT = '1' and MBIT = '0') then
-            case OP_SIZE is
-                when BYTE       => ISP_REG <= ISP_REG - "10";
-                when WORD       => ISP_REG <= ISP_REG - "10";
-                when others     => ISP_REG <= ISP_REG - "100";
-            end case;
+            ISP_REG <= SP_DEC_MI; -- [AUD5]
         elsif SP_ADD_DISPL = '1' and AR_INC = '1' and SBIT = '1' and MBIT = '0' then
-            ISP_REG <= ISP_REG + DISPLACEMENT + "100";
+            ISP_REG <= SP_DISP4; -- [AUD5]
         elsif SP_ADD_DISPL = '1' and SBIT = '1' and MBIT = '0' then
-            ISP_REG <= ISP_REG + DISPLACEMENT;
+            ISP_REG <= SP_DISP; -- [AUD5]
         end if;
 
         ISP_M4 <= ISP_REG - "100"; -- [XT1]
@@ -945,27 +959,19 @@ begin
         end if;
         
         if AR_INC = '1' and AR_PNTR_1 = 7 and SBIT = '0' then
-            case OP_SIZE is
-                when BYTE       => USP_REG <= USP_REG + "10"; -- Increment by two!
-                when WORD       => USP_REG <= USP_REG + "10"; -- Increment by two.
-                when others     => USP_REG <= USP_REG + "100"; -- Increment by four, (LONG).
-            end case;
+            USP_REG <= SP_INC; -- [AUD5]
         end if;
         
         if AR_DEC = '1' and AR_PNTR_1 = 7 and SBIT = '0' then
-            case OP_SIZE is
-                when BYTE       => USP_REG <= USP_REG - "10"; -- Decrement by two!
-                when WORD       => USP_REG <= USP_REG - "10"; -- Decrement by two.
-                when others     => USP_REG <= USP_REG - "100"; -- Decrement by four, (LONG).
-            end case;
+            USP_REG <= SP_DEC_U; -- [AUD5]
         end if;
         
         if USP_WR = '1' then
             USP_REG <= AR_IN_1;
         elsif SP_ADD_DISPL = '1' and AR_INC = '1' and SBIT = '0' then
-            USP_REG <= USP_REG + DISPLACEMENT + "100"; -- Used for RTD. 
+            USP_REG <= SP_DISP4; -- [AUD5] -- Used for RTD. 
         elsif SP_ADD_DISPL = '1' and SBIT = '0' then
-            USP_REG <= USP_REG + DISPLACEMENT; 
+            USP_REG <= SP_DISP; -- [AUD5] 
         end if;
 
         if AR_WR_2 = '1' and AR_PNTR_WB_2 = 7 and MSBIT = "11" then
@@ -980,6 +986,15 @@ begin
         end if;
     end process STACK_POINTERS;
 
+    -- [AUD2] Shared post-increment / pre-decrement adder for A0-A6.
+    AR_P1_CUR <= AR(AR_PNTR_1) when AR_PNTR_1 < 7 else AR(0);
+    AR_P1_DELTA <= x"FFFFFFFF" when AR_DEC = '1' and OP_SIZE = BYTE else
+                   x"FFFFFFFE" when AR_DEC = '1' and OP_SIZE = WORD else
+                   x"FFFFFFFC" when AR_DEC = '1' else
+                   x"00000001" when OP_SIZE = BYTE else
+                   x"00000002" when OP_SIZE = WORD else x"00000004";
+    AR_P1_STEP <= AR_P1_CUR + AR_P1_DELTA;
+
     ADDRESS_REGISTERS: process
     -- The registers are modeled in a way
     -- that write and simultaneously increment
@@ -992,25 +1007,17 @@ begin
         if RESET = '1' then
             AR <= (others => (Others => '0'));
         end if;
+        if CP_WR = '1' and CP_WSEL /= "111" then -- [CP] lowest priority.
+            AR(conv_integer(CP_WSEL)) <= CP_WDATA;
+        end if;
         
         if AR_WR_1 = '1' and AR_PNTR_WB_1 < 7 then
             AR(AR_PNTR_WB_1) <= AR_IN_1; -- Always written long.
         end if;
         
-        if AR_INC = '1' and AR_PNTR_1 < 7 then
-            case OP_SIZE is
-                when BYTE       => AR(AR_PNTR_1) <= AR(AR_PNTR_1) + '1';
-                when WORD       => AR(AR_PNTR_1) <= AR(AR_PNTR_1) + "10";
-                when others     => AR(AR_PNTR_1) <= AR(AR_PNTR_1) + "100";
-            end case;
-        end if;
-        
-        if AR_DEC = '1' and AR_PNTR_1 < 7 then
-            case OP_SIZE is
-                when BYTE       => AR(AR_PNTR_1) <= AR(AR_PNTR_1) - '1';
-                when WORD       => AR(AR_PNTR_1) <= AR(AR_PNTR_1) - "10";
-                when others     => AR(AR_PNTR_1) <= AR(AR_PNTR_1) - "100";
-            end case;
+        -- [AUD2] One shared +/- 1/2/4 adder on AR(AR_PNTR_1) instead of one per register (DEC wins, as before).
+        if (AR_INC = '1' or AR_DEC = '1') and AR_PNTR_1 < 7 then
+            AR(AR_PNTR_1) <= AR_P1_STEP;
         end if;        
 
         if AR_WR_2 = '1' and AR_PNTR_WB_2 < 7 then

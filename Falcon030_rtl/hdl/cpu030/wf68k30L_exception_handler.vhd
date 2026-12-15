@@ -196,7 +196,11 @@ entity WF68K30L_EXCEPTION_HANDLER is
         RERUN_WR            : out std_logic;
         RERUN_ADR           : out std_logic_vector(31 downto 0);
         RERUN_DATA          : out std_logic_vector(31 downto 0);
-        RERUN_FC            : out std_logic_vector(2 downto 0)
+        RERUN_FC            : out std_logic_vector(2 downto 0);
+        TRAP_CP             : in bit := '0'; -- [CP] sequencer exception strobe
+        TRAP_CP_VEC         : in std_logic_vector(7 downto 0) := x"0B";
+        TRAP_CP_FMT2        : in bit := '0'; -- [CP] format 2 frame (cpTRAPcc), else format 0
+        EX_IS_CP            : out bit -- [CP4b] EXCEPTION = EX_CP
     );
 end entity WF68K30L_EXCEPTION_HANDLER;
     
@@ -206,7 +210,7 @@ type EX_STATES is (IDLE, BUILD_STACK, BUILD_TSTACK, CALC_VECT_No, EXAMINE_VERSIO
                    RERUN_SSW, RERUN_FA, RERUN_DOB, RERUN_WRITE); -- [PMMU3]
 
 type EXCEPTIONS is (EX_NONE, EX_1010, EX_1111, EX_AERR, EX_BERR, EX_CHK, EX_DIVZERO, EX_FORMAT, EX_ILLEGAL,
-                    EX_INT, EX_PRIV, EX_RESET, EX_RTE, EX_TRACE, EX_TRAP, EX_TRAPcc, EX_TRAPV, EX_MMUCFG);
+                    EX_INT, EX_PRIV, EX_RESET, EX_RTE, EX_TRACE, EX_TRAP, EX_TRAPcc, EX_TRAPV, EX_MMUCFG, EX_CP); -- [CP] EX_CP: coprocessor sequencer
 
 signal ACCESS_ERR           : bit := '0';  -- [F54] measured warm-boot value
 signal AVEC                 : bit := '0';  -- [F54] measured warm-boot value
@@ -234,6 +238,9 @@ signal NEXT_EX_STATE        : EX_STATES := INIT;  -- [F52, corrected by measurem
 -- 'held, never executes' symptom we are trying to cure.  Corrected.
 signal EX_P_1010            : bit := '0';  -- [F52] init -- ..._P are the pending exceptions.
 signal EX_P_1111            : bit := '0';  -- [F52] init
+signal EX_P_CP              : bit := '0'; -- [CP] sequencer exception pending
+signal CP_VEC_R             : std_logic_vector(7 downto 0) := x"0B"; -- [CP]
+signal CP_F2_R              : bit := '0'; -- [CP]
 signal EX_P_AERR            : bit := '0';  -- [F51] no spurious pending exception out of cold reset
 signal EX_P_BERR            : bit := '0';  -- [F51] no spurious pending exception out of cold reset
 signal EX_P_CHK             : bit := '0';  -- [F52] init
@@ -394,6 +401,17 @@ begin
             EX_P_AERR <= '0';
         elsif SYS_INIT = '1' then
             EX_P_AERR <= '0';
+        end if;
+        --
+        -- [CP] Coprocessor sequencer exception (F-line without coprocessor, protocol violation, coprocessor
+        -- pre-instruction exception, cpTRAPcc, format error): the vector and frame format come from the sequencer.
+        -- The PC is already the stacked value (opword address, or the next instruction for cpTRAPcc / post).
+        if TRAP_CP = '1' then
+            EX_P_CP <= '1'; CP_VEC_R <= TRAP_CP_VEC; CP_F2_R <= TRAP_CP_FMT2;
+        elsif EX_STATE = BUILD_STACK and EXCEPTION = EX_CP then
+            EX_P_CP <= '0';
+        elsif SYS_INIT = '1' then
+            EX_P_CP <= '0';
         end if;
         --
         -- [PMMU2] MMU configuration exception: pending from the PMOVE writeback until its frame is built.
@@ -563,7 +581,7 @@ begin
     EXH_REQ <= '0' when EX_STATE /= IDLE else
                '1' when TRAP_CODE_OPC /= NONE else
                '1' when (EX_P_RESET or EX_P_BERR or EX_P_AERR or EX_P_DIVZERO or EX_P_CHK) = '1' else
-               '1' when (EX_P_TRAPcc or  EX_P_TRAPV or EX_P_TRACE or EX_P_FORMAT or INT_REQ or EX_P_MMUCFG) = '1' else '0';
+               '1' when (EX_P_TRAPcc or  EX_P_TRAPV or EX_P_TRACE or EX_P_FORMAT or INT_REQ or EX_P_MMUCFG or EX_P_CP) = '1' else '0';
 
     INT_VECTOR: process
     -- This process provides the vector base register handling and 
@@ -595,6 +613,7 @@ begin
                 when EX_1010        => VECT_No := x"0A";
                 when EX_1111        => VECT_No := x"0B";
                 when EX_FORMAT      => VECT_No := x"0E";
+                when EX_CP          => VECT_No := CP_VEC_R; -- [CP]
                 -- The uninitialized interrupt vector number x"0F"
                 -- is provided by the peripheral interrupt source
                 -- during the auto vector bus cycle.
@@ -641,6 +660,8 @@ begin
             EXCEPTION <= EX_CHK;
         elsif EX_STATE = IDLE and EX_P_TRAPcc = '1' then
             EXCEPTION <= EX_TRAPcc;
+        elsif EX_STATE = IDLE and EX_P_CP = '1' then
+            EXCEPTION <= EX_CP; -- [CP]
         elsif EX_STATE = IDLE and EX_P_DIVZERO = '1' then
             EXCEPTION <= EX_DIVZERO;
         elsif EX_STATE = IDLE and EX_P_TRAP = '1' then
@@ -834,6 +855,8 @@ begin
         end if;
     end process P_TMP_CPY;
 
+    EX_IS_CP <= '1' when EXCEPTION = EX_CP else '0'; -- [CP4b]
+
     STACK_CTRL: process
     -- This process controls the stacking of the data to the stack. Depending
     -- on the stack frame format, the number of words written to the stack is 
@@ -853,6 +876,12 @@ begin
                 when EX_CHK | EX_TRAPcc | EX_TRAPV | EX_TRACE | EX_DIVZERO | EX_MMUCFG =>
                     STACK_POS_VAR := 6; -- Format 2.
                     STACK_FORMAT_I <= x"2";
+                when EX_CP => -- [CP]
+                    if CP_F2_R = '1' then
+                        STACK_POS_VAR := 6; STACK_FORMAT_I <= x"2";
+                    else
+                        STACK_POS_VAR := 4; STACK_FORMAT_I <= x"0";
+                    end if;
                 when EX_AERR | EX_BERR =>
                     if IBOUND = true then
                         STACK_POS_VAR := 16; -- Format A.
@@ -942,7 +971,7 @@ begin
 
     EXCEPTION_HANDLER_DEC: process(ACCESS_ERR, BUSY_MAIN, BUSY_OPD, DATA_IN, DATA_VALID, DOUBLE_BUSFLT, EX_STATE, EX_P_RESET, EX_P_AERR, EX_P_BERR, EX_P_TRACE, 
                                    INT_REQ, EX_P_ILLEGAL, EX_P_1010, EX_P_TRAPcc, EX_P_RTE, EX_P_1111, EX_P_FORMAT, EX_P_PRIV, EX_P_TRAP, EX_P_TRAPV, 
-                                   EX_P_CHK, EX_P_DIVZERO, EXCEPTION, DATA_RDY, PIPE_FULL, MBIT, STACK_CNT, STACK_FORMAT_I, EX_P_MMUCFG) -- [F145] EX_P_MMUCFG
+                                   EX_P_CHK, EX_P_DIVZERO, EXCEPTION, DATA_RDY, PIPE_FULL, MBIT, STACK_CNT, STACK_FORMAT_I, EX_P_MMUCFG, EX_P_CP) -- [F145] EX_P_MMUCFG
     begin
         case EX_STATE is
             when IDLE =>
@@ -961,7 +990,7 @@ begin
                     NEXT_EX_STATE <= IDLE; -- Wait until the pipelined architecture is ready.
                 elsif EX_P_RESET = '1' or EX_P_AERR = '1' or EX_P_BERR = '1' then
                     NEXT_EX_STATE <= INIT;
-                elsif EX_P_TRAP = '1' or EX_P_TRAPcc = '1' or EX_P_TRAPV = '1' or EX_P_CHK = '1' or EX_P_DIVZERO = '1' or EX_P_MMUCFG = '1' then
+                elsif EX_P_TRAP = '1' or EX_P_TRAPcc = '1' or EX_P_TRAPV = '1' or EX_P_CHK = '1' or EX_P_DIVZERO = '1' or EX_P_MMUCFG = '1' or EX_P_CP = '1' then
                     NEXT_EX_STATE <= INIT;
                 elsif EX_P_FORMAT = '1' then
                     NEXT_EX_STATE <= INIT;

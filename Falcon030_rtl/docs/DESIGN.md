@@ -2,7 +2,7 @@
 
 Copyright (C) 2026 FalconFPGA project (dave-1024). SPDX-License-Identifier: GPL-3.0-or-later.
 
-**Status note (updated 12 Dec 2026):** the current main build is **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up); the previous build, **PR29** (11 Dec 2026), was VBLFIX plus laoo's timing fix, pull request #29; VBLFIX was the SONO build plus the video-interrupt latch and a few memory-speed gains; SONO was FDSND with the Sonolumineszenz and hard-disk fixes): DSP46 (the DSP56001, real since 7 Dec 2026, see
+**Status note (updated 12 Dec 2026):** the current main build is **FPU1** (P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and routing fixes); the build before it was **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up); before that came **PR29** (11 Dec 2026), was VBLFIX plus laoo's timing fix, pull request #29; VBLFIX was the SONO build plus the video-interrupt latch and a few memory-speed gains; SONO was FDSND with the Sonolumineszenz and hard-disk fixes): DSP46 (the DSP56001, real since 7 Dec 2026, see
 [DSP.md](DSP.md)) plus an optional floppy drive sound (`hdl/misc/floppy_click.v`, F12 > Settings > Floppy sound, off at power-on). IDE and SCSI-2 are real.
 
 **Earlier status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
@@ -295,7 +295,7 @@ Falcon030_rtl/
 | FDC command with no drive selected pends, does not fail | `falcon_m28.c` M11i |
 | YM shadows ($8804-$88FF mirror $8800-$8803), port A read-modify-write for drive/side | `falcon_m28.c` M25, `psg_*` |
 | Real Falcon SCSI-2: NCR 5380 via the DMA chip; `$FF8780` bus-errors | EmuTOS `bios/scsi.c`, Hatari `ncr5380.c`; [SCSI_PLAN.md](SCSI_PLAN.md) |
-| No FPU (F-line traps) | `falcon_m28.c` M24 |
+| MC68882 FPU on the 68030's line-F co-processor interface (`hdl/fpu/`, sequencer `wf68k30L_cpseq.vhd`); TOS finds it at boot (`_FPU` cookie). `FALCON_FPU=0` leaves it out, and F-line instructions then trap | Motorola MC68881/MC68882 manual; MC68030 manual (co-processor interface) |
 | TOS from the SD card, not flash; 512K at $E00000 | `HOWTO.md` "`ROM=`"; `falcon_m28.c` M9G/M10 ROM-from-card |
 | Blitter (a stub in v1, real since December 2026). Now it: reads ROM (system font) and latches $FF8A3C as one word | `falcon_m28.c` M11g, M11f |
 | Scanout: decode-on-fetch, geometry guard against insane transient VIDEL values; RGB line buffer and 256x18 Falcon palette are `falcon_sdp_ram` (syn_ramstyle = "block_ram", same style as `st_fb_ram`). A 640-deep combinational-port rawbuf was inferred as 62k LUT and is gone. | `falcon_video.v` v6 header; `falcon_m28.c` M11d; Hybrid sync-read BSRAM comment; `st_fb_ram` |

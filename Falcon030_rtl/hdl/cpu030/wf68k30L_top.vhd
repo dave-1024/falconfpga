@@ -207,7 +207,9 @@ entity WF68K30L_TOP is
         WA_ADR_HI       : integer := -1; -- [F132] >= 0: CACR WA only allocates on writes with A31:24 = this value (board fast RAM); -1 = MC68030 (CIIN ignored on writes)
         WA_ADR_LIM      : integer := -1; -- [BLI-11g] >= 0 (with WA_ADR_HI >= 0): and only with A23:0 below this (Falcon: ST-RAM, as TOS 4.04's page CI)
         WA_ADR_HI2      : integer := -1; -- [BLI-51] >= 0 (with WA_ADR_HI >= 0): CACR WA also allocates on writes with A31:24 = this value while WA_HI2_EN is high (Falcon: TT-RAM $01xxxxxx, only when switched on)
-        NOCACHE         : integer := 0); -- [F90] debug: bit 0 forces the I-cache off, bit 1 the D-cache (as CDISn for that cache)
+        NOCACHE         : integer := 0; -- [F90] (see below)
+        FPU_CP          : integer := 0); -- [CP] 1: F-line CpID 1 runs the coprocessor sequencer (MC68030UM ch. 10). 0: line-F trap as before.
+        -- [F90] debug: bit 0 forces the I-cache off, bit 1 the D-cache (as CDISn for that cache)
 
     port (
         CLK             : in std_logic;
@@ -278,12 +280,23 @@ entity WF68K30L_TOP is
 end entity WF68K30L_TOP;
     
 architecture STRUCTURE of WF68K30L_TOP is
+signal ALU_OP1_IN_SEL : integer range 0 to 30; -- [AUD3]
+signal ALU_OP2_IN_SEL : integer range 0 to 5; -- [AUD3]
+signal ALU_OP3_IN_SEL : integer range 0 to 1; -- [AUD3]
 signal CLK_F                : std_logic; -- [F58] clock of the falling-edge registers (rising edge used)
 signal ADn                      : bit;
 signal ADR_CPY_EXH              : std_logic_vector(31 downto 0);
 signal ADR_EFF                  : std_logic_vector(31 downto 0);
 signal ADR_EFF_WB               : std_logic_vector(31 downto 0);
 signal ADR_L                    : std_logic_vector(31 downto 0);
+-- [CP] coprocessor sequencer
+signal CP_GO, CP_ACT, CP_DONE, CP_PCL, CP_TRAP, CP_F2, CP_RD, CP_WR, CP_CIRB, CP_CIR, CP_DRW, CP_ARW : bit;
+signal CP_NPC, CP_ADR, CP_WD, CP_DRV, CP_ARV, CP_DRWD, CP_ARWD : std_logic_vector(31 downto 0);
+signal CP_VEC                   : std_logic_vector(7 downto 0);
+signal CP_IADR                  : std_logic_vector(31 downto 0); -- [CP4]
+signal EXH_CP                   : bit; -- [CP4b]
+signal CP_FC, CP_DRSEL, CP_ARSEL, CP_DRWSEL, CP_ARWSEL : std_logic_vector(2 downto 0);
+signal CP_SZ, CP_DRWSZ          : OP_SIZETYPE;
 signal ADR_LATCH                : std_logic_vector(31 downto 0);
 signal ADR_MODE                 : std_logic_vector(2 downto 0);
 signal ADR_MODE_MAIN            : std_logic_vector(2 downto 0);
@@ -791,6 +804,7 @@ begin
                 SR_CPY & PC(31 downto 16) when STACK_POS = 2 else
                 PC(15 downto 0) & STACK_FORMAT & "00" & IVECT_OFFS when STACK_POS = 4 else
                 PMOVE_PC when STACK_FORMAT = x"2" and STACK_POS = 6 and IVECT_OFFS = "0011100000" else -- [PMMU2] vector 56.
+                CP_IADR when STACK_FORMAT = x"2" and STACK_POS = 6 and EXH_CP = '1' else -- [CP4b] cpTRAPcc: the cp instruction address
                 PC when STACK_FORMAT = x"2" and STACK_POS = 6 else
                 PC when STACK_FORMAT = x"9" and STACK_POS = 6 else
                 -- F28/H22: MC68030UM p8-29 -- "If an address error exception
@@ -1005,6 +1019,7 @@ begin
                             and (MMU_TT1(8) = '1' or PMMU_EXT(9) = MMU_TT1(9))) else '0';
 
     DATA_FROM_CORE <= DATA_EXH when BUSY_EXH = '1' else
+                      CP_WD when CP_ACT = '1' else -- [CP] sequencer write data (right justified).
                       DR_OUT_2 when OP_WB = CAS or OP_WB = CAS2 else -- Update operands.
                       ALU_RESULT_MV when F3_BYP = '1' else -- [F3] Next MOVEM register, in the clock its write is presented. [F171] MOVE write in EXECUTE.
                       ALU_RESULT(31 downto 0);
@@ -1018,7 +1033,8 @@ begin
     OP_IS_LINK <= '1' when OP = LINK else '0';
     OP_IS_UNLK <= '1' when OP = UNLK else '0';
 
-    AR_IN_1 <= MMU_AN_DATA when MMU_AN_WR = '1' else -- [PMMU3] PTEST A = 1 (the core is stalled by MMU_BUSY)
+    AR_IN_1 <= CP_NPC when CP_PCL = '1' else -- [CP] sequencer PC load (with PC_LOAD_MAIN, core in SLEEP)
+               MMU_AN_DATA when MMU_AN_WR = '1' else -- [PMMU3] PTEST A = 1 (the core is stalled by MMU_BUSY)
                DATA_TO_CORE when BUSY_EXH = '1' else
                -- [F167] LINK copies SP to An, UNLK copies An to SP. If a previous instruction is
                -- still in register WRITEBACK (DATA_WR = 0 and ALU_BSY = 1, e.g. LEA 8(An),An then
@@ -1048,108 +1064,126 @@ begin
 
     DR_IN_2 <= ALU_RESULT(63 downto 32);
 
-    ALU_OP1_IN <= DATA_TO_CORE when SR_WR_EXH = '1' else
-                  DATA_IMMEDIATE when OP = DBcc or OP = PACK or OP = UNPK else
-                  DR_FWD_1 when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
-                  DATA_TO_CORE when OP = ABCD or OP = SBCD else
-                  DR_FWD_1 when (OP = ADD or OP = SUB) and BIW_0(8) = '1' else
-                  DR_FWD_1 when (OP = AND_B or OP = EOR or  OP = OR_B) and BIW_0(8) = '1' else
-                  DR_FWD_1 when (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else
-                  DATA_TO_CORE when OP = ADDX or OP = SUBX else
-                  DR_FWD_1 when OP = ASL or OP = ASR or OP = LSL or OP = LSR else
-                  DR_FWD_1 when OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR else
-                  DR_FWD_2 when OP = BFINS else -- The pattern.                  
-                  DR_FWD_1 when OP = CAS or OP = CAS2 else -- Compare operand.
-                  DATA_TO_CORE when OP = CMPM else
-                  PC + PC_EW_OFFSET when OP = BSR or OP = JSR else
-                  ADR_EFF when OP = LEA or OP = PEA else
-                  AR_OUT_2 when OP = MOVE and BIW_0(5 downto 3) = "001" else -- An to any location.
-                  AR_OUT_1 when OP = MOVE_USP else
-                  AR_OUT_1 when OP = EXG and BIW_0(7 downto 3) = "01001" else -- Two address registers.
-                  DR_FWD_1 when OP = EXG else -- Two data registers.
-                  VBR when OP = MOVEC and VBR_RD = '1' else
-                  CACR when OP = MOVEC and CACR_RD = '1' else
-                  PMMU_RD_DATA when OP = PMOVE and BIW_1(9) = '1' else -- [PMMU1] PMOVE MRn,<ea>.
-                  CAAR when OP = MOVEC and CAAR_RD = '1' else
-                  x"0000000" & '0' & SFC when OP = MOVEC and SFC_RD = '1' else
-                  x"0000000" & '0' & DFC when OP = MOVEC and DFC_RD = '1' else
-                  AR_OUT_1 when OP = MOVEC and (ISP_RD = '1' or MSP_RD = '1' or USP_RD = '1') else
-                  AR_OUT_1 when OP = MOVEC and BIW_1(15) = '1' else
-                  DR_FWD_1 when OP = MOVEC else
-                  DR_FWD_1 when OP = MOVEM and BIW_0(10) = '0' and ADn = '0' else -- Register to memory.
-                  AR_OUT_2 when OP = MOVEM and BIW_0(10) = '0' else -- Register to memory.
-                  DR_FWD_1 when OP = MOVES and BIW_1(11) = '1' and BIW_1(15) = '0' else -- Register to memory.
-                  AR_OUT_2 when OP = MOVES and BIW_1(11) = '1' else -- Register to memory.
-                  x"000000" & DR_FWD_1(31 downto 24) when OP = MOVEP and MOVEP_PNTR = 3 and BIW_0(7 downto 6) > "01" else
-                  x"000000" & DR_FWD_1(23 downto 16) when OP = MOVEP and MOVEP_PNTR = 2 and BIW_0(7 downto 6) > "01"  else
-                  x"000000" & DR_FWD_1(15 downto 8) when OP = MOVEP and MOVEP_PNTR = 1 and BIW_0(7 downto 6) > "01"  else
-                  x"000000" & DR_FWD_1(7 downto 0) when OP = MOVEP and BIW_0(7 downto 6) > "01"  else
-                  DATA_TO_CORE(7 downto 0) & DR_FWD_1(23 downto 0) when OP = MOVEP and MOVEP_PNTR = 3 else
-                  DR_FWD_1(31 downto 24) & DATA_TO_CORE(7 downto 0) & DR_FWD_1(15 downto 0)  when OP = MOVEP and MOVEP_PNTR = 2 else
-                  DR_FWD_1(31 downto 16) & DATA_TO_CORE(7 downto 0) & DR_FWD_1(7 downto 0)  when OP = MOVEP and MOVEP_PNTR = 1 else
-                  DR_FWD_1(31 downto 8) & DATA_TO_CORE(7 downto 0) when OP = MOVEP else
-                  x"0000" & STATUS_REG(15 downto 8) & DR_FWD_1(7 downto 0) when OP = MOVE_TO_CCR and BIW_0(5 downto 3) = "000" else
-                  x"0000" & STATUS_REG(15 downto 8) & DATA_IMMEDIATE(7 downto 0) when OP = MOVE_TO_CCR and BIW_0(5 downto 0) = "111100" else
-                  x"0000" & STATUS_REG(15 downto 8) & DATA_TO_CORE(7 downto 0) when OP = MOVE_TO_CCR else
-                  x"0000" & DR_FWD_1(15 downto 0) when OP = MOVE_TO_SR and BIW_0(5 downto 3) = "000" else
-                  x"0000" & DATA_IMMEDIATE(15 downto 0) when OP = MOVE_TO_SR and BIW_0(5 downto 0) = "111100" else
-                  x"0000" & DATA_TO_CORE(15 downto 0) when OP = MOVE_TO_SR else
-                  x"000000" & "000" & STATUS_REG(4 downto 0) when OP = MOVE_FROM_CCR else
-                  x"0000" & STATUS_REG when OP = MOVE_FROM_SR else
-                  DATA_IMMEDIATE when OP = STOP else -- Status register information.
-                  DATA_IMMEDIATE when OP = MOVEQ else
-                  x"00000000" when OP = NEG or OP = NEGX or OP = NBCD else
-                  DATA_IMMEDIATE when OP = ADDI or OP = CMPI or OP = SUBI or OP = ANDI or OP = EORI or OP = ORI else
-                  DATA_IMMEDIATE when OP = ADDQ or OP = SUBQ else
-                  DATA_IMMEDIATE when OP = ANDI_TO_CCR or OP = ANDI_TO_SR else
-                  DATA_IMMEDIATE when OP = EORI_TO_CCR or OP = EORI_TO_SR else 
-                  DATA_IMMEDIATE when OP = ORI_TO_CCR or OP = ORI_TO_SR else 
-                  DR_FWD_1 when BIW_0(5 downto 3) = "000" else
-                  AR_OUT_1 when BIW_0(5 downto 3) = "001" else
-                  DATA_IMMEDIATE when BIW_0(5 downto 0) = "111100" else DATA_TO_CORE;
+    -- [AUD3] ALU_OP1_IN: priority select (59 arms -> 31 distinct sources) + one mux.
+    ALU_OP1_IN_SEL <= 0 when SR_WR_EXH = '1' else
+           1 when OP = DBcc or OP = PACK or OP = UNPK else
+           2 when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
+           0 when OP = ABCD or OP = SBCD else
+           2 when (((OP = ADD or OP = SUB) and BIW_0(8) = '1') or ((OP = AND_B or OP = EOR or OP = OR_B) and BIW_0(8) = '1')) or ((OP = ADDX or OP = SUBX) and BIW_0(3) = '0') else
+           0 when OP = ADDX or OP = SUBX else
+           2 when (OP = ASL or OP = ASR or OP = LSL or OP = LSR) or (OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else
+           3 when OP = BFINS else
+           2 when OP = CAS or OP = CAS2 else
+           0 when OP = CMPM else
+           4 when OP = BSR or OP = JSR else
+           5 when OP = LEA or OP = PEA else
+           6 when OP = MOVE and BIW_0(5 downto 3) = "001" else
+           7 when (OP = MOVE_USP) or (OP = EXG and BIW_0(7 downto 3) = "01001") else
+           2 when OP = EXG else
+           8 when OP = MOVEC and VBR_RD = '1' else
+           9 when OP = MOVEC and CACR_RD = '1' else
+           10 when OP = PMOVE and BIW_1(9) = '1' else
+           11 when OP = MOVEC and CAAR_RD = '1' else
+           12 when OP = MOVEC and SFC_RD = '1' else
+           13 when OP = MOVEC and DFC_RD = '1' else
+           7 when (OP = MOVEC and (ISP_RD = '1' or MSP_RD = '1' or USP_RD = '1')) or (OP = MOVEC and BIW_1(15) = '1') else
+           2 when (OP = MOVEC) or (OP = MOVEM and BIW_0(10) = '0' and ADn = '0') else
+           6 when OP = MOVEM and BIW_0(10) = '0' else
+           2 when OP = MOVES and BIW_1(11) = '1' and BIW_1(15) = '0' else
+           6 when OP = MOVES and BIW_1(11) = '1' else
+           14 when OP = MOVEP and MOVEP_PNTR = 3 and BIW_0(7 downto 6) > "01" else
+           15 when OP = MOVEP and MOVEP_PNTR = 2 and BIW_0(7 downto 6) > "01" else
+           16 when OP = MOVEP and MOVEP_PNTR = 1 and BIW_0(7 downto 6) > "01" else
+           17 when OP = MOVEP and BIW_0(7 downto 6) > "01" else
+           18 when OP = MOVEP and MOVEP_PNTR = 3 else
+           19 when OP = MOVEP and MOVEP_PNTR = 2 else
+           20 when OP = MOVEP and MOVEP_PNTR = 1 else
+           21 when OP = MOVEP else
+           22 when OP = MOVE_TO_CCR and BIW_0(5 downto 3) = "000" else
+           23 when OP = MOVE_TO_CCR and BIW_0(5 downto 0) = "111100" else
+           24 when OP = MOVE_TO_CCR else
+           25 when OP = MOVE_TO_SR and BIW_0(5 downto 3) = "000" else
+           26 when OP = MOVE_TO_SR and BIW_0(5 downto 0) = "111100" else
+           27 when OP = MOVE_TO_SR else
+           28 when OP = MOVE_FROM_CCR else
+           29 when OP = MOVE_FROM_SR else
+           1 when (OP = STOP) or (OP = MOVEQ) else
+           30 when OP = NEG or OP = NEGX or OP = NBCD else
+           1 when ((((OP = ADDI or OP = CMPI or OP = SUBI or OP = ANDI or OP = EORI or OP = ORI) or (OP = ADDQ or OP = SUBQ)) or (OP = ANDI_TO_CCR or OP = ANDI_TO_SR)) or (OP = EORI_TO_CCR or OP = EORI_TO_SR)) or (OP = ORI_TO_CCR or OP = ORI_TO_SR) else
+           2 when BIW_0(5 downto 3) = "000" else
+           7 when BIW_0(5 downto 3) = "001" else
+           1 when BIW_0(5 downto 0) = "111100" else 0;
+    with ALU_OP1_IN_SEL select ALU_OP1_IN <=
+        DATA_TO_CORE when 0,
+        DATA_IMMEDIATE when 1,
+        DR_FWD_1 when 2,
+        DR_FWD_2 when 3,
+        PC + PC_EW_OFFSET when 4,
+        ADR_EFF when 5,
+        AR_OUT_2 when 6,
+        AR_OUT_1 when 7,
+        VBR when 8,
+        CACR when 9,
+        PMMU_RD_DATA when 10,
+        CAAR when 11,
+        x"0000000" & '0' & SFC when 12,
+        x"0000000" & '0' & DFC when 13,
+        x"000000" & DR_FWD_1(31 downto 24) when 14,
+        x"000000" & DR_FWD_1(23 downto 16) when 15,
+        x"000000" & DR_FWD_1(15 downto 8) when 16,
+        x"000000" & DR_FWD_1(7 downto 0) when 17,
+        DATA_TO_CORE(7 downto 0) & DR_FWD_1(23 downto 0) when 18,
+        DR_FWD_1(31 downto 24) & DATA_TO_CORE(7 downto 0) & DR_FWD_1(15 downto 0) when 19,
+        DR_FWD_1(31 downto 16) & DATA_TO_CORE(7 downto 0) & DR_FWD_1(7 downto 0) when 20,
+        DR_FWD_1(31 downto 8) & DATA_TO_CORE(7 downto 0) when 21,
+        x"0000" & STATUS_REG(15 downto 8) & DR_FWD_1(7 downto 0) when 22,
+        x"0000" & STATUS_REG(15 downto 8) & DATA_IMMEDIATE(7 downto 0) when 23,
+        x"0000" & STATUS_REG(15 downto 8) & DATA_TO_CORE(7 downto 0) when 24,
+        x"0000" & DR_FWD_1(15 downto 0) when 25,
+        x"0000" & DATA_IMMEDIATE(15 downto 0) when 26,
+        x"0000" & DATA_TO_CORE(15 downto 0) when 27,
+        x"000000" & "000" & STATUS_REG(4 downto 0) when 28,
+        x"0000" & STATUS_REG when 29,
+        x"00000000" when others;
 
-    ALU_OP2_IN <= DR_FWD_2 when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
-                  DATA_TO_CORE when OP = ABCD or OP = SBCD else
-                  DR_FWD_2 when (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else
-                  DATA_TO_CORE when OP = ADDX or OP = SUBX else
-                  DR_FWD_2 when (OP = ADD or OP = CMP or OP = SUB) and BIW_0(8) = '0' else
-                  DR_FWD_2 when (OP = AND_B or OP = OR_B) and BIW_0(8) = '0' else
-                  AR_OUT_2 when (OP = ADDA or OP = CMPA or OP = SUBA) else
-                  DR_FWD_2 when OP = EXG and  BIW_0(7 downto 3) = "01000" else -- Two data registers.
-                  AR_OUT_2 when OP = EXG else
-                  DR_FWD_2 when (OP = ASL or OP = ASR) and BIW_0(7 downto 6) /= "11" else -- Register shifts.
-                  DR_FWD_2 when (OP = LSL or OP = LSR) and BIW_0(7 downto 6) /= "11" else -- Register shifts.
-                  DR_FWD_2 when (OP = ROTL or OP = ROTR) and BIW_0(7 downto 6) /= "11" else -- Register shifts.
-                  DR_FWD_2 when (OP = ROXL or OP = ROXR) and BIW_0(7 downto 6) /= "11" else -- Register shifts.
-                  x"0000" & STATUS_REG when(OP = ANDI_TO_CCR or OP = ANDI_TO_SR) else
-                  x"0000" & STATUS_REG when(OP = EORI_TO_CCR or OP = EORI_TO_SR) else
-                  x"0000" & STATUS_REG when(OP = ORI_TO_CCR or OP = ORI_TO_SR) else 
-                  DATA_TO_CORE when OP = CAS or OP = CAS2 else -- Destination operand.
-                  DR_FWD_2 when (OP = CHK2 or OP = CMP2) and USE_DREG = '1' else
-                  -- F60: CHK compares the DATA register Dn (BIW_0(11:9), DR port 2 per
-                  -- DR_SEL_ADH_2_I) against the <ea> bound (M68000PM CHK). The original
-                  -- arm fed CHK from AR port 2, whose select defaults to "000" for CHK,
-                  -- so every CHK tested A0.W: no trap for a bad index when A0.W was in
-                  -- range, and a spurious trap ("Subscript out of range" in HiSoft
-                  -- BASIC / GEMBENCH 6) when A0.W was negative or above the bound.
-                  DR_FWD_2 when OP = CHK else
-                  AR_OUT_2 when OP = CHK2 or OP = CMP2 else
-                  DATA_TO_CORE when OP = CMPM else
-                  DR_FWD_2 when OP = DBcc or OP = SWAP else
-                  DR_FWD_2 when OP = DIVS or OP = DIVU else
-                  DR_FWD_2 when OP = MULS or OP = MULU else
-                  DR_FWD_1 when (OP = PACK or OP = UNPK) and BIW_0(3) = '0' else -- Register direct.
-                  DATA_TO_CORE when OP = PACK or OP = UNPK else
-                  AR_OUT_1 when OP_IS_LINK = '1' else -- [F168]
-                  DR_FWD_2 when BIW_0(5 downto 3) = "000" else
-                  AR_OUT_2 when BIW_0(5 downto 3) = "001" else DATA_TO_CORE;
+    -- [AUD3] ALU_OP2_IN: priority select (29 arms -> 6 distinct sources) + one mux.
+    ALU_OP2_IN_SEL <= 0 when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
+           1 when OP = ABCD or OP = SBCD else
+           0 when (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else
+           1 when OP = ADDX or OP = SUBX else
+           0 when ((OP = ADD or OP = CMP or OP = SUB) and BIW_0(8) = '0') or ((OP = AND_B or OP = OR_B) and BIW_0(8) = '0') else
+           2 when (OP = ADDA or OP = CMPA or OP = SUBA) else
+           0 when OP = EXG and BIW_0(7 downto 3) = "01000" else
+           2 when OP = EXG else
+           0 when ((((OP = ASL or OP = ASR) and BIW_0(7 downto 6) /= "11") or ((OP = LSL or OP = LSR) and BIW_0(7 downto 6) /= "11")) or ((OP = ROTL or OP = ROTR) and BIW_0(7 downto 6) /= "11")) or ((OP = ROXL or OP = ROXR) and BIW_0(7 downto 6) /= "11") else
+           3 when (((OP = ANDI_TO_CCR or OP = ANDI_TO_SR)) or ((OP = EORI_TO_CCR or OP = EORI_TO_SR))) or ((OP = ORI_TO_CCR or OP = ORI_TO_SR)) else
+           1 when OP = CAS or OP = CAS2 else
+           0 when ((OP = CHK2 or OP = CMP2) and USE_DREG = '1') or (OP = CHK) else
+           2 when OP = CHK2 or OP = CMP2 else
+           1 when OP = CMPM else
+           0 when ((OP = DBcc or OP = SWAP) or (OP = DIVS or OP = DIVU)) or (OP = MULS or OP = MULU) else
+           4 when (OP = PACK or OP = UNPK) and BIW_0(3) = '0' else
+           1 when OP = PACK or OP = UNPK else
+           5 when OP_IS_LINK = '1' else
+           0 when BIW_0(5 downto 3) = "000" else
+           2 when BIW_0(5 downto 3) = "001" else 1;
+    with ALU_OP2_IN_SEL select ALU_OP2_IN <=
+        DR_FWD_2 when 0,
+        DATA_TO_CORE when 1,
+        AR_OUT_2 when 2,
+        x"0000" & STATUS_REG when 3,
+        DR_FWD_1 when 4,
+        AR_OUT_1 when others;
 
-    ALU_OP3_IN <= DATA_TO_CORE when (OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU) and BIW_0(5 downto 3) /= "000" else 
-                  DATA_TO_CORE when (OP = BFFFO or OP = BFINS or OP = BFSET or OP = BFTST) and BIW_0(5 downto 3) /= "000" else 
-                  DATA_TO_CORE when OP = CAS2 or OP = CHK2 or OP = CMP2 else DR_FWD_1;
+    -- [AUD3] ALU_OP3_IN: priority select (3 arms -> 2 distinct sources) + one mux.
+    ALU_OP3_IN_SEL <= 0 when (((OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU) and BIW_0(5 downto 3) /= "000") or ((OP = BFFFO or OP = BFINS or OP = BFSET or OP = BFTST) and BIW_0(5 downto 3) /= "000")) or (OP = CAS2 or OP = CHK2 or OP = CMP2) else 1;
+    with ALU_OP3_IN_SEL select ALU_OP3_IN <=
+        DATA_TO_CORE when 0,
+        DR_FWD_1 when others;
 
     OP_SIZE <= OP_SIZE_EXH when BUSY_EXH = '1' else OP_SIZE_MAIN;
-    OP_SIZE_BUS <= OP_SIZE_WB when DATA_WR_MAIN = '1' else OP_SIZE;
+    OP_SIZE_BUS <= CP_SZ when CP_ACT = '1' else -- [CP]
+                   OP_SIZE_WB when DATA_WR_MAIN = '1' else OP_SIZE;
 
 
     PC_OFFSET <= PC_OFFSET_OPD;
@@ -1190,8 +1224,8 @@ begin
     PF_NOEARLY <= COF_ANY or COF_PEND; -- [XH3]
     PF_HOLD_BI <= PF_HOLD or (MI_HOLD and not BUSY_EXH); -- [MI1] Not during exception processing.
 
-    DATA_RD <= DATA_RD_EXH or DATA_RD_MAIN;
-    DATA_WR <= DATA_WR_EXH or DATA_WR_MAIN;
+    DATA_RD <= DATA_RD_EXH or DATA_RD_MAIN or CP_RD; -- [CP]
+    DATA_WR <= DATA_WR_EXH or DATA_WR_MAIN or CP_WR; -- [CP]
 
     P_BUSREQ: process
     begin
@@ -1291,6 +1325,7 @@ begin
     ADR_L <= x"000000" & "000" & BIW_0(2 downto 0) & "00" when BKPT_CYCLE = '1' else
              x"FFFFFFF" & IRQ_PEND & '1' when CPU_SPACE_EXH = '1' else
              EXH_RR_ADR when EXH_RERUN = '1' else -- [PMMU3] RTE rerun of a faulted write.
+             CP_ADR when CP_ACT = '1' else -- [CP] sequencer (CIR or operand) address.
              ADR_EFF_WB when DATA_WR_MAIN = '1' else ADR_EFF; -- Exception handler uses ADR_EFF for read and write access.
 
     -- FalconFPGA DIAG: PC_LOAD_EXH loads the handler address from the vector: IVECT_OFFS, the stacked SR
@@ -1334,6 +1369,7 @@ begin
 
     FC_I <= FC_LATCH when BUS_BSY = '1' else FC_NXT;
     FC_NXT <= EXH_RR_FC when EXH_RERUN = '1' else -- [PMMU3] FC of the faulted write (SSW).
+            CP_FC when (CP_RD = '1' or CP_WR = '1') else -- [CP] 7 for CIR cycles, data or program space for operands.
             SFC when USE_SFC = '1' else
             DFC when USE_DFC = '1' else
             "111" when (DATA_RD = '1' or DATA_WR = '1') and CPU_SPACE = '1' else
@@ -1526,7 +1562,12 @@ begin
             DBG_A5                  => DBG_A5_I,
             DBG_SP                  => DBG_SP_I,
             DBG_AR                  => DBG_AR_I,
-            DBG_IDX                 => DBG_IDX
+            DBG_IDX                 => DBG_IDX,
+            CP_RSEL                 => CP_ARSEL, -- [CP]
+            CP_ROUT                 => CP_ARV,
+            CP_WR                   => CP_ARW,
+            CP_WSEL                 => CP_ARWSEL,
+            CP_WDATA                => CP_ARWD
         );
 
     I_ALU: WF68K30L_ALU
@@ -1873,7 +1914,10 @@ begin
             EX_TRACE                => EX_TRACE,
             TRAP_cc                 => TRAP_cc,
             TRAP_V                  => TRAP_V,
-            TRAP_ILLEGAL            => TRAP_ILLEGAL
+            TRAP_ILLEGAL            => TRAP_ILLEGAL,
+            CP_GO                   => CP_GO, -- [CP]
+            CP_DONE                 => CP_DONE,
+            CP_CIR                  => CP_CIR
         );
 
     I_DATA_REGISTERS: WF68K30L_DATA_REGISTERS
@@ -1906,7 +1950,13 @@ begin
             DR_IDX_PEND             => DR_IDX_PEND,
             UNMARK                  => UNMARK,
             OP_SIZE                 => OP_SIZE_WB,
-            DBG_DR                  => DBG_DR_I
+            DBG_DR                  => DBG_DR_I,
+            CP_RSEL                 => CP_DRSEL, -- [CP]
+            CP_ROUT                 => CP_DRV,
+            CP_WR                   => CP_DRW,
+            CP_WSEL                 => CP_DRWSEL,
+            CP_WSIZE                => CP_DRWSZ,
+            CP_WDATA                => CP_DRWD
         );
 
     I_EXC_HANDLER: WF68K30L_EXCEPTION_HANDLER
@@ -1995,11 +2045,37 @@ begin
             RERUN_WR                => EXH_RERUN,
             RERUN_ADR               => EXH_RR_ADR,
             RERUN_DATA              => EXH_RR_DATA,
-            RERUN_FC                => EXH_RR_FC
+            RERUN_FC                => EXH_RR_FC,
+            TRAP_CP                 => CP_TRAP, -- [CP]
+            TRAP_CP_VEC             => CP_VEC,
+            TRAP_CP_FMT2            => CP_F2,
+            EX_IS_CP                => EXH_CP -- [CP4b]
         );
 
+    -- [CP] Coprocessor interface sequencer (CpID 1, MC68030UM ch. 10). Only with FPU_CP /= 0: otherwise the decoder
+    -- never produces CPOP and every F-line takes vector 11 as before (the ports below are tied off).
+    G_CP: if FPU_CP /= 0 generate
+        I_CPSEQ: WF68K30L_CPSEQ
+            port map(
+                CLK => CLK, RESET => RESET_CPU, GO => CP_GO, OPWORD => BIW_0(11 downto 0), PC_IN => PC, INSTR_ADR => CP_IADR, SBIT => SBIT,
+                ACTIVE => CP_ACT, DONE => CP_DONE, PC_LOAD => CP_PCL, NEW_PC => CP_NPC,
+                TRAP => CP_TRAP, TRAP_VEC => CP_VEC, TRAP_FMT2 => CP_F2,
+                BUS_RD => CP_RD, BUS_WR => CP_WR, BUS_CIR => CP_CIRB, BUS_ADR => CP_ADR, BUS_FC => CP_FC, BUS_SIZE => CP_SZ,
+                BUS_WDATA => CP_WD, DATA_RDY => DATA_RDY, DATA_VALID => DATA_VALID, DATA_IN => DATA_TO_CORE,
+                DR_SEL => CP_DRSEL, DR_VAL => CP_DRV, AR_SEL => CP_ARSEL, AR_VAL => CP_ARV,
+                DR_WR => CP_DRW, DR_WSIZE => CP_DRWSZ, DR_WSEL => CP_DRWSEL, DR_WDATA => CP_DRWD,
+                AR_WR => CP_ARW, AR_WSEL => CP_ARWSEL, AR_WDATA => CP_ARWD);
+        CP_CIR <= CP_CIRB;
+    end generate G_CP;
+    G_NOCP: if FPU_CP = 0 generate
+        CP_ACT <= '0'; CP_DONE <= '0'; CP_PCL <= '0'; CP_NPC <= (others => '0'); CP_TRAP <= '0'; CP_VEC <= x"0B"; CP_F2 <= '0'; CP_IADR <= (others => '0');
+        CP_RD <= '0'; CP_WR <= '0'; CP_CIRB <= '0'; CP_CIR <= '0'; CP_ADR <= (others => '0'); CP_FC <= "111"; CP_SZ <= LONG;
+        CP_WD <= (others => '0'); CP_DRSEL <= "000"; CP_ARSEL <= "000"; CP_DRW <= '0'; CP_DRWSZ <= LONG; CP_DRWSEL <= "000";
+        CP_DRWD <= (others => '0'); CP_ARW <= '0'; CP_ARWSEL <= "000"; CP_ARWD <= (others => '0');
+    end generate G_NOCP;
+
     I_OPCODE_DECODER: WF68K30L_OPCODE_DECODER
-        generic map(NO_LOOP         => NO_LOOP)
+        generic map(NO_LOOP         => NO_LOOP, FPU_CP => FPU_CP) -- [CP]
         port map(
             CLK                     => CLK,
 

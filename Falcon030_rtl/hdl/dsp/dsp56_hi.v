@@ -37,7 +37,16 @@ module dsp56_hi (
     assign rd = hack ? ivr :
                 (ha == 3'd0) ? {1'b0, icr} : (ha == 3'd1) ? {hcb, 2'b00, hvr} : (ha == 3'd2) ? isr :
                 (ha == 3'd3) ? ivr : (ha == 3'd4) ? 8'h00 : (ha == 3'd5) ? rxh : (ha == 3'd6) ? rxm : rxl;
-    assign tx_full = ~txde; assign tx_data = {txh, txm, txl}; assign rx_empty = ~rxdf;
+    // BLI-103: no DSP-side transfer may land on the edge that ends a host RXL read / TXL write. The core decides a
+    // transfer from tx_full / rx_empty one edge before the HI applies it, so both are held off while that access is
+    // open (cs_q, latched HA/RW: registers only). Without this, an RXL read ending as rx_load lands cleared RXDF over
+    // the new word (word lost), and a TXL write ending as tx_take lands left the new word pending after the core had
+    // taken {TXH,TXM,old TXL} (mixed word, then the new word again). Only reachable when the host reads RX while
+    // RXDF=0 / writes TX while TXDE=0 (no flag poll, or the falcon_bus BLI-67 wait timed out); the transfer just
+    // happens on the first edge after the access, as if it came a few clocks later.
+    wire h_rxl_rd = cs_q & rw_l & (ha_l == 3'd7);
+    wire h_txl_wr = cs_q & ~rw_l & (ha_l == 3'd7);
+    assign tx_full = ~txde & ~h_txl_wr; assign tx_data = {txh, txm, txl}; assign rx_empty = ~rxdf & ~h_rxl_rd;
     assign hc = hcb; assign hv = hvr; assign hf0 = icr[3]; assign hf1 = icr[4];
     always @(posedge clk) begin
         if (!reset_n) begin
@@ -52,7 +61,7 @@ module dsp56_hi (
             if (init_ack) begin init_tx <= 1'b0; init_rx <= 1'b0; end
             if (cs_q && !cs) begin                       // end of a host access (HEN rising)
                 if (rw_l) begin
-                    if (ha_l == 3'd7) rxdf <= 1'b0;      // reading RXL empties the receive registers
+                    if (ha_l == 3'd7 && !rx_load) rxdf <= 1'b0;   // reading RXL empties the receive registers (BLI-103: a load on this edge wins)
                 end else case (ha_l)
                     3'd0: begin icr <= wd_l[6:0];
                           if (wd_l[7] && wd_l[1]) begin txde <= 1'b1; init_tx <= 1'b1; end   // INIT (non-DMA)

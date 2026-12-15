@@ -125,7 +125,8 @@ module falcon_soc (
     input  wire        dbg_hold,         // soc_reset = por32|helper_hold
     input  wire [15:0] dbg_lock,         // S8d DEBUG: {pll_wdog status, main-PLL lock losses since config} (clk_g, sticky)
     input  wire        dbg_sticky,       // tos_mount_latch waiting
-    output wire [31:0] loader_status     // flags[31:16], sect[9:0]
+    output wire [31:0] loader_status,    // flags[31:16], sect[9:0]
+    output wire [18:0] dsp_probe         // sd7q (BLI-103): {dsp_rst_n, HI ireset, HC ack, DSP PC} -> dspq in falcon_top
 );
     wire        mem_req, mem_we, mem_ack;
     wire        mem_ack_b;            // P48: falcon_bus copy of the clk_sd ack (falcon_sdram_fast cpu_ack_b)
@@ -392,15 +393,15 @@ module falcon_soc (
     wire [15:0] blt_rdata;
     wire [127:0] blt_dbg;
     wire [255:0] blt_snap;
-    wire [31:0]  scan_probe;
-    wire [23:1]  scan_probe_a;
+    wire [31:0]  scan_probe = 32'h0;     // f1s: scanout debug probe removed
+    wire [23:1]  scan_probe_a = 23'h0;
     falcon_blitter blitter (
         .clk_32(clk_32), .reset(por | user_reset), .pwr_up(por),
         .sel(p_sel_blt), .a(p_a[5:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(blt_wd32),
         .rdata(blt_rdata), .done(blt_done),
         .br_want(blt_br), .bus_grant(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
         .grant_32(blt_g32), .m_tgl(blt_mtgl), .m_a(blt_ma), .m_we(blt_mwe), .m_wdata(blt_mwd),
-        .acc_tgl(blt_acc_tgl), .g_busy(blt_g_busy), .m_eack(blt_m_eack), .m_ack(m_ack_c), .m_rdata(m_rdata_c), .cpu_ph(blt_cpu_ph), .irq_n(blt_irq_n), .dbg(blt_dbg), .dbg_snap(blt_snap)
+        .acc_tgl(blt_acc_tgl), .g_busy(blt_g_busy), .m_eack(blt_m_eack), .m_ack(m_ack_c), .m_rdata(m_rdata_c), .cpu_ph(blt_cpu_ph), .irq_n(blt_irq_n), .dbg(blt_dbg), .dbg_snap()
     );
 
     // ---- peripheral sub-bus (clk_32) ----
@@ -470,7 +471,7 @@ module falcon_soc (
     );
     wire [15:0] dsp_dbgpc;   // P100 HUD probe
 `ifndef DSP_ENABLE
-    assign dsp_dbgpc = 16'h0;
+    assign dsp_dbgpc = 16'h0; assign dsp_probe = 19'h0;
 `endif
 `ifdef DSP_ENABLE
     // DSP56001 (hdl/dsp/falcon_dsp.v). Reset = POR | user reset | YM port A bit 4.
@@ -482,7 +483,9 @@ module falcon_soc (
         .iack6(p_iack6), .mfp_int(mfp_irq), .ext_int_n(1'b1), .irq(dsp_irq), .ivr(dsp_ivr), .hflags(dsp_hfl),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
         .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
-        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5), .dbg_dsp_pc(dsp_dbgpc));
+        .ssi_hs_play_req(ssi_hsreq), .ssi_tx_valid(ssi_pc5), .dbg_dsp_pc(), .dbg_flags());
+    assign dsp_dbgpc = 16'h0;   // f1s: DSP debug export removed
+    assign dsp_probe = 19'h0;   // f1s: Hmmm DSP probe removed
 `endif
 
     // IDE1: Falcon IDE, two devices on SD image slots 2/3 (falcon_ide.v, docs/IDE_PLAN.md)
@@ -686,9 +689,9 @@ module falcon_soc (
     falcon_scanout #(.GEOM_PLACE(1)) scanout (   // BLI-55: centre non-stock Falcon pictures
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
-        .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .hscroll(hscroll_s32), .vquad(vquad_s32), .dbg_pal(scan_pal),
+        .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .hscroll(hscroll_s32), .vquad(vquad_s32), .dbg_pal(),
         .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path), .geom_xsh(geom_xsh), .geom_ysh(geom_ysh),   // BLI-55, clk_32; S14: HHT 0 (Videl not programmed, reset) = never placed
-        .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(scan_probe), .dbg_probe_a(scan_probe_a),
+        .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(vid_req), .ram_rd2(vid_rd2), .ram_a(vid_a),

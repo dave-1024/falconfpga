@@ -82,7 +82,13 @@ entity WF68K30L_DATA_REGISTERS is
         UNMARK              : in bit;
         
         OP_SIZE             : in OP_SIZETYPE;
-        DBG_DR              : out std_logic_vector(255 downto 0) -- [F77] DIAG_DUMP: D7..D0
+        DBG_DR              : out std_logic_vector(255 downto 0); -- [F77] DIAG_DUMP: D7..D0
+        CP_RSEL             : in std_logic_vector(2 downto 0) := "000"; -- [CP] sequencer read port
+        CP_ROUT             : out std_logic_vector(31 downto 0);
+        CP_WR               : in bit := '0'; -- [CP] sequencer write port (lowest priority, core idle)
+        CP_WSEL             : in std_logic_vector(2 downto 0) := "000";
+        CP_WSIZE            : in OP_SIZETYPE := LONG;
+        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0')
     );
 end entity WF68K30L_DATA_REGISTERS;
     
@@ -173,6 +179,7 @@ begin
     DR_DNZ <= '0' when DR(DR_PNTR_DBCC)(15 downto 0) = x"0000" else
               '0' when DR_WR_1 = '1' and DR_PNTR_WR_1 = DR_PNTR_DBCC else
               '0' when DR_WR_2 = '1' and DR_PNTR_WR_2 = DR_PNTR_DBCC else '1'; -- [F161]
+    CP_ROUT <= DR(conv_integer(CP_RSEL)); -- [CP]
     DR_FC_OUT <= DR(conv_integer(DR_FC_SEL))(2 downto 0); -- [PMMU3] MC68030UM p. 9-64: FC = Dn bits 2-0
 
     REGISTERS: process
@@ -180,6 +187,13 @@ begin
         wait until CLK = '1' and CLK' event;
         if RESET = '1' then
             DR <= (others => (others => '0'));
+        end if;
+        if CP_WR = '1' then -- [CP] lowest priority (the core is idle while the sequencer runs).
+            case CP_WSIZE is
+                when LONG => DR(conv_integer(CP_WSEL)) <= CP_WDATA;
+                when WORD => DR(conv_integer(CP_WSEL))(15 downto 0) <= CP_WDATA(15 downto 0);
+                when Byte => DR(conv_integer(CP_WSEL))(7 downto 0) <= CP_WDATA(7 downto 0);
+            end case;
         end if;
         if DR_WR_1 = '1' then
             case OP_SIZE is

@@ -85,7 +85,8 @@ use ieee.std_logic_1164.all;
 use ieee.std_logic_unsigned.all;
 
 entity WF68K30L_OPCODE_DECODER is
-    generic(NO_LOOP         : boolean); -- If true the DBcc loop mechanism is disabled.
+    generic(NO_LOOP         : boolean; -- If true the DBcc loop mechanism is disabled.
+            FPU_CP          : integer := 0); -- [CP] 1: CpID 1 types 000-101 decode as CPOP (coprocessor sequencer).
     port (
         CLK                 : in std_logic;
 
@@ -931,7 +932,8 @@ begin
 
     -- [PMMU1] MC68030UM 9.8 (p. 9-64/9-65): an F-line instruction with CpID = 0 that the 68030 does not
     -- support takes the F-line trap in supervisor mode but a privilege violation in user mode; PMOVE is privileged.
-    TRAP_CODE_I <= T_PRIV when OP_I = UNIMPLEMENTED and IPIPE.D(15 downto 9) = "1111000" and SBIT = '0' else
+    TRAP_CODE_I <= T_PRIV when OP_I = CPOP and IPIPE.D(8 downto 7) = "10" and SBIT = '0' else -- [CP] cpSAVE / cpRESTORE are privileged.
+                   T_PRIV when OP_I = UNIMPLEMENTED and IPIPE.D(15 downto 9) = "1111000" and SBIT = '0' else
                    T_PRIV when OP_I = PMOVE and SBIT = '0' else
                    T_PRIV when OP_I = LEA and IPIPE.D(15 downto 12) = x"F" and SBIT = '0' else -- [PMMU2b]
                    T_1010 when OP_I = UNIMPLEMENTED and IPIPE.D(15 downto 12) = x"A" else
@@ -1659,6 +1661,10 @@ begin
                     (IPIPE.C(15 downto 11) = "01001") or
                     (IPIPE.C(15 downto 10) = "011000" and IPIPE.C(8) = '0')) then
                     OP_I <= PMOVE;
+                -- [CP] MC68030UM 10.2: CpID 1 (bits 11-9 = 001) cpGEN 000, cpScc/cpDBcc/cpTRAPcc 001, cpBcc 010/011,
+                -- cpSAVE 100, cpRESTORE 101. The sequencer fetches every further word; types 110/111 stay F-line.
+                elsif FPU_CP /= 0 and IPIPE.D(11 downto 9) = "001" and IPIPE.D(8 downto 7) /= "11" then
+                    OP_I <= CPOP;
                 else
                     OP_I <= UNIMPLEMENTED;
                 end if;

@@ -24,6 +24,10 @@ if {[info exists ::env(FALCON_HELPER_GATE)] && $::env(FALCON_HELPER_GATE) eq "1"
 set DSP 1
 if {[info exists ::env(FALCON_DSP)] && $::env(FALCON_DSP) eq "0"} { set DSP 0 }
 if {$DSP} { puts $fh "`define DSP_ENABLE" }
+# BLI-110: the MC68882 (hdl/fpu) is built in by default here (FPU_ENABLE); FALCON_FPU=0 leaves it out.
+set FPU 1
+if {[info exists ::env(FALCON_FPU)] && $::env(FALCON_FPU) eq "0"} { set FPU 0 }
+if {$FPU} { puts $fh "`define FPU_ENABLE" }
 # no TTRAM (v1), no ST chipset, no 68000, no GSTMCU
 # margin-clean: diagnostics that are OFF by default (they only cost routing, not features). Set to 1 to rebuild them:
 #   FALCON_SD_WRITE_DEBUG=1  sd_card write ring + counters (helper console sdwlog / sdstate / sdrw)
@@ -86,6 +90,11 @@ if {$DSP} {
     file copy -force $F/hdl/dsp/$h rtl/$h
   }
 }
+if {$FPU} {
+  foreach f {fpu68882_top fpu68882_cir fpu68882_core fpu68882_alu fpu68882_mul fpu68882_rom} { add_file $F/hdl/fpu/$f.v }
+  # fpu68882_rom.v $readmemh: bare names, relative to the gw_sh cwd (as the DSP ROMs / falcon_xml.hex)
+  foreach h {fpu68882_ucode.hex fpu68882_const.hex} { file copy -force $F/hdl/fpu/$h $h }
+}
 add_file $F/osd/falcon_xml.hex
 # sysctrl.v $readmemh("falcon_xml.hex") searches the gw_sh cwd, not add_file's
 # path. 85ca498: WARN EX3988, empty XML ROM, helper config[0]=00.
@@ -94,6 +103,7 @@ file copy -force $F/osd/falcon_xml.hex falcon_xml.hex
 
 # WF68K30L (local copy under hdl/cpu030)
 add_file $F/hdl/cpu030/wf68k30L_pkg.vhd
+add_file $F/hdl/cpu030/wf68k30L_cpseq.vhd
 add_file $F/hdl/cpu030/wf68k30L_address_registers.vhd
 add_file $F/hdl/cpu030/wf68k30L_alu.vhd
 add_file $F/hdl/cpu030/wf68k30L_bus_interface.vhd
@@ -227,6 +237,7 @@ set_option -correct_hold_violation 1
 # DSP builds (the default) use place_option 1 (2 never routed; 3 is for the DSP-free build) unless FALCON_PLACE_OPT overrides.
 if {[info exists ::env(FALCON_PLACE_OPT)]} { set PO $::env(FALCON_PLACE_OPT) } elseif {$DSP} { set PO 1 } else { set PO 3 }
 set_option -place_option $PO
+set_option -route_option 0
 set_option -loading_rate 70.000
 set_option -ireg_in_iob 1
 set_option -oreg_in_iob 1

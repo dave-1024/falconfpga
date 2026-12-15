@@ -84,10 +84,50 @@ type OP_68K is (ABCD, ADD, ADDA, ADDI, ADDQ, ADDX, AND_B, ANDI, ANDI_TO_CCR, AND
                 MOVE_FROM_SR, MOVE_TO_SR, MOVE_USP, MOVEA, MOVEC, MOVEM, MOVEP, MOVEQ, MOVES, MULS, MULU, NBCD, NEG, 
                 NEGX, NOP, NOT_B, OR_B, ORI, ORI_TO_CCR, ORI_TO_SR, PACK, PEA, PMOVE, RESET, ROTL, ROTR, ROXL, ROXR, RTD, 
                 RTE, RTR, RTS, SBCD, Scc, STOP, SUB, SUBA, SUBI, SUBQ, SUBX, SWAP, TAS, TRAP, TRAPcc, TRAPV, TST, 
-                UNLK, UNPK, UNIMPLEMENTED);
+                UNLK, UNPK, CPOP, UNIMPLEMENTED); -- [CP] CPOP: coprocessor (CpID 1) instruction run by WF68K30L_CPSEQ
 
 type TRAPTYPE_OPC is(NONE, T_1010, T_1111, T_ILLEGAL, T_TRAP, T_PRIV, T_RTE); -- None is the first entry and default.
 
+
+component WF68K30L_CPSEQ -- [CP] coprocessor interface sequencer (CpID 1)
+    port (
+        CLK         : in std_logic;
+        RESET       : in bit;
+        GO          : in bit;
+        OPWORD      : in std_logic_vector(11 downto 0);
+        PC_IN       : in std_logic_vector(31 downto 0);
+        INSTR_ADR   : out std_logic_vector(31 downto 0); -- [CP4]
+        SBIT        : in std_logic;
+        ACTIVE      : out bit;
+        DONE        : out bit;
+        PC_LOAD     : out bit;
+        NEW_PC      : out std_logic_vector(31 downto 0);
+        TRAP        : out bit;
+        TRAP_VEC    : out std_logic_vector(7 downto 0);
+        TRAP_FMT2   : out bit;
+        BUS_RD      : out bit;
+        BUS_WR      : out bit;
+        BUS_CIR     : out bit;
+        BUS_ADR     : out std_logic_vector(31 downto 0);
+        BUS_FC      : out std_logic_vector(2 downto 0);
+        BUS_SIZE    : out OP_SIZETYPE;
+        BUS_WDATA   : out std_logic_vector(31 downto 0);
+        DATA_RDY    : in bit;
+        DATA_VALID  : in std_logic;
+        DATA_IN     : in std_logic_vector(31 downto 0);
+        DR_SEL      : out std_logic_vector(2 downto 0);
+        DR_VAL      : in std_logic_vector(31 downto 0);
+        AR_SEL      : out std_logic_vector(2 downto 0);
+        AR_VAL      : in std_logic_vector(31 downto 0);
+        DR_WR       : out bit;
+        DR_WSIZE    : out OP_SIZETYPE;
+        DR_WSEL     : out std_logic_vector(2 downto 0);
+        DR_WDATA    : out std_logic_vector(31 downto 0);
+        AR_WR       : out bit;
+        AR_WSEL     : out std_logic_vector(2 downto 0);
+        AR_WDATA    : out std_logic_vector(31 downto 0)
+    );
+end component;
 
 component WF68K30L_ICACHE -- [IC] 68030 instruction cache (rewritten 2026-10-17)
     port (
@@ -235,7 +275,12 @@ component WF68K30L_ADDRESS_REGISTERS
         DBG_A5              : out std_logic_vector(31 downto 0);
         DBG_SP              : out std_logic_vector(31 downto 0);
         DBG_AR              : out std_logic_vector(319 downto 0); -- [F77]
-        DBG_IDX             : out std_logic_vector(239 downto 0)  -- [F100]
+        DBG_IDX             : out std_logic_vector(239 downto 0); -- [F100]
+        CP_RSEL             : in std_logic_vector(2 downto 0) := "000"; -- [CP] sequencer read port (A7 = active SP)
+        CP_ROUT             : out std_logic_vector(31 downto 0);
+        CP_WR               : in bit := '0'; -- [CP] sequencer write port (lowest priority, core idle)
+        CP_WSEL             : in std_logic_vector(2 downto 0) := "000";
+        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0')
     );
 end component;
 
@@ -574,7 +619,10 @@ component WF68K30L_CONTROL
         EX_TRACE            : out bit;
         TRAP_cc             : out bit;
         TRAP_ILLEGAL        : out bit;
-        TRAP_V              : out bit
+        TRAP_V              : out bit;
+        CP_GO               : out bit; -- [CP] CPOP in SLEEP: the coprocessor sequencer runs
+        CP_DONE             : in bit := '0'; -- [CP] sequencer finished (PC load + pipe flush in this clock)
+        CP_CIR              : in bit := '0' -- [CP] the current data cycle is a sequencer CIR access (its BERR is not a bus error)
     );
 end component;
 
@@ -608,7 +656,13 @@ component WF68K30L_DATA_REGISTERS
         DR_FWD_2            : out std_logic_vector(31 downto 0);
         UNMARK              : in bit;
         OP_SIZE             : in OP_SIZETYPE;
-        DBG_DR              : out std_logic_vector(255 downto 0) -- [F77]
+        DBG_DR              : out std_logic_vector(255 downto 0); -- [F77]
+        CP_RSEL             : in std_logic_vector(2 downto 0) := "000"; -- [CP] sequencer read port
+        CP_ROUT             : out std_logic_vector(31 downto 0);
+        CP_WR               : in bit := '0'; -- [CP] sequencer write port (lowest priority, core idle)
+        CP_WSEL             : in std_logic_vector(2 downto 0) := "000";
+        CP_WSIZE            : in OP_SIZETYPE := LONG;
+        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0')
     );
 end component;
 
@@ -688,12 +742,16 @@ component WF68K30L_EXCEPTION_HANDLER
         RERUN_WR            : out std_logic;
         RERUN_ADR           : out std_logic_vector(31 downto 0);
         RERUN_DATA          : out std_logic_vector(31 downto 0);
-        RERUN_FC            : out std_logic_vector(2 downto 0) -- F28/H22.
+        RERUN_FC            : out std_logic_vector(2 downto 0); -- F28/H22.
+        TRAP_CP             : in bit := '0'; -- [CP] sequencer exception strobe
+        TRAP_CP_VEC         : in std_logic_vector(7 downto 0) := x"0B";
+        TRAP_CP_FMT2        : in bit := '0'; -- [CP] format 2 frame (cpTRAPcc), else format 0
+        EX_IS_CP            : out bit -- [CP4b]
     );
 end component;
 
 component WF68K30L_OPCODE_DECODER
-    generic(NO_LOOP         : boolean := false); -- If true the DBcc loop mechanism is disabled.
+    generic(NO_LOOP         : boolean := false; FPU_CP : integer := 0); -- If true the DBcc loop mechanism is disabled.
     port (
         CLK                 : in std_logic;
         OW_REQ_MAIN         : in bit;

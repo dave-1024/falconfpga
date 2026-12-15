@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 12 December 2026. The current main build is **P162** (the previous 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix found with the Hmmm demo, and a timing clean-up; clk_cpu030 17.19 MHz), in main and in the ready-to-flash zip. On the board it scores FrontBench 2166 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
+*Status as of 15 December 2026. The current main build is **FPU1** (P162 plus the built-in MC68882 FPU, the DSP host-port hand-over fix that lets the Hmmm demo run through, and routing fixes; clk_cpu030 16.52 MHz), in main and in the ready-to-flash zip. On the board it scores FrontBench 2165 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -139,7 +139,7 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
   DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
   on main and in the ready-to-flash zip.
-- **hmmm** (Avena) is being worked on now (12 Dec 2026). A general 68030 bug that made it crash with two bombs while unpacking is fixed, and the fix is now in main and in the ready-to-flash zip. After that fix it unpacks cleanly, but it then hangs silently at the very start of the demo, around the point where it hands work to the DSP; that is being investigated. Other demos from the same page have not been run on the board yet.
+- **hmmm** (Avena) now works (15 Dec 2026). Two bugs were holding it back, and both are fixed. A general 68030 bug made it crash with two bombs while unpacking (fixed in P162). Then it hung silently at the very start, around the point where it hands work to the DSP: when the 68030 and the DSP touched the DSP's host port on the same clock tick, a word could be lost or sent twice, and transfers now wait one tick in that case (a general DSP host-port fix, in FPU1). On the board it runs all the way through with its music. In five test runs of about ten minutes, four were clean; in one the music stopped after about 8 minutes and the demo hung a minute later, which is still being watched. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
 ## Known problems

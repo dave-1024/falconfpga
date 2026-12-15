@@ -12,13 +12,26 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (12 Dec 2026).** The current build on main is **P162**, and it is the
-ready-to-flash download in [`falcon_built/`](falcon_built/). It includes the Falcon's **DSP**
-(the DSP56001 sound and maths chip), the full-speed USB host, floppy drive sound, and the latest
-68030 and blitter speed-ups. The processor runs at 16 MHz, and this build's timing check measures
-17.19 MHz, which we keep at or above 16 MHz. Against a stock Falcon030 it scores GEMBENCH 6.31
-Display 102%, CPU 111%, average 106%, and the blitting test runs at 104% (it was 85% before the
-blitter speed-up). FrontBench reaches **2166 lastcount**, a new high.
+**Where it stands (15 Dec 2026).** The current build on main is **FPU1**, and it is the
+ready-to-flash download in [`falcon_built/`](falcon_built/). The big new thing is a working **MC68882 maths
+co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
+an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
+full-speed USB host, floppy drive sound, **IDE and SCSI-2 hard disks**, and the latest 68030 and
+blitter speed-ups. TOS and GEMBENCH both find the FPU (GEMBENCH's System panel says "LineF FPU
+inst."), and our own FPU test programs pass on the board. The processor runs at 16 MHz, and this
+build's timing check measures 16.52 MHz, which we keep at or above 16 MHz. Against GEMBENCH's
+stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 107%, average 104%. (The CPU figure
+now includes GEMBENCH's Float Math test, which runs on the FPU and scores 96% of a real Falcon030 with
+FPU. Earlier builds had no FPU, so GEMBENCH skipped that test and their 111% is not a like-for-like
+comparison; the other tests score the same as before.) FrontBench reaches **2165 lastcount** on this
+build (the previous build's 2166 is the screenshot on this page; the two are within a frame of each other).
+
+The **Hmmm** demo (Avena) now works: it runs all the way through, with its music, on this build.
+Two bugs were holding it back, and both are fixed: a general 68030 bug that made it crash while
+unpacking (fixed in P162), and a hand-over problem between the processor and the DSP that made it
+stop silently at the very start. We have run it five times for about ten minutes each; four runs
+were clean, and in one the music stopped after about 8 minutes and the demo hung a minute later.
+That one late hang is still being watched.
 
 The DSP is our own design, written from scratch for this project, and it is running real
 software on the board: the 3K Fish demo by Steven Tattersall / Avena, **Maggie 26's DSP-rendered
@@ -38,29 +51,28 @@ pitch and loudness, and the pictures matched closely. Some differences remain:
 
 The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
-P162 also fixes a general 68030 bug found while testing the **Hmmm** demo: an `ADDA`, `CMPA` or
-`SUBA` instruction that reads from memory and steps an address register on afterwards (`(An)+`)
-could step it on too early. Hmmm now unpacks with no bombs. It then stops silently at the very
-start of the demo, around the point where it hands work to the DSP, and that start hang is under
-active investigation. A timing clean-up of a reset signal in the memory controller also means
-builds now meet their timing check cleanly on every clock.
+A general 68030 bug found while testing **Hmmm** (fixed in P162) is worth knowing about: an `ADDA`,
+`CMPA` or `SUBA` instruction that reads from memory and steps an address register on afterwards
+(`(An)+`) could step it on too early, so programs read the wrong data. That can affect any program
+that uses these instructions.
 
-**What we are working on now (12 Dec 2026).**
-- **The Hmmm demo:** the silent stop at the start of the demo (see above).
+**What we are working on now (15 Dec 2026).**
+- **Watching Hmmm.** It now runs through; we are keeping an eye on the one late hang seen in five test runs (see above).
+- **FPU follow-ups.** The FPU works; we are looking at making the tangent function faster, and at
+  trimming the fixed time the processor spends handing each FPU instruction over. We cannot prove
+  the FPU matches a real 68882 bit for bit without a real one to compare against (see
+  [the FPU entry](#what-works-now)).
 - **68030 speed.** The list of instructions that are still slower than a real 68030 is the
   [68030 cycle profile](MC68030_CYCLE_PROFILE.md).
-- **Timing margin and cleanup.** We are removing unused debug logic and giving the design more
-  spare timing, so that new changes build and meet their timing check more reliably, without
-  making the Falcon any slower. Freeing up routed connections matters more here than saving logic
-  space.
+- **Timing margin and cleanup.** The design is nearly full, and small changes can still stop it from
+  routing or meeting timing (see [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)).
+  We keep removing unused debug logic and giving the design more spare timing, without making the
+  Falcon any slower. Freeing up routed connections matters more here than saving logic space.
 - **DSP bug-hunting and demo polish.** We are continuing to track down the remaining visual, audio
   and DSP edge cases, comparing demos side by side with Hatari (see the
   [DSP page](Falcon030_rtl/docs/DSP.md)).
 - **800×600 screen modes**, and the Falcon's **Jaguar-style joypad ports** driven from a USB
   gamepad.
-- **68882 FPU investigation.** We have started looking into a maths co-processor (68882 FPU).
-  This is only in the investigation stage while bug-hunting continues on the main core, and we are
-  aware of the resource and routing constraints on the board, so it may not prove possible to fit.
 
 **On hold.** The 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is on hold
 until the DSP and 800×600 work is done. Also kept for after a stable release: a possible future external SCSI
@@ -83,15 +95,16 @@ has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period pr
 Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**[Download a ready-to-flash build](falcon_built/)** — the P162 bitstream (the faster 68030 and
-blitter, the 68030 `(An)+` fix, the timing clean-up, the DSP, the USB host, floppy drive sound and
-all the earlier fixes), the falcon3+usbh7 helper, a known-working config file, and a README with
-flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md), an
-[IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
-credits. You still need to supply your own TOS 4.04 image. This zip is the 12 December 2026 board
+**[Download a ready-to-flash build](falcon_built/)**: the FPU1 bitstream (the MC68882 FPU, the
+Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
+sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
+file, and a README with flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md),
+an [IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
+credits. The zip is `falconfpga_tang138k_FPU1_2026-12-15.zip` (its bitstream, `falcon_FPU1.fs`, has md5
+`e9c1aae69e41ea6a1c4b477b13eb14d0`). You still need to supply your own TOS 4.04 image. This zip is the 15 December 2026 board
 build of main. The core and the helper in it go together: flash both. The core must stay below
-the helper firmware at `0x600000`; this build ends a little over 1 MB below it, so follow the
-flashing steps exactly. To build it yourself, build from **main** (see
+the helper firmware at `0x600000`; this build ends a little over 1 MB below it (at about
+`0x4F0C00`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight
 (see the build notes below): a build that misses its timing check must not be flashed.
 
@@ -149,23 +162,39 @@ Falcon core, all working.
 Real capture from the board's HDMI output, 3 Dec 2026: FreeMiNT with XaAES and the TeraDesk
 desktop, booted from a hard-disk image on the IDE port, with memory protection on. Tested working.
 
-![FrontBench on the current P162 build: 2166 Frames, 2166 lastcount](docs/img/frontbench_result_DEC12.png)
+![FrontBench on the P162 build: 2166 Frames, 2166 lastcount](docs/img/frontbench_result_DEC12.png)
 
-FrontBench on the current P162 build, which is in main and in the ready-to-flash download:
-**2166 lastcount** (2166 Frames). The previous ready-to-flash build scored 2155.
+FrontBench on the P162 build: **2166 lastcount** (2166 Frames), the highest we have measured. The
+current FPU1 build, with the FPU and the logic clean-up, scores 2165, so adding the FPU cost no speed.
+The build before P162 scored 2155.
 
-![GEMBENCH 6.31 on the current P162 build, compared with a stock Falcon 68030: Display 102%, CPU 111%, Average 106%](docs/img/gembench_falcon_baseline_DEC12.png)
+![GEMBench 6.31 on the FPU1 build: Display 102%, CPU 107%, Average 104%; the System panel shows LineF FPU inst.](docs/img/gembench_FPU1_DEC15.png)
 
-GEMBENCH 6.31 on the current P162 build, compared with a **stock Falcon030** (the "Reference"
-column on the left; the board is the "System" column on the right). Both run TOS 4.04 in ST medium
-(640×200, 4 colours), with the blitter on, the processor's caches on, and from the Falcon's main
-memory (ST-RAM). Against a stock Falcon the board scores Display 102%, CPU 111% and average 106%.
-The blitting test takes 2.070 seconds, 104% of a stock Falcon's speed (it took 2.520 seconds, 85%,
-before the blitter speed-up). VDI Scroll takes 6.000 seconds, 103%, and RAM Access takes
-16.910 seconds, 111%.
+GEMBench 6.31, ST medium (640×200, 4 colours), on the FalconFPGA Falcon030 core with the FPU:
+Display 102%, CPU 107%, Average 104% against GEMBench's stock Falcon030 reference (the "Reference"
+column on the left; the board is the "System" column on the right). The System panel shows the
+line-F FPU ("LineF FPU inst."). TOS 4.04, blitter on, caches on, ST-RAM, taken from the HDMI output
+on 15 December 2026. GEMBench's Float Math test now runs on the FPU, at 96% of a real Falcon030 with
+FPU; earlier builds had no FPU, so GEMBench skipped that test, and the CPU figure now includes it
+(the previous build's 111% did not). The blitting test takes 2.070 seconds (104%), VDI Scroll
+5.995 seconds (103%) and RAM Access 16.910 seconds (111%), the same as the previous build.
 
 ## What works now
 
+- **The MC68882 FPU (new, 15 Dec 2026).** The core has a maths co-processor built in, connected to
+  the 68030 through its line-F co-processor interface, so software sees it the way it sees one
+  on a real 030 machine. TOS finds the FPU by itself at boot and sets the `_FPU` cookie, so software
+  that checks for an FPU finds it (GEMBench reports "LineF FPU inst."). It is our
+  own design, written from the Motorola MC68881/MC68882 manual. Our test programs run every kind of
+  FPU instruction, including saving and restoring its state and the traps, with no failures on the
+  board. In testing, the basic operations (add, subtract, multiply, divide, square root and the
+  compares) give exactly the right answers, and the transcendental functions (sine, logarithm,
+  exponent, arctangent and so on) are within 1 ulp (the last digit) of the reference. We cannot
+  prove an exact bit-for-bit match with a real 68882 without one to compare against. The FPU itself
+  is quick; the 68030 spends a fixed number of clocks handing each instruction over to it, and
+  that hand-over, and a faster tangent, are still being looked at. If you do not want the FPU, the
+  build script can leave it out (see [BUILD.md](Falcon030_rtl/BUILD.md)); then every FPU instruction
+  causes the usual line-F error, as on a Falcon without one.
 - **The DSP (DSP56001).** In main since 7 December 2026. This is our own design,
   written from scratch for FalconFPGA from the Motorola manuals, not a port of someone else's
   core. Its 24×24 multiplier uses two of the FPGA's on-chip hard DSP blocks (the GW5AST's
@@ -174,7 +203,7 @@ before the blitter speed-up). VDI Scroll takes 6.000 seconds, 103%, and RAM Acce
   the HDMI sound. It also runs real DSP software: Steven Tattersall's 3K Fish demo; **Maggie 26's
   DSP-rendered 3D intro**, which now displays correctly; a **DSP-mixed MOD player**, which plays
   music on the board; and **Binliner's DSP plasma effect**. It also runs **Sonolumineszenz**
-  (Avena) from start to finish (see the top of this page). What was and was not checked is
+  (Avena) from start to finish, and **Hmmm** (see the top of this page). What was and was not checked is
   on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
@@ -256,9 +285,9 @@ before the blitter speed-up). VDI Scroll takes 6.000 seconds, 103%, and RAM Acce
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). With the blitter
   speed-up in main, GEMBENCH 6.31's blitting test runs at 104% of a stock Falcon's speed.
-- **GEMBENCH** and **FrontBench** both run. Compared with a stock Falcon030, GEMBENCH 6.31 on the current main
-  build scores Display 102%, CPU 111%, average 106%, so the core is about as fast as a stock Falcon overall, and a
-  bit faster on processor and display work, and FrontBench reaches 2166 lastcount (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
+- **GEMBENCH** and **FrontBench** both run. Compared with GEMBENCH's stock Falcon030 reference, GEMBENCH 6.31 on the current main
+  build scores Display 102%, CPU 107%, average 104%, so the core is about as fast as a stock Falcon overall, and a
+  bit faster on processor and display work. FrontBench reaches 2165 lastcount on this build and 2166 on the one before (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
 - **ACE Tracker 2** (New Beat's Falcon music tracker) runs on the board: it loads, takes mouse
@@ -284,7 +313,16 @@ This speed work is in main and in the current download, and it runs on the board
 
 ### Fixed recently
 
-*These fixes are in main and in the ready-to-flash download (12 Dec 2026).*
+*These fixes are in main and in the ready-to-flash download (15 Dec 2026).*
+
+- **The MC68882 FPU (15 Dec 2026).** See [What works now](#what-works-now).
+- **Hmmm no longer stops at the start (15 Dec 2026).** A hand-over problem between the processor
+  and the DSP: when the 68030 read or wrote the DSP's host port on the same clock tick as the DSP
+  itself moved a word through it, a word could be lost or sent twice. Transfers now wait one tick in
+  that case, so every word arrives once. Together with the 68030 `(An)+` fix below, Hmmm now runs.
+  This is a general DSP host-port fix, not something specific to one demo.
+- **More spare timing and a smaller design (15 Dec 2026).** See
+  [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame).
 
 - **A general 68030 bug found while testing the Hmmm demo (11 Dec 2026).** When an `ADDA`, `CMPA` or `SUBA`
   instruction read its value from memory and stepped the address register on afterwards (`(An)+`), and the
@@ -339,21 +377,59 @@ The long-term aim is that each instruction takes the same number of clock ticks 
 Where an exact match is not possible, slightly faster is preferred to slower. The detailed timing
 list is in the [Falcon README](Falcon030_rtl/README.md).
 
+## Squeezing it all in: the routing and timing problems we overcame
+
+The FPU was the last big piece to go in, and for several days it would not fit. The chip on the
+Tang Console was already nearly full: with the 68030, the DSP, USB, SCSI-2 and IDE in it, roughly
+four-fifths of its logic blocks were in use, and the FPU needed a lot more. A build has two hard
+jobs. The **placer** puts every piece of logic somewhere on the chip, and the **router** then
+connects them with wires. When the chip is this full, the result is close to chaotic: the same
+design could come out fully wired and fast enough one time, and a tiny change elsewhere (even to
+something unrelated) could leave hundreds of connections unrouted, or make one clock too slow by a
+fraction of a billionth of a second. For a while, each attempt took 20 to 50 minutes and most
+failed. What finally made it fit:
+
+- **A bus pre-compute fix.** The memory bus's control logic waited for the memory controller's
+  "done" signal late in each clock tick, and only then worked out what to do next, and that was one
+  of the slowest paths in the whole chip. It now works out both possible next steps ahead of time, and
+  the "done" signal only has to pick one of them. The Falcon behaves exactly as before: we ran the old
+  and the new logic side by side, clock tick for clock tick, and they matched (a "lockstep" check).
+- **Fixing the placement group names.** To help the placer, a few critical pieces of logic are kept in
+  small, named groups, each tied to its own area of the chip. The tools rename the pieces of logic
+  every time the design changes, so after a change the names in our groups quietly stopped matching
+  anything and the groups did nothing. We now regenerate the group names from each build's own
+  result and check them, so the groups keep working.
+- **A core clean-up that frees logic without slowing anything.** We audited the 68030 core for logic
+  that was never used, or that did the same work twice, and removed it. That freed about 6,000 pieces of
+  logic. No instruction got slower: we checked the cleaned-up core against the original in a
+  lockstep simulation.
+- **Moving the co-processor sequencer.** The part of the 68030 that runs the dialogue with the FPU
+  (the "co-processor sequencer") is placed in its own region of the chip. Moving that region slightly
+  (widening it by ten columns) was the last piece: with it, the full build routed and met its timing.
+
+Every build now has to pass **four checks** before it is flashed onto the board: (1) **fully routed**,
+with no unrouted connections; (2) **timing met**, with no clock failing its timing check; (3) the
+**timing pairs** check, which covers the signals that cross from one clock to another; and (4)
+**it fits in flash**, ending below the helper at `0x600000`. The margins are still small (the
+tightest clock has only a few hundredths of a nanosecond to spare), so a future change may well
+break routing again, and a build that fails a check is never flashed.
+
 ## What doesn't work yet, and what's next
 
 This is a map of the work, not a timetable.
 
-**Known gaps at a glance (12 Dec 2026):**
-- The **Hmmm** demo stops silently at the very start, after the 68030 fix let it unpack (see
-  the top of this page). This is under active investigation.
+**Known gaps at a glance (15 Dec 2026):**
+- The **Hmmm** demo now runs through. One late hang was seen in five test runs (music stopped after
+  about 8 minutes, hang a minute later); it is still being watched.
 - Some **DSP and demo differences** remain in Sonolumineszenz (see
   the top of this page).
+- The **FPU** is not proven bit-for-bit identical to a real 68882, and its hand-over to the
+  processor is not yet as fast as it could be (see [What works now](#what-works-now)).
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
 - The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on
   the board.
 - The on-screen menu's **Reset** option does not work yet.
-- **On hold:** the 100 Hz VGA letterboxing on HDMI, and the 68882 FPU (see
-  the top of this page).
+- **On hold:** the 100 Hz VGA letterboxing on HDMI.
 
 ### In progress
 
@@ -365,8 +441,12 @@ Where a board test is mentioned, it has been a short run only.
   `mc68030_profile.csv`).
 - **Timing margin and cleanup.** The core was running with very little spare timing, so a small
   change could make a build miss its timing or fail to route. Some of the slowest paths have been
-  reworked, and **laoo**'s pull request #29 (merged 11 December 2026) gave the processor clock
-  much more spare timing. More work is under way so that small changes stop breaking builds.
+  reworked, **laoo**'s pull request #29 (merged 11 December 2026) gave the processor clock
+  much more spare timing, and the FPU1 clean-up freed about 6,000 pieces of logic (see
+  [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)). More
+  work is under way so that small changes stop breaking builds.
+- **FPU follow-ups.** A faster tangent function, and trimming the fixed hand-over time for each FPU
+  instruction. Neither changes the answers.
 - **DSP bug-hunting.** Open items include a DSP tone that kept playing after our test program had
   ended (we do not yet know whether the test or the core is at fault). See the
   [DSP page](Falcon030_rtl/docs/DSP.md).
@@ -393,8 +473,8 @@ Where a board test is mentioned, it has been a short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-- **More demos for a standard Falcon.** After Hmmm come other well-known demos made for a standard
-  16 MHz Falcon that use the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost
+- **More demos for a standard Falcon.** Now that Hmmm runs, next are other well-known demos made for a
+  standard 16 MHz Falcon that use the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost
   Blubb** (Lazer) and the Doom-style game **BadMooD**. Each will be compared with the Hatari
   emulator.
 
@@ -402,9 +482,8 @@ Where a board test is mentioned, it has been a short run only.
 only. Current displays and capture devices play the Falcon's own rates fine, so 48 kHz is only
 worth revisiting if a display has problems.
 
-The Falcon has no ACSI port (that was an ST interface).
+**Other known gaps:**
 
-- The on-screen menu's **Reset** option does not work yet (the rest of the F12 menu does).
 - **Overscan** and **custom resolutions** (for example BlowUP / ScreenBlaster, or games and demos
   that program the video registers directly) now show, placed from the video registers and shrunk
   to fit the 640×480 HDMI picture when they are wider than it (very tall ones are still cropped to
@@ -415,8 +494,7 @@ The Falcon has no ACSI port (that was an ST interface).
   the TOS 4.04 desktop. The kernel does not start.
 - A few **processor bugs** are still open (rare crash reports, a trace mode that can loop, and a
   serial-port stall after one kind of blitter operation). Details are in the
-  [Falcon README](Falcon030_rtl/README.md). There is **no maths co-processor (FPU)**. A real stock
-  Falcon has none either.
+  [Falcon README](Falcon030_rtl/README.md).
 - Making the processor **as fast as a real 68030** is still going on. The list is in the
   [Falcon README](Falcon030_rtl/README.md#planned), and the instruction-by-instruction comparison with
   the MC68030 manual is in the [68030 cycle profile](MC68030_CYCLE_PROFILE.md).
@@ -468,6 +546,9 @@ history notes are kept in one zip in [`Historic_retired_workbench/`](Historic_re
 - **Blitter**: a chip that copies and draws blocks of graphics so the processor does not have to.
 - **VIDEL**: the Falcon's video chip.
 - **DSP**: the Falcon's digital signal processor, used for sound and heavy maths.
+- **FPU**: a floating-point unit, a maths co-processor for decimal-point numbers. The Falcon has a
+  socket for a **68882**; here it is built into the FPGA. **Line-F** is the 68030's name for the
+  instruction range it sends to a co-processor.
 - **IDE**: the Falcon's internal hard-disk port. **SCSI-2** is its external SCSI port. The Falcon
   has no ACSI (that was an ST interface).
 - **Helper**: a small extra processor on the board. It looks after the SD card, floppy images,
@@ -492,7 +573,7 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
 - **Steven Tattersall** (Avena): his Falcon demos (3K Fish, Maggie 26, Binliner, Sonolumineszenz and more, at
   [clarets.org/steve/demos](https://clarets.org/steve/demos/index.html)), their published source code, and his DSP
   MOD player are used as test material for the DSP. The demos stay his work; they are not in this repository.
-- **Motorola**: the DSP56000 / DSP56001 manuals the DSP was written from
+- **Motorola**: the DSP56000 / DSP56001 manuals the DSP was written from, and the MC68881 / MC68882 manual the FPU was written from
 - **Lyndon Amsdon**: read out the Falcon's U44 gate chip (the equations behind the DSP host port)
 - **Ha Thach** and the TinyUSB contributors: TinyUSB (MIT licence), the USB host stack inside the helper
 - **nand2mario**, based on work by **hi631**: usb_hid_host, the original low-speed USB host that still runs the right USB socket

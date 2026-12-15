@@ -3,8 +3,8 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash P162 build (the 68030 and blitter speed-ups, the 68030 `(An)+` fix, laoo's timing fix, striped-frame fix, Sonolumineszenz and hard-disk fixes, floppy drive
-sound, DSP and USB host, with the falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
+in-flight development and are not for building. A ready-to-flash FPU1 build (the built-in MC68882 FPU, the Hmmm fixes, the 68030 and blitter speed-ups, laoo's timing fix, striped-frame fix, Sonolumineszenz and hard-disk fixes, floppy drive
+sound, DSP, IDE, SCSI-2 and USB host, with the falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
 including its screenshots, is kept as [README_ST_core_archive.md](README_ST_core_archive.md). How
 the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
 
@@ -22,9 +22,11 @@ one of those paths without a link, it means the same path inside that zip.
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (12 Dec 2026): Falcon build **P162**, with the 68030 and blitter speed-ups,
-  the 68030 `(An)+` fix found with the Hmmm demo, and a timing clean-up (clk_cpu030
-  17.19 MHz). It builds on the 11 December build, which added laoo's timing fix (pull request #29)
+- Current on main (15 Dec 2026): Falcon build **FPU1**, with a built-in **MC68882 FPU** (TOS finds it
+  by itself at boot, so software that checks for an FPU finds it), the fixes that let the Hmmm demo
+  run through, and the routing and timing fixes that made it fit (clk_cpu030 16.52 MHz). It builds on
+  P162 (12 Dec 2026: the 68030 and blitter speed-ups and the 68030 `(An)+` fix found with the Hmmm
+  demo) and on the 11 December build, which added laoo's timing fix (pull request #29)
   and the fix that keeps the video interrupt raised until the processor answers it (this removed
   the long striped frames in demos). The helper is **falcon3+usbh7**.
   - The **DSP56001** is in this build: [the DSP page](../Falcon030_rtl/docs/DSP.md) says what has
@@ -35,8 +37,8 @@ one of those paths without a link, it means the same path inside that zip.
     over HDMI (without the old crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image
     checked), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in
     DDR3, all standard screen modes and the SD write fix.
-  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the P162 pair, and
-    the only prebuilt download kept (it replaced the 11 December zip on 12 Dec 2026, and the
+  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the FPU1 pair, and
+    the only prebuilt download kept (it replaced the P162 zip on 15 Dec 2026, and the
     helper is unchanged).
   - See the top [README](../README.md), the [USB](../Falcon030_rtl/docs/USB.md),
     [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
@@ -54,7 +56,7 @@ one of those paths without a link, it means the same path inside that zip.
   freezes fixed (in main and in the ready-to-flash zip). Still being worked on: the 3D intro scenes last about
   twice as long as in Hatari, because the board draws their frames at about half Hatari's rate (most of that gap is Hatari being faster than a real Falcon; the board looks to be about 10 to 25 percent behind a real Falcon), and the Avena logo shows only its fade-out (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
   also done: the 68030 was profiled against Motorola's manual ([MC68030_CYCLE_PROFILE.md](../MC68030_CYCLE_PROFILE.md), [mc68030_profile.csv](../mc68030_profile.csv): 616 variants, 52% match or beat it), and the ST-RAM and TT-RAM bus cycles were sped up (see the top [README](../README.md#speed-work-done-on-the-processor-and-the-memory-bus));
-  **hmmm** is being worked on now: a 68030 bug that crashed it while unpacking is fixed, and the fix is now in main and in the ready-to-flash zip; a silent hang at the start of the demo is still being investigated. The combined 68030 and blitter speed-up, now in main, scores FrontBench 2166 lastcount and GEMBENCH 6.31 blitting 104% against a stock Falcon030 (see the top README).
+  **hmmm** now works: a 68030 bug that crashed it while unpacking and a hand-over problem between the processor and the DSP are both fixed, and it runs through with its music (one late hang was seen in five test runs and is still being watched). The 68030 and blitter speed-up scores FrontBench 2166 lastcount (2165 with the FPU) and GEMBENCH 6.31 blitting 104% against a stock Falcon030 (see the top README).
 - `Atarist_030_wip/docs/TODO.md` (in the archive): ST-era open work, in order
   (historical; the ST core is retired for now).
 - Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and

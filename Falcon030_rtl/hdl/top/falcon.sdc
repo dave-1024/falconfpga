@@ -278,3 +278,10 @@ report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {c
 // register and clk_cnt/en, stay timed in one cycle.
 set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
 set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+
+// P163 (12 Dec 2026): line-fetch start address crossing clk32 -> clk_sd80. lfa_p is loaded on the same clk_32 edge as
+// lft_p and held until lf_done; lf_ca samples lfa_s only after lft_p has passed the 2-flop lft_s synchroniser
+// (lf_start = lft_s[2] != lft_s[1]), i.e. at least one clk_sd80 edge after lfa_s first sees the new lfa_p.
+// So lfa_p -> lfa_s has two clk_sd80 edges (setup), hold checked at the first edge.
+set_multicycle_path -setup -end 2 -from [get_pins {u_soc/sdram/lfa_p_*_s0/CLK}] -to [get_pins {u_soc/sdram/lfa_s_*_s0/D}]
+set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/sdram/lfa_p_*_s0/CLK}] -to [get_pins {u_soc/sdram/lfa_s_*_s0/D}]

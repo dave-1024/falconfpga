@@ -168,6 +168,10 @@ module falcon_sdram_fast #(
     reg [2:0]  lft_s = 3'b000;
     always @(posedge clk_sd) lft_s <= {lft_s[1:0], lft_p};
     wire       lf_start = lft_s[2] != lft_s[1];
+    // P163 timing: lfa_p is held from before lf_tgl until lf_done (see above), so it is re-registered in clk_sd first:
+    // the clk_32 -> clk_sd crossing is then a plain register pair and the lf_ca load mux sees an in-domain source.
+    reg [23:4] lfa_s;
+    always @(posedge clk_sd) lfa_s <= lfa_p;
     // ---- input registers (one clk_sd stage, no logic in front) ----
     reg        vreq_r = 1'b0, dreq_r = 1'b0, dwe_r = 1'b0, lreq_r = 1'b0, creq_r = 1'b0, cwe_r = 1'b0, crd2_r = 1'b0, cw2_r = 1'b0, crd4_r = 1'b0;
     reg [15:0] cd2_r;
@@ -307,7 +311,7 @@ module falcon_sdram_fast #(
 
             if (lf_inc) begin lf_inc <= 1'b0; lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1; lf_lnz <= (lf_left != 7'd1); end
             if (lf_start && !lf_act && lf_wleft == 10'd0) begin
-                lf_act <= 1'b1; lf_ca <= lfa_p; lf_left <= lfn_p; lf_lnz <= lfnz_p; lf_bk <= lfb_p; lf_wo <= 3'd0;
+                lf_act <= 1'b1; lf_ca <= lfa_s; lf_left <= lfn_p; lf_lnz <= lfnz_p; lf_bk <= lfb_p; lf_wo <= 3'd0;
                 lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
             end
             if (busy && win == W_LF) begin

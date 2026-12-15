@@ -9,7 +9,10 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (12 Dec 2026):** building from `main` makes the **P162** bitstream. It has the
+> **What you get (15 Dec 2026):** building from `main` makes the **FPU1** bitstream. It has a built-in
+> **MC68882 FPU** (TOS finds it by itself at boot and sets the `_FPU` cookie, so software that checks
+> for an FPU finds it; `FALCON_FPU=0` in the environment builds without it), the fixes that let the
+> **Hmmm** demo run through (one late hang was seen in five test runs and is still being watched), the
 > **DSP56001** (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)), the optional **floppy drive
 > sound** (a short click in the HDMI sound on each head step, switched on in the F12 menu,
 > Settings > **Floppy sound**), the Sonolumineszenz and hard-disk fixes, the fix that keeps the
@@ -21,8 +24,8 @@ You only need to type the commands shown in the grey boxes.
 > full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
 > original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
 > HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
-> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **17.19 MHz** (with the DSP; the margins can still be tight, so a source change can miss timing: build, check the timing report, and flash only a build that passes).
-> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at about `0x4CD400`, a little over 1 MB below
+> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.52 MHz** (with the DSP and the FPU; the margins can still be tight, so a source change can miss timing: build, check the timing report, and flash only a build that passes).
+> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at about `0x4F0C00`, a little over 1 MB below
 > that limit. The matching helper is
 > **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
@@ -124,12 +127,13 @@ Use Gowin V1.9.12.03 only. The build takes around 15 to 40 minutes. This builds 
 DSP** (the default), using `place_option 1` and the placement area in `hdl/dsp/dsp_region.cst`, which
 gives the DSP its own part of the chip. Without that area the design did not route. Do not change
 those two things unless you know why. (`FALCON_DSP=0` in the environment builds the older core
-without the DSP, which uses `place_option 3`.) The output file is
+without the DSP, which uses `place_option 3`; `FALCON_FPU=0` builds without the FPU, which also frees a good deal of room on the chip.) The output file is
 `impl/pnr/falcon.fs` (in the folder you ran the command from). The script also checks that
 the design meets its timing, including that the 68030 clock can run at 16 MHz. If that check
 fails, do not flash the result. Which placement setting meets the timing changes from one
-source change to the next. On current main the DSP build (P162) uses **1** (17.19 MHz on Gowin
-V1.9.12.03, and timing met on every clock, including hold). The DSP-free build (`FALCON_DSP=0`)
+source change to the next. On current main the DSP and FPU build (FPU1) uses **1** (16.52 MHz on Gowin
+V1.9.12.03, and timing met on every clock, including hold). The design is nearly full, so any source change can fail to route or miss timing even if it looks unrelated; see
+[how we fitted it all in](../README.md#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame). Before flashing, check that the build is fully routed, meets timing, passes the cross-clock timing-pairs check, and ends below `0x600000`. The DSP-free build (`FALCON_DSP=0`)
 uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
 DSP area did not route at all. What was tried for the USB host is in
 [docs/USB_HOST.md](docs/USB_HOST.md), "Timing"; the DSP build is in [docs/DSP.md](docs/DSP.md).
@@ -243,7 +247,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the P162 build it should be about `0x4CD400`, a little over 1 MB below the limit: if it is
+   `0x600000`. For the FPU1 build it should be about `0x4F0C00`, a little over 1 MB below the limit: if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA
