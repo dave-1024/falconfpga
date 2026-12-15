@@ -327,7 +327,7 @@ module falcon_core (
     // $FF8000 register has A15 set, so io_a[15:6] == 0 is the IDE window.
     wire sel_ide = io_cyc && (io_a[15:6] == 10'h000);
     wire io_ext = sel_mfp || sel_acia || sel_dma || sel_blt || sel_snd || sel_ide || sel_dsp;
-    wire fpu_sel; wire [1:0] fpu_dsack_n; wire [31:0] fpu_din;   // BLI-110
+    wire fpu_sel; wire [1:0] fpu_dsack_n; wire [31:0] fpu_din; wire fpu_ack;   // BLI-110, BUS-A
     wire io_cyc, io_uds, io_lds, io_wr, io_rw; wire [15:1] io_a; wire [15:0] io_wdata, io_rdata;
     falcon_bus bus (
         .clk(clk_cpu), .reset(reset), .ttram_en(ttram_en),
@@ -341,7 +341,7 @@ module falcon_core (
         .mem_ack(mem_ack), .mem_rdata(mem_rdata),
         .io_cyc(io_cyc), .io_a(io_a), .io_uds(io_uds), .io_lds(io_lds), .io_rw(io_rw), .io_wr(io_wr), .io_wdata(io_wdata),
         .io_rdata(sel_dsp ? {dsp_rdata, dsp_rdata} : sel_blt ? blt_rdata : sel_snd ? snd_rdata : sel_ide ? ide_rdata : io_ext ? p_rdata : io_rdata), .io_ext(io_ext),
-        .fpu_sel(fpu_sel), .fpu_dsack_n(fpu_dsack_n), .fpu_din(fpu_din),
+        .fpu_sel(fpu_sel), .fpu_dsack_n(fpu_dsack_n), .fpu_din(fpu_din), .fpu_ack(fpu_ack),
         .io_done(sel_dsp ? dsp_done : sel_blt ? blt_done : sel_snd ? snd_done : sel_ide ? ide_done : p_done), .br_want(blt_br), .bus_grant(blt_bg), .cyc_tog(cpu_cyc_tog), .iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack)
 `ifdef DSP_ENABLE
         , .mfp_irq_i(mfp_irq), .dsp_irq(dsp_irq_s[1]), .dsp_ivr(dsp_ivr), .dsp_hen(dsp_hen), .dsp_hrd(dsp_rdata), .dsp_hfl(dsp_hfl)
@@ -354,9 +354,9 @@ module falcon_core (
     fpu68882_top fpu (
         .clk(clk_cpu), .reset(reset), .cpu_a(cpu_a), .cpu_dout(cpu_dout), .cpu_din(fpu_din),
         .cpu_as_n(cpu_as_n), .cpu_ds_n(cpu_ds_n), .cpu_rw(cpu_rw), .cpu_siz(cpu_siz), .cpu_fc(cpu_fc),
-        .cp_space(), .fpu_sel(fpu_sel), .fpu_dsack_n(fpu_dsack_n), .fpu_berr_n(), .fpu_null_state());
+        .cp_space(), .fpu_sel(fpu_sel), .fpu_dsack_n(fpu_dsack_n), .fpu_ack(fpu_ack), .fpu_berr_n(), .fpu_null_state());
 `else
-    assign fpu_sel = 1'b0; assign fpu_dsack_n = 2'b11; assign fpu_din = 32'hFFFF_FFFF;
+    assign fpu_sel = 1'b0; assign fpu_dsack_n = 2'b11; assign fpu_din = 32'hFFFF_FFFF; assign fpu_ack = 1'b0;
 `endif
     wire [15:0] videl_d; wire [7:0] nv_d, ym_d;
     falcon_io io (

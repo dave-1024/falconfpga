@@ -364,10 +364,13 @@ begin
             when MULS | MULU =>
                 if REG then K := 3; else K := 0; end if;
                 if OP_SIZE = LONG then T := 44; else T := 28; end if;
+            -- [BUS-A DIV] K for the .W forms: the .L forms spend two more clocks outside the padded window
+            -- (the extension word), so K = 3 left DIVU.W/DIVS.W Dn,Dn two clocks over the UM 11.6.8 table (46/58
+            -- for 44/56) and the memory forms one over. .W now uses K = 5 (register) / 4 (memory); .L unchanged.
             when DIVU =>
-                K := 3; if OP_SIZE = LONG then T := 78; else T := 44; end if;
+                if OP_SIZE = LONG then K := 3; T := 78; elsif REG then K := 5; T := 44; else K := 4; T := 44; end if;
             when DIVS =>
-                K := 3; if OP_SIZE = LONG then T := 90; else T := 56; end if;
+                if OP_SIZE = LONG then K := 3; T := 90; elsif REG then K := 5; T := 56; else K := 4; T := 56; end if;
             when BCHG | BCLR | BSET => K := 4; if REG then T := 6; end if;
             when NBCD => K := 4; if REG then T := 6; end if;
             when CHK => K := 4; if REG then T := 8; end if; -- Memory CHK is already at the table.
@@ -1727,4 +1730,4 @@ begin
     end process P_STATUS_REG;
     --
     STATUS_REG_OUT <= STATUS_REG;
-end BEHAVIOUR;
+end BEHAVIOUR;

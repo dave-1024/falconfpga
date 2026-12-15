@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 15 December 2026. The current main build is **FPU1** (P162 plus the built-in MC68882 FPU, the DSP host-port hand-over fix that lets the Hmmm demo run through, and routing fixes; clk_cpu030 16.52 MHz), in main and in the ready-to-flash zip. On the board it scores FrontBench 2165 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
+*Status as of 15 December 2026. The current main build is **FPU2** (P162 plus the built-in MC68882 FPU, the DSP host-port hand-over fix that lets the Hmmm demo run through, routing fixes, and a faster CPU-to-FPU hand-over and word divides; clk_cpu030 16.57 MHz), in main and in the ready-to-flash zip. On the FPU1 build it scored FrontBench 2165 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it

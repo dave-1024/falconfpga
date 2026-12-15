@@ -88,11 +88,11 @@ assistant.
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The current ready-to-flash pair is **FPU1** (15 Dec 2026: P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and the routing fixes that made it fit),
+  `0x500000` is no longer reserved). The current ready-to-flash pair is **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides),
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)
-  Before FPU1, the ready-to-flash pair was **P162** (12 Dec 2026: the 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up). Before that it was the 11 December build, which added laoo's timing fix (pull request #29) and, earlier that day, the video-interrupt fix that removed the long striped frames in demos. The 9 December build before that added the Sonolumineszenz and hard-disk fixes to the 8 December build, which had added the floppy drive sound to the DSP build.
+  Before FPU2, the ready-to-flash pair was **FPU1** (15 Dec 2026, earlier the same day: P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and the routing fixes that made it fit). Before that it was **P162** (12 Dec 2026: the 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up). Before that it was the 11 December build, which added laoo's timing fix (pull request #29) and, earlier that day, the video-interrupt fix that removed the long striped frames in demos. The 9 December build before that added the Sonolumineszenz and hard-disk fixes to the 8 December build, which had added the floppy drive sound to the DSP build.
 - Flash map for the retired **ST** core: FPGA design at 0, TOS at 0x500000, helper at 0x600000.
 
 ## SOM DDR3 faults

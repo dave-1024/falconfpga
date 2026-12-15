@@ -29,6 +29,7 @@ module fpu68882_top #(
     output wire        cp_space,      // any coprocessor CPU-space cycle (A19:16 = 2)
     output wire        fpu_sel,       // ... addressed to this FPU's CPID
     output reg  [1:0]  fpu_dsack_n,
+    output wire        fpu_ack,       // BUS-A: fpu_dsack_n goes to 00 on this edge (combinational, = acc)
     output wire        fpu_berr_n,
     output wire        fpu_null_state // debug: FPU in reset / null state
 );
@@ -42,6 +43,7 @@ module fpu68882_top #(
     // sooner); a write whose DS comes later still goes through T_WAIT/T_ACC.
     wire hit0 = (ts == T_IDLE) && !cpu_as_n && fpu_sel && !cpu_ds_n;
     wire acc = (ts == T_ACC) || hit0;
+    assign fpu_ack = acc;
     wire [31:0] rdata;
 
     always @(posedge clk) begin

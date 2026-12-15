@@ -13,9 +13,26 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (15 Dec 2026): FPU1 on main
+## Current status (15 Dec 2026): FPU2 on main
 
-Main builds **FPU1**. It is the previous P162 build plus:
+Main builds **FPU2**. It is the FPU1 build (below) plus two small timing fixes, both general corrections:
+
+- **A faster CPU-to-FPU hand-over** (`hdl/bus/falcon_bus.v`, `hdl/fpu/fpu68882_top.v`, `hdl/top/falcon_core.v`).
+  The bus logic used to wait a clock before passing on the FPU's "done" answer and then registered it
+  a second time, so every exchange with the FPU took one clock too long. It now passes the answer on
+  in the same clock (the data still follows a clock later, as on a real 030 bus). Other bus cycles are
+  untouched. FPU instructions are about two clocks quicker (checked against simulation on the board);
+  GEMBENCH Float Math goes from 96% to 103%.
+- **Word divides 2 clocks faster** (`hdl/cpu030/wf68k30L_alu.vhd`). `DIVU.W` and `DIVS.W` now take the
+  clock counts in the 68030 manual (44 and 56 for the register forms; the memory forms one clock
+  less than before); the long divides were already right. Results are unchanged (104 test cases,
+  old against new). GEMBENCH Integer Division goes from 95% to 99%.
+
+The average goes from 104% to 106%. The placement constraints that match this bitstream are in
+`hdl/dsp/dsp_region.cst` (group names regenerated for the new bus signals; `grp_cpseq` at rows 40 to
+100, columns 36 to 99). VDI Graphics (92%) is the next score to look at.
+
+FPU1 was the previous P162 build plus:
 
 - **A built-in MC68882 FPU** (`hdl/fpu/`, our own design written from the Motorola MC68881/MC68882
   manual) and a **co-processor sequencer** in the 68030 core (`hdl/cpu030/wf68k30L_cpseq.vhd`). The
@@ -36,15 +53,14 @@ Main builds **FPU1**. It is the previous P162 build plus:
   placement group names in `hdl/dsp/dsp_region.cst` are regenerated from each build's own result
   after every change; a clean-up of the 68030 core freed about 6,000 pieces of logic without making
   any instruction slower (checked by lockstep simulation against the unchanged core); and the
-  co-processor sequencer's placement region was widened (`grp_cpseq`, columns 40 to 99).
+  co-processor sequencer's placement region was widened (`grp_cpseq`, columns 40 to 99; FPU2 uses 36 to 99).
 
 Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
-pair, clk_cpu030 **16.52 MHz**, clk32_core **32.03 MHz**, clk_sd80 **90.36 MHz**; 84,345 LUT and 8,524
-ALU. The tightest clock has only about 0.03 ns to spare. The bitstream is `falcon_FPU1.fs` (41,514,069
-bytes), md5 `e9c1aae69e41ea6a1c4b477b13eb14d0`; the `.bin` ends at `0x4F0B94` and the programmer
-reports the end at about `0x4F0C00`. The helper is unchanged (**falcon3+usbh7**, md5
-`a9c7d17d5a9b4bf1c21a19964c1cbb09`). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/)
-holds this pair and replaced the P162 zip.
+pair, clk_cpu030 **16.57 MHz**, clk32_core **32.42 MHz**, clk_sd80 **91.21 MHz**. The tightest clock has about
+0.40 ns to spare (FPU1 had 0.03 ns). The bitstream is `falcon_FPU2.fs` (41,456,468 bytes), md5
+`49942b8bd006ff69dc6c7a1c33c44f96`; the `.bin` ends at `0x4F00CA` and the programmer reports the end at
+about `0x4F0100`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
+ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU1 zip.
 
 - **Board results** (15 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against its stock Falcon030
   reference (TOS 4.04, ST medium 640×200×4, blitter on, caches on, ST-RAM): Display **102%**, CPU

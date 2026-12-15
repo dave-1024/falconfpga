@@ -92,6 +92,7 @@ module falcon_bus #(
     // BLI-110: MC68882 (fpu68882_top) on the coprocessor CPU-space window
     input  wire        fpu_sel,       // FC=7, A19:16=2, A15:13=CPID 1 (combinational from the address phase)
     input  wire [1:0]  fpu_dsack_n,   // registered in fpu68882_top, held until AS negates
+    input  wire        fpu_ack,       // BUS-A: fpu68882_top loads fpu_dsack_n = 00 on this edge (combinational)
     input  wire [31:0] fpu_din        // registered in fpu68882_top
 );
     wire [23:0] a24 = cpu_a[23:0];
@@ -372,7 +373,11 @@ module falcon_bus #(
                 cpu_ciin_n <= cachable;
                 if (iack) ;
                 else if (cpu_sp) begin   // BLI-110: coprocessor 1 -> FPU; any other CPU-space cycle: BERR
-                    if (fpu_sel) ; else begin cpu_berr_n <= 1'b0; ; end
+                    // BUS-A (15 Dec 2026): DSACK on the same edge the FPU answers (it used to wait one clock for the
+                    // registered fpu_dsack_n, then register it again: one extra clock per CIR cycle). The data follows on
+                    // the next clock (S_FPU loads din_r), as TT5b/P133 do: the 030 latches D at the S4 falling edge, one
+                    // clock after DSACKx is recognised (MC68030 UM 7.2.4, spec #31). Negation is unchanged (S_END, AS high).
+                    if (fpu_sel) begin if (fpu_ack) cpu_dsack_n <= 2'b00; end else begin cpu_berr_n <= 1'b0; ; end
                 end
                 else if (buf_hit) begin
                     din_r <= {buf2, buf2};
@@ -495,6 +500,7 @@ module falcon_bus #(
             end
             S_FPU: begin   // BLI-110: 68882 CIR access; fpu68882_top answers as a 32-bit port
                 if (fpu_dsack_n == 2'b00) begin din_r <= fpu_din; cpu_dsack_n <= 2'b00; ; end
+                else if (fpu_ack) cpu_dsack_n <= 2'b00;   // BUS-A: late-DS write (T_WAIT -> T_ACC)
                 else if (cpu_as_n) ;
             end
             S_END, S_WEND: begin

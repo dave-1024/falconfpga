@@ -3,7 +3,7 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash FPU1 build (the built-in MC68882 FPU, the Hmmm fixes, the 68030 and blitter speed-ups, laoo's timing fix, striped-frame fix, Sonolumineszenz and hard-disk fixes, floppy drive
+in-flight development and are not for building. A ready-to-flash FPU2 build (the built-in MC68882 FPU with its faster hand-over and divides, the Hmmm fixes, the 68030 and blitter speed-ups, laoo's timing fix, striped-frame fix, Sonolumineszenz and hard-disk fixes, floppy drive
 sound, DSP, IDE, SCSI-2 and USB host, with the falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
 including its screenshots, is kept as [README_ST_core_archive.md](README_ST_core_archive.md). How
 the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md).
@@ -22,9 +22,9 @@ one of those paths without a link, it means the same path inside that zip.
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (15 Dec 2026): Falcon build **FPU1**, with a built-in **MC68882 FPU** (TOS finds it
+- Current on main (15 Dec 2026): Falcon build **FPU2**, with a built-in **MC68882 FPU** (TOS finds it
   by itself at boot, so software that checks for an FPU finds it), the fixes that let the Hmmm demo
-  run through, and the routing and timing fixes that made it fit (clk_cpu030 16.52 MHz). It builds on
+  run through, and the routing and timing fixes that made it fit (clk_cpu030 16.57 MHz), plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides (GEMBENCH Float Math 96% to 103%, Integer Division 95% to 99%). It builds on
   P162 (12 Dec 2026: the 68030 and blitter speed-ups and the 68030 `(An)+` fix found with the Hmmm
   demo) and on the 11 December build, which added laoo's timing fix (pull request #29)
   and the fix that keeps the video interrupt raised until the processor answers it (this removed
@@ -37,8 +37,8 @@ one of those paths without a link, it means the same path inside that zip.
     over HDMI (without the old crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image
     checked), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in
     DDR3, all standard screen modes and the SD write fix.
-  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the FPU1 pair, and
-    the only prebuilt download kept (it replaced the P162 zip on 15 Dec 2026, and the
+  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the FPU2 pair, and
+    the only prebuilt download kept (it replaced the FPU1 zip on 15 Dec 2026, and the
     helper is unchanged).
   - See the top [README](../README.md), the [USB](../Falcon030_rtl/docs/USB.md),
     [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.

@@ -12,19 +12,29 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (15 Dec 2026).** The current build on main is **FPU1**, and it is the
+**Where it stands (15 Dec 2026).** The current build on main is **FPU2**, and it is the
 ready-to-flash download in [`falcon_built/`](falcon_built/). The big new thing is a working **MC68882 maths
 co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
 an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
 full-speed USB host, floppy drive sound, **IDE and SCSI-2 hard disks**, and the latest 68030 and
 blitter speed-ups. TOS and GEMBENCH both find the FPU (GEMBENCH's System panel says "LineF FPU
 inst."), and our own FPU test programs pass on the board. The processor runs at 16 MHz, and this
-build's timing check measures 16.52 MHz, which we keep at or above 16 MHz. Against GEMBENCH's
-stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 107%, average 104%. (The CPU figure
-now includes GEMBENCH's Float Math test, which runs on the FPU and scores 96% of a real Falcon030 with
-FPU. Earlier builds had no FPU, so GEMBENCH skipped that test and their 111% is not a like-for-like
-comparison; the other tests score the same as before.) FrontBench reaches **2165 lastcount** on this
-build (the previous build's 2166 is the screenshot on this page; the two are within a frame of each other).
+build's timing check measures 16.57 MHz, which we keep at or above 16 MHz. Against GEMBENCH's
+stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 110%, average 106%. (The CPU figure
+includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had no FPU, so GEMBENCH
+skipped that test and their 111% is not a like-for-like comparison.)
+
+**What is new in FPU2 (15 Dec 2026): faster FPU and faster divides.** Two small speed-ups, both general
+corrections found while checking why a few GEMBENCH scores were a little low. Every exchange between
+the 68030 and the FPU used to take one clock longer than it should, because the bus logic waited a
+clock before passing on the FPU's "done" answer; that wasted clock is gone, so FPU instructions are
+faster and **Float Math went from 96% to 103%**, now a touch faster than a real Falcon with a 68882.
+Word-sized divides (`DIVU.W` and `DIVS.W`) are **2 clocks faster**, which matches the 68030 manual, and
+**Integer Division went from 95% to 99%**. The average went from **104% to 106%**. The build also has
+more timing margin than before (about 0.4 ns on the tightest clock, against 0.03 ns for FPU1).
+**VDI Graphics (92%) is the next score we will look at.** FrontBench reached **2165 lastcount** on
+FPU1 (the previous build's 2166 is the screenshot on this page; the two are within a frame of each
+other); we have not re-run it on FPU2.
 
 The **Hmmm** demo (Avena) now works: it runs all the way through, with its music, on this build.
 Two bugs were holding it back, and both are fixed: a general 68030 bug that made it crash while
@@ -58,9 +68,12 @@ that uses these instructions.
 
 **What we are working on now (15 Dec 2026).**
 - **Watching Hmmm.** It now runs through; we are keeping an eye on the one late hang seen in five test runs (see above).
-- **FPU follow-ups.** The FPU works; we are looking at making the tangent function faster, and at
-  trimming the fixed time the processor spends handing each FPU instruction over. We cannot prove
-  the FPU matches a real 68882 bit for bit without a real one to compare against (see
+- **VDI Graphics (92%) is next.** It is GEMBENCH's line-drawing test and the one score still a little
+  low. The 68030 core is a clock or two slower than a real 68030 on a few instructions that line
+  drawing uses a lot (a jump through an address register, some rotates, and some memory updates), so
+  that is where we will look first.
+- **FPU follow-ups.** The FPU works; we are looking at making the tangent function faster. We cannot
+  prove the FPU matches a real 68882 bit for bit without a real one to compare against (see
   [the FPU entry](#what-works-now)).
 - **68030 speed.** The list of instructions that are still slower than a real 68030 is the
   [68030 cycle profile](MC68030_CYCLE_PROFILE.md).
@@ -95,16 +108,16 @@ has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period pr
 Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**[Download a ready-to-flash build](falcon_built/)**: the FPU1 bitstream (the MC68882 FPU, the
+**[Download a ready-to-flash build](falcon_built/)**: the FPU2 bitstream (the MC68882 FPU with its faster hand-over and divides, the
 Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
 sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
 file, and a README with flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md),
 an [IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
-credits. The zip is `falconfpga_tang138k_FPU1_2026-12-15.zip` (its bitstream, `falcon_FPU1.fs`, has md5
-`e9c1aae69e41ea6a1c4b477b13eb14d0`). You still need to supply your own TOS 4.04 image. This zip is the 15 December 2026 board
+credits. The zip is `falconfpga_tang138k_FPU2_2026-12-15.zip` (its bitstream, `falcon_FPU2.fs`, has md5
+`49942b8bd006ff69dc6c7a1c33c44f96`). You still need to supply your own TOS 4.04 image. This zip is the 15 December 2026 board
 build of main. The core and the helper in it go together: flash both. The core must stay below
 the helper firmware at `0x600000`; this build ends a little over 1 MB below it (at about
-`0x4F0C00`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
+`0x4F0100`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight
 (see the build notes below): a build that misses its timing check must not be flashed.
 
@@ -165,19 +178,21 @@ desktop, booted from a hard-disk image on the IDE port, with memory protection o
 ![FrontBench on the P162 build: 2166 Frames, 2166 lastcount](docs/img/frontbench_result_DEC12.png)
 
 FrontBench on the P162 build: **2166 lastcount** (2166 Frames), the highest we have measured. The
-current FPU1 build, with the FPU and the logic clean-up, scores 2165, so adding the FPU cost no speed.
+FPU1 build, with the FPU and the logic clean-up, scored 2165, so adding the FPU cost no speed.
 The build before P162 scored 2155.
 
-![GEMBench 6.31 on the FPU1 build: Display 102%, CPU 107%, Average 104%; the System panel shows LineF FPU inst.](docs/img/gembench_FPU1_DEC15.png)
+![GEMBench 6.31 on the FPU2 build: Float Math 103%, Integer Division 99%, Average 106%; the System panel shows LineF FPU inst.](docs/img/gembench_FPU2_DEC15.png)
 
-GEMBench 6.31, ST medium (640×200, 4 colours), on the FalconFPGA Falcon030 core with the FPU:
-Display 102%, CPU 107%, Average 104% against GEMBench's stock Falcon030 reference (the "Reference"
-column on the left; the board is the "System" column on the right). The System panel shows the
-line-F FPU ("LineF FPU inst."). TOS 4.04, blitter on, caches on, ST-RAM, taken from the HDMI output
-on 15 December 2026. GEMBench's Float Math test now runs on the FPU, at 96% of a real Falcon030 with
-FPU; earlier builds had no FPU, so GEMBench skipped that test, and the CPU figure now includes it
-(the previous build's 111% did not). The blitting test takes 2.070 seconds (104%), VDI Scroll
-5.995 seconds (103%) and RAM Access 16.910 seconds (111%), the same as the previous build.
+GEMBench 6.31 on the FPU2 build: Float Math 103%, Integer Division 99%, average 106% (Display 102%,
+CPU 110%).
+
+GEMBench 6.31, ST medium (640×200, 4 colours), on the FalconFPGA Falcon030 core with the FPU, against
+GEMBench's stock Falcon030 reference (the "Reference" column on the left; the board is the "System"
+column on the right). The System panel shows the line-F FPU ("LineF FPU inst."). TOS 4.04, blitter on,
+caches on, ST-RAM, taken from the HDMI output on 15 December 2026. Float Math, which runs on the FPU,
+is at 103% of a real Falcon030 with FPU (it was 96% on the FPU1 build), and Integer Division is at 99%
+(it was 95%). The blitting test takes 2.070 seconds (104%), VDI Scroll 5.995 seconds (103%) and RAM
+Access 16.910 seconds (111%), the same as before. VDI Graphics is still 92% and is next on the list.
 
 ## What works now
 
@@ -191,8 +206,8 @@ FPU; earlier builds had no FPU, so GEMBench skipped that test, and the CPU figur
   compares) give exactly the right answers, and the transcendental functions (sine, logarithm,
   exponent, arctangent and so on) are within 1 ulp (the last digit) of the reference. We cannot
   prove an exact bit-for-bit match with a real 68882 without one to compare against. The FPU itself
-  is quick; the 68030 spends a fixed number of clocks handing each instruction over to it, and
-  that hand-over, and a faster tangent, are still being looked at. If you do not want the FPU, the
+  is quick, and since FPU2 the 68030's hand-over of each instruction to it is faster too (a wasted
+  clock on each exchange was removed); a faster tangent is still being looked at. If you do not want the FPU, the
   build script can leave it out (see [BUILD.md](Falcon030_rtl/BUILD.md)); then every FPU instruction
   causes the usual line-F error, as on a Falcon without one.
 - **The DSP (DSP56001).** In main since 7 December 2026. This is our own design,
@@ -286,8 +301,8 @@ FPU; earlier builds had no FPU, so GEMBench skipped that test, and the CPU figur
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). With the blitter
   speed-up in main, GEMBENCH 6.31's blitting test runs at 104% of a stock Falcon's speed.
 - **GEMBENCH** and **FrontBench** both run. Compared with GEMBENCH's stock Falcon030 reference, GEMBENCH 6.31 on the current main
-  build scores Display 102%, CPU 107%, average 104%, so the core is about as fast as a stock Falcon overall, and a
-  bit faster on processor and display work. FrontBench reaches 2165 lastcount on this build and 2166 on the one before (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
+  build scores Display 102%, CPU 110%, average 106%, so the core is about as fast as a stock Falcon overall, and a
+  bit faster on processor and display work. FrontBench reached 2165 lastcount on FPU1 and 2166 on the build before it (see the [screenshots above](#screenshots)). Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
 - **ACE Tracker 2** (New Beat's Falcon music tracker) runs on the board: it loads, takes mouse
@@ -315,6 +330,13 @@ This speed work is in main and in the current download, and it runs on the board
 
 *These fixes are in main and in the ready-to-flash download (15 Dec 2026).*
 
+- **Faster FPU hand-over (FPU2, 15 Dec 2026).** Each exchange between the 68030 and the FPU took one
+  clock longer than it should, because the bus logic waited a clock before passing on the FPU's "done"
+  answer. It now passes it on straight away, as a real 68030 expects. FPU instructions are about two
+  clocks quicker, and GEMBENCH's Float Math went from 96% to 103%. Other bus cycles are not touched.
+- **Faster word divides (FPU2, 15 Dec 2026).** `DIVU.W` and `DIVS.W` took two clocks longer than the
+  68030 manual says. They now match it, and GEMBENCH's Integer Division went from 95% to 99%. The
+  answers are unchanged (checked on 104 test cases against the old version).
 - **The MC68882 FPU (15 Dec 2026).** See [What works now](#what-works-now).
 - **Hmmm no longer stops at the start (15 Dec 2026).** A hand-over problem between the processor
   and the DSP: when the 68030 read or wrote the DSP's host port on the same clock tick as the DSP
@@ -406,13 +428,18 @@ failed. What finally made it fit:
 - **Moving the co-processor sequencer.** The part of the 68030 that runs the dialogue with the FPU
   (the "co-processor sequencer") is placed in its own region of the chip. Moving that region slightly
   (widening it by ten columns) was the last piece: with it, the full build routed and met its timing.
+- **FPU2: the same again.** The faster FPU hand-over changed some bus signals, which renamed the
+  pieces of logic in our placement groups once more, so the group names were regenerated again. The
+  build we flashed also gives the co-processor sequencer four more columns of room (columns 36 to 99),
+  and it met timing with much more spare than FPU1 (about 0.4 ns instead of 0.03 ns on the tightest
+  clock). The matching constraint file is in the repository, so building from main gives that build.
 
 Every build now has to pass **four checks** before it is flashed onto the board: (1) **fully routed**,
 with no unrouted connections; (2) **timing met**, with no clock failing its timing check; (3) the
 **timing pairs** check, which covers the signals that cross from one clock to another; and (4)
 **it fits in flash**, ending below the helper at `0x600000`. The margins are still small (the
-tightest clock has only a few hundredths of a nanosecond to spare), so a future change may well
-break routing again, and a build that fails a check is never flashed.
+FPU1 build's tightest clock had only 0.03 ns to spare; FPU2 has about 0.4 ns, which is better but still
+small), so a future change may well break routing again, and a build that fails a check is never flashed.
 
 ## What doesn't work yet, and what's next
 
@@ -423,8 +450,10 @@ This is a map of the work, not a timetable.
   about 8 minutes, hang a minute later); it is still being watched.
 - Some **DSP and demo differences** remain in Sonolumineszenz (see
   the top of this page).
-- The **FPU** is not proven bit-for-bit identical to a real 68882, and its hand-over to the
-  processor is not yet as fast as it could be (see [What works now](#what-works-now)).
+- The **FPU** is not proven bit-for-bit identical to a real 68882 (see [What works now](#what-works-now)).
+- **VDI Graphics** scores 92% in GEMBENCH; it is next to be looked at (see above).
+- A few rare **divide** cases (divide by zero, and some signed-divide edge cases) do not behave exactly
+  like a real 68030's. They were found while checking divide speed, and are on the list to fix.
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
 - The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on
   the board.
@@ -442,11 +471,10 @@ Where a board test is mentioned, it has been a short run only.
 - **Timing margin and cleanup.** The core was running with very little spare timing, so a small
   change could make a build miss its timing or fail to route. Some of the slowest paths have been
   reworked, **laoo**'s pull request #29 (merged 11 December 2026) gave the processor clock
-  much more spare timing, and the FPU1 clean-up freed about 6,000 pieces of logic (see
+  much more spare timing, the FPU1 clean-up freed about 6,000 pieces of logic, and FPU2 ended with about 0.4 ns to spare on the tightest clock (see
   [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)). More
   work is under way so that small changes stop breaking builds.
-- **FPU follow-ups.** A faster tangent function, and trimming the fixed hand-over time for each FPU
-  instruction. Neither changes the answers.
+- **FPU follow-ups.** A faster tangent function (the hand-over to the FPU already got faster in FPU2).
 - **DSP bug-hunting.** Open items include a DSP tone that kept playing after our test program had
   ended (we do not yet know whether the test or the core is at fault). See the
   [DSP page](Falcon030_rtl/docs/DSP.md).

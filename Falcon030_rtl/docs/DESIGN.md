@@ -2,7 +2,7 @@
 
 Copyright (C) 2026 FalconFPGA project (dave-1024). SPDX-License-Identifier: GPL-3.0-or-later.
 
-**Status note (updated 12 Dec 2026):** the current main build is **FPU1** (P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and routing fixes); the build before it was **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up); before that came **PR29** (11 Dec 2026), was VBLFIX plus laoo's timing fix, pull request #29; VBLFIX was the SONO build plus the video-interrupt latch and a few memory-speed gains; SONO was FDSND with the Sonolumineszenz and hard-disk fixes): DSP46 (the DSP56001, real since 7 Dec 2026, see
+**Status note (updated 15 Dec 2026):** the current main build is **FPU2** (FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides); the build before it was **FPU1** (P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and routing fixes); before that came **P162** (PR29 plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up); before that came **PR29** (11 Dec 2026), was VBLFIX plus laoo's timing fix, pull request #29; VBLFIX was the SONO build plus the video-interrupt latch and a few memory-speed gains; SONO was FDSND with the Sonolumineszenz and hard-disk fixes): DSP46 (the DSP56001, real since 7 Dec 2026, see
 [DSP.md](DSP.md)) plus an optional floppy drive sound (`hdl/misc/floppy_click.v`, F12 > Settings > Floppy sound, off at power-on). IDE and SCSI-2 are real.
 
 **Earlier status note (2 Dec 2026):** this is the original v1 note; several blocks have moved on. The blitter
