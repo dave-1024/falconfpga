@@ -176,7 +176,7 @@ defparam PLL_inst.DYN_DT0_SEL = "FALSE";
 defparam PLL_inst.DYN_DT1_SEL = "FALSE";
 defparam PLL_inst.DYN_DT2_SEL = "FALSE";
 defparam PLL_inst.DYN_DT3_SEL = "FALSE";
-defparam PLL_inst.DYN_ICP_SEL = "FALSE";
-defparam PLL_inst.DYN_LPF_SEL = "FALSE";
+defparam PLL_inst.DYN_ICP_SEL = "TRUE";
+defparam PLL_inst.DYN_LPF_SEL = "TRUE";
 
 endmodule //pll_160m_MOD

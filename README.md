@@ -12,7 +12,7 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (15 Dec 2026).** The current build on main is **FPU2**, and it is the
+**Where it stands (16 Dec 2026).** The current build on main is **FPU2**, and it is the
 ready-to-flash download in [`falcon_built/`](falcon_built/). The big new thing is a working **MC68882 maths
 co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
 an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
@@ -32,6 +32,8 @@ faster and **Float Math went from 96% to 103%**, now a touch faster than a real 
 Word-sized divides (`DIVU.W` and `DIVS.W`) are **2 clocks faster**, which matches the 68030 manual, and
 **Integer Division went from 95% to 99%**. The average went from **104% to 106%**. The build also has
 more timing margin than before (about 0.4 ns on the tightest clock, against 0.03 ns for FPU1).
+**Update (16 Dec 2026):** the main clock now uses its calibrated settings, for extra stability. Nothing else changed.
+
 **VDI Graphics (92%) is the next score we will look at.** FrontBench reached **2165 lastcount** on
 FPU1 (the previous build's 2166 is the screenshot on this page; the two are within a frame of each
 other); we have not re-run it on FPU2.
@@ -113,8 +115,8 @@ Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB hos
 sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
 file, and a README with flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md),
 an [IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
-credits. The zip is `falconfpga_tang138k_FPU2_2026-12-15.zip` (its bitstream, `falcon_FPU2.fs`, has md5
-`49942b8bd006ff69dc6c7a1c33c44f96`). You still need to supply your own TOS 4.04 image. This zip is the 15 December 2026 board
+credits. The zip is `falconfpga_tang138k_FPU2_2026-12-16.zip` (its bitstream, `falcon_FPU2.fs`, has md5
+`453b5ccc022a81f20935058b1550801b`). You still need to supply your own TOS 4.04 image. This zip is the 16 December 2026 board
 build of main. The core and the helper in it go together: flash both. The core must stay below
 the helper firmware at `0x600000`; this build ends a little over 1 MB below it (at about
 `0x4F0100`), so follow the flashing steps exactly. To build it yourself, build from **main** (see

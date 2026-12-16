@@ -13,7 +13,7 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (15 Dec 2026): FPU2 on main
+## Current status (16 Dec 2026): FPU2 on main, with the main clock using its calibrated settings
 
 Main builds **FPU2**. It is the FPU1 build (below) plus two small timing fixes, both general corrections:
 
@@ -56,9 +56,9 @@ FPU1 was the previous P162 build plus:
   co-processor sequencer's placement region was widened (`grp_cpseq`, columns 40 to 99; FPU2 uses 36 to 99).
 
 Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
-pair, clk_cpu030 **16.57 MHz**, clk32_core **32.42 MHz**, clk_sd80 **91.21 MHz**. The tightest clock has about
-0.40 ns to spare (FPU1 had 0.03 ns). The bitstream is `falcon_FPU2.fs` (41,456,468 bytes), md5
-`49942b8bd006ff69dc6c7a1c33c44f96`; the `.bin` ends at `0x4F00CA` and the programmer reports the end at
+pair, clk_cpu030 **16.50 MHz**, clk32_core **32.06 MHz**, clk_sd80 **91.21 MHz**. The tightest clock has about
+0.06 ns to spare. The bitstream is `falcon_FPU2.fs` (41,491,967 bytes), md5
+`453b5ccc022a81f20935058b1550801b`; the `.bin` ends at `0x4F00CA` and the programmer reports the end at
 about `0x4F0100`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
 ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU1 zip.
 
