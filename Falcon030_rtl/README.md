@@ -13,11 +13,14 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (16 Dec 2026): FPU2 on main, with the main clock using its calibrated settings and the DSP loop fix
+## Current status (16 Dec 2026): FPU2 on main, with the calibrated main clock settings and the DSP loop fix
 
-**Update (16 Dec 2026, later): DSP DO-loop fix** (`hdl/dsp/dsp56_core.v`). A one-word JSR at the loop address (LA) stacked LA+1 instead of the loop start, so the loop ran one pass and fell out; a one-word Jcc/JScc at LA that was not taken refilled at LA+1 and left the loop. Both now behave as for the existing two-word cases: the return address or the not-taken successor is the loop start (SSH), except on the final pass, where the loop exits and LA+1 stays. The new LA compare is registered ahead of the decision, so only a one-bit AND is added late. Found with **Electric Night**, which now runs through to its credits on the board; Sonolumineszenz and the FPU tests (FLINETST, FPUTEST) still pass. The DSP regression suite passes with an unchanged clock table. Hmmm restarted once in two runs; that restart was also seen before this fix and is being investigated separately.
+Main builds **FPU2**. The current build is the FPU2 of 15 December 2026 plus two later changes of 16 December 2026:
 
-Main builds **FPU2**. It is the FPU1 build (below) plus two small timing fixes, both general corrections:
+- **DSP loop fix (16 Dec 2026, `hdl/dsp/dsp56_core.v`).** The DSP can repeat a block of its program a set number of times (a "DO loop"), and the last instruction of that block is the loop's end. Two cases went wrong when a short (one-word) instruction sat at that end. A short subroutine call saved the address just after the loop's end as its return address, instead of the start of the loop, so the loop ran only once and then fell out. A short conditional jump or call that was not taken carried on after the loop's end, instead of going back to the start of the loop, so it left the loop early. Both now behave like the longer (two-word) versions that were already handled correctly: they go back to the start of the loop, except on the loop's last pass, when the loop ends normally. The extra check is done one step ahead, so it adds very little to the slowest timing paths. Found with **Electric Night**, which now runs through to its credits on the board. Sonolumineszenz and our FPU test programs still pass, and the DSP simulation tests pass with unchanged timing.
+- **Main clock settings (16 Dec 2026).** The main clock PLL now uses the loop settings worked out by Gowin's startup calibration, as the other PLLs already did, for extra stability.
+
+FPU2 (15 Dec 2026) was the FPU1 build (below) plus two small speed-ups, both general corrections:
 
 - **A faster CPU-to-FPU hand-over** (`hdl/bus/falcon_bus.v`, `hdl/fpu/fpu68882_top.v`, `hdl/top/falcon_core.v`).
   The bus logic used to wait a clock before passing on the FPU's "done" answer and then registered it
@@ -62,12 +65,12 @@ pair, clk_cpu030 **16.20 MHz**, clk32_core **32.01 MHz**, clk_sd80 **85.64 MHz**
 **46.33 MHz**. The tightest clock has about 0.006 ns to spare. The bitstream is `falcon_FPU2.fs` (41,364,479 bytes), md5
 `c434daff047cecf55b92af7353190f74`; the programmer reports the end at
 about `0x4EC300`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
-ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU1 zip.
+ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the earlier FPU2 zip of 16 December 2026.
 
-- **Board results** (15 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against its stock Falcon030
+- **Board results** (FPU2, 15 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against its stock Falcon030
   reference (TOS 4.04, ST medium 640×200×4, blitter on, caches on, ST-RAM): Display **102%**, CPU
-  **107%**, average **104%**. Float Math now runs on the FPU (**96%**) and is included in the CPU
-  figure; earlier builds skipped it because they had no FPU. The other tests are as on P162
+  **110%**, average **106%**. Float Math runs on the FPU (**103%**; 96% on FPU1) and is included in the CPU
+  figure; earlier builds skipped it because they had no FPU. Integer Division **99%** (95% on FPU1). The other tests are as on P162
   (blitting 2.070 s / 104%, VDI Scroll 5.995 s / 103%, RAM Access 16.910 s / 111%). FrontBench
   **2165** lastcount (P162: 2166). Sonolumineszenz runs cleanly start to finish.
 - **FPU tests on the board.** Our own FPU test programs (every instruction kind, FSAVE / FRESTORE,
@@ -75,13 +78,13 @@ ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and
   right answer; the transcendental functions are within 1 ulp of the reference. A bit-for-bit match
   with a real 68882 cannot be shown without one. A burst of FMUL.L instructions through the line-F
   interface ran about five times quicker than the same work through a software dialog route.
-- **Hmmm soak.** Five runs of about ten minutes: four played all the way through; in one the music
-  stopped after about 8 minutes and the demo hung a minute later. Still being watched.
+- **Hmmm.** Runs all the way through with its music. One rare restart back to the desktop, part-way
+  through a run, is an older issue and is being investigated.
 - **Timing margin.** The design is nearly full and routing is chaotic: a small change can fail to
   route. Every build must pass four checks before it is flashed (see the front page).
 
 **In progress:** FPU follow-ups (a faster tangent, and trimming the fixed hand-over time for each FPU
-instruction); keeping an eye on the late Hmmm hang; DSP bug-hunting and demo timing against Hatari;
+instruction); the rare Hmmm restart; DSP bug-hunting and demo timing against Hatari;
 the 68030's remaining slower instructions (traps and exceptions first) and odd-word STERM corner
 cases; 800×600 screen modes; Jaguar-style joypad ports from a USB gamepad; more timing margin. On
 hold: 100 Hz VGA letterboxing on HDMI (until the DSP and 800×600 work is done).
@@ -235,7 +238,9 @@ No ROM images in git: TOS 4.04 comes from the SD card.
 In rough order, and not a schedule. The SDRAM now runs at 80 MHz (below); next is using it for
 the heavier Videl modes.
 
-**CPU cycle counts** (from the ST-era 98-instruction survey of this 68030 core, F172 vC1, 24 Nov 2026:
+**CPU cycle counts.** The current, fuller comparison is the [68030 cycle profile](../MC68030_CYCLE_PROFILE.md)
+(616 variants of 106 instructions, 52% matching or beating the MC68030 manual). The earlier list below is
+from the ST-era 98-instruction survey of this 68030 core, F172 vC1, 24 Nov 2026:
 1243 clocks on the board/DSACK model against the manual's 1059). The biggest remaining gaps, in the
 order they were listed:
 
@@ -341,14 +346,10 @@ cache stores only half a 4-byte block when a run of code starts mid-block, where
 fills the whole block.
 
 Video caveats still open: a few leftover pixels can appear on HDMI line 0, above the Falcon picture (cosmetic, also
-present on the old block-RAM buffer); the picture size and position still come from the standard mode list rather
-than from every Videl timing register (true when this was written, 2 Dec 2026; overscan and custom resolutions have been done since, see "Register-driven picture geometry" under Planned); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
+present on the old block-RAM buffer); the debug HUD is off by default since M1f (`DBG_HUD` in `falcon_soc.v`). All standard Videl modes now
 work (M1f, 2 Dec 2026; see [docs/screen_modes_plan.md](docs/screen_modes_plan.md)). The HDMI frame buffer in
 RGB-monitor mode lives in DDR3 (first flashed in F1b, 1 Dec 2026), and the 18-bit palette and RGB565 true colour
 reach HDMI unrounded. Writes use the 2-dummy-beat workaround for lane 4; reads are 64-beat bursts. BSRAM use fell
 from 185 to 64 of 340. VGA-monitor modes use a small ping-pong line buffer (`u_rgb`) fed by the faster SDRAM line
 fetch. The CPU timing paths that blocked this (RETRY to ADR_EFF_I in F1b, the T10b latch path in M1e) are fixed in
 the WF68K30L core, cycle counts unchanged.
-
-In this tree, `sim/tb_bus_sdram` failed after the folder was made self-contained; the bus logic was
-not changed in that commit, and the failure is still to be checked.

@@ -115,7 +115,7 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
 
 On Gowin **V1.9.12.03** (the version this project builds with), current **main** uses
 **`place_option 3`**. That met timing when it was merged (6 Dec 2026): `clk_cpu030` **16.65 MHz**, no negative slack on
-any clock, and was board-booted. (The current FPU2 build, with the DSP and the FPU, measures 16.57 MHz.) `build_falcon.tcl` has this setting. After a change of the
+any clock, and was board-booted. (The current FPU2 build, with the DSP and the FPU, measures 16.20 MHz.) `build_falcon.tcl` has this setting. After a change of the
 RTL, check the timing report; if `clk_cpu030` is short of 16 MHz, try another
 `place_option` (0, 1, 2 or 3) and build again.
 
@@ -158,7 +158,7 @@ What the V1.9.11.03 search showed (source `de895dd`, and the same with the recei
 
 ### On upstream `main` of 6 Dec 2026 (`2abcdb9`)
 
-The branch merges into that `main` without conflicts and the merge builds, but with the same
+That change merges into that `main` without conflicts and the merge builds, but with the same
 tool no placement setting alone meets the floor. One combination of two constraints does.
 
 | Source | place_option | clk_cpu030 | Negative setup slack |

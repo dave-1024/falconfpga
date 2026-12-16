@@ -22,9 +22,9 @@ one of those paths without a link, it means the same path inside that zip.
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (15 Dec 2026): Falcon build **FPU2**, with a built-in **MC68882 FPU** (TOS finds it
+- Current on main (16 Dec 2026): Falcon build **FPU2**, with a built-in **MC68882 FPU** (TOS finds it
   by itself at boot, so software that checks for an FPU finds it), the fixes that let the Hmmm demo
-  run through, a DSP loop fix that lets the Electric Night demo run through to its credits (16 Dec 2026), and the routing and timing fixes that made it fit (clk_cpu030 16.57 MHz), plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides (GEMBENCH Float Math 96% to 103%, Integer Division 95% to 99%). It builds on
+  run through, a DSP loop fix that lets the Electric Night demo run through to its credits (16 Dec 2026), and the routing and timing fixes that made it fit (clk_cpu030 16.20 MHz), plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides (GEMBENCH Float Math 96% to 103%, Integer Division 95% to 99%). It builds on
   P162 (12 Dec 2026: the 68030 and blitter speed-ups and the 68030 `(An)+` fix found with the Hmmm
   demo) and on the 11 December build, which added laoo's timing fix (pull request #29)
   and the fix that keeps the video interrupt raised until the processor answers it (this removed
@@ -39,7 +39,7 @@ one of those paths without a link, it means the same path inside that zip.
     DDR3, all standard screen modes and the SD write fix.
   - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the FPU2 pair, and
     the only prebuilt download kept (it replaced the FPU1 zip on 15 Dec 2026, and the
-    helper is unchanged).
+    helper is unchanged); the 16 December 2026 zips kept the same name, with updated contents.
   - See the top [README](../README.md), the [USB](../Falcon030_rtl/docs/USB.md),
     [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.
 - [BUGS.md](BUGS.md): fixed and open bugs on the ST-era 68030 core, in plain English. Open
@@ -54,9 +54,9 @@ one of those paths without a link, it means the same path inside that zip.
   **Sonolumineszenz** (Avena) now runs cleanly from start to END picture on the board, and a side-by-side
   check against Hatari on 11 December 2026 shows very close music and pictures, with the striped-frame
   freezes fixed (in main and in the ready-to-flash zip). Still being worked on: the 3D intro scenes last about
-  twice as long as in Hatari, because the board draws their frames at about half Hatari's rate (most of that gap is Hatari being faster than a real Falcon; the board looks to be about 10 to 25 percent behind a real Falcon), and the Avena logo shows only its fade-out (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
+  twice as long as in Hatari, because the board draws their frames at about half Hatari's rate (most of that gap is Hatari being faster than a real Falcon; the board looks to be about 10 to 25 percent behind a real Falcon), and the Avena logo fades in and out (see [the DSP page](../Falcon030_rtl/docs/DSP.md));
   also done: the 68030 was profiled against Motorola's manual ([MC68030_CYCLE_PROFILE.md](../MC68030_CYCLE_PROFILE.md), [mc68030_profile.csv](../mc68030_profile.csv): 616 variants, 52% match or beat it), and the ST-RAM and TT-RAM bus cycles were sped up (see the top [README](../README.md#speed-work-done-on-the-processor-and-the-memory-bus));
-  **hmmm** now works: a 68030 bug that crashed it while unpacking and a hand-over problem between the processor and the DSP are both fixed, and it runs through with its music (one late hang was seen in five test runs and is still being watched). The 68030 and blitter speed-up scores FrontBench 2166 lastcount (2165 with the FPU) and GEMBENCH 6.31 blitting 104% against a stock Falcon030 (see the top README).
+  **hmmm** now works: a 68030 bug that crashed it while unpacking and a hand-over problem between the processor and the DSP are both fixed, and it runs through with its music (one rare restart back to the desktop is an older issue and is being investigated); **Electric Night** (Dune) now runs through to its credits. The 68030 and blitter speed-up scores FrontBench 2166 lastcount (2165 with the FPU) and GEMBENCH 6.31 blitting 104% against a stock Falcon030 (see the top README).
 - `Atarist_030_wip/docs/TODO.md` (in the archive): ST-era open work, in order
   (historical; the ST core is retired for now).
 - Engineering notes for this bench live in [`../CONTEXT.md`](../CONTEXT.md) and

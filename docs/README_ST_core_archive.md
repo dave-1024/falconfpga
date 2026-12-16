@@ -1,4 +1,4 @@
-> **Archive.** The folders this page names (`Atarist_030_wip/`, `reference/`, `docs/history/`) were moved on 8 Dec 2026 into one zip, see [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); the paths mean the same path inside the zip. This is a copy of the repository front page as it stood on 25 Nov 2026, when the live work moved to the Falcon core. The body is unchanged except that relative links have been adjusted for this folder. Do not follow the branch or build instructions in the text below (they still mention branch `falcon`); to build and flash, clone **main** and use the current front page ([`README.md`](../README.md)) and [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md).
+> **Archive: historical record only.** The folders this page names (`Atarist_030_wip/`, `reference/`, `docs/history/`) were moved on 8 Dec 2026 into one zip, see [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); the paths mean the same path inside the zip. This is a copy of the repository front page as it stood on 25 Nov 2026, when the live work moved to the Falcon core. The body is unchanged except that relative links have been adjusted for this folder. Do not follow any build instructions in the text below; to build and flash, clone **main** and use the current front page ([`README.md`](../README.md)) and [`Falcon030_rtl/BUILD.md`](../Falcon030_rtl/BUILD.md).
 
 # FalconFPGA
 
@@ -378,7 +378,7 @@ window on the TeraDesk desktop.*
   No ready-made bitstreams are published: this repository is source only.
 
 ## How to try it
-The live core is the Falcon (branch `falcon`): from the repo root, `gw_sh Falcon030_rtl/build_falcon.tcl` (Gowin V1.9.12.03 only). TOS 4.04 is loaded from the SD card. The helper firmware source (falcon1, Falcon-only) is `Falcon030_rtl/helper/`.
+The live core is the Falcon (on `main`): from the repo root, `gw_sh Falcon030_rtl/build_falcon.tcl` (Gowin V1.9.12.03 only). TOS 4.04 is loaded from the SD card. The helper firmware source (falcon1, Falcon-only) is `Falcon030_rtl/helper/`.
 
 The ST core in `Atarist_030_wip/` is retired for now. If you still want that build: `cd Atarist_030_wip` then `gw_sh build_st_helper.tcl`; helper: the old ST helper source `Atarist_030_wip/helper_fw/` was removed on 30 Nov 2026 (get it from git history before 99d292b; the current `Falcon030_rtl/helper/` is Falcon-only). Flash with Gowin's `programmer_cli` from a fresh power-cycle: TOS at 0x500000, helper (`helper_companion.bin`, the AE350 firmware, not BL616) at 0x600000, then the core (op 53); power-cycle after. Put floppy images on the SD card.
 
@@ -436,7 +436,7 @@ the header in each file wins.
 ## Repository layout
 | Path | What it is |
 |---|---|
-| [`Falcon030_rtl/`](../Falcon030_rtl/) | **The live Falcon core** (branch `falcon`). Self-contained: CPU, reused peripherals, board support and a copy of the helper firmware source all live in this folder. Build: `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. See its [README](../Falcon030_rtl/README.md). |
+| [`Falcon030_rtl/`](../Falcon030_rtl/) | **The live Falcon core** (on `main`). Self-contained: CPU, reused peripherals, board support and a copy of the helper firmware source all live in this folder. Build: `gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only. See its [README](../Falcon030_rtl/README.md). |
 | `Atarist_030_wip/` | ST(E) core with the 68030 via a TF534-style bridge. **Retired for now** (left untouched). If the Falcon needs another module from it, that module is copied into `Falcon030_rtl/`. Status in its README (in the archive). |
 | [`docs/`](.) | Project-wide docs ([index](README.md)), images, and the archived `docs/history/` (handovers, patches, investigations). |
 | `reference/` | Older trees kept for comparison: `rigsdram/`, `misterynano_tc138k/`, `Hybrid030/` (what each is for; in the archive). |

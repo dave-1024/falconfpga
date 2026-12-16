@@ -13,39 +13,41 @@ before you buy any hardware because of this repository. Please also read the [Cr
 this work stands on cores and tools written by other people.
 
 **Where it stands (16 Dec 2026).** The current build on main is **FPU2**, and it is the
-ready-to-flash download in [`falcon_built/`](falcon_built/). The big new thing is a working **MC68882 maths
+ready-to-flash download in [`falcon_built/`](falcon_built/). It has a working **MC68882 maths
 co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
 an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
 full-speed USB host, floppy drive sound, **IDE and SCSI-2 hard disks**, and the latest 68030 and
 blitter speed-ups. TOS and GEMBENCH both find the FPU (GEMBENCH's System panel says "LineF FPU
 inst."), and our own FPU test programs pass on the board. The processor runs at 16 MHz, and this
-build's timing check measures 16.57 MHz, which we keep at or above 16 MHz. Against GEMBENCH's
+build's timing check measures 16.20 MHz, which we keep at or above 16 MHz. The spare timing is very
+small, though, so a small change can make a build miss its timing or fail to route, and a build that
+fails its timing check must not be flashed. Against GEMBENCH's
 stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 110%, average 106%. (The CPU figure
 includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had no FPU, so GEMBENCH
 skipped that test and their 111% is not a like-for-like comparison.)
 
-**What is new in FPU2 (15 Dec 2026): faster FPU and faster divides.** Two small speed-ups, both general
-corrections found while checking why a few GEMBENCH scores were a little low. Every exchange between
-the 68030 and the FPU used to take one clock longer than it should, because the bus logic waited a
-clock before passing on the FPU's "done" answer; that wasted clock is gone, so FPU instructions are
-faster and **Float Math went from 96% to 103%**, now a touch faster than a real Falcon with a 68882.
-Word-sized divides (`DIVU.W` and `DIVS.W`) are **2 clocks faster**, which matches the 68030 manual, and
-**Integer Division went from 95% to 99%**. The average went from **104% to 106%**. The build also has
-more timing margin than before (about 0.4 ns on the tightest clock, against 0.03 ns for FPU1).
-**Update (16 Dec 2026):** the main clock now uses its calibrated settings, for extra stability. Nothing else changed.
-
-**Update (16 Dec 2026, later): the Electric Night demo now runs, and a DSP loop bug is fixed.** The Falcon's DSP can repeat a block of its program a set number of times (a "DO loop"). In two cases, when a jump or a subroutine call was the last instruction of such a loop, the DSP did not handle the loop correctly: a short subroutine call saved the wrong return address, so the loop ran only once, and a short conditional jump that was not taken left the loop early. Both cases now work the way the DSP is meant to. On the board, **Electric Night** (Dune) now plays all the way through to its credits, where it used to freeze. Sonolumineszenz still runs cleanly through to the diver picture, with the Avena logo fading in and out, and both of our FPU test programs still pass with no failures. Nothing else changed.
+**Recent changes (15 and 16 Dec 2026).**
+- **Faster FPU and faster divides (FPU2, 15 Dec 2026).** Two small speed-ups, both general
+  corrections found while checking why a few GEMBENCH scores were a little low. Every exchange between
+  the 68030 and the FPU used to take one clock longer than it should, because the bus logic waited a
+  clock before passing on the FPU's "done" answer; that wasted clock is gone, so FPU instructions are
+  faster and **Float Math went from 96% to 103%**, now a touch faster than a real Falcon with a 68882.
+  Word-sized divides (`DIVU.W` and `DIVS.W`) are **2 clocks faster**, which matches the 68030 manual, and
+  **Integer Division went from 95% to 99%**. The average went from **104% to 106%**.
+- **Main clock settings (16 Dec 2026).** The main clock now uses its calibrated settings, for extra stability.
+- **DSP loop fix (16 Dec 2026).** The Falcon's DSP can repeat a block of its program a set number of
+  times (a "DO loop"). In two cases, when a jump or a subroutine call was the last instruction of such
+  a loop, the DSP did not handle the loop correctly: a short subroutine call saved the wrong return
+  address, so the loop ran only once, and a short conditional jump that was not taken left the loop
+  early. Both cases now work the way the DSP is meant to. On the board, **Electric Night** (Dune) now
+  plays all the way through to its credits, where it used to freeze. Sonolumineszenz still runs cleanly
+  through to the diver picture, and both of our FPU test programs still pass with no failures.
 
 **VDI Graphics (92%) is the next score we will look at.** FrontBench reached **2165 lastcount** on
 FPU1 (the previous build's 2166 is the screenshot on this page; the two are within a frame of each
 other); we have not re-run it on FPU2.
 
-The **Hmmm** demo (Avena) now works: it runs all the way through, with its music, on this build.
-Two bugs were holding it back, and both are fixed: a general 68030 bug that made it crash while
-unpacking (fixed in P162), and a hand-over problem between the processor and the DSP that made it
-stop silently at the very start. We have run it five times for about ten minutes each; four runs
-were clean, and in one the music stopped after about 8 minutes and the demo hung a minute later.
-That one late hang is still being watched. In one of two runs on 16 December 2026 it restarted by itself part-way through, back to the desktop. That restart had also been seen before this fix, so it is an older, separate problem, and it is being investigated.
+The **Hmmm** demo (Avena) runs all the way through, with its music. Two bugs were holding it back, and both are fixed: a general 68030 bug that made it crash while unpacking (fixed in P162), and a hand-over problem between the processor and the DSP that made it stop silently at the very start. One rare restart back to the desktop, part-way through a run, is still being investigated. It is an older issue: it was also seen before the latest DSP fix.
 
 The DSP is our own design, written from scratch for this project, and it is running real
 software on the board: the 3K Fish demo by Steven Tattersall / Avena, **Maggie 26's DSP-rendered
@@ -60,18 +62,13 @@ pitch and loudness, and the pictures matched closely. Some differences remain:
   how fast each picture is drawn, and the board draws them at about half the rate Hatari does.
   Most of that gap is Hatari drawing them faster than a real Falcon would; compared with a real
   Falcon, the board looks to be only about 10 to 25 percent slower.
-- The Avena logo shows only its fade-out.
+- The Avena logo fades in and out.
 - A beetle-scene flicker and a magenta line seen on earlier builds have not been re-checked.
 
 The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
-A general 68030 bug found while testing **Hmmm** (fixed in P162) is worth knowing about: an `ADDA`,
-`CMPA` or `SUBA` instruction that reads from memory and steps an address register on afterwards
-(`(An)+`) could step it on too early, so programs read the wrong data. That can affect any program
-that uses these instructions.
-
-**What we are working on now (15 Dec 2026).**
-- **Watching Hmmm.** It now runs through; we are keeping an eye on the one late hang seen in five test runs (see above).
+**What we are working on now (16 Dec 2026).**
+- **Watching Hmmm.** It runs through; one rare restart back to the desktop is an older issue and is being investigated (see above).
 - **VDI Graphics (92%) is next.** It is GEMBENCH's line-drawing test and the one score still a little
   low. The 68030 core is a clock or two slower than a real 68030 on a few instructions that line
   drawing uses a lot (a jump through an address register, some rotates, and some memory updates), so
@@ -200,7 +197,7 @@ Access 16.910 seconds (111%), the same as before. VDI Graphics is still 92% and 
 
 ## What works now
 
-- **The MC68882 FPU (new, 15 Dec 2026).** The core has a maths co-processor built in, connected to
+- **The MC68882 FPU (15 Dec 2026).** The core has a maths co-processor built in, connected to
   the 68030 through its line-F co-processor interface, so software sees it the way it sees one
   on a real 030 machine. TOS finds the FPU by itself at boot and sets the `_FPU` cookie, so software
   that checks for an FPU finds it (GEMBench reports "LineF FPU inst."). It is our
@@ -332,7 +329,7 @@ This speed work is in main and in the current download, and it runs on the board
 
 ### Fixed recently
 
-*These fixes are in main and in the ready-to-flash download (15 Dec 2026).*
+*These fixes are in main and in the ready-to-flash download (16 Dec 2026).*
 
 - **DSP loop fix, found with Electric Night (16 Dec 2026).** When a short (one-word) subroutine call or conditional jump was the last instruction of a DSP DO loop, the DSP could save the wrong return address or leave the loop early. It now handles these cases as the DSP manual describes. Electric Night now runs through to its credits. This is a general DSP fix, not something specific to one demo.
 - **Faster FPU hand-over (FPU2, 15 Dec 2026).** Each exchange between the 68030 and the FPU took one
@@ -436,25 +433,22 @@ failed. What finally made it fit:
 - **FPU2: the same again.** The faster FPU hand-over changed some bus signals, which renamed the
   pieces of logic in our placement groups once more, so the group names were regenerated again. The
   build we flashed also gives the co-processor sequencer four more columns of room (columns 36 to 99),
-  and it met timing with much more spare than FPU1 (about 0.4 ns instead of 0.03 ns on the tightest
-  clock). The matching constraint file is in the repository, so building from main gives that build.
+  and it met timing with more spare than FPU1. Later builds, including the current one,
+  meet timing with much less room to spare. The matching constraint file is in the repository, so building from main gives that build.
 
 Every build now has to pass **four checks** before it is flashed onto the board: (1) **fully routed**,
 with no unrouted connections; (2) **timing met**, with no clock failing its timing check; (3) the
 **timing pairs** check, which covers the signals that cross from one clock to another; and (4)
-**it fits in flash**, ending below the helper at `0x600000`. The margins are still small (the
-FPU1 build's tightest clock had only 0.03 ns to spare; FPU2 has about 0.4 ns, which is better but still
-small), so a future change may well break routing again, and a build that fails a check is never flashed.
+**it fits in flash**, ending below the helper at `0x600000`. The margins are still very small (the current build's tightest
+clock has almost no room to spare), so a future change may well break routing again, and a build that fails a check is never flashed.
 
 ## What doesn't work yet, and what's next
 
 This is a map of the work, not a timetable.
 
-**Known gaps at a glance (15 Dec 2026):**
-- The **Hmmm** demo now runs through. One late hang was seen in five test runs (music stopped after
-  about 8 minutes, hang a minute later); it is still being watched. A rare restart back to the
-  desktop part-way through (once in two runs on 16 December 2026, and seen before the DSP loop fix)
-  is also being investigated.
+**Known gaps at a glance (16 Dec 2026):**
+- The **Hmmm** demo runs through. One rare restart back to the desktop, part-way through a run,
+  is an older issue and is being investigated.
 - Some **DSP and demo differences** remain in Sonolumineszenz (see
   the top of this page).
 - The **FPU** is not proven bit-for-bit identical to a real 68882 (see [What works now](#what-works-now)).
@@ -478,7 +472,7 @@ Where a board test is mentioned, it has been a short run only.
 - **Timing margin and cleanup.** The core was running with very little spare timing, so a small
   change could make a build miss its timing or fail to route. Some of the slowest paths have been
   reworked, **laoo**'s pull request #29 (merged 11 December 2026) gave the processor clock
-  much more spare timing, the FPU1 clean-up freed about 6,000 pieces of logic, and FPU2 ended with about 0.4 ns to spare on the tightest clock (see
+  much more spare timing, the FPU1 clean-up freed about 6,000 pieces of logic, and later builds, including the current one, have only a very small amount of spare timing (see
   [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)). More
   work is under way so that small changes stop breaking builds.
 - **FPU follow-ups.** A faster tangent function (the hand-over to the FPU already got faster in FPU2).

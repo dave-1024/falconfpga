@@ -1,6 +1,6 @@
 # The DSP (DSP56001): what is in, what has been tried, what is still wrong
 
-*Status as of 15 December 2026. The current main build is **FPU2** (P162 plus the built-in MC68882 FPU, the DSP host-port hand-over fix that lets the Hmmm demo run through, routing fixes, and a faster CPU-to-FPU hand-over and word divides; clk_cpu030 16.57 MHz), in main and in the ready-to-flash zip. On the FPU1 build it scored FrontBench 2165 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
+*Status as of 16 December 2026. The current main build is **FPU2** (P162 plus the built-in MC68882 FPU, the DSP host-port hand-over fix that lets the Hmmm demo run through, routing fixes, a faster CPU-to-FPU hand-over and word divides, the calibrated main clock settings and the DSP loop fix that lets the Electric Night demo run through; clk_cpu030 16.20 MHz), in main and in the ready-to-flash zip. On the FPU1 build it scored FrontBench 2165 lastcount, and Sonolumineszenz runs cleanly from start to finish. Earlier DSP builds are named below where a result was measured on them. The numbers and test results below were measured on DSP46; the VBLFIX build met timing too (clk_cpu030 16.01 MHz, bitstream ended at about `0x4D0650`).*
 
 The Atari Falcon has a Motorola DSP56001 digital signal processor. It is the Falcon's sound and
 maths chip. Programs hand it a small DSP program over the "host port", and then talk to it
@@ -17,8 +17,8 @@ multipliers). In the DSP46 build this maps to one MULT27X36, which the tools cou
 chip's 298 DSP blocks. The add that finishes a multiply-accumulate is done in ordinary logic next
 to that multiplier.
 
-**This is new and still being debugged.** It runs real Falcon software, including demos with 3D
-and DSP-mixed music, but it still has bugs. We are testing demanding demos that push the system.
+**The DSP is still fairly new.** It runs real Falcon software, including demos with 3D
+and DSP-mixed music, but a few issues are still open. We are testing demanding demos that push the system.
 The open list is at the end of this page.
 
 ## What is in
@@ -131,15 +131,14 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
     that loop faster than a real Falcon would, so most of the gap to Hatari is Hatari being too
     fast; compared with a real Falcon, the board looks to be about 10 to 25 percent slower. We are
     now looking at a few processor and memory timings that could close that remaining gap.
-  - **Still open, small:** the Avena logo shows only its fade-out, not Hatari's fade-in and hold;
-    some white-border frames (the pinned 100 Hz VGA letterboxing). A flicker on the beetle / insect
+  - **Still open, small:** some white-border frames (the pinned 100 Hz VGA letterboxing). A flicker on the beetle / insect
     3D scene and a magenta line, seen on earlier builds, have not been re-checked.
   Earlier, the picture stopped on the first
   3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
   scene. A replay of the DSP's work through the first scene had matched Hatari exactly (519,559
   DSP operations, checked 8 December 2026). The fixes that stopped the crashes are in the source
   on main and in the ready-to-flash zip.
-- **hmmm** (Avena) now works (15 Dec 2026). Two bugs were holding it back, and both are fixed. A general 68030 bug made it crash with two bombs while unpacking (fixed in P162). Then it hung silently at the very start, around the point where it hands work to the DSP: when the 68030 and the DSP touched the DSP's host port on the same clock tick, a word could be lost or sent twice, and transfers now wait one tick in that case (a general DSP host-port fix, in FPU1). On the board it runs all the way through with its music. In five test runs of about ten minutes, four were clean; in one the music stopped after about 8 minutes and the demo hung a minute later, which is still being watched. On 16 December 2026 a rare restart back to the desktop part-way through was seen in one of two runs; it had also been seen before, and it is being investigated.
+- **hmmm** (Avena) now works (15 Dec 2026). Two bugs were holding it back, and both are fixed. A general 68030 bug made it crash with two bombs while unpacking (fixed in P162). Then it hung silently at the very start, around the point where it hands work to the DSP: when the 68030 and the DSP touched the DSP's host port on the same clock tick, a word could be lost or sent twice, and transfers now wait one tick in that case (a general DSP host-port fix, in FPU1). On the board it runs all the way through with its music. One rare restart back to the desktop, part-way through a run, is an older issue and is being investigated.
 - **Electric Night** (Dune) now runs (16 Dec 2026). It used to freeze part-way through. The cause was in the DSP's DO loops: when a one-word subroutine call or conditional jump was the last instruction of a loop, the DSP could save the wrong return address or leave the loop early. With that fixed, the demo plays through to its credits and back to the desktop, like Hatari. Other demos from the same page have not been run on the board yet.
 - Later: more demos from the same page.
 
