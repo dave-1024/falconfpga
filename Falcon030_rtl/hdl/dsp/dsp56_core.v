@@ -311,6 +311,7 @@ module dsp56_core #(
     reg [5:0] d_rs0, c_rs0;   // pass 35: shared register read port select (late_fix)
     reg        d_bit; reg [1:0] d_bop; reg [4:0] d_bno; reg d_jb;
     reg        jlr_v; reg [15:0] jlr_s;
+    reg        lsn1_r;   // BLI-ELN 2: 1-word Jcc/JScc at LA (registered at icyc_pre)
     reg        lsn_r, c_lsn; reg [15:0] lsn_s, lsn_s1;   // BLI-103: 2-word conditional flow at LA-1, not taken -> loop start   // pass 67: JSR long at LA-1 return select (see jlr block)
     reg        d_twr, c_twr, f_doom;   // pass 54: K_TW opcode is a 2-word refill (isredir2); this Icyc's fetch is flushed later
 
@@ -1200,7 +1201,11 @@ module dsp56_core #(
                        sr[9:8] = (iv_lvl == 2'd3) ? 2'd3 : iv_lvl + 2'd1;
                    end else begin
 `ifndef DSP56_SYN
+`ifndef ELN_NO_JLR1
+                       if (jlr_v !== (sr[15] && (c_len == 2'd2 ? la == c_pc + 16'd1 : la == c_pc)) || (jlr_v && jlr_s !== SSH(sp))) begin
+`else
                        if (jlr_v !== (sr[15] && c_len == 2'd2 && la == c_pc + 16'd1) || (jlr_v && jlr_s !== SSH(sp))) begin
+`endif
                            dbg_ill_t0 = 1'b1; $display("P67 JLR MISMATCH t=%0t", $time); end
 `endif
                        // pass 67: 2-word JSR/JScc/JSCLR/JSSET at LA-1 with its extension word AT LA (Maggie 26 OBJ
@@ -1605,6 +1610,19 @@ module dsp56_core #(
 `ifndef DSP56_SYN
         if ((c_ccv || c_jbv) && (c_lsn !== (c_len == 2'd2 && sr[15] && la == c_pc + 16'd1) || (c_lsn && lsn_s !== SSHC(splt)))) begin
             dbg_ill_t0 = 1'b1; $display("B103 LSN MISMATCH t=%0t", $time); end
+`endif
+`ifndef ELN_NO_LSN1
+        // BLI-ELN 2: a ONE-word conditional flow instruction (Jcc/JScc) AT LA that is not taken. Its LA fetch was the loop
+        // end (LC-1, next fetch = SSH), but a not-taken Jcc/JScc refills at LA+1 and would leave the loop: its sequential
+        // successor is the loop start (SSH), as for the BLI-103 2-word case. On the final pass the loop exited at that fetch
+        // (cy_fexit; LF/LA from the outer level) and LA+1 stays. Timing: the LA compare is registered at the icyc_pre edge
+        // before the take (lsn1_r, from the pass 27 q_pdpc/q_pdlen registers) and SSH is the BLI-103 lsn_s/lsn_s1 register (SSHC(spl) at
+        // the same edge), so only a 1-bit AND reaches c_pcl here. Sim check ELN LSN1 -> ILL.
+        if (c_ccv && c_len == 2'd1 && lsn1_r && !cy_fexit) begin c_lsn = 1'b1; c_pcl = lsn_s; c_pcl_p1 = lsn_s1; end
+`ifndef DSP56_SYN
+        if (c_ccv && c_len == 2'd1 && !cy_fexit && ^{sr[15], la, c_pc} !== 1'bx && ((lsn1_r === 1'b1) !== (sr[15] && la == c_pc) || (lsn1_r === 1'b1 && lsn_s !== SSHC(splt)))) begin
+            dbg_ill_t0 = 1'b1; $display("ELN LSN1 MISMATCH c_pc %h la %h sr15 %b r %b ssh %h lsn_s %h", c_pc, la, sr[15], lsn1_r, SSHC(splt), lsn_s); end
+`endif
 `endif
         if (c_ccv || c_jbv) begin c_tgt = c_cond ? c_jt : c_pcl; c_tgt_p1 = c_cond ? c_jt_p1 : c_pcl_p1; c_tsel = c_cond ? 2'd1 : 2'd2;
             c_tgtT = c_jt; c_tgtN = c_pcl; c_tp1T = c_jt_p1; c_tp1N = c_pcl_p1; c_tselT = 2'd1; c_tselN = 2'd2; end
@@ -2097,7 +2115,18 @@ module dsp56_core #(
     // bit test -> c_cond chain leaves the T0 cone. Sim check P36 JBR MISMATCH -> ILL.
     // pass 67 (timing): JSR-long-at-LA-1 return select, registered at icyc_pre of the JSR's executing Icyc (sr, la,
     // c_pc, c_len and the stack only change on T0 edges). Sim check P67 JLR MISMATCH -> ILL.
+`ifndef ELN_NO_JLR1
+    // BLI-ELN (Electric Night): a 1-word JSR/JScc AT LA (DO X:$10,p:$BC with JSR p:$EE at LA; DO A,p:$C4 with JSR p:$C6).
+    // The LA fetch was the loop end (LC-1, PC := SSH), so the stacked return address is the loop start, as in the pass 67
+    // 2-word case; on the final pass the loop exited at that fetch (LF/LA from the outer level) and LA+1 stays. Before,
+    // the JSR stacked LA+1: the loop ran one pass and fell out with LF set and its DO entries left on the stack.
+    always @(posedge clk) if (icyc_pre) begin jlr_v <= sr[15] && (c_len == 2'd2 ? la == c_pc + 16'd1 : la == c_pc); jlr_s <= SSHC(spl); end
+`else
     always @(posedge clk) if (icyc_pre) begin jlr_v <= sr[15] && c_len == 2'd2 && la == c_pc + 16'd1; jlr_s <= SSHC(spl); end
+`endif
+`ifndef ELN_NO_LSN1
+    always @(posedge clk) if (icyc_pre) lsn1_r <= sr[15] && !q_pdext && q_pdlen == 2'd1 && la == q_pdpc;   // BLI-ELN 2 (pass 27 operand of the next take)
+`endif
     always @(posedge clk) if (icyc_pre) begin lsn_r <= sr[15] && c_len == 2'd2 && la == c_pc + 16'd1; lsn_s <= SSHC(spl); lsn_s1 <= SSHC(spl) + 16'd1; end   // BLI-103
     reg jbr_n, jbr_d, jbr_x, jbr_tw; reg [15:0] dor_n, dor_d, dor_x; reg dor_en, dor_ed, dor_ex;
     always @(posedge clk) if (icyc_pre) begin : jbpre

@@ -13,7 +13,9 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (16 Dec 2026): FPU2 on main, with the main clock using its calibrated settings
+## Current status (16 Dec 2026): FPU2 on main, with the main clock using its calibrated settings and the DSP loop fix
+
+**Update (16 Dec 2026, later): DSP DO-loop fix** (`hdl/dsp/dsp56_core.v`). A one-word JSR at the loop address (LA) stacked LA+1 instead of the loop start, so the loop ran one pass and fell out; a one-word Jcc/JScc at LA that was not taken refilled at LA+1 and left the loop. Both now behave as for the existing two-word cases: the return address or the not-taken successor is the loop start (SSH), except on the final pass, where the loop exits and LA+1 stays. The new LA compare is registered ahead of the decision, so only a one-bit AND is added late. Found with **Electric Night**, which now runs through to its credits on the board; Sonolumineszenz and the FPU tests (FLINETST, FPUTEST) still pass. The DSP regression suite passes with an unchanged clock table. Hmmm restarted once in two runs; that restart was also seen before this fix and is being investigated separately.
 
 Main builds **FPU2**. It is the FPU1 build (below) plus two small timing fixes, both general corrections:
 
@@ -56,10 +58,10 @@ FPU1 was the previous P162 build plus:
   co-processor sequencer's placement region was widened (`grp_cpseq`, columns 40 to 99; FPU2 uses 36 to 99).
 
 Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
-pair, clk_cpu030 **16.50 MHz**, clk32_core **32.06 MHz**, clk_sd80 **91.21 MHz**. The tightest clock has about
-0.06 ns to spare. The bitstream is `falcon_FPU2.fs` (41,491,967 bytes), md5
-`453b5ccc022a81f20935058b1550801b`; the `.bin` ends at `0x4F00CA` and the programmer reports the end at
-about `0x4F0100`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
+pair, clk_cpu030 **16.20 MHz**, clk32_core **32.01 MHz**, clk_sd80 **85.64 MHz**, HDMI pixel clock
+**46.33 MHz**. The tightest clock has about 0.006 ns to spare. The bitstream is `falcon_FPU2.fs` (41,364,479 bytes), md5
+`c434daff047cecf55b92af7353190f74`; the programmer reports the end at
+about `0x4EC300`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
 ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU1 zip.
 
 - **Board results** (15 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against its stock Falcon030

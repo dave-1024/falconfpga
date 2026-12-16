@@ -24,7 +24,7 @@ one of those paths without a link, it means the same path inside that zip.
   works, and the compatibility note.
 - Current on main (15 Dec 2026): Falcon build **FPU2**, with a built-in **MC68882 FPU** (TOS finds it
   by itself at boot, so software that checks for an FPU finds it), the fixes that let the Hmmm demo
-  run through, and the routing and timing fixes that made it fit (clk_cpu030 16.57 MHz), plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides (GEMBENCH Float Math 96% to 103%, Integer Division 95% to 99%). It builds on
+  run through, a DSP loop fix that lets the Electric Night demo run through to its credits (16 Dec 2026), and the routing and timing fixes that made it fit (clk_cpu030 16.57 MHz), plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides (GEMBENCH Float Math 96% to 103%, Integer Division 95% to 99%). It builds on
   P162 (12 Dec 2026: the 68030 and blitter speed-ups and the 68030 `(An)+` fix found with the Hmmm
   demo) and on the 11 December build, which added laoo's timing fix (pull request #29)
   and the fix that keeps the video interrupt raised until the processor answers it (this removed

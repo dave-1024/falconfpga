@@ -34,6 +34,8 @@ Word-sized divides (`DIVU.W` and `DIVS.W`) are **2 clocks faster**, which matche
 more timing margin than before (about 0.4 ns on the tightest clock, against 0.03 ns for FPU1).
 **Update (16 Dec 2026):** the main clock now uses its calibrated settings, for extra stability. Nothing else changed.
 
+**Update (16 Dec 2026, later): the Electric Night demo now runs, and a DSP loop bug is fixed.** The Falcon's DSP can repeat a block of its program a set number of times (a "DO loop"). In two cases, when a jump or a subroutine call was the last instruction of such a loop, the DSP did not handle the loop correctly: a short subroutine call saved the wrong return address, so the loop ran only once, and a short conditional jump that was not taken left the loop early. Both cases now work the way the DSP is meant to. On the board, **Electric Night** (Dune) now plays all the way through to its credits, where it used to freeze. Sonolumineszenz still runs cleanly through to the diver picture, with the Avena logo fading in and out, and both of our FPU test programs still pass with no failures. Nothing else changed.
+
 **VDI Graphics (92%) is the next score we will look at.** FrontBench reached **2165 lastcount** on
 FPU1 (the previous build's 2166 is the screenshot on this page; the two are within a frame of each
 other); we have not re-run it on FPU2.
@@ -43,7 +45,7 @@ Two bugs were holding it back, and both are fixed: a general 68030 bug that made
 unpacking (fixed in P162), and a hand-over problem between the processor and the DSP that made it
 stop silently at the very start. We have run it five times for about ten minutes each; four runs
 were clean, and in one the music stopped after about 8 minutes and the demo hung a minute later.
-That one late hang is still being watched.
+That one late hang is still being watched. In one of two runs on 16 December 2026 it restarted by itself part-way through, back to the desktop. That restart had also been seen before this fix, so it is an older, separate problem, and it is being investigated.
 
 The DSP is our own design, written from scratch for this project, and it is running real
 software on the board: the 3K Fish demo by Steven Tattersall / Avena, **Maggie 26's DSP-rendered
@@ -111,15 +113,15 @@ Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and 
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
 **[Download a ready-to-flash build](falcon_built/)**: the FPU2 bitstream (the MC68882 FPU with its faster hand-over and divides, the
-Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
+DSP loop fix, the Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
 sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
 file, and a README with flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md),
 an [IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
 credits. The zip is `falconfpga_tang138k_FPU2_2026-12-16.zip` (its bitstream, `falcon_FPU2.fs`, has md5
-`453b5ccc022a81f20935058b1550801b`). You still need to supply your own TOS 4.04 image. This zip is the 16 December 2026 board
+`c434daff047cecf55b92af7353190f74`). You still need to supply your own TOS 4.04 image. This zip is the 16 December 2026 board
 build of main. The core and the helper in it go together: flash both. The core must stay below
 the helper firmware at `0x600000`; this build ends a little over 1 MB below it (at about
-`0x4F0100`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
+`0x4EC300`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight
 (see the build notes below): a build that misses its timing check must not be flashed.
 
@@ -220,7 +222,7 @@ Access 16.910 seconds (111%), the same as before. VDI Graphics is still 92% and 
   the HDMI sound. It also runs real DSP software: Steven Tattersall's 3K Fish demo; **Maggie 26's
   DSP-rendered 3D intro**, which now displays correctly; a **DSP-mixed MOD player**, which plays
   music on the board; and **Binliner's DSP plasma effect**. It also runs **Sonolumineszenz**
-  (Avena) from start to finish, and **Hmmm** (see the top of this page). What was and was not checked is
+  (Avena) from start to finish, **Hmmm** and **Electric Night** (Dune), which now runs through to its credits (see the top of this page). What was and was not checked is
   on the [DSP page](Falcon030_rtl/docs/DSP.md).
 - **TOS 4.04** boots to the GEM desktop. You put the TOS image on the SD card (as `TOS404.IMG`).
   It is not stored in the board's flash, and it is not in this repository; you supply your own copy.
@@ -332,6 +334,7 @@ This speed work is in main and in the current download, and it runs on the board
 
 *These fixes are in main and in the ready-to-flash download (15 Dec 2026).*
 
+- **DSP loop fix, found with Electric Night (16 Dec 2026).** When a short (one-word) subroutine call or conditional jump was the last instruction of a DSP DO loop, the DSP could save the wrong return address or leave the loop early. It now handles these cases as the DSP manual describes. Electric Night now runs through to its credits. This is a general DSP fix, not something specific to one demo.
 - **Faster FPU hand-over (FPU2, 15 Dec 2026).** Each exchange between the 68030 and the FPU took one
   clock longer than it should, because the bus logic waited a clock before passing on the FPU's "done"
   answer. It now passes it on straight away, as a real 68030 expects. FPU instructions are about two
@@ -449,7 +452,9 @@ This is a map of the work, not a timetable.
 
 **Known gaps at a glance (15 Dec 2026):**
 - The **Hmmm** demo now runs through. One late hang was seen in five test runs (music stopped after
-  about 8 minutes, hang a minute later); it is still being watched.
+  about 8 minutes, hang a minute later); it is still being watched. A rare restart back to the
+  desktop part-way through (once in two runs on 16 December 2026, and seen before the DSP loop fix)
+  is also being investigated.
 - Some **DSP and demo differences** remain in Sonolumineszenz (see
   the top of this page).
 - The **FPU** is not proven bit-for-bit identical to a real 68882 (see [What works now](#what-works-now)).
@@ -503,8 +508,8 @@ Where a board test is mentioned, it has been a short run only.
 - **TRAKPLAY.** TCB's TRAKPLAY module player crashes or hangs when the processor's caches are
   on, and plays with them off (checked on the board, 2 December 2026). It is very old pre-STE
   code, so this may or may not be a core bug; it needs testing on a real Falcon.
-- **More demos for a standard Falcon.** Now that Hmmm runs, next are other well-known demos made for a
-  standard 16 MHz Falcon that use the DSP, such as **Electric Night** (Dune), **Beams** (tSCc), **Lost
+- **More demos for a standard Falcon.** Now that Hmmm and Electric Night run, next are other well-known demos made for a
+  standard 16 MHz Falcon that use the DSP, such as **Beams** (tSCc), **Lost
   Blubb** (Lazer) and the Doom-style game **BadMooD**. Each will be compared with the Hatari
   emulator.
 

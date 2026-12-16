@@ -12,7 +12,8 @@ You only need to type the commands shown in the grey boxes.
 > **What you get (15 Dec 2026):** building from `main` makes the **FPU2** bitstream (FPU1 plus a faster CPU-to-FPU hand-over and faster word divides). It has a built-in
 > **MC68882 FPU** (TOS finds it by itself at boot and sets the `_FPU` cookie, so software that checks
 > for an FPU finds it; `FALCON_FPU=0` in the environment builds without it), the fixes that let the
-> **Hmmm** demo run through (one late hang was seen in five test runs and is still being watched), the
+> **Hmmm** demo run through (one late hang was seen in five test runs and is still being watched), a DSP
+> loop fix that lets the **Electric Night** demo run through to its credits, the
 > **DSP56001** (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)), the optional **floppy drive
 > sound** (a short click in the HDMI sound on each head step, switched on in the F12 menu,
 > Settings > **Floppy sound**), the Sonolumineszenz and hard-disk fixes, the fix that keeps the
@@ -247,7 +248,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the FPU2 build it should be about `0x4F0100`, a little over 1 MB below the limit: if it is
+   `0x600000`. For the current FPU2 build it should be about `0x4EC300`, a little over 1 MB below the limit: if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA
