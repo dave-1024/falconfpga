@@ -814,6 +814,7 @@ begin
 
     OW_REQ <= '0' when BUSY_EXH = '1' else
               '0' when EXH_REQ = '1' and LOOP_BSY = '0' else -- Non interrupt exception requests, loop has priority.
+              '0' when WR_FLT = '1' or WFLT = '1' else -- [F174] No opword issue on a data write fault (avoids double PC_INC with BERR_PCSTALE).
               '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' else -- [PMMU2] PMOVE to the MMU: no next opcode before its writeback (8.1.10).
               '0' when OPD_ACK = '1' or OW_RDY = '1' else
               '1' when NO_PIPELINE = true and FETCH_STATE = START_OP and ALU_BSY = '0' else
@@ -1432,7 +1433,10 @@ begin
     -- and the pattern register are checked at all times, which can only add a wait.
     DR_SEL_RD_2 <= BIW_1(14 downto 12) when OP = BFINS and INIT_ENTRY = '1' else DR_SEL_ADH_2_I;
     DR_SEL_ADH_2 <= DR_SEL_ADH_2_I;
-    DR_SEL_ADH_3 <= BIW_1(14 downto 12) when OP = BFINS else DR_SEL_ADH_2_I;
+    DR_SEL_ADH_3 <= BIW_1(14 downto 12) when OP = BFINS else
+                    BIW_1(8 downto 6) when (OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU or
+                                            OP = BFFFO or OP = BFSET or OP = BFTST) and BIW_1(11) = '1' else
+                    DR_SEL_ADH_2_I;
     DR_SEL_ADH_2_I <= BIW_0(11 downto 9) when OP = ABCD or OP = SBCD or OP = ADDX or OP = SUBX else
                    BIW_0(2 downto 0) when (OP = ADD or OP = AND_B or OP = OR_B or OP = SUB) and BIW_0(8) = '1' else 
                    BIW_0(11 downto 9) when OP = ADD or OP = CMP or OP = SUB or OP = AND_B or OP = OR_B else
@@ -2460,9 +2464,9 @@ begin
     end process PHASE2_CONTROL;
 
     -- [FLT1] Data write fault: the bus interface ends the write with DATA_RDY and DATA_VALID = '0'.
-    AR_INC <= AR_INC_S;
-    AR_DEC <= AR_DEC_S;
-    SP_ADD_DISPL <= SP_ADD_DISPL_S;
+    AR_INC <= '0' when WR_FLT = '1' or WFLT = '1' else AR_INC_S; -- [F175] Do not modify An/SP for aborted next instr on a data write fault.
+    AR_DEC <= '0' when WR_FLT = '1' or WFLT = '1' else AR_DEC_S; -- [F175]
+    SP_ADD_DISPL <= '0' when WR_FLT = '1' or WFLT = '1' else SP_ADD_DISPL_S; -- [F175]
     WR_FLT <= '1' when WR_RDY = '1' and DATA_VALID = '0' else '0';
 
     -- [F126] MOVEM regs,-(An): An is decremented per register; a write bus error restarts the whole instruction
@@ -2552,8 +2556,7 @@ begin
     -- on top of its own predecrement -> SP 4 low).
     FI_REST <= MV_ACT = '1' and OP /= MOVEM and FI_DIRTY = true and FI_MULTI = false and SBIT_I = '0';
 
-    BERR_IBOUND <= '1' when WR_FLT = '1' and EXEC_WB_STATE = WRITE_DEST and WR_LAST = true and (FI_DIRTY = false or FI_REST) and
-                            AR_INC_S = '0' and AR_DEC_S = '0' and SP_ADD_DISPL_S = '0' else '0';
+    BERR_IBOUND <= '1' when WR_FLT = '1' and EXEC_WB_STATE = WRITE_DEST and WR_LAST = true and (FI_DIRTY = false or FI_REST) else '0'; -- [F175] AR_INC/AR_DEC/SP_ADD_DISPL are gated off on WR_FLT.
 
     STATE_REGs: process
     begin
@@ -2701,6 +2704,11 @@ begin
                             end case;
                         when ADDA | BCHG | BCLR | BFCHG | BFCLR | BFEXTS | BFEXTU | BFFFO | BFINS | BFSET | BFTST | BSET | BTST | CHK | CHK2 | CMP2 | CMPA | 
                              DIVS | DIVU | MULS | MULU | MOVEA | MOVE_TO_CCR | MOVE_TO_SR | SUBA =>
+                             -- [BF1] Bitfield instructions read unforwarded DR_OUT_1/2 at START_OP/FETCH_OPERAND.
+                             if DR_IN_USE = '1' and (OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU or
+                                                     OP = BFFFO or OP = BFINS or OP = BFSET or OP = BFTST) then
+                                 NEXT_FETCH_STATE <= START_OP;
+                             else
                              case BIW_0(5 downto 3) is
                                 when "000" => -- Source is Dn.
                                     if OP = CMPA and CMPA_DLY = '0' then -- [F142] CMPA Rn,An: 4 clocks (MC68030UM 11.6.7).
@@ -2751,6 +2759,7 @@ begin
                                         NEXT_FETCH_STATE <= FETCH_EXWORD_1;
                                     end if;
                             end case;
+                             end if;
                         when EXG =>
                             if BIW_0(7 downto 3) = "10001" and (DR_IN_USE = '1' or AR_IN_USE = '1') then
                                 NEXT_FETCH_STATE <= START_OP; -- Wait, ADH.

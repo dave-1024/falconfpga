@@ -12,7 +12,7 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-**Where it stands (16 Dec 2026).** The current build on main is **FPU2**, and it is the
+**Where it stands (18 Dec 2026).** The current build on main is **LX1**, and it is the
 ready-to-flash download in [`falcon_built/`](falcon_built/). It has a working **MC68882 maths
 co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
 an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
@@ -26,7 +26,30 @@ stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 110%, average 
 includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had no FPU, so GEMBENCH
 skipped that test and their 111% is not a like-for-like comparison.)
 
-**Recent changes (15 and 16 Dec 2026).**
+**Linux/m68k now boots** on this build, to a BusyBox command-line prompt (18 Dec 2026, see below).
+
+**Recent changes (15 to 18 Dec 2026).**
+- **Linux now boots on the Falcon core (LX1, 18 Dec 2026).** A small Linux/m68k system (Linux 6.18.60
+  with a BusyBox command-line shell) now starts from a hard-disk image on the IDE port and reaches its
+  `#` prompt, where before the loader started and then dropped back to the TOS desktop. Linux uses the
+  68030's built-in memory manager (MMU), the 68882 FPU and the optional 16 MB of TT-RAM. Four general
+  68030 corrections made this possible, all about how the processor behaves, not tricks for Linux:
+  - When the processor loads a block of instructions from memory in one go (a "burst" read), the
+    label that says what kind of access it is now stays the same for the whole block. Before, it could
+    briefly change to the label used for talking to the FPU, so an instruction load from TT-RAM just
+    after an FPU instruction could be mistaken for an FPU access.
+  - Some bit-field instructions (which work on a run of bits inside a number) could read the wrong
+    register, or read a register before an earlier instruction had finished writing it.
+  - When a memory write failed and had to be retried (which happens often when Linux shares memory
+    between programs), the processor could start the next instruction too early, or change an address
+    register or the stack pointer for an instruction that had not really run yet. It now waits and
+    leaves those registers alone.
+  To make room for these changes, the DSP's area on the chip was made a little wider and the HDMI
+  picture timing was given a stricter check, so the build still fits and meets its timing. On the
+  board, the same untouched Linux image reached the `#` prompt on 3 cold boots in a row, with the 68030
+  CPU and MMU, the 68882 FPU and 16 MB of TT-RAM found. Simple shell commands worked, including a loop
+  that starts 20 small programs one after another. TOS 4.04 still boots to the GEM desktop afterwards.
+  Linux is an early test: it gives a text shell in memory, with no network and no sound.
 - **Faster FPU and faster divides (FPU2, 15 Dec 2026).** Two small speed-ups, both general
   corrections found while checking why a few GEMBENCH scores were a little low. Every exchange between
   the 68030 and the FPU used to take one clock longer than it should, because the bus logic waited a
@@ -67,7 +90,7 @@ pitch and loudness, and the pictures matched closely. Some differences remain:
 
 The details, with what has and has not been checked, are on the [DSP page](Falcon030_rtl/docs/DSP.md).
 
-**What we are working on now (16 Dec 2026).**
+**What we are working on now (18 Dec 2026).**
 - **Watching Hmmm.** It runs through; one rare restart back to the desktop is an older issue and is being investigated (see above).
 - **VDI Graphics (92%) is next.** It is GEMBENCH's line-drawing test and the one score still a little
   low. The 68030 core is a clock or two slower than a real 68030 on a few instructions that line
@@ -109,20 +132,28 @@ has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period pr
 Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**[Download a ready-to-flash build](falcon_built/)**: the FPU2 bitstream (the MC68882 FPU with its faster hand-over and divides, the
+**[Download a ready-to-flash build](falcon_built/)**: the LX1 bitstream (Linux now boots, plus everything in FPU2: the MC68882 FPU with its faster hand-over and divides, the
 DSP loop fix, the Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
 sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
 file, and a README with flashing instructions, SD card setup, a [USB guide](Falcon030_rtl/docs/USB.md),
 an [IDE user guide](Falcon030_rtl/docs/IDE.md), a [SCSI user guide](Falcon030_rtl/docs/SCSI.md) and
-credits. The zip is `falconfpga_tang138k_FPU2_2026-12-16.zip` (its bitstream, `falcon_FPU2.fs`, has md5
-`c434daff047cecf55b92af7353190f74`). You still need to supply your own TOS 4.04 image. This zip is the 16 December 2026 board
+credits. The zip is `falconfpga_tang138k_LX1_2026-12-18.zip` (its bitstream, `falcon_LX1.fs`, has md5
+`3ea673e798f2406d1f75b06b3b80101f`). You still need to supply your own TOS 4.04 image. This zip is the 18 December 2026 board
 build of main. The core and the helper in it go together: flash both. The core must stay below
-the helper firmware at `0x600000`; this build ends a little over 1 MB below it (at about
-`0x4EC300`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
+the helper firmware at `0x600000`; this build ends about 1 MB below it (at about
+`0x4F8800`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
 [below](#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight
 (see the build notes below): a build that misses its timing check must not be flashed.
 
 ## Screenshots
+
+![Linux/m68k booted on the FalconFPGA Falcon030 core, at the BusyBox shell prompt](docs/img/linux_falcon_LX1_DEC18.png)
+
+Linux/m68k (Linux 6.18.60) booted on the FalconFPGA Falcon030 core, at the BusyBox `#` shell prompt.
+The start-up text shows the 68030 processor and its memory manager (MMU), the 68882 FPU, 16 MB of
+TT-RAM, and the Falcon's video chip, SCSI port and DSP being found. Booted from a hard-disk image on the
+IDE port with EmuTOS and TT-RAM switched on. Taken from the HDMI output on 18 December 2026, on the LX1
+build.
 
 ![Sonolumineszenz's girl picture, Hatari on the left and the FalconFPGA board on the right](docs/img/sonolumineszenz_vs_hatari_DEC11.png)
 
@@ -519,8 +550,9 @@ worth revisiting if a display has problems.
   the middle, and the picture is slightly squeezed, with a little fine detail lost). The standard
   modes all work. A few leftover pixels can appear on the very top HDMI line, above the picture, in some modes;
   that is only cosmetic.
-- **Linux.** A Linux disk image was tried: the loader starts and shows its banner, then returns to
-  the TOS 4.04 desktop. The kernel does not start.
+- **Linux** now boots to a BusyBox shell prompt (LX1, 18 Dec 2026; see the screenshot above). It is an
+  early test: a text shell in memory, with no network and no sound, and it needs the optional 16 MB of
+  TT-RAM switched on.
 - A few **processor bugs** are still open (rare crash reports, a trace mode that can loop, and a
   serial-port stall after one kind of blitter operation). Details are in the
   [Falcon README](Falcon030_rtl/README.md).

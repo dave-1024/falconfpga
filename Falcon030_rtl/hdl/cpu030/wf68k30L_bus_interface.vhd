@@ -543,6 +543,8 @@ signal BST_PF               : std_logic := '0'; -- [TT6] '1': instruction cache,
 signal BST_CI               : std_logic := '0'; -- [TT6] CIINn of the first long ('1' = cachable).
 signal BST_A0               : std_logic_vector(31 downto 2) := (others => '0'); -- [TT6] Long address of the first long.
 signal BST_FCR              : std_logic_vector(2 downto 0) := "000"; -- [TT6] Function code of the burst.
+signal BST_FCP              : std_logic_vector(2 downto 0) := "000"; -- [TT9] Pin function code of the burst (held through BST_PIN).
+signal FC_OUT_C             : std_logic_vector(2 downto 0); -- [TT9] Function code before the burst hold.
 signal BST_D                : std_logic_vector(31 downto 0) := (others => '0'); -- [TT6] Captured long.
 signal BST_WA               : std_logic_vector(31 downto 2) := (others => '0'); -- [TT6] Its address (wrap order).
 signal BST_IW               : std_logic := '0'; -- [TT6] Write BST_D into the instruction cache in this clock.
@@ -1830,6 +1832,7 @@ begin
                 BST_CI <= CIINn;
                 BST_A0 <= ADR_OUT_I(31 downto 2);
                 BST_SIZ <= SIZE_I; -- [TT8]
+                BST_FCP <= FC_OUT_C; -- [TT9]
                 if PF_ACC = '1' then
                     BST_FCR <= F_FC;
                 else
@@ -2067,7 +2070,14 @@ begin
     DBG_QF <= To_StdULogic(Q_HIT) & To_StdULogic(IC_TAKE) & To_StdULogic(PF_DONE) & To_StdULogic(Q_MISS); -- FalconFPGA DIAG STR
     Q_FAULT <= Q_F; -- [FRM]
 
-    FC_OUT <= F_FC when PF_ACC = '1' else DC_OFC when FILL_ACC = '1' else FC_LAT; -- [F62] [PH2-FMAX] [DC] registered, as ADR_OUT_I
+    FC_OUT_C <= F_FC when PF_ACC = '1' else DC_OFC when FILL_ACC = '1' else FC_LAT; -- [F62] [PH2-FMAX] [DC] registered, as ADR_OUT_I
+    -- [TT9] (BLI-121) The function code is held on the pins through the burst like the address, SIZE, AS and CBREQ
+    -- (MC68030UM 7.3.7: FC is valid for the whole cycle). After the first long the bus controller is IDLE, so the
+    -- combinational FC fell back to FC_LAT (the last data access: 7 after an FPU CIR access such as FSAVE, or the
+    -- user/supervisor program FC after a queue restart) during the 3 burst beats. With AS still low that was a
+    -- CPU-space cycle at the burst address for every FC=7 decoder on the pins (fpu68882_top select), so a TT-RAM
+    -- instruction burst right after an FPU instruction could hit the FPU's CIR decode.
+    FC_OUT <= BST_FCP when BST_PIN = '1' else FC_OUT_C;
 
     -- The output multiplexer is as follows:
     -- SIZE    ADR    Bytes (L = long word port, W = word port, B = Byte port, x = not used by either port)

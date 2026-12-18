@@ -13,9 +13,20 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (16 Dec 2026): FPU2 on main, with the calibrated main clock settings and the DSP loop fix
+## Current status (18 Dec 2026): LX1 on main, Linux/m68k boots
 
-Main builds **FPU2**. The current build is the FPU2 of 15 December 2026 plus two later changes of 16 December 2026:
+Main builds **LX1**: the FPU2 build described below (with the calibrated main clock settings and the DSP loop fix of 16 December 2026) plus the Linux fixes of 18 December 2026:
+
+- **Linux/m68k now boots (18 Dec 2026).** A small Linux/m68k system (Linux 6.18.60 with a BusyBox shell) starts from an IDE hard-disk image and reaches its `#` prompt, using the 68030 MMU, the 68882 FPU and the optional 16 MB TT-RAM. Four general 68030 corrections made this possible:
+  - **TT9** (`hdl/cpu030/wf68k30L_bus_interface.vhd`): the function code on the pins is now held for the whole of an instruction-cache burst, like the address, SIZE, AS and CBREQ (MC68030UM 7.3.7). Before, after the first long the function code fell back to the last data access, which could be CPU space (7) after an FPU CIR access, so a TT-RAM instruction burst could be decoded as an FPU access.
+  - **BF1** (`hdl/cpu030/wf68k30L_control.vhd`): bit-field instructions now wait at START_OP while a data register they read is still in use, and the dynamic bit-field instructions (`BFCHG`, `BFCLR`, `BFEXTS`, `BFEXTU`, `BFFFO`, `BFSET`, `BFTST`) with a register offset now select the offset register from bits 8 to 6 of the extension word.
+  - **F174** (`hdl/cpu030/wf68k30L_control.vhd`): no new opword is issued while a data write fault is pending.
+  - **F175** (`hdl/cpu030/wf68k30L_control.vhd`): on a data write fault, `AR_INC`, `AR_DEC` and `SP_ADD_DISPL` are held off, so an aborted following instruction cannot change an address register or the stack pointer.
+  To fit and meet timing, the DSP placement region was widened to `R[26:100]C[96:178]` (`hdl/dsp/dsp_region.cst`) and `hdl/top/falcon.sdc` adds a 17.0 ns setup clock uncertainty on `clk_hdmi640_pix`, a timing-only constraint that makes the placer and router work harder on the HDMI pixel clock. On the board, the untouched stock Linux image reached `#` on 3 of 3 cold boots, and TOS 4.04 still boots to the GEM desktop.
+
+Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every pair, clk_cpu030 **16.03 MHz**, clk32_core **32.09 MHz**, clk_sd80 **83.15 MHz**, HDMI pixel clock **44.13 MHz** (measured from the worst path, because the reported figure includes the 17.0 ns uncertainty). The bitstream is `falcon_LX1.fs` (41,769,045 bytes), md5 `3ea673e798f2406d1f75b06b3b80101f`; the programmer reports the end at about `0x4F8800`. The helper is unchanged (**falcon3+usbh7**). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU2 zip of 16 December 2026.
+
+The FPU2 build of 16 December 2026 was the FPU2 of 15 December 2026 plus two later changes of 16 December 2026:
 
 - **DSP loop fix (16 Dec 2026, `hdl/dsp/dsp56_core.v`).** The DSP can repeat a block of its program a set number of times (a "DO loop"), and the last instruction of that block is the loop's end. Two cases went wrong when a short (one-word) instruction sat at that end. A short subroutine call saved the address just after the loop's end as its return address, instead of the start of the loop, so the loop ran only once and then fell out. A short conditional jump or call that was not taken carried on after the loop's end, instead of going back to the start of the loop, so it left the loop early. Both now behave like the longer (two-word) versions that were already handled correctly: they go back to the start of the loop, except on the loop's last pass, when the loop ends normally. The extra check is done one step ahead, so it adds very little to the slowest timing paths. Found with **Electric Night**, which now runs through to its credits on the board. Sonolumineszenz and our FPU test programs still pass, and the DSP simulation tests pass with unchanged timing.
 - **Main clock settings (16 Dec 2026).** The main clock PLL now uses the loop settings worked out by Gowin's startup calibration, as the other PLLs already did, for extra stability.
@@ -62,10 +73,10 @@ FPU1 was the previous P162 build plus:
 
 Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
 pair, clk_cpu030 **16.20 MHz**, clk32_core **32.01 MHz**, clk_sd80 **85.64 MHz**, HDMI pixel clock
-**46.33 MHz**. The tightest clock has about 0.006 ns to spare. The bitstream is `falcon_FPU2.fs` (41,364,479 bytes), md5
+**46.33 MHz**. The tightest clock has about 0.006 ns to spare. The FPU2 bitstream was `falcon_FPU2.fs` (41,364,479 bytes), md5
 `c434daff047cecf55b92af7353190f74`; the programmer reports the end at
 about `0x4EC300`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
-ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the earlier FPU2 zip of 16 December 2026.
+ready-to-flash zip in [`../falcon_built/`](../falcon_built/) held this pair until LX1 replaced it on 18 December 2026.
 
 - **Board results** (FPU2, 15 Dec 2026, Tang Console 138K). GEMBENCH 6.31 against its stock Falcon030
   reference (TOS 4.04, ST medium 640×200×4, blitter on, caches on, ST-RAM): Display **102%**, CPU
@@ -198,8 +209,8 @@ boots to the GEM desktop. HDMI output is 640x480@60; the core runs native Falcon
 (`falcon_sdram_fast.v`). Working: VIDEL modes, blitter, MFP, keyboard ACIA and IKBD,
 floppy A:, NVRAM/RTC, 14 MB ST-RAM, the instruction and data caches, SD card reads and writes,
 EmuTOS 1.4, FreeMiNT 1.19, YM2149 and DMA sound over HDMI, IDE, SCSI-2, the USB host, TT-RAM
-(optional) and the DSP. Not yet: recording (planned, see below), Linux (the bootstrap starts, then
-returns to the TOS 4.04 desktop), and the F12 menu's Reset option. Analogue output is parked. The
+(optional) and the DSP. Linux now boots to a BusyBox shell (LX1, 18 Dec 2026). Not yet: recording (planned, see below),
+and the F12 menu's Reset option. Analogue output is parked. The
 Falcon has no ACSI port.
 
 The timing goal is the MC68030 manual's cycle counts against zero-wait-state memory. If a count cannot match

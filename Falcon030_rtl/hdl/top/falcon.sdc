@@ -285,3 +285,9 @@ set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/
 // So lfa_p -> lfa_s has two clk_sd80 edges (setup), hold checked at the first edge.
 set_multicycle_path -setup -end 2 -from [get_pins {u_soc/sdram/lfa_p_*_s0/CLK}] -to [get_pins {u_soc/sdram/lfa_s_*_s0/D}]
 set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/sdram/lfa_p_*_s0/CLK}] -to [get_pins {u_soc/sdram/lfa_s_*_s0/D}]
+
+// bf2h (BLI-121): bf2f (DSP box C96) routed with 0 unrouted nets and 0.000 TNS but clk_hdmi640_pix Fmax 42.903 MHz (< 44).
+// Timing-only, no logic change: extra setup margin on the 25.2 MHz pixel domain, as in vB4h2 (path <= 22.7 ns = Fmax >= 44 MHz).
+set_clock_uncertainty -setup -from clk_hdmi640_pix -to clk_hdmi640_pix 17.0
+report_timing -setup -max_paths 10 -max_common_paths 1 -from_clock [get_clocks {clk_hdmi640_pix}] -to_clock [get_clocks {clk_hdmi640_pix}]
+report_timing -hold -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {clk_hdmi640_pix}] -to_clock [get_clocks {clk_hdmi640_pix}]
