@@ -9,7 +9,7 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (18 Dec 2026):** building from `main` makes the **LX1** bitstream (Linux/m68k now boots; it is FPU2, which is FPU1 plus a faster CPU-to-FPU hand-over and faster word divides, the calibrated main clock settings and the DSP loop fix). It has a built-in
+> **What you get (18 Dec 2026):** building from `main` makes the **LX1** bitstream (**Linux/m68k now boots** on it; it also has the faster CPU-to-FPU hand-over and faster word divides of the FPU2 build, the calibrated main clock settings and the DSP loop fix). It has a built-in
 > **MC68882 FPU** (TOS finds it by itself at boot and sets the `_FPU` cookie, so software that checks
 > for an FPU finds it; `FALCON_FPU=0` in the environment builds without it), the fixes that let the
 > **Hmmm** demo run through (one rare restart back to the desktop is an older issue and is being investigated), a DSP
@@ -134,7 +134,7 @@ the design meets its timing, including that the 68030 clock can run at 16 MHz. I
 fails, do not flash the result. Which placement setting meets the timing changes from one
 source change to the next. On current main the DSP and FPU build (LX1) uses **1** (16.03 MHz on Gowin
 V1.9.12.03, and timing met on every clock, including hold). The design is nearly full, so any source change can fail to route or miss timing even if it looks unrelated; see
-[how we fitted it all in](../README.md#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame). Before flashing, check that the build is fully routed, meets timing, passes the cross-clock timing-pairs check, and ends below `0x600000`. The DSP-free build (`FALCON_DSP=0`)
+[how we fitted it all in](../docs/CHANGELOG.md#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame). Before flashing, check that the build is fully routed, meets timing, passes the cross-clock timing-pairs check, and ends below `0x600000`. The DSP-free build (`FALCON_DSP=0`)
 uses **3** (16.65 MHz). A design that routes with one setting may fail with another, and the DSP build with a smaller
 DSP area did not route at all. What was tried for the USB host is in
 [docs/USB_HOST.md](docs/USB_HOST.md), "Timing"; the DSP build is in [docs/DSP.md](docs/DSP.md).

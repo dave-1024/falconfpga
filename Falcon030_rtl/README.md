@@ -2,7 +2,7 @@
 
 RTL for the **Atari Falcon030** core on a Sipeed Tang Console 138K. This folder is self-contained: the WF68K30L
 CPU, reused ST peripherals, board support, helper HDL, and a copy of the helper firmware source all live here.
-The ST core in `Atarist_030_wip/` is retired for now and is left untouched, and now sits in the archive zip in [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); if something
+The ST core in `Atarist_030_wip/` is retired, left untouched, and now sits in the archive zip in [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md); if something
 else is needed from it later, the module is copied in.
 
 Build and flash from **main**. Project overview and credits: the root [`README.md`](../README.md).
@@ -18,10 +18,10 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 Main builds **LX1**: the FPU2 build described below (with the calibrated main clock settings and the DSP loop fix of 16 December 2026) plus the Linux fixes of 18 December 2026:
 
 - **Linux/m68k now boots (18 Dec 2026).** A small Linux/m68k system (Linux 6.18.60 with a BusyBox shell) starts from an IDE hard-disk image and reaches its `#` prompt, using the 68030 MMU, the 68882 FPU and the optional 16 MB TT-RAM. Four general 68030 corrections made this possible:
-  - **TT9** (`hdl/cpu030/wf68k30L_bus_interface.vhd`): the function code on the pins is now held for the whole of an instruction-cache burst, like the address, SIZE, AS and CBREQ (MC68030UM 7.3.7). Before, after the first long the function code fell back to the last data access, which could be CPU space (7) after an FPU CIR access, so a TT-RAM instruction burst could be decoded as an FPU access.
-  - **BF1** (`hdl/cpu030/wf68k30L_control.vhd`): bit-field instructions now wait at START_OP while a data register they read is still in use, and the dynamic bit-field instructions (`BFCHG`, `BFCLR`, `BFEXTS`, `BFEXTU`, `BFFFO`, `BFSET`, `BFTST`) with a register offset now select the offset register from bits 8 to 6 of the extension word.
-  - **F174** (`hdl/cpu030/wf68k30L_control.vhd`): no new opword is issued while a data write fault is pending.
-  - **F175** (`hdl/cpu030/wf68k30L_control.vhd`): on a data write fault, `AR_INC`, `AR_DEC` and `SP_ADD_DISPL` are held off, so an aborted following instruction cannot change an address register or the stack pointer.
+  - Instruction-burst function code (`hdl/cpu030/wf68k30L_bus_interface.vhd`): the function code on the pins is now held for the whole of an instruction-cache burst, like the address, SIZE, AS and CBREQ (MC68030UM 7.3.7). Before, after the first long the function code fell back to the last data access, which could be CPU space (7) after an FPU CIR access, so a TT-RAM instruction burst could be decoded as an FPU access.
+  - Bit-field instructions (`hdl/cpu030/wf68k30L_control.vhd`): bit-field instructions now wait at START_OP while a data register they read is still in use, and the dynamic bit-field instructions (`BFCHG`, `BFCLR`, `BFEXTS`, `BFEXTU`, `BFFFO`, `BFSET`, `BFTST`) with a register offset now select the offset register from bits 8 to 6 of the extension word.
+  - Pending write fault, next instruction (`hdl/cpu030/wf68k30L_control.vhd`): no new opword is issued while a data write fault is pending.
+  - Pending write fault, address registers (`hdl/cpu030/wf68k30L_control.vhd`): on a data write fault, `AR_INC`, `AR_DEC` and `SP_ADD_DISPL` are held off, so an aborted following instruction cannot change an address register or the stack pointer.
   To fit and meet timing, the DSP placement region was widened to `R[26:100]C[96:178]` (`hdl/dsp/dsp_region.cst`) and `hdl/top/falcon.sdc` adds a 17.0 ns setup clock uncertainty on `clk_hdmi640_pix`, a timing-only constraint that makes the placer and router work harder on the HDMI pixel clock. On the board, the untouched stock Linux image reached `#` on 3 of 3 cold boots, and TOS 4.04 still boots to the GEM desktop.
 
 Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every pair, clk_cpu030 **16.03 MHz**, clk32_core **32.09 MHz**, clk_sd80 **83.15 MHz**, HDMI pixel clock **44.13 MHz** (measured from the worst path, because the reported figure includes the 17.0 ns uncertainty). The bitstream is `falcon_LX1.fs` (41,769,045 bytes), md5 `3ea673e798f2406d1f75b06b3b80101f`; the programmer reports the end at about `0x4F8800`. The helper is unchanged (**falcon3+usbh7**). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU2 zip of 16 December 2026.
@@ -63,7 +63,7 @@ FPU1 was the previous P162 build plus:
   be lost or sent twice; transfers now wait one tick in that case. Together with the P162 `(An)+`
   fix below, Hmmm plays all the way through.
 - **Routing and timing fixes that made it all fit** (see the front page,
-  [Squeezing it all in](../README.md#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)):
+  [Squeezing it all in](../docs/CHANGELOG.md#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)):
   the memory bus's next-state logic is worked out ahead of time for both possible "done" answers
   (`hdl/bus/falcon_bus.v`, same behaviour, checked clock for clock against the old logic); the
   placement group names in `hdl/dsp/dsp_region.cst` are regenerated from each build's own result
@@ -71,10 +71,10 @@ FPU1 was the previous P162 build plus:
   any instruction slower (checked by lockstep simulation against the unchanged core); and the
   co-processor sequencer's placement region was widened (`grp_cpseq`, columns 40 to 99; FPU2 uses 36 to 99).
 
-Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
+FPU2 build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every
 pair, clk_cpu030 **16.20 MHz**, clk32_core **32.01 MHz**, clk_sd80 **85.64 MHz**, HDMI pixel clock
 **46.33 MHz**. The tightest clock has about 0.006 ns to spare. The FPU2 bitstream was `falcon_FPU2.fs` (41,364,479 bytes), md5
-`c434daff047cecf55b92af7353190f74`; the programmer reports the end at
+`c434daff047cecf55b92af7353190f74`; the programmer reported the end at
 about `0x4EC300`. The helper is unchanged (**falcon3+usbh7**, md5 `a9c7d17d5a9b4bf1c21a19964c1cbb09`). The
 ready-to-flash zip in [`../falcon_built/`](../falcon_built/) held this pair until LX1 replaced it on 18 December 2026.
 
@@ -102,7 +102,7 @@ hold: 100 Hz VGA letterboxing on HDMI (until the DSP and 800×600 work is done).
 
 ## Recent milestones and history (newest first)
 
-- **12 Dec 2026, P162 (previous ready-to-flash build).** The 11 December build plus further 68030
+- **12 Dec 2026, P162 (a previous ready-to-flash build).** The 11 December build plus further 68030
   speed and timing improvements (write posting and 2-clock ADDX/SUBX), a faster connection between the
   blitter and the Falcon's main memory (`hdl/bus/falcon_blt_port.v`), a general 68030 fix found with the
   Hmmm demo, and a timing clean-up (a reset signal into the SDRAM controller's clock that the tools
@@ -268,7 +268,7 @@ Other leftover CPU timing: a `DBF` loop of 8 passes is 59.5 against 54; some mem
 forms still have idle clocks inside the sequence.
 
 **Faster memory** (this also matters for the heavier Videl modes; see the root
-README, [What doesn't work (yet)](../README.md#what-doesnt-work-yet-and-whats-next)):
+README, [What doesn't work (yet)](../docs/CHANGELOG.md#what-doesnt-work-yet-and-whats-next)):
 
 - Done (SDR-1): the SDRAM controller runs at 80 MHz (`hdl/bus/falcon_sdram_fast.v`, sim
   `sim/tb_sdram_fast.v`); an idle CPU word or long read is 2 clk_cpu faster than at 32 MHz.
@@ -338,7 +338,7 @@ The F12 menu's Reset option still does not work.
 
 ## Known issues
 
-See the root README section [What doesn't work yet, and what's next](../README.md#what-doesnt-work-yet-and-whats-next),
+See the root README section [What doesn't work yet, and what's next](../docs/CHANGELOG.md#what-doesnt-work-yet-and-whats-next),
 and [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md).
 
 Open CPU/helper items still relevant here: some user-mode prefetch bus-fault frames on the

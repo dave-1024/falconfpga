@@ -3,7 +3,7 @@
 This is the design and work record. What to plug in where, for users: [USB.md](USB.md).
 
 Status on 6 Dec 2026: this host is in **main** (merged from `usb-fs-host`) and was in the
-ready-to-flash USB1 zip of that day (that zip has since been replaced; the ready-to-flash zip in `falcon_built/` is now the FPU2 build (15 Dec 2026), which has the same USB host and helper). Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
+ready-to-flash USB1 zip of that day (that zip has since been replaced; the ready-to-flash zip in `falcon_built/` is now the LX1 build (18 Dec 2026), which has the same USB host and helper). Keyboards, mice and a pad behind a USB 2.0 hub drive the Falcon on
 the board, from a build that meets timing (see [Timing](#timing)). **In the board's flash
 since 6 Dec 2026.** Build and flash from **main** only.
 
@@ -113,9 +113,10 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
 
 ## Timing
 
-On Gowin **V1.9.12.03** (the version this project builds with), current **main** uses
-**`place_option 3`**. That met timing when it was merged (6 Dec 2026): `clk_cpu030` **16.65 MHz**, no negative slack on
-any clock, and was board-booted. (The current FPU2 build, with the DSP and the FPU, measures 16.20 MHz.) `build_falcon.tcl` has this setting. After a change of the
+On Gowin **V1.9.12.03** (the version this project builds with), the USB host build of 6 Dec 2026 (before the DSP)
+used **`place_option 3`**. That met timing when it was merged: `clk_cpu030` **16.65 MHz**, no negative slack on
+any clock, and was board-booted. Builds with the DSP (the default since 7 Dec 2026) use `place_option 1` (see
+[BUILD.md](../BUILD.md)); the current LX1 build, with the DSP and the FPU, measures 16.03 MHz. `build_falcon.tcl` chooses the setting. After a change of the
 RTL, check the timing report; if `clk_cpu030` is short of 16 MHz, try another
 `place_option` (0, 1, 2 or 3) and build again.
 

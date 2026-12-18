@@ -15,7 +15,7 @@ EmuTOS can use a PC-style FAT partition on its own, which is the easiest first t
 drive C:, a file could be read, and a copy from C: to D: was still there after a cold
 boot). **Łukasz Jokiel** found that copying larger files from an IDE disk to a SCSI disk
 on the EmuTOS desktop could fail. That bug is fixed in the source on main (checked on the
-board, 9 December 2026). The 8 December ready-to-flash zip does not include the fix.
+board, 9 December 2026). The current ready-to-flash download includes the fix.
 TOS 4.04 needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **HDX / AHDI
 and HDDRIVER on TOS 4.04 have not been tried on this build yet.** TOS 4.04 with AHDI
 6.061v has not been tried yet.
