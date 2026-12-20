@@ -22,7 +22,19 @@ stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 110%, average 
 includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had no FPU, so GEMBENCH
 skipped that test and their 111% is not a like-for-like comparison.)
 
-**Recent changes (15 to 18 Dec 2026).**
+**Recent changes (15 to 20 Dec 2026).**
+- **NetBSD/atari 11.1 bring-up — 68030 MMU and timing bugs fixed so far (19 to 20 Dec 2026, in testing before merging to main).**
+  Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU), exception-handling and timing bugs. All of the fixes below are general hardware corrections verified in simulation and boot-tested on the board (where NetBSD now boots cleanly all the way through filesystem checks and startup scripts to the multi-user `login:` prompt with no kernel panics). They are being held out of the `main` core and bitstream while one remaining userland data-cache coherence issue is fixed and GCC/X11 are verified:
+  - **MMU page-mask size on table walks:** Fixed the page-mask calculation at the end of a page-table walk so larger/masked page entries map cleanly.
+  - **MMU address-translation cache (ATC) flushes and stale walks:** Made full ATC flushes unconditional, discarded any in-flight table walk that was superseded by a flush, and invalidated CPU caches when `PFLUSH`/`PFLUSHA` or a full flush runs.
+  - **MMU modified bit (`M`) on protected pages:** Stopped the MMU from marking a page as modified when the write failed due to write-protection or a supervisor-only access violation.
+  - **Data-cache writes during MMU walks:** Held off data-cache write updates while an MMU table walk is in progress and blocked caching on bus-error or cache-inhibited accesses.
+  - **Instruction-fetch page faults:** Handled page faults during instruction fetch cleanly (turning the faulted fetch into a safe no-op instead of executing stale opcode bits or triggering a false privilege trap).
+  - **Long instruction exception frames (`Stage B` offset):** Widened the instruction-stage tracking and fixed the `Stage B` program-counter offset saved on bus-error stack frames, and fixed an instruction-stage buffer drop on single-word arrivals.
+  - **Pre-decrement and two-operand `(An)+`/`-(An)` fault recovery:** Fixed address-register restore when a page fault hits mid-instruction on pre-decrement reads, `DBcc` loops, and non-`MOVEM` two-operand auto-increment/decrement instructions (including supervisor-mode `A0`–`A6` snapshots and clean clearing at instruction start).
+  - **Previous instruction write-back on opword/extension-word faults:** Let an already-completed previous instruction finish writing back its result before entering a page-fault exception for the next instruction.
+  - **Bus-error write rerun order on `RTE`:** Reordered write reruns during `RTE` so the saved program counter, status register and stack pointer are restored before retrying the faulted write, and handled a second fault during the rerun cleanly.
+  - **HDMI scanout timing pipeline:** Added a one-pixel-clock register stage to the quasi-static vertical window bounds in the HDMI scanout path so the full DSP + FPU + MMU build meets all timing gates cleanly.
 - **Linux now boots on the Falcon core (LX1, 18 Dec 2026).** A small Linux/m68k system (Linux 6.18.60
   with a BusyBox command-line shell) now starts from a hard-disk image on the IDE port and reaches its
   `#` prompt, where before the loader started and then dropped back to the TOS desktop. Linux uses the
