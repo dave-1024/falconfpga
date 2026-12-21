@@ -12,13 +12,24 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-## Where it stands (LX1, 18 Dec 2026)
+## Where it stands (21 Dec 2026)
 
-The current build on **main** is **LX1**, the ready-to-flash download in [`falcon_built/`](falcon_built/).
-It has the 68030 processor running at 16 MHz, a built-in **MC68882 maths co-processor (FPU)**, the
+The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the Tang Console 138K, on a
+full build with the DSP and the FPU. NetBSD reaches its login prompt, compiles and runs C
+programs with its own **GCC 12.5.0** compiler, and runs the black-and-white **X11 desktop**
+(`twm`, `xterm`, `xeyes`, `oclock` and `xcalc`; see the first screenshot below). NetBSD needs the
+optional TT-RAM switched off, because of a bug in NetBSD itself (see the note under the
+screenshot). **Linux/m68k**, **TOS 4.04**, **EmuTOS** and **FreeMiNT** still run, and the
+**DSP56001** and the **MC68882 FPU** are still built in.
+
+The ready-to-flash download in [`falcon_built/`](falcon_built/) is still the **LX1** build of
+18 December 2026. It has Linux/m68k, but not the 21 December fixes that let NetBSD boot, so build
+from **main** if you want NetBSD.
+
+The core has the 68030 processor running at 16 MHz, a built-in **MC68882 maths co-processor (FPU)**, the
 Falcon's **DSP56001** sound and maths chip, a full-speed **USB host** with hub support, **IDE and
 SCSI-2 hard disks**, floppy drive sound, and the latest 68030 and blitter speed-ups. **Linux/m68k now
-boots** to a BusyBox command-line prompt (see the first screenshot below). GEMBENCH 6.31 scores
+boots** to a BusyBox command-line prompt (see the Linux screenshot below). GEMBENCH 6.31 scores
 Display 102%, CPU 110% and average 106% against its stock Falcon030 reference, so the core is about as
 fast as a stock Falcon overall. The design is nearly full and the spare timing is very small, so a
 build that fails its timing check must not be flashed. Full release notes, with dates and details,

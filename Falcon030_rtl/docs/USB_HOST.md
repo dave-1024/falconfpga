@@ -116,7 +116,7 @@ Captures are not in the repository: `/Volumes/Storage/falcon-builds/usb-captures
 On Gowin **V1.9.12.03** (the version this project builds with), the USB host build of 6 Dec 2026 (before the DSP)
 used **`place_option 3`**. That met timing when it was merged: `clk_cpu030` **16.65 MHz**, no negative slack on
 any clock, and was board-booted. Builds with the DSP (the default since 7 Dec 2026) use `place_option 1` (see
-[BUILD.md](../BUILD.md)); the current LX1 build, with the DSP and the FPU, measures 16.03 MHz. `build_falcon.tcl` chooses the setting. After a change of the
+[BUILD.md](../BUILD.md)); the LX1 build of 18 December 2026, with the DSP and the FPU, measured 16.03 MHz, and the 21 December 2026 main build measured 16.15 MHz. `build_falcon.tcl` chooses the setting. After a change of the
 RTL, check the timing report; if `clk_cpu030` is short of 16 MHz, try another
 `place_option` (0, 1, 2 or 3) and build again.
 

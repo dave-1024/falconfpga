@@ -13,9 +13,11 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (18 Dec 2026): LX1 on main, Linux/m68k boots
+## Current status (21 Dec 2026): NetBSD 11.1/atari boots on main
 
-Main builds **LX1**: the FPU2 build described below (with the calibrated main clock settings and the DSP loop fix of 16 December 2026) plus the Linux fixes of 18 December 2026:
+Main now has the 21 December 2026 fixes (commit `3e7faec`): general 68030 memory-manager (MMU), exception-handling and HDMI timing corrections found while bringing up NetBSD. On the board, a full build with the DSP and the FPU passed the timing checks (clk_cpu030 16.15 MHz), TOS 4.04 reached the GEM desktop, and NetBSD 11.1/atari booted cleanly to `login:`, compiled and ran C programs with GCC 12.5.0, and ran the X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. The list of fixes is in the [changelog](../docs/CHANGELOG.md). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is still LX1 of 18 December 2026, which does not have these fixes.
+
+LX1 (18 December 2026), which these fixes build on, was: the FPU2 build described below (with the calibrated main clock settings and the DSP loop fix of 16 December 2026) plus the Linux fixes of 18 December 2026:
 
 - **Linux/m68k now boots (18 Dec 2026).** A small Linux/m68k system (Linux 6.18.60 with a BusyBox shell) starts from an IDE hard-disk image and reaches its `#` prompt, using the 68030 MMU, the 68882 FPU and the optional 16 MB TT-RAM. Four general 68030 corrections made this possible:
   - Instruction-burst function code (`hdl/cpu030/wf68k30L_bus_interface.vhd`): the function code on the pins is now held for the whole of an instruction-cache burst, like the address, SIZE, AS and CBREQ (MC68030UM 7.3.7). Before, after the first long the function code fell back to the last data access, which could be CPU space (7) after an FPU CIR access, so a TT-RAM instruction burst could be decoded as an FPU access.
@@ -209,7 +211,7 @@ boots to the GEM desktop. HDMI output is 640x480@60; the core runs native Falcon
 (`falcon_sdram_fast.v`). Working: VIDEL modes, blitter, MFP, keyboard ACIA and IKBD,
 floppy A:, NVRAM/RTC, 14 MB ST-RAM, the instruction and data caches, SD card reads and writes,
 EmuTOS 1.4, FreeMiNT 1.19, YM2149 and DMA sound over HDMI, IDE, SCSI-2, the USB host, TT-RAM
-(optional) and the DSP. Linux now boots to a BusyBox shell (LX1, 18 Dec 2026). Not yet: recording (planned, see below),
+(optional) and the DSP. Linux now boots to a BusyBox shell (LX1, 18 Dec 2026), and NetBSD 11.1/atari boots and runs X11 (main, 21 Dec 2026). Not yet: recording (planned, see below),
 and the F12 menu's Reset option. Analogue output is parked. The
 Falcon has no ACSI port.
 

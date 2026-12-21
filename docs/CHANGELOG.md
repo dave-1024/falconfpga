@@ -8,7 +8,9 @@ status is in the [Falcon core README](../Falcon030_rtl/README.md).
 
 Build and flash from **main** only. Other branches are in-flight development and are not for building.
 
-**Where it stands (18 Dec 2026).** The current build on main is **LX1**, and it is the
+**Where it stands (21 Dec 2026).** The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the board, on a full build with the DSP and the FPU (see the NetBSD entry below). NetBSD reaches its login prompt, compiles and runs C programs with its own GCC 12.5.0 compiler, and runs the black-and-white X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. Linux/m68k, TOS 4.04, EmuTOS and FreeMiNT still run. The ready-to-flash download is still **LX1** of 18 December 2026, which does not have the NetBSD fixes.
+
+**Where it stood (18 Dec 2026).** The build on main was then **LX1**, and it is still the
 ready-to-flash download in [`falcon_built/`](../falcon_built/). It has a working **MC68882 maths
 co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
 an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
@@ -22,10 +24,10 @@ stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 110%, average 
 includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had no FPU, so GEMBENCH
 skipped that test and their 111% is not a like-for-like comparison.)
 
-**Recent changes (15 to 20 Dec 2026).**
+**Recent changes (15 to 21 Dec 2026).**
 - **NetBSD/atari 11.1: 68030 MMU and timing fixes (21 Dec 2026).**
   Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU), exception-handling and timing bugs. The fixes below are general hardware corrections. They are now in the `main` sources. A full build with the DSP and the FPU included passed the timing checks (the 68030 clock measured 16.15 MHz). On the board, TOS 4.04 reached the GEM desktop, and NetBSD 11.1 booted through the filesystem checks and startup scripts to `login:`. Logging in as `root` and running `uname -a` reported NetBSD 11.1 (FALCON). The ready-to-flash download in `falcon_built/` is still the LX1 zip from 18 December 2026.
-  - **X11 desktop (21 Dec 2026).** On the board, with a full build of the current `main` sources (DSP and FPU included), NetBSD 11.1 then started its graphical desktop, X11: the `twm` window manager, an `xterm` command window, `xeyes`, `oclock` and the Calculator (`xcalc`). It started cleanly, with no crashes or hangs.
+  - **X11 desktop (21 Dec 2026).** On the board, with a full build of the current `main` sources (DSP and FPU included), NetBSD 11.1 then started its graphical desktop, X11: the `twm` window manager, an `xterm` command window, `xeyes`, `oclock` and the Calculator (`xcalc`). It started cleanly, with no crashes or hangs. NetBSD also compiled and ran C programs on the board with its own GCC 12.5.0 compiler.
 
     ![NetBSD 11.1/atari X11 desktop on the board, with twm, xterm, xeyes, oclock and the Calculator](img/netbsd_x11_DEC21.png)
 
@@ -102,7 +104,7 @@ pitch and loudness, and the pictures matched closely. Some differences remain:
 
 The details, with what has and has not been checked, are on the [DSP page](../Falcon030_rtl/docs/DSP.md).
 
-**What we are working on now (18 Dec 2026).**
+**What we are working on now (21 Dec 2026).**
 - **Watching Hmmm.** It runs through; one rare restart back to the desktop is an older issue and is being investigated (see above).
 - **VDI Graphics (92%) is next.** It is GEMBENCH's line-drawing test and the one score still a little
   low. The 68030 core is a clock or two slower than a real 68030 on a few instructions that line
@@ -413,7 +415,8 @@ clock has almost no room to spare), so a future change may well break routing ag
 
 This is a map of the work, not a timetable.
 
-**Known gaps at a glance (18 Dec 2026):**
+**Known gaps at a glance (21 Dec 2026):**
+- **NetBSD 11.1/atari** works only with the optional TT-RAM switched off. This is a bug in NetBSD itself, not in this core (see the NetBSD entry at the top). NetBSD is also slow at 16 MHz.
 - The **Hmmm** demo runs through. One rare restart back to the desktop, part-way through a run,
   is an older issue and is being investigated.
 - Some **DSP and demo differences** remain in Sonolumineszenz (see
@@ -498,7 +501,7 @@ worth revisiting if a display has problems.
   [Falcon README](../Falcon030_rtl/README.md#planned), and the instruction-by-instruction comparison with
   the MC68030 manual is in the [68030 cycle profile](../MC68030_CYCLE_PROFILE.md).
 
-Later: more EmuTOS testing, and using NetBSD as another processor test.
+Later: more EmuTOS testing. NetBSD has since been used as another processor test (see the NetBSD entry at the top).
 
 ## Screenshots: the captions as they were on the front page
 

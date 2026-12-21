@@ -9,8 +9,8 @@ is loaded from the SD card, not from flash. Flash the core at address 0 and the
 helper (**falcon3+usbh7**) at 0x600000. The core and the helper must be updated
 together. Never touch the BL616, and do not use a bulk erase.
 
-Overview and current status: the top [`README.md`](../README.md). A ready-to-flash
-LX1 build (Linux/m68k now boots; the built-in MC68882 FPU with its faster hand-over and divides, which TOS finds by itself at boot; the Hmmm fixes, the DSP loop fix; the 68030 and blitter speed-ups; laoo's timing fix; Sonolumineszenz and hard-disk fixes; floppy drive sound; DSP, IDE, SCSI-2 and USB host) is in [`falcon_built/`](../falcon_built/). The default build includes the DSP, the FPU and the floppy drive sound (`FALCON_FPU=0` leaves the FPU out); the core ends at about `0x4F8800`, about 1 MB below the `0x600000` limit (the helper firmware). Builds are tight on timing and routing, so check the result before flashing (see [BUILD.md](../Falcon030_rtl/BUILD.md)).
+Overview and current status: the top [`README.md`](../README.md). Building from **main** now also includes the 21 December 2026 fixes that let NetBSD 11.1/atari boot. A ready-to-flash
+LX1 build of 18 December 2026 (Linux/m68k boots on it; the built-in MC68882 FPU with its faster hand-over and divides, which TOS finds by itself at boot; the Hmmm fixes, the DSP loop fix; the 68030 and blitter speed-ups; laoo's timing fix; Sonolumineszenz and hard-disk fixes; floppy drive sound; DSP, IDE, SCSI-2 and USB host) is in [`falcon_built/`](../falcon_built/). The default build includes the DSP, the FPU and the floppy drive sound (`FALCON_FPU=0` leaves the FPU out); the core ends at about `0x4F8800`, about 1 MB below the `0x600000` limit (the helper firmware). Builds are tight on timing and routing, so check the result before flashing (see [BUILD.md](../Falcon030_rtl/BUILD.md)).
 
 The older step-by-step guide for the retired ST/STE 68030 core is kept as a record
 at `docs/history/HOWTO_BUILD_ST_retired.md` inside the archive zip in [`Historic_retired_workbench/`](../Historic_retired_workbench/README.md).
