@@ -58,6 +58,23 @@ If the timing check fails, do not flash that build.
 
 ## Screenshots
 
+![NetBSD 11.1/atari running the X11 desktop on the FalconFPGA Falcon030 core, with twm, xterm, xeyes, oclock and the Calculator](docs/img/netbsd_x11_DEC21.png)
+
+NetBSD 11.1/atari running the black-and-white X11 desktop, with the `twm` window manager, an
+`xterm` window titled "NetBSD 11.1/atari Falcon X11 (Mono)", `xeyes`, `oclock` and the
+Calculator (`xcalc`). Taken from the HDMI output on 21 December 2026, on the board with a full
+build of the current main sources (DSP and FPU included) and the optional TT-RAM switched off.
+
+> **NetBSD and TT-RAM.** NetBSD 11.1/atari boots and runs X11 on this core, but only with the
+> optional 16 MB of TT-RAM switched **off** (14 MB of normal Falcon memory). With TT-RAM switched
+> **on**, NetBSD stops while it starts up. **This is a bug in NetBSD itself, not in the FalconFPGA
+> core.** When NetBSD starts, it draws up a map of the memory it can use. With 14 MB of normal
+> memory plus 16 MB of TT-RAM (30 MB in total), two parts of that map overlap, and NetBSD fails
+> (the problem is in NetBSD's `pmap_bootstrap` code). With more TT-RAM the overlap does not happen:
+> in the Hatari emulator, for example, NetBSD works when it is set up with 32 MB of TT-RAM
+> (46 MB in total). If a future feature adds more TT-RAM, for example with a second SDRAM module,
+> NetBSD with TT-RAM would probably work. See [TT-RAM](docs/TT-RAM.md).
+
 ![Linux/m68k booted on the FalconFPGA Falcon030 core, at the BusyBox shell prompt](docs/img/linux_falcon_LX1_DEC18.png)
 
 Linux/m68k (Linux 6.18.60) at the BusyBox `#` shell prompt, booted from a hard-disk image on the IDE
@@ -120,6 +137,10 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
   supply your own copy. **FreeMiNT** boots too, including with XaAES and TeraDesk from an IDE hard-disk image.
 - **Linux/m68k** boots to a BusyBox text shell from an IDE hard-disk image (an early test; see
   [changelog](docs/CHANGELOG.md)).
+- **NetBSD 11.1/atari** boots to its login prompt and runs the X11 desktop (see the first
+  screenshot above), with the optional TT-RAM switched off. It does not work with TT-RAM switched
+  on; that is a bug in NetBSD, not in this core (see the note above). The NetBSD fixes are in the
+  `main` sources; the ready-to-flash download is still the LX1 build of 18 December 2026.
 - **The MC68882 FPU**, our own design, built in and found by TOS at boot. Details: [changelog](docs/CHANGELOG.md#what-works-now).
 - **The DSP56001**, our own design from the Motorola manuals. It runs real DSP software, including
   Sonolumineszenz, Hmmm and Electric Night. Details: [DSP page](Falcon030_rtl/docs/DSP.md).

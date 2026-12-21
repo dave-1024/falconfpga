@@ -33,6 +33,21 @@ FreeMiNT (with XaAES and TeraDesk) works with TT-RAM on. It finds the memory by 
 reports it as free memory in TeraDesk. Earlier versions of this core hung or crashed FreeMiNT
 with TT-RAM on; that is fixed. FreeMiNT does not need the AUTO-folder tools below.
 
+## NetBSD
+
+**NetBSD 11.1/atari does not work with TT-RAM switched on.** Run NetBSD with TT-RAM switched
+**off** (the default, 14 MB of normal Falcon memory). With TT-RAM off, NetBSD boots to its login
+prompt and runs the X11 desktop.
+
+**This is a bug in NetBSD itself, not in the FalconFPGA core.** When NetBSD starts, it draws up a
+map of the memory it can use. With 14 MB of normal memory plus 16 MB of TT-RAM (30 MB in total),
+two parts of that map overlap, and NetBSD stops while it starts up (the problem is in NetBSD's
+`pmap_bootstrap` code). With more TT-RAM the overlap does not happen: in the Hatari emulator, for
+example, NetBSD works when it is set up with 32 MB of TT-RAM (46 MB in total).
+
+If a future feature adds more TT-RAM, for example with a second SDRAM module, NetBSD with TT-RAM
+would probably work.
+
 ## A compatibility note: some programs and TT-RAM
 
 Some programs misbehave when TT-RAM is switched on: they may crash, show a messed-up screen, or
