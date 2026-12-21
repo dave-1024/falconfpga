@@ -88,7 +88,7 @@ assistant.
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The ready-to-flash pair is now **LX1** (18 Dec 2026, which boots Linux/m68k). Before it, it was **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides; updated on 16 Dec 2026 with the calibrated main clock settings and the DSP loop fix that lets Electric Night run through),
+  `0x500000` is no longer reserved). The ready-to-flash pair is now the **21 December 2026** build (NetBSD 11.1/atari boots, with the ROM and vector-table write bus-error fix). Before it, it was **LX1** (18 Dec 2026, which boots Linux/m68k). Before that, it was **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides; updated on 16 Dec 2026 with the calibrated main clock settings and the DSP loop fix that lets Electric Night run through),
   with helper **falcon3+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)

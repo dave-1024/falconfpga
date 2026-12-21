@@ -1,13 +1,15 @@
-# FalconFPGA ready-to-flash build (LX1: Linux/m68k boots, built-in MC68882 FPU, DSP loop fix and Electric Night, Hmmm runs, faster 68030 and blitter, DSP + USB host, IDE and SCSI-2, floppy drive sound)
+# FalconFPGA ready-to-flash build (21 December 2026: NetBSD 11.1/atari and its X11 desktop, ROM write bus-error fix, Linux/m68k boots, built-in MC68882 FPU, DSP loop fix and Electric Night, Hmmm runs, faster 68030 and blitter, DSP + USB host, IDE and SCSI-2, floppy drive sound)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-## What is in this build (18 December 2026)
+## What is in this build (21 December 2026)
 
-This zip is the **18 December 2026 board build of the current main**, flashed into the development board and booted there from flash: core build **LX1**, helper **falcon3+usbh7**, and a known-working `falcon.ini`. It replaces the previous ready-to-flash build (FPU2 of 16 December 2026). Gowin's timing report for this build met its timing on every clock, for both setup and hold, with nothing left unrouted. The 68030 clock measures 16.03 MHz, above the 16 MHz it needs, and the main core clock 32.09 MHz, but the spare timing is very small, so a build that fails its timing check must not be flashed.
+This zip is the **21 December 2026 board build of the current main**, flashed into the development board and booted there from flash: the Falcon core with the 21 December fixes, helper **falcon3+usbh7**, and a known-working `falcon.ini`. It replaces the previous ready-to-flash build (LX1 of 18 December 2026). Gowin's timing report for this build met its timing on every clock, for both setup and hold, with nothing left unrouted. The 68030 clock measures 16.21 MHz, above the 16 MHz it needs, and the main core clock 32.09 MHz, but the spare timing is very small, so a build that fails its timing check must not be flashed.
 
+- **NetBSD 11.1/atari boots (21 December 2026).** Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU) and exception-handling bugs, and a timing problem in the HDMI picture path. All of them are fixed in this build, and they are general hardware corrections, not tricks for NetBSD. On the board, NetBSD 11.1 booted cleanly to its `login:` prompt, compiled and ran C programs with its own GCC 12.5.0 compiler, and ran the black-and-white **X11 desktop** (`twm`, `xterm`, `xeyes`, `oclock` and `xcalc`). NetBSD needs the optional 16 MB of TT-RAM switched **off**, because of a bug in NetBSD itself: with 14 MB of normal memory plus 16 MB of TT-RAM, two parts of the memory map NetBSD builds overlap. NetBSD is slow at 16 MHz (about half an hour to the login prompt).
+- **ROM and vector-table write fix (21 December 2026).** On a real Falcon, writing to the ROM, or to the copy of the exception vectors that the hardware shows at the very start of memory (`$000000`–`$000007`), is not allowed and causes a bus error. The core used to accept such writes quietly; it now reports a bus error, like the real machine. The stock, unpatched `atari-bootstrap` loader that starts Linux/m68k relies on this: when the write did not fail, it decided the machine was an Afterburner040 (a 68040 accelerator card) instead of a plain Falcon 030. On the board, the unpatched loader now reports `Model: Falcon`. TOS 4.04 still boots to the GEM desktop.
 - **Linux/m68k now boots (LX1, 18 December 2026).** A small Linux/m68k system (Linux 6.18.60 with a BusyBox command-line shell) now starts from a hard-disk image on the IDE port and reaches its `#` prompt. Before, the loader started and then dropped back to the TOS desktop. Linux uses the 68030's built-in memory manager (MMU), the 68882 FPU and the optional 16 MB of TT-RAM (switched on in the F12 menu). Four general 68030 corrections made this possible: the label saying what kind of access a block (burst) read of instructions is now stays the same for the whole block, so it can no longer be mistaken for an FPU access; some bit-field instructions could read the wrong register or read one too early; and after a memory write that failed and had to be retried, the processor could start the next instruction too early or change an address register or the stack pointer for an instruction that had not really run. To keep the build fitting and meeting its timing, the DSP's area on the chip was made a little wider and the HDMI picture timing was given a stricter check. On the board, the same untouched Linux image reached the `#` prompt on 3 cold boots in a row, and simple shell commands worked. TOS 4.04 still boots to the GEM desktop. Linux is an early test: a text shell in memory, with no network and no sound, and it needs the optional 16 MB of TT-RAM switched on. The Linux disk image is not included in this zip.
 - **DSP loop fix (16 December 2026).** The **Electric Night** demo now plays all the way through to its credits, where it used to freeze. The Falcon's DSP can repeat a block of its program a set number of times (a "DO loop"). When a short subroutine call or a short conditional jump was the last instruction of such a loop, the DSP could save the wrong return address or leave the loop early; it now handles these cases correctly. This is a general DSP correction, not a trick for one demo. On the board, Sonolumineszenz still runs cleanly through to its diver end picture, and our two FPU test programs pass with no failures.
 - **Main clock settings (16 December 2026, earlier the same day).** The main clock now uses its calibrated settings, for extra stability.
@@ -43,7 +45,7 @@ The USB host in it (added on 6 December 2026, unchanged since) is the **full-spe
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 18 December 2026. To build them yourself, build from **main**.
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 21 December 2026. To build them yourself, build from **main**.
 
 Only this latest build is kept here. If the DSP or the FPU gives you trouble, a core without the DSP can be built from **main** with `FALCON_DSP=0`, and one without the FPU with `FALCON_FPU=0` (see [BUILD.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/BUILD.md)); flash it the same way, with the same helper.
 
@@ -53,7 +55,7 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon_LX1.fs` | The FPGA design (the Falcon core, with the Linux fixes, the MC68882 FPU and its faster hand-over, the faster word divides, the DSP loop fix (Electric Night), the Hmmm and DSP host-port fixes, the routing and timing fixes, the 68030 and blitter speed-ups, the 68030 `(An)+` fix, laoo's timing improvement, the vertical-bar fix, the Sonolumineszenz and hard-disk fixes, the floppy drive sound, IDE and SCSI-2, the DSP and the USB host) | 41,769,045 bytes | `3ea673e798f2406d1f75b06b3b80101f` |
+| `falcon.fs` | The FPGA design (the Falcon core, with the NetBSD 11.1/atari MMU and exception fixes, the ROM and vector-table write fix, the Linux fixes, the MC68882 FPU and its faster hand-over, the faster word divides, the DSP loop fix (Electric Night), the Hmmm and DSP host-port fixes, the routing and timing fixes, the 68030 and blitter speed-ups, the 68030 `(An)+` fix, laoo's timing improvement, the vertical-bar fix, the Sonolumineszenz and hard-disk fixes, the floppy drive sound, IDE and SCSI-2, the DSP and the USB host) | 41,769,045 bytes | `587788b0df8f0f9ef1122a064352934e` |
 | `helper_companion_falcon3_usbh7.bin` | The helper program (SD card, USB keyboards, mice and gamepads through the new USB host, on-screen menu, IDE and SCSI images) | 306,568 bytes | `a9c7d17d5a9b4bf1c21a19964c1cbb09` |
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
@@ -80,7 +82,7 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon_LX1.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x4F8800`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
+| `0x000000` | the FPGA design (`falcon.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x4F8800`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
 | `0x600000` | the helper (`helper_companion_falcon3_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(old ST TOS slot `0x500000`)* | **Not used by the Falcon core.** The old ST core kept a TOS image here. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. This area is no longer reserved: the core may grow into it. Never flash the helper or a TOS image here. |
 
@@ -121,7 +123,7 @@ Wait for it to say the program and verify succeeded. The helper belongs only at 
 This takes a few minutes (often around two or three):
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon_LX1.fs
+programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon.fs
 ```
 
 Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file should end at about `0x4F8800`).
@@ -129,7 +131,7 @@ Wait for "Program Flash finished". The end address it prints must stay **below**
 You can optionally check the core was written correctly:
 
 ```
-programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon_LX1.fs
+programmer_cli -d GW5AST-138C --location LOC --run 66 --fsFile falcon.fs
 ```
 
 That should report "Verify Flash successfully".
@@ -223,7 +225,7 @@ This is not a finished product. In this build:
 - **TRAKPLAY** (TCB's module player) crashes or hangs when the processor's caches are on. It plays fine with the caches off (checked on the board, 2 December 2026). It had only been tried in Hatari before, which mostly ignores the 68030 caches, so a real Falcon would likely do the same. This is marked for possible further investigation.
 - **Linux** now boots to a BusyBox shell prompt (LX1, 18 December 2026). It is an early test: a text shell in memory, with no network and no sound.
 - A few rare processor bugs are still open. The FPU is our own design and is not proven bit-for-bit identical to a real 68882 (see above), and the fixed time the processor spends handing each FPU instruction over is not yet as short as it could be; both are being looked at. The `Hmmm` demo runs through; one rare restart back to the desktop, part-way through a run, is an older issue and is being investigated.
-- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.03 MHz, so it stays above that floor.
+- The long-term aim is that each instruction takes the same number of clock ticks as a real 68030. That work is still going on. In this build the processor runs at 16 MHz and the build measures 16.21 MHz, so it stays above that floor.
 
 More status, including what works and what is planned, is on the [project front page](https://github.com/dave-1024/falconfpga).
 

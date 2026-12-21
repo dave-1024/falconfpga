@@ -15,7 +15,7 @@ flashing, and SD card setup). Lessons and every bug found, including Falcon-era 
 
 ## Current status (21 Dec 2026): NetBSD 11.1/atari boots on main
 
-Main now has the 21 December 2026 fixes (commit `3e7faec`): general 68030 memory-manager (MMU), exception-handling and HDMI timing corrections found while bringing up NetBSD. On the board, a full build with the DSP and the FPU passed the timing checks (clk_cpu030 16.15 MHz), TOS 4.04 reached the GEM desktop, and NetBSD 11.1/atari booted cleanly to `login:`, compiled and ran C programs with GCC 12.5.0, and ran the X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. The list of fixes is in the [changelog](../docs/CHANGELOG.md). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is still LX1 of 18 December 2026, which does not have these fixes.
+Main now has the 21 December 2026 fixes (commit `3e7faec`): general 68030 memory-manager (MMU), exception-handling and HDMI timing corrections found while bringing up NetBSD. On the board, a full build with the DSP and the FPU passed the timing checks (clk_cpu030 16.15 MHz), TOS 4.04 reached the GEM desktop, and NetBSD 11.1/atari booted cleanly to `login:`, compiled and ran C programs with GCC 12.5.0, and ran the X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. The list of fixes is in the [changelog](../docs/CHANGELOG.md). Main also has the 21 December 2026 ROM and vector-table (`$000000`–`$000007`) write fix: such writes now give a bus error, as on a real Falcon, so the stock unpatched `atari-bootstrap` loader detects a plain Falcon 030 instead of an Afterburner040. The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is now the 21 December 2026 build of main, with these fixes.
 
 LX1 (18 December 2026), which these fixes build on, was: the FPU2 build described below (with the calibrated main clock settings and the DSP loop fix of 16 December 2026) plus the Linux fixes of 18 December 2026:
 
@@ -26,7 +26,7 @@ LX1 (18 December 2026), which these fixes build on, was: the FPU2 build describe
   - Pending write fault, address registers (`hdl/cpu030/wf68k30L_control.vhd`): on a data write fault, `AR_INC`, `AR_DEC` and `SP_ADD_DISPL` are held off, so an aborted following instruction cannot change an address register or the stack pointer.
   To fit and meet timing, the DSP placement region was widened to `R[26:100]C[96:178]` (`hdl/dsp/dsp_region.cst`) and `hdl/top/falcon.sdc` adds a 17.0 ns setup clock uncertainty on `clk_hdmi640_pix`, a timing-only constraint that makes the placer and router work harder on the HDMI pixel clock. On the board, the untouched stock Linux image reached `#` on 3 of 3 cold boots, and TOS 4.04 still boots to the GEM desktop.
 
-Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every pair, clk_cpu030 **16.03 MHz**, clk32_core **32.09 MHz**, clk_sd80 **83.15 MHz**, HDMI pixel clock **44.13 MHz** (measured from the worst path, because the reported figure includes the 17.0 ns uncertainty). The bitstream is `falcon_LX1.fs` (41,769,045 bytes), md5 `3ea673e798f2406d1f75b06b3b80101f`; the programmer reports the end at about `0x4F8800`. The helper is unchanged (**falcon3+usbh7**). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) holds this pair and replaced the FPU2 zip of 16 December 2026.
+Build (Gowin V1.9.12.03): setup and hold TNS 0.000, nothing unrouted, `timing_pairs` passes on every pair, clk_cpu030 **16.03 MHz**, clk32_core **32.09 MHz**, clk_sd80 **83.15 MHz**, HDMI pixel clock **44.13 MHz** (measured from the worst path, because the reported figure includes the 17.0 ns uncertainty). The bitstream is `falcon_LX1.fs` (41,769,045 bytes), md5 `3ea673e798f2406d1f75b06b3b80101f`; the programmer reports the end at about `0x4F8800`. The helper is unchanged (**falcon3+usbh7**). The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) held this pair (it replaced the FPU2 zip of 16 December 2026) until the 21 December 2026 build replaced it.
 
 The FPU2 build of 16 December 2026 was the FPU2 of 15 December 2026 plus two later changes of 16 December 2026:
 
@@ -211,7 +211,7 @@ boots to the GEM desktop. HDMI output is 640x480@60; the core runs native Falcon
 (`falcon_sdram_fast.v`). Working: VIDEL modes, blitter, MFP, keyboard ACIA and IKBD,
 floppy A:, NVRAM/RTC, 14 MB ST-RAM, the instruction and data caches, SD card reads and writes,
 EmuTOS 1.4, FreeMiNT 1.19, YM2149 and DMA sound over HDMI, IDE, SCSI-2, the USB host, TT-RAM
-(optional) and the DSP. Linux now boots to a BusyBox shell (LX1, 18 Dec 2026), and NetBSD 11.1/atari boots and runs X11 (main, 21 Dec 2026). Not yet: recording (planned, see below),
+(optional) and the DSP. Linux now boots to a BusyBox shell (LX1, 18 Dec 2026), and NetBSD 11.1/atari boots and runs X11 (21 Dec 2026). Not yet: recording (planned, see below),
 and the F12 menu's Reset option. Analogue output is parked. The
 Falcon has no ACSI port.
 

@@ -22,9 +22,12 @@ optional TT-RAM switched off, because of a bug in NetBSD itself (see the note un
 screenshot). **Linux/m68k**, **TOS 4.04**, **EmuTOS** and **FreeMiNT** still run, and the
 **DSP56001** and the **MC68882 FPU** are still built in.
 
-The ready-to-flash download in [`falcon_built/`](falcon_built/) is still the **LX1** build of
-18 December 2026. It has Linux/m68k, but not the 21 December fixes that let NetBSD boot, so build
-from **main** if you want NetBSD.
+The ready-to-flash download in [`falcon_built/`](falcon_built/) is now the **21 December 2026**
+build of main. It has all the 21 December 68030 memory-manager (MMU) and exception fixes that let
+**NetBSD 11.1/atari** boot and run its X11 desktop, and a fix so that writing to the ROM, or to the
+copy of the exception vectors at the very start of memory (`$000000`–`$000007`), gives a bus error
+as it does on a real Falcon. Without that fix, the stock, unpatched `atari-bootstrap` Linux loader
+mistook the core for an Afterburner040 (a 68040 accelerator) instead of a plain Falcon 030.
 
 The core has the 68030 processor running at 16 MHz, a built-in **MC68882 maths co-processor (FPU)**, the
 Falcon's **DSP56001** sound and maths chip, a full-speed **USB host** with hub support, **IDE and
@@ -43,8 +46,8 @@ keyboard and mouse (with a USB hub if you want more than two devices, or a gamep
 see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04 image.
 
 **To try it without building:** start with the [ready-to-flash build](falcon_built/),
-`falconfpga_tang138k_LX1_2026-12-18.zip`. It holds the LX1 bitstream (`falcon_LX1.fs`, md5
-`3ea673e798f2406d1f75b06b3b80101f`), the **falcon3+usbh7** helper, a known-working `falcon.ini`, and a
+`falconfpga_tang138k_2026-12-21.zip`. It holds the 21 December 2026 bitstream (`falcon.fs`, md5
+`587788b0df8f0f9ef1122a064352934e`), the **falcon3+usbh7** helper, a known-working `falcon.ini`, and a
 README with flashing instructions and SD card setup. The core and the helper go together: flash both.
 The core must end below the helper at `0x600000`; this build ends at about `0x4F8800`.
 
@@ -151,7 +154,7 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
 - **NetBSD 11.1/atari** boots to its login prompt and runs the X11 desktop (see the first
   screenshot above), with the optional TT-RAM switched off. It does not work with TT-RAM switched
   on; that is a bug in NetBSD, not in this core (see the note above). The NetBSD fixes are in the
-  `main` sources; the ready-to-flash download is still the LX1 build of 18 December 2026.
+  `main` sources and in the ready-to-flash download of 21 December 2026.
 - **The MC68882 FPU**, our own design, built in and found by TOS at boot. Details: [changelog](docs/CHANGELOG.md#what-works-now).
 - **The DSP56001**, our own design from the Motorola manuals. It runs real DSP software, including
   Sonolumineszenz, Hmmm and Electric Night. Details: [DSP page](Falcon030_rtl/docs/DSP.md).

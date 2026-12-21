@@ -3,7 +3,7 @@
 **New here?** Start with the top [README](../README.md), then the Falcon core's
 [README](../Falcon030_rtl/README.md) and the step-by-step
 [BUILD.md](../Falcon030_rtl/BUILD.md). Build and flash from **main** only. Other branches are
-in-flight development and are not for building. A ready-to-flash LX1 build (Linux/m68k now boots; the built-in MC68882 FPU with its faster hand-over and divides, the Hmmm fixes, the 68030 and blitter speed-ups, laoo's timing fix, striped-frame fix, Sonolumineszenz and hard-disk fixes, floppy drive
+in-flight development and are not for building. A ready-to-flash build of 21 December 2026 (NetBSD 11.1/atari and its X11 desktop, the ROM write bus-error fix, Linux/m68k boots; the built-in MC68882 FPU with its faster hand-over and divides, the Hmmm fixes, the 68030 and blitter speed-ups, laoo's timing fix, striped-frame fix, Sonolumineszenz and hard-disk fixes, floppy drive
 sound, DSP, IDE, SCSI-2 and USB host, with the falcon3+usbh7 helper) is in [`falcon_built/`](../falcon_built/). The previous ST-era front page,
 including its screenshots, is kept as [README_ST_core_archive.md](README_ST_core_archive.md). How
 the Falcon core got here: [FALCON_HISTORY.md](FALCON_HISTORY.md). Release notes, recent fixes and speed work:
@@ -23,7 +23,7 @@ one of those paths without a link, it means the same path inside that zip.
   loads TOS 4.04 from the SD card.
 - [TT-RAM.md](TT-RAM.md): the optional, experimental 16 MB of TT-RAM: how to switch it on, what
   works, and the compatibility note.
-- Current on main (21 Dec 2026): the **main** sources have the 21 December 68030 memory-manager (MMU), exception and timing fixes that let **NetBSD 11.1/atari** boot cleanly, with the DSP and the FPU built in. On the board, NetBSD reaches its login prompt, compiles and runs C programs with GCC 12.5.0, and runs the X11 desktop (with TT-RAM switched off; see [TT-RAM.md](TT-RAM.md)). The ready-to-flash download is still Falcon build **LX1** of 18 December 2026, which does not have the NetBSD fixes. LX1: **Linux/m68k now boots** to a BusyBox shell prompt, using the 68030 MMU, the 68882 FPU and the optional 16 MB TT-RAM (reached `#` on 3 of 3 cold boots of the untouched image; clk_cpu030 16.03 MHz). LX1 is the 16 Dec 2026 build **FPU2** plus four general 68030 corrections, with a built-in **MC68882 FPU** (TOS finds it
+- Current on main (21 Dec 2026): the **main** sources have the 21 December 68030 memory-manager (MMU), exception and timing fixes that let **NetBSD 11.1/atari** boot cleanly, with the DSP and the FPU built in. On the board, NetBSD reaches its login prompt, compiles and runs C programs with GCC 12.5.0, and runs the X11 desktop (with TT-RAM switched off; see [TT-RAM.md](TT-RAM.md)). The ready-to-flash download is now the 21 December 2026 build of main, with the NetBSD fixes and the ROM and vector-table write bus-error fix. LX1, the previous download (18 December 2026): **Linux/m68k now boots** to a BusyBox shell prompt, using the 68030 MMU, the 68882 FPU and the optional 16 MB TT-RAM (reached `#` on 3 of 3 cold boots of the untouched image; clk_cpu030 16.03 MHz). LX1 is the 16 Dec 2026 build **FPU2** plus four general 68030 corrections, with a built-in **MC68882 FPU** (TOS finds it
   by itself at boot, so software that checks for an FPU finds it), the fixes that let the Hmmm demo
   run through, a DSP loop fix that lets the Electric Night demo run through to its credits (16 Dec 2026), and the routing and timing fixes that made it fit, plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides (GEMBENCH Float Math 96% to 103%, Integer Division 95% to 99%). It builds on
   P162 (12 Dec 2026: the 68030 and blitter speed-ups and the 68030 `(An)+` fix found with the Hmmm
@@ -38,8 +38,8 @@ one of those paths without a link, it means the same path inside that zip.
     over HDMI (without the old crackle), the sound crossbar, IDE and SCSI-2 (EmuTOS + FAT image
     checked), FreeMiNT with XaAES and TeraDesk (also with TT-RAM on), the HDMI picture buffer in
     DDR3, all standard screen modes and the SD write fix.
-  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the LX1 pair, and
-    the only prebuilt download kept (it replaced the FPU2 zip of 16 Dec 2026, and the
+  - The ready-to-flash zip in [`falcon_built/`](../falcon_built/) is the 21 December 2026 pair, and
+    the only prebuilt download kept (it replaced the LX1 zip of 18 Dec 2026, and the
     helper is unchanged).
   - See the top [README](../README.md), the [USB](../Falcon030_rtl/docs/USB.md),
     [IDE](../Falcon030_rtl/docs/IDE.md) and [SCSI](../Falcon030_rtl/docs/SCSI.md) user guides.

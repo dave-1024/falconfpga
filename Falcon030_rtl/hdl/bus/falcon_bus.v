@@ -106,7 +106,7 @@ module falcon_bus #(
     wire is_tt  = ttram_en && a_hi == 8'h01;
     wire cpu_sp = (cpu_fc == 3'b111);                                // BLI-110: CPU space
     wire iack   = cpu_sp && (cpu_a[19:16] == 4'hF);                   // interrupt acknowledge only
-    wire is_vec = top_ok && cpu_rw && (a24[23:3] == 21'd0);
+    wire is_vec = top_ok && (a24[23:3] == 21'd0);                    // $000000-$000007: ROM vector mirror (writes -> BERR)
     wire is_ram = top_ok && !is_vec && (a24 < 24'hE00000);
     wire is_ide = top_ok && (a24[23:6] == 18'h3C000);                 // $F00000-$F0003F
     wire is_rom = top_ok && (a24[23:19] == 5'b11100);                // $E00000-$E7FFFF
@@ -293,7 +293,7 @@ module falcon_bus #(
                     else if (cpu_sp) t = fpu_sel ? S_FPU : S_END;
                     else if (buf_hit) t = buf2_st ? S_STD : S_END;
                     else if (is_ram || is_rom || is_vec || is_tt) begin
-                        if (!cpu_rw && !is_ram && !is_tt) t = S_WEND;
+                        if (!cpu_rw && !is_ram && !is_tt) t = S_END;
                         else if (buf_chk && !is_tt) t = S_CHK;
                         else if (ak) t = S_WAITACK;
                         else if (is_tt && !cpu_rw) t = S_WEND;
@@ -385,7 +385,7 @@ module falcon_bus #(
                     else begin cpu_dsack_n <= 2'b01; ; end
                 end
                 else if (is_ram || is_rom || is_vec || is_tt) begin
-                    if (!cpu_rw && !is_ram && !is_tt) begin cpu_dsack_n <= 2'b01; ; end  // ROM write: dropped
+                    if (!cpu_rw && !is_ram && !is_tt) begin cpu_berr_n <= 1'b0; ; end  // ROM / $0-$7 write: BERR
                     else begin
                         mem_a <= mem_a_c; mem_we <= mem_we_c;
                         mem_be <= mem_be_c; mem_wdata <= mem_wdata_c;

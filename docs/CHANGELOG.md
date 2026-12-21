@@ -8,10 +8,10 @@ status is in the [Falcon core README](../Falcon030_rtl/README.md).
 
 Build and flash from **main** only. Other branches are in-flight development and are not for building.
 
-**Where it stands (21 Dec 2026).** The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the board, on a full build with the DSP and the FPU (see the NetBSD entry below). NetBSD reaches its login prompt, compiles and runs C programs with its own GCC 12.5.0 compiler, and runs the black-and-white X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. Linux/m68k, TOS 4.04, EmuTOS and FreeMiNT still run. The ready-to-flash download is still **LX1** of 18 December 2026, which does not have the NetBSD fixes.
+**Where it stands (21 Dec 2026).** The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the board, on a full build with the DSP and the FPU (see the NetBSD entry below). NetBSD reaches its login prompt, compiles and runs C programs with its own GCC 12.5.0 compiler, and runs the black-and-white X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. Linux/m68k, TOS 4.04, EmuTOS and FreeMiNT still run. The ready-to-flash download in [`falcon_built/`](../falcon_built/) is now the **21 December 2026** build of main, with the NetBSD fixes and the ROM and vector-table write fix described below.
 
-**Where it stood (18 Dec 2026).** The build on main was then **LX1**, and it is still the
-ready-to-flash download in [`falcon_built/`](../falcon_built/). It has a working **MC68882 maths
+**Where it stood (18 Dec 2026).** The build on main was then **LX1**, and it was the
+ready-to-flash download in [`falcon_built/`](../falcon_built/) until 21 December 2026. It has a working **MC68882 maths
 co-processor (FPU)**, built into the core and connected to the 68030 the way it is on a Falcon with
 an FPU fitted. It sits alongside the Falcon's **DSP** (the DSP56001 sound and maths chip), the
 full-speed USB host, floppy drive sound, **IDE and SCSI-2 hard disks**, and the latest 68030 and
@@ -25,8 +25,10 @@ includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had n
 skipped that test and their 111% is not a like-for-like comparison.)
 
 **Recent changes (15 to 21 Dec 2026).**
+- **ROM and vector-table write fix, and a new ready-to-flash build (21 Dec 2026).** On a real Falcon, writing to the ROM, or to the copy of the exception vectors that the hardware shows at the very start of memory (`$000000`–`$000007`), is not allowed and causes a bus error. The core used to accept such writes quietly. It now reports a bus error, like the real machine. This is a general hardware correction. The stock, unpatched `atari-bootstrap` loader that starts Linux/m68k relies on it: it tries to write to the vectors at the start of memory, and when that write did not fail, it decided the machine was an Afterburner040 (a 68040 accelerator card) instead of a plain Falcon 030. On the board, the unpatched loader now reports `Model: Falcon`. The full build with the DSP and the FPU passed all the timing checks (the 68030 clock measured 16.21 MHz), and TOS 4.04 reached the GEM desktop.
+  The ready-to-flash build of **21 December 2026** includes all the 21 December 68030 memory-manager (MMU) and exception fixes (the NetBSD 11.1/atari fixes listed below, which also let its black-and-white X11 desktop run, and which Linux/m68k uses too), this ROM and vector-table write fix, the **DSP56001**, the **MC68882 FPU**, the USB host, **IDE and SCSI-2** hard disks and floppy drive sound. It replaces the LX1 build of 18 December 2026.
 - **NetBSD/atari 11.1: 68030 MMU and timing fixes (21 Dec 2026).**
-  Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU), exception-handling and timing bugs. The fixes below are general hardware corrections. They are now in the `main` sources. A full build with the DSP and the FPU included passed the timing checks (the 68030 clock measured 16.15 MHz). On the board, TOS 4.04 reached the GEM desktop, and NetBSD 11.1 booted through the filesystem checks and startup scripts to `login:`. Logging in as `root` and running `uname -a` reported NetBSD 11.1 (FALCON). The ready-to-flash download in `falcon_built/` is still the LX1 zip from 18 December 2026.
+  Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU), exception-handling and timing bugs. The fixes below are general hardware corrections. They are now in the `main` sources. A full build with the DSP and the FPU included passed the timing checks (the 68030 clock measured 16.15 MHz). On the board, TOS 4.04 reached the GEM desktop, and NetBSD 11.1 booted through the filesystem checks and startup scripts to `login:`. Logging in as `root` and running `uname -a` reported NetBSD 11.1 (FALCON). The ready-to-flash download in `falcon_built/` is now the 21 December 2026 zip, which has these fixes.
   - **X11 desktop (21 Dec 2026).** On the board, with a full build of the current `main` sources (DSP and FPU included), NetBSD 11.1 then started its graphical desktop, X11: the `twm` window manager, an `xterm` command window, `xeyes`, `oclock` and the Calculator (`xcalc`). It started cleanly, with no crashes or hangs. NetBSD also compiled and ran C programs on the board with its own GCC 12.5.0 compiler.
 
     ![NetBSD 11.1/atari X11 desktop on the board, with twm, xterm, xeyes, oclock and the Calculator](img/netbsd_x11_DEC21.png)
@@ -146,13 +148,13 @@ has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period pr
 Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**[Download a ready-to-flash build](../falcon_built/)**: the LX1 bitstream (Linux now boots, plus everything in FPU2: the MC68882 FPU with its faster hand-over and divides, the
+**[Download a ready-to-flash build](../falcon_built/)**: the 21 December 2026 bitstream (the NetBSD 11.1/atari MMU and exception fixes, the ROM and vector-table write fix, and everything in LX1: Linux now boots, plus everything in FPU2: the MC68882 FPU with its faster hand-over and divides, the
 DSP loop fix, the Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
 sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
 file, and a README with flashing instructions, SD card setup, a [USB guide](../Falcon030_rtl/docs/USB.md),
 an [IDE user guide](../Falcon030_rtl/docs/IDE.md), a [SCSI user guide](../Falcon030_rtl/docs/SCSI.md) and
-credits. The zip is `falconfpga_tang138k_LX1_2026-12-18.zip` (its bitstream, `falcon_LX1.fs`, has md5
-`3ea673e798f2406d1f75b06b3b80101f`). You still need to supply your own TOS 4.04 image. This zip is the 18 December 2026 board
+credits. The zip is `falconfpga_tang138k_2026-12-21.zip` (its bitstream, `falcon.fs`, has md5
+`587788b0df8f0f9ef1122a064352934e`). You still need to supply your own TOS 4.04 image. This zip is the 21 December 2026 board
 build of main. The core and the helper in it go together: flash both. The core must stay below
 the helper firmware at `0x600000`; this build ends about 1 MB below it (at about
 `0x4F8800`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
@@ -293,7 +295,7 @@ This speed work is in main and in the current download, and it runs on the board
 
 ### Fixed recently
 
-*These fixes are in main and in the ready-to-flash download (LX1, 18 Dec 2026).*
+*These fixes are in main and in the ready-to-flash download (21 Dec 2026, which replaced LX1 of 18 Dec 2026).*
 
 - **Linux/m68k now boots (LX1, 18 Dec 2026).** Four general 68030 corrections, described at the top of this
   page: the label on a block (burst) read of instructions now stays the same for the whole block; bit-field
