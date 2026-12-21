@@ -400,6 +400,7 @@ entity WF68K30L_CONTROL is
         PMMU_OP             : out std_logic; -- [PMMU2b] PFLUSH/PLOAD/PTEST writeback strobe (EA on the ALU result).
         PMMU_EXT            : out std_logic_vector(15 downto 0); -- [PMMU2b] its extension word.
         MMU_BUSY            : in std_logic := '0'; -- [PMMU2b] MMU operation still running: no next opcode.
+        MMU_ON              : in std_logic := '0'; -- [PMMU4]
         PMMU_RD_SEL         : out std_logic_vector(5 downto 0); -- [PMMU1] Ext word bits 15-10 of the current PMOVE.
         PMMU_LD_HI          : out bit; -- [PMMU1] Upper long of a CRP/SRP read is on DATA_TO_CORE.
         PMMU_LO             : out bit; -- [PMMU1] Second (lower) long of a CRP/SRP transfer.
@@ -504,6 +505,7 @@ signal AR_DEC_S           : bit; -- [FLT2] internal copy of the AR_DEC output.
 signal SP_ADD_DISPL_S     : bit; -- [FLT2] internal copy of the SP_ADD_DISPL output.
 signal MV_ACT, MV_FLT, MV_RESTORE_I, MV_SAVE_I : bit := '0'; -- [F126]
 signal WR_FLT               : bit; -- [FLT1] The control unit's data write ends with a bus error (this clock).
+signal OW_FLT               : bit; -- [F62/MMU] Faulted operation/extension word (OPD_ACK/EW_ACK with OW_VALID=0).
 signal WFLT                 : bit := '0'; -- [FLT1] Held from a data write fault until the exception handler runs.
 signal FI_DIRTY             : boolean := false; -- [FLT2] The fetch side changed an address register in this instruction.
 signal ISS_SEEN             : boolean := false; -- [F131]
@@ -804,6 +806,7 @@ begin
     BUSY <= '1' when OPD_ACK = '1' else -- Early indication.
             '1' when LOOP_BSY = '1' else -- Finish the DBcc loop.
             '1' when ALU_BSY = '1' else -- Busy, wait.
+            '1' when EXEC_WB_STATE /= IDLE else -- [F176] Finish writeback/write_dest before exception entry.
             '1' when FETCH_STATE /= START_OP else '0'; -- Main controller is busy.
 
     -- The interrupt must not be activated when the controller is in its START_OP
@@ -921,8 +924,8 @@ begin
             OW_RDY <= '0'; -- Done.
         elsif BCC_EARLY = '1' or DBCC_EARLY = '1' then
             OW_RDY <= '0'; -- [F160] The early Bcc is done in its acknowledge clock. [F161] Early DBcc too.
-        elsif OPD_ACK = '1' then
-            OW_RDY <= '1'; -- Set.
+        elsif OPD_ACK = '1' and OW_VALID = '1' then
+            OW_RDY <= '1'; -- Set (only when opword valid; faulted opword aborts to BERR).
         end if;
 
         if FETCH_STATE = START_OP then
@@ -935,7 +938,7 @@ begin
             EW_RDY <= '0';
         elsif FETCH_STATE = FETCH_IDATA_B1 and NEXT_FETCH_STATE /= FETCH_IDATA_B1 then
             EW_RDY <= '0';
-        elsif (FETCH_STATE = FETCH_DISPL or FETCH_STATE = FETCH_EXWORD_1 or FETCH_STATE = FETCH_IDATA_B1 or FETCH_STATE = FETCH_D_LO) and EW_ACK = '1' then
+        elsif (FETCH_STATE = FETCH_DISPL or FETCH_STATE = FETCH_EXWORD_1 or FETCH_STATE = FETCH_IDATA_B1 or FETCH_STATE = FETCH_D_LO) and EW_ACK = '1' and OW_VALID = '1' then
             EW_RDY <= '1';
         end if;
         
@@ -1076,7 +1079,8 @@ begin
         end if;
     end process P_CAS2_WGAP;
 
-    ALU_ACK <= '1' when EXEC_WB_STATE = EXECUTE and NEXT_EXEC_WB_STATE = IDLE else
+    ALU_ACK <= '1' when EW_ACK = '1' and OW_VALID = '0' and PHASE2 = true else -- [FRM2/F176] Release ALU_BSY only when MOVE PHASE2 extword fault aborts current instruction; opword / PHASE1 extword faults let previous EXEC_WB_STATE finish.
+               '1' when EXEC_WB_STATE = EXECUTE and NEXT_EXEC_WB_STATE = IDLE else
                '1' when EXEC_WB_STATE = WRITEBACK else
                '0' when (OP_WB_I = BFCHG or OP_WB_I = BFCLR) and EXEC_WB_STATE = WRITE_DEST and BF_BYTES = 5 else
                '0' when (OP_WB_I = BFINS or OP_WB_I = BFSET) and EXEC_WB_STATE = WRITE_DEST and BF_BYTES = 5 else
@@ -1097,7 +1101,7 @@ begin
     -- as [T7] did for ALU_INIT_C2. NEXT_FETCH_STATE /= START_OP carries the early Bcc / DBcc and BCC_INIT terms (live
     -- CCR from the ALU adder, DR_DNZ), which STA then timed through STORE_DISPL -> BASE_DISPL -> three adders ->
     -- ADR_EFF_I (the worst clk_cpu030 path, 46 levels), although OP cannot be Bcc / DBcc and MOVEP at once.
-    MOVEP_M2R_GO <= '1' when (OPD_ACK = '1' or OW_RDY = '1') and PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' and
+    MOVEP_M2R_GO <= '1' when (OPD_ACK = '1' or OW_RDY = '1') and OW_FLT = '0' and PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' and
                              AR_IN_USE = '0' and BIW_0(7 downto 6) < "10" else '0';
     -- synthesis translate_off
     P_MOVEP_CHK: process(CLK) begin -- Sampled at the edge (no delta glitches).
@@ -1202,11 +1206,11 @@ begin
     -- starts due to the pipeline stage for ADR_REG in the address register section.
     AR_SEL_RD_1 <= BIW_0(11 downto 9) when (OP = ABCD or OP = SBCD) and FETCH_STATE = START_OP else
                    BIW_0(11 downto 9) when (OP = ABCD or OP = SBCD) and FETCH_STATE = CALC_AEFF and PHASE2 = false else
-                   BIW_0(11 downto 9) when (OP = ABCD or OP = SBCD) and FETCH_STATE = FETCH_OPERAND and PHASE2 = false and RD_RDY = '0' else -- Destination first.
+                   BIW_0(11 downto 9) when (OP = ABCD or OP = SBCD) and FETCH_STATE = FETCH_OPERAND and PHASE2 = false and (RD_RDY = '0' or DATA_VALID = '0') else -- Destination first (keep on BERR undo).
                    BIW_0(11 downto 9) when (OP = ABCD or OP = SBCD) and FETCH_STATE = INIT_EXEC_WB else
                    BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = START_OP else
                    BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = CALC_AEFF and PHASE2 = false else
-                   BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = FETCH_OPERAND and PHASE2 = false and RD_RDY = '0' else -- Destination first.
+                   BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = FETCH_OPERAND and PHASE2 = false and (RD_RDY = '0' or DATA_VALID = '0') else -- Destination first (keep on BERR undo).
                    BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = INIT_EXEC_WB else
                    -- [F122] CMPM: Ax (read first) must be selected in START_OP already: the address pipeline takes the
                    -- selector one clock before the bus cycle. With the opword from the I-cache and the operand cycle
@@ -1216,7 +1220,7 @@ begin
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_MEMADR and PHASE2 = true else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = START_OP and BIW_0(5 downto 3) < "010" and BIW_0(8 downto 6) /= "000" else  -- Dn, An.
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = CALC_AEFF and PHASE2 = true else
-                   BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and BIW_0(8 downto 6) = "100" and BIW_0(5 downto 3) /= "011" else -- All except (An)+,-(An).
+                   BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and BIW_0(8 downto 6) = "100" and BIW_0(5 downto 3) /= "011" else -- All except (An)+,-(An); keep source on BERR so F125 restores As.
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_IDATA_B1 and BIW_0(8 downto 6) /= "000" else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_ABS_LO and BIW_0(8 downto 6) /= "000" and PHASE2 = false else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = SWITCH_STATE and BIW_0(8 downto 6) /= "000" else
@@ -1914,7 +1918,7 @@ begin
                       '1' when DBCC_EARLY = '1' else -- [F161]
                       '1' when OP = Bcc and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = true else
                       '1' when (OP = BRA or OP = BSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else 
-                      '1' when OP = DBcc and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = false and DBcc_COND = false else '0';
+                      '1' when OP = DBcc and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = false and DBcc_COND = false and WR_FLT = '0' and WFLT = '0' else '0';
     
     PC_LOAD <= PC_LOAD_I;
     PC_LOAD_I <= '1' when OP = CPOP and FETCH_STATE = SLEEP and CP_DONE = '1' else -- [CP] NEW_PC of the sequencer (top AR_IN_1).
@@ -1946,7 +1950,7 @@ begin
                      '1' when (OP = BRA or OP = BSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
                      '1' when OP = Bcc and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = true else
                      '1' when OP = DBcc and LOOP_BSY = '0' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = false and DBcc_COND = false else
-                     '1' when OP = DBcc and LOOP_EXIT_I = '1' and (ALU_COND = true or DBcc_COND = true) else -- Flush the pipe after a finished loop.
+                     '1' when OP = DBcc and LOOP_EXIT_I = '1' and (ALU_COND = true or DBcc_COND = true) and WR_FLT = '0' and WFLT = '0' else -- Flush the pipe after a finished loop.
                      '1' when (OP = ANDI_TO_SR or OP = EORI_TO_SR or OP = MOVE_TO_SR or OP = ORI_TO_SR) and FETCH_STATE = SLEEP and NEXT_FETCH_STATE = START_OP else
                      '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
                      '1' when OP = CPOP and FETCH_STATE = SLEEP and CP_DONE = '1' else -- [CP]
@@ -2158,7 +2162,9 @@ begin
                  true when (OP = MULS or OP = MULU) and OP_SIZE_I = LONG and BIW_1(10) = '1' and BIW_1(14 downto 12) /= BIW_1(2 downto 0) else false;
 
     LOOP_EXIT <= LOOP_EXIT_I;
-    LOOP_EXIT_I <= '1' when OP /= DBcc and LOOP_BSY = '1' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and EXH_REQ = '1' else -- Exception! break the loop.
+    LOOP_EXIT_I <= '1' when LOOP_BSY = '1' and (WR_FLT = '1' or WFLT = '1') and NEXT_FETCH_STATE = START_OP else -- [F176] Data write fault during DBcc loop: exit loop so exception handler can run.
+                   '1' when LOOP_BSY = '1' and RD_RDY = '1' and DATA_VALID = '0' else -- [F176] Data read fault during DBcc loop: exit loop immediately (FETCH_STATE aborts to START_OP).
+                   '1' when OP /= DBcc and LOOP_BSY = '1' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and EXH_REQ = '1' else -- Exception! break the loop.
                    '1' when OP = DBcc and LOOP_BSY = '1' and FETCH_STATE = SLEEP and NEXT_FETCH_STATE = START_OP and (ALU_COND = true or DBcc_COND = true) else '0'; -- 68010 loop mechanism.
 
     LOOP_CTRL: process
@@ -2172,6 +2178,8 @@ begin
         elsif PC_INC_EXH = '1' then
             LOOP_SPLIT <= false;
         elsif OP /= DBcc and EXH_REQ = '1' and LOOP_BSY = '1' and FETCH_STATE = SLEEP and NEXT_FETCH_STATE = START_OP then
+            LOOP_SPLIT <= true;
+        elsif OP = DBcc and LOOP_BSY = '1' and (WR_FLT = '1' or WFLT = '1') and NEXT_FETCH_STATE = START_OP then -- [F176] PC already at unexecuted DBcc; do not skip past DBcc.
             LOOP_SPLIT <= true;
         end if;
     end process LOOP_CTRL;
@@ -2464,9 +2472,10 @@ begin
     end process PHASE2_CONTROL;
 
     -- [FLT1] Data write fault: the bus interface ends the write with DATA_RDY and DATA_VALID = '0'.
-    AR_INC <= '0' when WR_FLT = '1' or WFLT = '1' else AR_INC_S; -- [F175] Do not modify An/SP for aborted next instr on a data write fault.
-    AR_DEC <= '0' when WR_FLT = '1' or WFLT = '1' else AR_DEC_S; -- [F175]
-    SP_ADD_DISPL <= '0' when WR_FLT = '1' or WFLT = '1' else SP_ADD_DISPL_S; -- [F175]
+    OW_FLT <= '1' when (OPD_ACK = '1' or EW_ACK = '1') and OW_VALID = '0' else '0';
+    AR_INC <= '0' when WR_FLT = '1' or WFLT = '1' or OW_FLT = '1' else AR_INC_S; -- [F175] Do not modify An/SP on a data write or opword/extword fault.
+    AR_DEC <= '0' when WR_FLT = '1' or WFLT = '1' or OW_FLT = '1' else AR_DEC_S; -- [F175]
+    SP_ADD_DISPL <= '0' when WR_FLT = '1' or WFLT = '1' or OW_FLT = '1' else SP_ADD_DISPL_S; -- [F175]
     WR_FLT <= '1' when WR_RDY = '1' and DATA_VALID = '0' else '0';
 
     -- [F126] MOVEM regs,-(An): An is decremented per register; a write bus error restarts the whole instruction
@@ -2490,10 +2499,12 @@ begin
             MV_FLT <= '1';
         elsif MV_ACT = '1' and OP /= MOVEM and WR_FLT = '1' and FI_REST then
             MV_FLT <= '1'; -- [F131]
-        elsif MV_SAVE_I = '1' then
-            MV_ACT <= '1'; MV_FLT <= '0';
-        elsif MV_FLT = '0' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP then
-            MV_ACT <= '0';
+        elsif MV_ACT = '1' and OP /= MOVEM and FETCH_STATE /= START_OP and ((RD_RDY = '1' and DATA_VALID = '0') or OW_FLT = '1') then
+            MV_FLT <= '1'; -- [F176] Restore phase-1 An change on phase-2 read/extword fault (CMPM, ADDX/SUBX/ABCD/SBCD, MOVE).
+        elsif MV_SAVE_I = '1' and (OP = MOVEM or NEXT_FETCH_STATE /= START_OP) then
+            MV_ACT <= '1'; MV_FLT <= '0'; -- [F176b] Do not arm MV_ACT on a 1-phase op finishing into START_OP.
+        elsif MV_FLT = '0' and (NEXT_FETCH_STATE = START_OP or FETCH_STATE = START_OP) then
+            MV_ACT <= '0'; -- [F176b] Always clear MV_ACT at instruction boundary (no cross-instruction leak).
         end if;
     end process P_MVFLT;
 
@@ -2572,10 +2583,14 @@ begin
             EXEC_WB_STATE <= IDLE;
         elsif EW_ACK = '1' and OW_VALID = '0' then
             FETCH_STATE <= START_OP; -- Bus error.
-            EXEC_WB_STATE <= IDLE;
+            if PHASE2 = true then
+                EXEC_WB_STATE <= IDLE; -- [FRM2] Abort current MOVE PHASE1 waiting on PHASE2.
+            else
+                EXEC_WB_STATE <= NEXT_EXEC_WB_STATE; -- [F176] Previous instruction finishes cleanly.
+            end if;
         elsif OPD_ACK = '1' and OW_VALID = '0' then
             FETCH_STATE <= START_OP; -- Bus error.
-            EXEC_WB_STATE <= IDLE;
+            EXEC_WB_STATE <= NEXT_EXEC_WB_STATE; -- [F176] Previous instruction finishes cleanly.
         elsif RD_RDY = '1' and DATA_VALID = '0' and
               (FETCH_STATE = FETCH_OPERAND or FETCH_STATE = FETCH_MEMADR) then
             -- [F66] A faulted operand read ends the instruction here, so it never reaches
@@ -2611,11 +2626,14 @@ begin
 
     FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
-                       OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
+                       OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_FLT, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
     -- ASH: avoid structural hazard.
     -- ASH: avoid control hazard.
     begin
+        if OW_FLT = '1' then
+            NEXT_FETCH_STATE <= START_OP;
+        else
         case FETCH_STATE is
             when START_OP =>
                 if OPD_ACK = '0' and OW_RDY = '0' then
@@ -2625,6 +2643,8 @@ begin
                 elsif PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' then -- [PMMU2b] also an MMU operation (PLOAD/PTEST walk)
                     -- [PMMU2] A PMOVE to an MMU register finishes its writeback before the next instruction
                     -- starts, so the post-instruction MMU configuration exception (8.1.10) is taken before it.
+                    NEXT_FETCH_STATE <= START_OP;
+                elsif MMU_ON = '1' and EXEC_WB_STATE = WRITE_DEST then -- [PMMU4] do not modify An/SP for next instr while a data write can still page-fault
                     NEXT_FETCH_STATE <= START_OP;
                 -- Debugging:
                 --elsif OP_TEST = '1' and ALU_BSY = '1' then
@@ -3679,6 +3699,7 @@ begin
                         NEXT_FETCH_STATE <= START_OP;
                 end case;
         end case;
+        end if;
     end process FETCH_DEC;
 
     EXEC_WB_DEC: process(ALU_COND, ALU_INIT_I, ALU_REQ, BIW_0_WB, BIW_1_WB, BF_BYTES, EXEC_WB_STATE, FETCH_STATE, MOVEM_INH_WR, OP_WB_I, PHASE2, WR_RDY, MV_RW_WB, WR_OLAP) -- [F145] MV_RW_WB [F165] WR_OLAP

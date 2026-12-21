@@ -306,6 +306,9 @@ entity WF68K30L_BUS_INTERFACE is
         AERR                : buffer bit; -- Core internal address error.
 
         MMU_WSAFE           : in std_logic := '1'; -- [P159] the MMU passes the running write to physical ST-RAM without a fault (combinational, S0/S1).
+        MMU_ON              : in std_logic := '0'; -- [PMMU4]
+        MMU_WALKING         : in std_logic := '0'; -- [PMMU4]
+        MMU_WR_INH          : in std_logic := '0'; -- [PMMU4]
         BUS_BSY             : out bit -- Bus is busy when '1'.
     );
 end entity WF68K30L_BUS_INTERFACE;
@@ -500,9 +503,15 @@ signal RA_NOFL              : bit; -- [BLI-11f] The running MOVEM read is a long
 signal DC_DPBLK             : bit; -- [DC] The read may need fill cycles: no chain into a prefetch.
 signal DC_WSTB              : bit; -- [DC] A write starts on this edge.
 signal DC_WR_GO_I           : std_logic := '0';
+signal DCW_PEND             : std_logic := '0'; -- [PMMU4] write awaiting MMU translation before D-cache update
 signal DCW_ADR              : std_logic_vector(31 downto 0) := (others => '0');
 signal DCW_FC               : std_logic_vector(2 downto 0) := "000";
 signal DCW_SZ               : std_logic_vector(2 downto 0) := "001";
+signal DCW_DATA             : std_logic_vector(31 downto 0) := (others => '0'); -- [PMMU4] latched write data
+signal DC_WR_ADR_I          : std_logic_vector(31 downto 0) := (others => '0'); -- [PMMU4] stage-2 D-cache write address
+signal DC_WR_FC_I           : std_logic_vector(2 downto 0) := "000";
+signal DC_WR_SZ_I           : std_logic_vector(2 downto 0) := "001";
+signal DC_WR_DATA_I         : std_logic_vector(31 downto 0) := (others => '0');
 signal DC_FL_GO_I           : std_logic;
 signal DC_FIN               : std_logic; -- [DC] The read (and its fill cycles) is complete.
 signal DC_PH                : std_logic := '0'; -- [DC] Registered lookup of the request of the last clock: hit,
@@ -1500,7 +1509,7 @@ begin
                       and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0'
                       and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
                       and BST_HOLD = '0' -- [TT6]
-                      and RETRY = '0' and RESET_CPU_I = '0' else '0';
+                      and RETRY = '0' and BUS_FLT = '0' and RESET_CPU_I = '0' else '0'; -- [PMMU5]
     CH_WR <= OP_WR and not OP_RD; -- Read has priority, as in START_CYCLE.
     DP_CHAIN_RAW <= '1' when DP_CHAIN = '1' and (READ_ACCESS = '1' or WRITE_ACCESS = '1') and BUS_CYC_RDY = '1'
                    and SIZE_N = "000" and PF_REQ = '1' and Q_MISS = '0' and OPC_DISMISS = '0'
@@ -1545,7 +1554,7 @@ begin
                        and READ_ACCESS = '0' and WRITE_ACCESS = '0' and OPCODE_ACCESS = '0' and FILL_ACC = '0'
                        and HALT_In = '1' and BR_In = '1' and BGACK_In = '1' and ARB_STATE = IDLE
                        and BST_HOLD = '0' -- [TT6]
-                       and RETRY = '0' and RESET_CPU_I = '0' else '0';
+                       and RETRY = '0' and BUS_FLT = '0' and RESET_CPU_I = '0' else '0'; -- [PMMU5]
     RA_ILD <= RA_IGO;
     RA_IADR <= RA_NADR;
     RA_IFC <= RA_NFC;
@@ -1633,9 +1642,9 @@ begin
     P_DCP: process
     begin
         wait until CLK = '1' and CLK' event;
-        DC_PH <= DC_HIT and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [TT6] a burst long written in this clock
-        DC_PH0 <= DC_HIT0 and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [P126]
-        DC_PH1 <= DC_HIT1 and not DC_WR_GO_I and not DC_FL_GO_I and not BST_DW; -- [P126]
+        DC_PH <= DC_HIT and not DC_WR_GO_I and not DCW_PEND and not DC_FL_GO_I and not BST_DW; -- [PMMU4] [TT6]
+        DC_PH0 <= DC_HIT0 and not DC_WR_GO_I and not DCW_PEND and not DC_FL_GO_I and not BST_DW; -- [PMMU4] [P126]
+        DC_PH1 <= DC_HIT1 and not DC_WR_GO_I and not DCW_PEND and not DC_FL_GO_I and not BST_DW; -- [PMMU4] [P126]
         DC_PA <= ADR_NXT(1 downto 0); -- [P126] The looked-up address' A1:0 (DC_LK_ADR).
         -- [P126] Cached E0 bytes of a partial hit, kept until the operand's DBUFFER load. Cleared at every other
         -- new cycle start (a resumed split cycle, START_CYCLE with READ_ACCESS set, keeps them).
@@ -1672,25 +1681,59 @@ begin
     P_DCW: process
     begin
         wait until CLK = '1' and CLK' event;
-        DC_WR_GO_I <= To_StdULogic(DC_WSTB and not RESET_CPU_I);
-        if DC_WSTB = '1' then
-            if OP_CHAIN_GO = '1' then
-                DCW_ADR <= ADR_NXT; DCW_FC <= FC_NXT;
-            else
-                DCW_ADR <= ADR_LAT; DCW_FC <= FC_LAT;
+        DC_WR_GO_I <= '0';
+        if RESET_CPU_I = '1' then
+            DCW_PEND <= '0';
+        else
+            -- [PMMU4] Resolve any pending MMU-translated write into Stage 2 independently of a new DC_WSTB.
+            if DCW_PEND = '1' then
+                if BUS_CTRL_STATE /= DATA_C1C4 then
+                    DCW_PEND <= '0';
+                elsif SLICE_CNT_P /= "000" and MMU_WALKING = '0' then
+                    DCW_PEND <= '0';
+                    -- Only update/allocate D-cache if MMU did not fault (BERRn='1') and page is cacheable (MMU_WR_INH='0').
+                    DC_WR_GO_I <= BERRn and not MMU_WR_INH;
+                    DC_WR_ADR_I <= DCW_ADR;
+                    DC_WR_FC_I <= DCW_FC;
+                    DC_WR_SZ_I <= DCW_SZ;
+                    DC_WR_DATA_I <= DCW_DATA;
+                end if;
             end if;
-            case OP_SIZE is
-                when LONG => DCW_SZ <= "100";
-                when WORD => DCW_SZ <= "010";
-                when BYTE => DCW_SZ <= "001";
-            end case;
+            if DC_WSTB = '1' then
+                if MMU_ON = '0' then
+                    DC_WR_GO_I <= '1';
+                    DCW_PEND <= '0';
+                    if OP_CHAIN_GO = '1' then
+                        DC_WR_ADR_I <= ADR_NXT; DC_WR_FC_I <= FC_NXT; DC_WR_DATA_I <= DATA_FROM_CORE;
+                    else
+                        DC_WR_ADR_I <= ADR_LAT; DC_WR_FC_I <= FC_LAT; DC_WR_DATA_I <= WP_BUFFER;
+                    end if;
+                    case OP_SIZE is
+                        when LONG => DC_WR_SZ_I <= "100";
+                        when WORD => DC_WR_SZ_I <= "010";
+                        when BYTE => DC_WR_SZ_I <= "001";
+                    end case;
+                else
+                    DCW_PEND <= '1';
+                    if OP_CHAIN_GO = '1' then
+                        DCW_ADR <= ADR_NXT; DCW_FC <= FC_NXT; DCW_DATA <= DATA_FROM_CORE;
+                    else
+                        DCW_ADR <= ADR_LAT; DCW_FC <= FC_LAT; DCW_DATA <= WP_BUFFER;
+                    end if;
+                    case OP_SIZE is
+                        when LONG => DCW_SZ <= "100";
+                        when WORD => DCW_SZ <= "010";
+                        when BYTE => DCW_SZ <= "001";
+                    end case;
+                end if;
+            end if;
         end if;
     end process P_DCW;
-    DC_WR_DATA <= WP_BUFFER;
+    DC_WR_DATA <= DC_WR_DATA_I;
     DC_WR_GO <= DC_WR_GO_I;
-    DC_WR_ADR <= DCW_ADR;
-    DC_WR_FC <= DCW_FC;
-    DC_WR_SZ <= DCW_SZ;
+    DC_WR_ADR <= DC_WR_ADR_I;
+    DC_WR_FC <= DC_WR_FC_I;
+    DC_WR_SZ <= DC_WR_SZ_I;
 
     -- [DC] Reads: every 16-bit port portion delivers a whole aligned word, a 32-bit port a whole long word
     -- (6.1.3.1). Each word is kept for the entry it belongs to (E0 = operand A31:2, E1 = the next long word)

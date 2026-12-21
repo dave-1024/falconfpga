@@ -456,6 +456,9 @@ component WF68K30L_BUS_INTERFACE
         BERRn               : in std_logic;
         AERR                : out bit;
         MMU_WSAFE           : in std_logic := '1'; -- [P159] the MMU passes the running write to physical ST-RAM without a fault.
+        MMU_ON              : in std_logic := '0'; -- [PMMU4] TC.E enabled
+        MMU_WALKING         : in std_logic := '0'; -- [PMMU4] MMU table walker active
+        MMU_WR_INH          : in std_logic := '0'; -- [PMMU4] CIOUT (TT_CI or ATC_CI) inhibits D-cache write
         BUS_BSY             : out bit
     );
 end component;
@@ -559,6 +562,7 @@ component WF68K30L_CONTROL
         PMMU_OP             : out std_logic;
         PMMU_EXT            : out std_logic_vector(15 downto 0);
         MMU_BUSY            : in std_logic := '0';
+        MMU_ON              : in std_logic := '0'; -- [PMMU4]
         PMMU_RD_SEL         : out std_logic_vector(5 downto 0);
         PMMU_LD_HI          : out bit;
         PMMU_LO             : out bit;
@@ -799,6 +803,7 @@ component WF68K30L_OPCODE_DECODER
         STG_BA              : out std_logic;
         STG_CF              : out std_logic;
         STG_BF              : out std_logic;
+        STG_B_OFF           : out std_logic_vector(4 downto 0); -- [FRM2]
         SBIT                : in std_logic;
         TRAP_CODE           : out TRAPTYPE_OPC;
         OP                  : out OP_68K;

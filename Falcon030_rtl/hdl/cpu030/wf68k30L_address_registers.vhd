@@ -1036,7 +1036,7 @@ begin
         wait until CLK = '1' and CLK' event;
         if MV_SAVE = '1' then
             MV_PNTR <= AR_PNTR_1;
-            if SBIT = '0' then MV_VALID <= '1'; else MV_VALID <= '0'; end if;
+            if SBIT = '0' or AR_PNTR_1 < 7 then MV_VALID <= '1'; else MV_VALID <= '0'; end if; -- [F176] A0-A6 safe in supv too
             if AR_PNTR_1 = 7 then
                 MV_SNAP <= USP_REG;
             else

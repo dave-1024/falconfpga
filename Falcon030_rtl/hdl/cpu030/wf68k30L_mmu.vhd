@@ -80,6 +80,7 @@ entity WF68K30L_MMU is
         AN_WR       : out std_logic; -- [PMMU3] PTEST A = 1: write the last descriptor address to An (p. 9-63).
         AN_DATA     : out std_logic_vector(31 downto 0);
         WALKING     : out std_logic;
+        CACHE_INV   : out std_logic; -- [PMMU4] 1-clock strobe on ATC flush (FLUSH_ALL / PFLUSH / PFLUSHA) to invalidate virtual I/D caches.
         W_SAFE      : out std_logic -- [P159] the core's running cycle goes out untranslated, or translated by an ATC hit
                                     -- with no fault and no walk to a physical page in ST-RAM ($000000-$DFFFFF).
     );
@@ -159,6 +160,7 @@ signal C_EA     : std_logic_vector(31 downto 0);
 signal C_CFC    : std_logic_vector(2 downto 0);
 signal C_TT     : std_logic;
 signal M_LOAD, M_TEST : std_logic := '0'; -- The running search is a PLOAD / a PTEST.
+signal WALK_STALE : std_logic := '0'; -- [PMMU4] FLUSH_ALL arrived while a table walk was in flight.
 signal R_BERR, R_LIM : std_logic;           -- PTEST: bus error / limit violation during the search.
 signal NLEV     : integer range 0 to 7;     -- Descriptors fetched (PTEST N).
 signal TLEV     : integer range 0 to 7;     -- PTEST level.
@@ -367,11 +369,16 @@ begin
             if CMD = '1' then
                 C_PEND <= '1'; C_EXT <= CMD_EXT; C_EA <= CMD_EA; C_CFC <= CMD_FC; C_TT <= CMD_TT;
             end if;
+            CACHE_INV <= '0';
             if RESET = '1' then
-                WS <= W_IDLE; RMC_W <= '0'; C_PEND <= '0'; M_LOAD <= '0'; M_TEST <= '0';
-            elsif FLUSH_ALL = '1' and WS = W_IDLE then
-                E_V <= (others => '0'); E_USED <= (others => '0');
+                WS <= W_IDLE; RMC_W <= '0'; C_PEND <= '0'; M_LOAD <= '0'; M_TEST <= '0'; WALK_STALE <= '0';
             else
+                -- [PMMU4] FLUSH_ALL (PMOVE to CRP/SRP/TC/TT0/TT1 with FD=0) must never be dropped when a walk is active:
+                -- flush ATC immediately and mark any in-flight walk stale so W_DONE does not install a pre-flush entry.
+                if FLUSH_ALL = '1' then
+                    E_V <= (others => '0'); E_USED <= (others => '0'); CACHE_INV <= '1';
+                    if WS /= W_IDLE then WALK_STALE <= '1'; end if;
+                end if;
                 case WS is
                     when W_IDLE =>
                         M_LOAD <= '0'; M_TEST <= '0'; R_BERR <= '0'; R_LIM <= '0'; NLEV <= 0;
@@ -381,6 +388,7 @@ begin
                         if C_PEND = '1' and C_ASn = '1' and CYC_ON = '0' then
                             C_PEND <= '0';
                             if C_EXT(15 downto 13) = "001" and C_EXT(12 downto 10) /= "000" then
+                                CACHE_INV <= '1';
                                 -- PFLUSHA (mode 001), PFLUSH FC,#MASK (100), PFLUSH FC,#MASK,<ea> (110): M68000PRM p. 6-34.
                                 -- 11.7.2: PFLUSHA 12; PFLUSH 16, FC from SFC/DFC 20; the <ea> form + 4 (An).
                                 if C_EXT(12 downto 10) = "001" then I_PAD <= 12 - K_FL; -- PFLUSHA 12.
@@ -422,7 +430,7 @@ begin
                                     E_V <= E_V and not C_HITV;
                                 end if;
                             end if;
-                        elsif XLATE = '1' and C_ASn = '0' and HIT_OK = '0' and FAULT_NOW = '0' then
+                        elsif FLUSH_ALL = '0' and XLATE = '1' and C_ASn = '0' and HIT_OK = '0' and FAULT_NOW = '0' then
                             L_LA <= C_ADR; L_FC <= C_FC; L_WR <= C_WR; WS <= W_ROOT;
                             -- A write that hit an entry with M = 0: that entry is replaced by the new one (9.4.1 M bit).
                             if HIT = '1' then E_V <= E_V and not HITV; end if;
@@ -577,11 +585,13 @@ begin
                         -- synthesis translate_off
                         report "MMUWALK clocks=" & integer'image(W_NCK) & " script=" & integer'image(W_TGT) & " bus=" & integer'image(BM_CLKS) severity note;
                         -- synthesis translate_on
-                        -- Physical page: descriptor address + logical bits below the last index used (early term.).
-                        if TLONG = '1' then PA32 := D1(31 downto 8) & x"00"; else PA32 := D0(31 downto 8) & x"00"; end if;
+                        -- Physical page: descriptor page address (bits 31..PS; bits below PS are unused/OS software)
+                        -- plus unused logical address bits above PS (early termination, MC68030UM 9.5.1.9).
+                        if TLONG = '1' then PA32 := (D1(31 downto 8) and PMASK) & x"00";
+                        else PA32 := (D0(31 downto 8) and PMASK) & x"00"; end if;
                         OFF := (others => '0');
                         for k in 8 to 31 loop
-                            if k < 32 - USED_BITS then OFF(k) := L_LA(k); end if;
+                            if k < 32 - USED_BITS and PMASK(k - 8) = '1' then OFF(k) := L_LA(k); end if;
                         end loop;
                         PA32 := PA32 + OFF;
                         DCI := D0(6);
@@ -591,14 +601,17 @@ begin
                             if E_V(i) = '0' then FREE := i; end if;
                             if E_USED(i) = '0' then NRU := i; end if;
                         end loop;
-                        if M_TEST = '1' then
+                        if WALK_STALE = '1' and M_TEST = '0' and M_LOAD = '0' then
+                            WALK_STALE <= '0'; RMC_W <= '0'; WS <= W_IDLE;
+                        elsif M_TEST = '1' then
                             -- PTEST levels 1-7 result (Table 9-3 p. 9-60): B, L, S, W, I, M, N; T = 0; no ATC entry.
                             SR_WR <= '1'; AN_WR <= C_EXT(8); AN_DATA <= DADR;
                             I_PAD <= 26 - K_LD; -- PTEST #1-7: as level 0 plus the search ("somewhat longer", p. 11-52).
                             SR_OUT <= R_BERR & R_LIM & (ACC_S and not L_FC(2)) & '0' & ACC_WP & BAD & (D0(4) and LAST_PAGE and not BAD)
                                       & "000000" & conv_std_logic_vector(NLEV, 3);
-                            RMC_W <= '0'; WS <= W_IDLE;
+                            WALK_STALE <= '0'; RMC_W <= '0'; WS <= W_IDLE;
                         else
+                        WALK_STALE <= '0';
                         if FREE >= 0 then IDXI := FREE; elsif NRU >= 0 then IDXI := NRU; else IDXI := 0; end if;
                         E_V(IDXI) <= '1'; E_FC(IDXI) <= L_FC; E_LA(IDXI) <= L_LA(31 downto 8) and PMASK;
                         E_PA(IDXI) <= PA32(31 downto 8);
@@ -607,7 +620,7 @@ begin
                         -- M of the entry: the page descriptor's M after the update; a write through a root-pointer
                         -- page (no descriptor in memory, 9.5.3.3) marks the entry modified directly, else the
                         -- retried write would miss again (M = 0) and search forever.
-                        E_M(IDXI) <= D0(4) or (L_WR and not BAD);
+                        E_M(IDXI) <= D0(4) or (L_WR and not BAD and not ACC_WP and not (ACC_S and not L_FC(2)));
                         E_USED(IDXI) <= '1';
                         RMC_W <= '0'; WS <= W_IDLE;
                         if M_LOAD = '1' then -- PLOAD: 8, FC from SFC/DFC 12, + EA 4, then the search.

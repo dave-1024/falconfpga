@@ -273,6 +273,7 @@ signal PIPE_FULL            : boolean := false;  -- [F54] measured warm-boot val
 signal STACK_CNT            : integer range 0 to 46 := 0;  -- [F54] measured warm-boot value
 signal STACK_FORMAT_I       : std_logic_vector(3 downto 0);
 signal RR_SIZE              : OP_SIZETYPE := LONG; -- [PMMU3]
+    signal RR_PEND              : bit := '0'; -- [F177] Format $A write rerun pending after RESTORE_STATUS
 signal RR_FC                : std_logic_vector(2 downto 0) := "000";
 signal RR_ADR, RR_DATA      : std_logic_vector(31 downto 0) := (others => '0');
 signal SYS_INIT             : bit := '1';  -- [F54] measured warm-boot value
@@ -363,6 +364,9 @@ begin
         elsif TRAP_BERR = '1' and BERR_IBOUND = '1' then
             IBOUND <= true; -- [FLT2] Data write fault taken at an instruction boundary: short frame (MC68030UM 8.1.2, table 8-6).
             IB_PCINC <= BERR_PCSTALE = '1'; -- [F131]
+        elsif EX_STATE = RERUN_WRITE and ACCESS_ERR = '1' then
+            IBOUND <= true; -- [F177] Format $A write rerun faulted: re-stack Format $A at restored PC/SR.
+            IB_PCINC <= false;
         elsif EX_STATE = BUILD_STACK then
             IBOUND <= false;
             IB_PCINC <= false;
@@ -787,6 +791,11 @@ begin
         end if;
         if EX_STATE = RERUN_FA and DATA_RDY = '1' then RR_ADR <= DATA_IN; end if;
         if EX_STATE = RERUN_DOB and DATA_RDY = '1' then RR_DATA <= DATA_IN; end if;
+        if RESET = '1' or EX_STATE = IDLE or EX_STATE = RERUN_WRITE then
+            RR_PEND <= '0';
+        elsif EX_STATE = RERUN_SSW and DATA_RDY = '1' and DATA_VALID = '1' and DATA_IN(8) = '1' and DATA_IN(6) = '0' then
+            RR_PEND <= '1';
+        end if;
     end process P_RERUN;
     RERUN_WR <= '1' when EX_STATE = RERUN_WRITE else '0';
     RERUN_ADR <= RR_ADR; RERUN_DATA <= RR_DATA; RERUN_FC <= RR_FC;
@@ -1119,15 +1128,15 @@ begin
                 if ACCESS_ERR = '1' then
                     NEXT_EX_STATE <= IDLE;
                 elsif DATA_RDY = '1' then
-                    NEXT_EX_STATE <= RERUN_WRITE;
+                    NEXT_EX_STATE <= RESTORE_PC; -- [F177] Restore PC, SR, and SP before RERUN_WRITE.
                 else
                     NEXT_EX_STATE <= RERUN_DOB;
                 end if;
             when RERUN_WRITE =>
                 if ACCESS_ERR = '1' then
-                    NEXT_EX_STATE <= IDLE; -- The rerun faults again: a new bus error.
+                    NEXT_EX_STATE <= IDLE; -- [F177] The rerun faults again: new Format $A bus error at restored PC/SR.
                 elsif DATA_RDY = '1' then
-                    NEXT_EX_STATE <= RESTORE_PC;
+                    NEXT_EX_STATE <= REFILL_PIPE;
                 else
                     NEXT_EX_STATE <= RERUN_WRITE;
                 end if;
@@ -1166,6 +1175,8 @@ begin
                     NEXT_EX_STATE <= IDLE;
                 elsif DATA_RDY = '1' and STACK_FORMAT_I = x"1" then
                     NEXT_EX_STATE <= VALIDATE_FRAME; -- Throwaway stack frame.
+                elsif DATA_RDY = '1' and RR_PEND = '1' then
+                    NEXT_EX_STATE <= RERUN_WRITE; -- [F177] Rerun Format $A write after PC/SR/SP restore.
                 elsif DATA_RDY = '1' then
                     NEXT_EX_STATE <= REFILL_PIPE;
                 else

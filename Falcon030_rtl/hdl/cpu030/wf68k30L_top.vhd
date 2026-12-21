@@ -560,6 +560,7 @@ signal Q_HEAD                   : std_logic_vector(31 downto 1); -- [FRM]
 signal Q_FAULT                  : bit_vector(0 to 3); -- [FRM]
 signal STG_C, STG_B             : std_logic_vector(15 downto 0); -- [FRM]
 signal STG_CA, STG_BA, STG_CF, STG_BF : std_logic; -- [FRM]
+signal STG_B_OFF                : std_logic_vector(4 downto 0) := "00100"; -- [FRM2]
 signal QS_C, QS_B               : std_logic_vector(15 downto 0); -- [FRM]
 signal QS_CV, QS_BV, QS_CF, QS_BF : std_logic; -- [FRM]
 signal QS_PC                    : std_logic_vector(31 downto 1); -- [FRM]
@@ -664,7 +665,7 @@ signal RMC_LKn_I                : std_logic; -- [F67]
 signal TT0_HIT, TT1_HIT         : std_logic;
 signal TT_CI                    : std_logic;
 -- [PMMU2b] MMU (ATC + table walker) between the bus interface and the pins.
-signal PMMU_FD, MMU_FLUSH, ATC_CI, MMU_WALKING, MMU_RESET, TT_HIT_ANY : std_logic;
+signal PMMU_FD, MMU_FLUSH, ATC_CI, MMU_WALKING, MMU_RESET, TT_HIT_ANY, MMU_CACHE_INV, MMU_WR_INH : std_logic;
 signal C_ADR_O                  : std_logic_vector(31 downto 0);
 signal C_FC_O                   : std_logic_vector(2 downto 0);
 signal C_SIZE_O                 : std_logic_vector(1 downto 0);
@@ -825,7 +826,7 @@ begin
                 FAULT_ADR when STACK_FORMAT = x"9" and STACK_POS = 10 else -- ADR_EFF_cp.
                 FLTADR_F when STACK_POS = 10 else -- F1: latched fault address.
                 OUTBUFFER when STACK_POS = 14 else
-                PC + "100" when STACK_POS = 20 else --STAGE B address.
+                PC + STG_B_OFF when STACK_POS = 20 else --STAGE B address. [FRM2]
                 INBUFFER when STACK_POS = 24 else
                 x"0000" & VERSION when STACK_POS = 28 else x"00000000";
 
@@ -983,7 +984,7 @@ begin
     -- Without it a supervisor (FC=5) write to a user stack in TT-RAM, as GEMDOS does (EmuTOS rwa.S enter_2/x20_usr),
     -- missed the user-tagged line and left it stale, and user (FC=1) pushes left the supervisor-tagged lines stale for
     -- the next trap (MC68030UM 6.1.2: write allocation is what keeps FC-aliased data coherent). MiNT/TT8C crash.
-    DC_WA_EFF <= CACR(13) when WA_ADR_HI < 0 else
+    DC_WA_EFF <= CACR(13) when WA_ADR_HI < 0 or MMU_TC(31) = '1' else -- [PMMU4] MMU CI (MMU_WR_INH) already gates non-cacheable pages; WA must cover all logical addresses (FC coherence)
                  CACR(13) when conv_integer(DC_WR_ADR(31 downto 24)) = WA_ADR_HI and
                                (WA_ADR_LIM < 0 or conv_integer(DC_WR_ADR(23 downto 0)) < WA_ADR_LIM) else
                  CACR(13) when WA_ADR_HI2 >= 0 and WA_HI2_EN = '1' and conv_integer(DC_WR_ADR(31 downto 24)) = WA_ADR_HI2 else '0';
@@ -1007,7 +1008,8 @@ begin
             P_DATA_IN => DATA_IN, ATC_CI => ATC_CI, WALKING => MMU_WALKING,
             CMD => PMMU_OP, CMD_EXT => PMMU_EXT, CMD_EA => DATA_IN_EXH, CMD_FC => MMU_CMD_FC, CMD_TT => MMU_CMD_TT,
             CMD_BUSY => MMU_CMD_BUSY, SR_WR => MMU_SR_WR, SR_OUT => MMU_SR_NEW, AN_WR => MMU_AN_WR, AN_DATA => MMU_AN_DATA,
-            W_SAFE => MMU_WSAFE); -- [P159]
+            CACHE_INV => MMU_CACHE_INV, W_SAFE => MMU_WSAFE); -- [P159][PMMU4]
+    MMU_WR_INH <= TT_CI or ATC_CI;
     -- [PMMU2b] FC operand of PFLUSH/PLOAD/PTEST (9.8): 10XXX immediate, 00000 SFC, 00001 DFC.
     MMU_CMD_FC <= PMMU_EXT(2 downto 0) when PMMU_EXT(4 downto 3) = "10" else MMU_DN_FC when PMMU_EXT(4 downto 3) = "01" else SFC when PMMU_EXT(0) = '0' else DFC;
     -- PTEST level 0 sets T when TT0/TT1 match the tested address, FC and R/W (Table 9-3).
@@ -1380,7 +1382,7 @@ begin
     -- [IC] 68030 instruction cache (MC68030UM ch. 6, docs/ICACHE_DESIGN.md). The prefetch queue in the bus
     -- interface looks up and fills it. CACR CI (bit 3) clears every entry, CEI (bit 2) the long word at
     -- CAAR 7:2; both are MOVEC write strobes and read as zero (P_CACHE_REGS mask).
-    IC_CI <= '1' when CACR_WR = '1' and DATA_IN_EXH(3) = '1' else '0';
+    IC_CI <= '1' when (CACR_WR = '1' and DATA_IN_EXH(3) = '1') or MMU_CACHE_INV = '1' else '0';
     IC_CEI <= '1' when CACR_WR = '1' and DATA_IN_EXH(2) = '1' else '0';
 
     P_CDIS: process(CLK) -- [IC] CDIS is an asynchronous pin.
@@ -1420,7 +1422,7 @@ begin
     -- [DC] 68030 data cache (MC68030UM 6.1.2, docs/DCACHE_DESIGN.md). CACR ED (8) enables, FD (9) freezes,
     -- WA (13) selects write allocation; CD (11) clears every entry, CED (10) the long word at CAAR 7:2 (MOVEC
     -- write strobes, read as zero). DBE (12) is stored but has no effect (no burst). CDIS disables both caches.
-    DC_CD <= '1' when CACR_WR = '1' and DATA_IN_EXH(11) = '1' else '0';
+    DC_CD <= '1' when (CACR_WR = '1' and DATA_IN_EXH(11) = '1') or MMU_CACHE_INV = '1' else '0';
     DC_CED <= '1' when CACR_WR = '1' and DATA_IN_EXH(10) = '1' else '0';
     DC_FILL_EN <= CACR(8) and not CACR(9) and not CDIS_D;
     DC_ON <= CACR(8) and not CDIS_D;
@@ -1752,6 +1754,9 @@ begin
             AERR                => AERR,
 
             MMU_WSAFE           => MMU_WSAFE, -- [P159]
+            MMU_ON              => MMU_TC(31), -- [PMMU4]
+            MMU_WALKING         => MMU_WALKING, -- [PMMU4]
+            MMU_WR_INH          => MMU_WR_INH, -- [PMMU4]
             BUS_BSY             => BUS_BSY
         );
 
@@ -1855,6 +1860,7 @@ begin
             PMMU_OP                 => PMMU_OP,
             PMMU_EXT                => PMMU_EXT,
             MMU_BUSY                => MMU_CMD_BUSY,
+            MMU_ON                  => MMU_TC(31),
             PMMU_RD_SEL             => PMMU_RD_SEL,
             PMMU_LD_HI              => PMMU_LD_HI,
             PMMU_LO                 => PMMU_LO,
@@ -2133,6 +2139,7 @@ begin
             STG_BA                  => STG_BA,
             STG_CF                  => STG_CF,
             STG_BF                  => STG_BF,
+            STG_B_OFF               => STG_B_OFF,
 
             -- Trap logic:
             SBIT                    => SBIT,

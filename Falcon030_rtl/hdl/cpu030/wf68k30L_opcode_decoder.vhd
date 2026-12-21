@@ -146,6 +146,7 @@ entity WF68K30L_OPCODE_DECODER is
         STG_BA              : out std_logic;
         STG_CF              : out std_logic; -- Stage C word was fetched with a bus error.
         STG_BF              : out std_logic;
+        STG_B_OFF           : out std_logic_vector(4 downto 0); -- [FRM2] Stage B byte offset from PC (4, or 2*k for ext word k>=3).
 
         -- Trap logic:
         SBIT                : in std_logic;
@@ -202,7 +203,7 @@ signal EW_REQ               : bit;
 signal IPIPE                : IPIPE_TYPE;
 signal FIFO_RD              : bit;
 signal IPIPE_B_FAULT        : std_logic;
-signal STG_USED             : integer range 0 to 3; -- [FRM]
+signal STG_USED             : integer range 0 to 15; -- [FRM2]
 signal IPIPE_C_FAULT        : std_logic;
 signal IPIPE_D_FAULT        : std_logic;
 signal IPIPE_PNTR           : natural range 0 to 3;
@@ -597,7 +598,7 @@ begin
     -- Earlier the flags were latched from IPIPE_C/B at the last request, i.e. from pipe progress, and
     -- stage B was BIW_2, a stale word for instructions shorter than three words.
     variable NARR   : integer range 0 to 3;
-    variable USED   : integer range 0 to 3;
+    variable USED   : integer range 0 to 15;
     variable ACC    : boolean;
     begin
         wait until CLK = '1' and CLK' event;
@@ -607,10 +608,12 @@ begin
         elsif IPIPE_FLUSH = '1' then
             NARR := 0; USED := 0;
             STG_CA <= '0'; STG_BA <= '0'; STG_CF <= '0'; STG_BF <= '0';
+            STG_B_OFF <= "00100";
         elsif BKPT_INSERT = '1' or (OW_REQ = '1' and BKPT_REQ = '1') or (LOOP_ATN = true and OPCODE_RD_I = '1') or
               (OW_REQ = '1' and PIPE_RDY = '1' and OP_I = DBcc and LOOP_OP = true and IPIPE.C = x"FFFC") or LOOP_BSY_I = true then
             null; -- Pipe unchanged (breakpoint, loop mode): keep the images.
         elsif OW_REQ = '1' and PIPE_RDY = '1' then -- Issue: D = PC, C = PC+2, B = PC+4.
+            STG_B_OFF <= "00100";
             if IPIPE_PNTR >= 2 then
                 STG_C <= IPIPE.C; STG_CF <= IPIPE_C_FAULT; STG_CA <= '1';
                 if IPIPE_PNTR = 3 then
@@ -646,19 +649,44 @@ begin
                 when B => USED := 3;
             end case;
         else
-            if EW_REQ = '1' and IPIPE_PNTR /= 0 and USED < 3 then
-                USED := USED + 1;
-            end if;
             if OPCODE_RDY_I = '1' and (IPIPE_PNTR < 3 or EW_REQ = '1') then
                 ACC := true;
             end if;
             if ACC and NARR = 1 then
                 STG_C <= OPCODE_DATA; STG_CF <= not OPCODE_VALID; STG_CA <= '1';
+                if OPCODE_RDY_2_I = '1' then
+                    STG_B <= OPCODE_DATA_2; STG_BF <= not OPCODE_VALID_2; STG_BA <= '1';
+                    NARR := 3;
+                else
+                    NARR := 2;
+                end if;
             elsif ACC and NARR = 2 then
                 STG_B <= OPCODE_DATA; STG_BF <= not OPCODE_VALID; STG_BA <= '1';
+                NARR := 3;
             end if;
-            if ACC and NARR < 3 then
-                NARR := NARR + 1;
+            -- [FRM2] Track extension words consumed via EW_REQ, including words at PC+6, PC+8, ... (USED >= 3).
+            -- When word k >= 3 is consumed (or faults), Stage B advances to PC + 2*k so Format $B Stage B Address
+            -- and SSW FB/RB report the exact faulting extension word address (MC68030UM 8.2).
+            if EW_REQ = '1' and IPIPE_PNTR /= 0 then
+                if USED = 1 then
+                    STG_C <= IPIPE.D; STG_CF <= IPIPE_D_FAULT; STG_CA <= '1';
+                elsif USED = 2 then
+                    STG_B <= IPIPE.D; STG_BF <= IPIPE_D_FAULT; STG_BA <= '1';
+                elsif USED >= 3 then
+                    STG_B <= IPIPE.D; STG_BF <= IPIPE_D_FAULT; STG_BA <= '1';
+                    case USED is
+                        when 3 => STG_B_OFF <= "00110"; when 4 => STG_B_OFF <= "01000";
+                        when 5 => STG_B_OFF <= "01010"; when 6 => STG_B_OFF <= "01100";
+                        when 7 => STG_B_OFF <= "01110"; when 8 => STG_B_OFF <= "10000";
+                        when 9 => STG_B_OFF <= "10010"; when 10 => STG_B_OFF <= "10100";
+                        when 11 => STG_B_OFF <= "10110"; when 12 => STG_B_OFF <= "11000";
+                        when 13 => STG_B_OFF <= "11010"; when 14 => STG_B_OFF <= "11100";
+                        when others => STG_B_OFF <= "11110";
+                    end case;
+                end if;
+                if USED < 15 then
+                    USED := USED + 1;
+                end if;
             end if;
         end if;
         STG_USED <= USED;
@@ -688,18 +716,19 @@ begin
         elsif OW_REQ = '1' and (PIPE_RDY = '1' or BKPT_REQ = '1') then
             -- Be aware: all BIW are written unaffected 
             -- if they are all used.
-            OP <= OP_I;
-            BIW_0 <= IPIPE.D;
-            BIW_1 <= IPIPE.C;
-            BIW_2 <= IPIPE.B;
             if IPIPE_D_FAULT = '1' then
-                TRAP_CODE <= NONE; -- [F62] Faulted operation word: the bus error is taken, not its decode.
+                OP <= NOP; -- [F62/MMU] Faulted opword: do not decode stale bus data or latch OP_STOP.
+                BIW_0 <= x"0100";
+                TRAP_CODE <= NONE;
             else
+                OP <= OP_I;
+                BIW_0 <= IPIPE.D;
+                BIW_1 <= IPIPE.C;
+                BIW_2 <= IPIPE.B;
                 TRAP_CODE <= TRAP_CODE_I;
-            end if;
-            --
-            if OP_I = STOP then
-                OP_STOP := true;
+                if OP_I = STOP then
+                    OP_STOP := true;
+                end if;
             end if;
         elsif EW_REQ = '1' and IPIPE_PNTR /= 0 then
             EXT_WORD <= IPIPE.D;
@@ -790,7 +819,7 @@ begin
 
         if IPIPE_FLUSH = '1' then
             OPD_ACK_MAIN <= '0';
-        elsif TRAP_CODE_I = T_PRIV then -- No action when priviledged.
+        elsif TRAP_CODE_I = T_PRIV and IPIPE_D_FAULT = '0' then -- No action when privileged (unless opword faulted: must BERR).
             OPD_ACK_MAIN <= '0';
         elsif OW_REQ = '1' and LOOP_BSY_I = true then
             OPD_ACK_MAIN <= '1';

@@ -23,8 +23,8 @@ includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had n
 skipped that test and their 111% is not a like-for-like comparison.)
 
 **Recent changes (15 to 20 Dec 2026).**
-- **NetBSD/atari 11.1 bring-up — 68030 MMU and timing bugs fixed so far (19 to 20 Dec 2026, in testing before merging to main).**
-  Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU), exception-handling and timing bugs. All of the fixes below are general hardware corrections verified in simulation and boot-tested on the board (where NetBSD now boots cleanly all the way through filesystem checks and startup scripts to the multi-user `login:` prompt with no kernel panics). They are being held out of the `main` core and bitstream while one remaining userland data-cache coherence issue is fixed and GCC/X11 are verified:
+- **NetBSD/atari 11.1: 68030 MMU and timing fixes (21 Dec 2026).**
+  Testing NetBSD 11.1/atari on the board uncovered several general 68030 memory-manager (MMU), exception-handling and timing bugs. The fixes below are general hardware corrections. They are now in the `main` sources. A full build with the DSP and the FPU included passed the timing checks (the 68030 clock measured 16.15 MHz). On the board, TOS 4.04 reached the GEM desktop, and NetBSD 11.1 booted through the filesystem checks and startup scripts to `login:`. Logging in as `root` and running `uname -a` reported NetBSD 11.1 (FALCON). The ready-to-flash download in `falcon_built/` is still the LX1 zip from 18 December 2026.
   - **MMU page-mask size on table walks:** Fixed the page-mask calculation at the end of a page-table walk so larger/masked page entries map cleanly.
   - **MMU address-translation cache (ATC) flushes and stale walks:** Made full ATC flushes unconditional, discarded any in-flight table walk that was superseded by a flush, and invalidated CPU caches when `PFLUSH`/`PFLUSHA` or a full flush runs.
   - **MMU modified bit (`M`) on protected pages:** Stopped the MMU from marking a page as modified when the write failed due to write-protection or a supervisor-only access violation.

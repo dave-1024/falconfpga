@@ -471,6 +471,7 @@ module falcon_soc (
     );
     wire [15:0] dsp_dbgpc;   // P100 HUD probe
 `ifndef DSP_ENABLE
+    wire [1:0] dsp_hfl = 2'b00;
     assign dsp_dbgpc = 16'h0; assign dsp_probe = 19'h0;
 `endif
 `ifdef DSP_ENABLE

@@ -148,8 +148,13 @@ module falcon_scanout #(
     wire signed [12:0] vy1   = vyh + $signed({ysh_p[11], ysh_p});                            // wanted top row
     wire signed [12:0] vtop_s = (vy0 <= 13'sd0) ? 13'sd0 : (vy1 < 13'sd0) ? 13'sd0 : (vy1 > vy0) ? vy0 : vy1;
     wire signed [12:0] vsk_s  = (vy0 >= 13'sd0) ? 13'sd0 : (vy1 > 13'sd0) ? 13'sd0 : (vy1 < vy0) ? -vy0 : -vy1;
-    wire [9:0] vtop   = vtop_s[9:0];
-    wire [9:0] vbot   = vtop + (disp_h >= V_ACT ? V_ACT : disp_h);
+    // Pipeline quasi-static vertical window bounds on clk_pixel (cuts ysh_p -> vy1 -> vtop -> u_osd -> u_hdmi path).
+    reg  [9:0] vtop = 10'd0, vbot = 10'd480, vsk_r = 10'd0;
+    always @(posedge clk_pixel) begin
+        vtop  <= vtop_s[9:0];
+        vbot  <= vtop_s[9:0] + (disp_h >= V_ACT ? V_ACT : disp_h);
+        vsk_r <= vsk_s[9:0];
+    end
     assign vtop_o = vtop;
     assign vbot_o = vbot;
     always @(posedge clk_pixel) begin
@@ -194,7 +199,7 @@ module falcon_scanout #(
         end
         if (cx == H_TOT-10'd1) vf_rpar <= vf_npar;   // bank of the row being read
     end
-    wire [9:0] vskip_u = (disp_h > V_ACT) ? vsk_s[9:0] : 10'd0;   // S27: centre crop moved by ysh
+    wire [9:0] vskip_u = (disp_h > V_ACT) ? vsk_r : 10'd0;   // S27: centre crop moved by ysh
     wire [9:0] vskip   = (GEOM_VCROP != 0 && !vfit) ? {vskip_u[9:1], 1'b0} : 10'd0;
     wire [9:0] ndrow   = nin_pic ? (next_cy - vtop + vskip) : 10'd0;
     wire [9:0] nnline  = vfit ? vf_nline : vdbl ? {1'b0, ndrow[9:1]} : ndrow;
