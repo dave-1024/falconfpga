@@ -180,10 +180,14 @@ module falcon_dmasnd (
     reg [19:0] inc_r = 20'd0;
     reg [28:0] nco = 29'd0;
     reg        tick = 1'b0;
+    reg        nco_msb = 1'b0;
+    reg        half_tick = 1'b0;
     always @(posedge clk) begin
-        inc_r <= reset ? 20'd0 : inc;
-        nco   <= reset ? 29'd0 : {1'b0, nco[27:0]} + {9'd0, inc_r};
-        tick  <= !reset && nco[28];
+        inc_r     <= reset ? 20'd0 : inc;
+        nco       <= reset ? 29'd0 : {1'b0, nco[27:0]} + {9'd0, inc_r};
+        tick      <= !reset && nco[28];
+        nco_msb   <= !reset && nco[27];
+        half_tick <= !reset && nco[27] && !nco_msb && !nco[28];
     end
     // Hatari Crossbar_Recalculate_Clocks_Cycles: these settings mute the whole DAC output (PSG included)
     wire dac_mute = (div == 4'd0 && r8921[1:0] == 2'd0) || div == 4'd6 || div == 4'd8 || div == 4'd10 ||
@@ -383,9 +387,10 @@ module falcon_dmasnd (
     wire signed [15:0] dac_dr = is16 ? dr : {dr[9:0], 6'd0};
 `ifdef DSP_ENABLE
     // DSP receive source = $FF8932 bits 6:5 (00 DMA play, 01 DSP TX (loop), 10 external = 0, 11 ADC); the DAC takes the
-    // DSP TX words when $8932 bits 14:13 = 01. Slot boundary 0 at the tick, boundary 1 32 clk_32 later (word level:
-    // the crossbar bit clock / $8934-$8935 prescalers are not modelled; PC4 handshake: see hs_* above).
-    reg signed [15:0] dsp_l = 16'sd0, dsp_r = 16'sd0; reg [5:0] ss_c = 6'd0; reg ss_slot = 1'b1, ss_run = 1'b0;
+    // DSP TX words when $8932 bits 14:13 = 01. Slot boundary 0 at the sample tick, boundary 1 at half_tick (exact 50/50
+    // midpoint of the sample NCO period, ~10.17 us each at 49.17 kHz; PC4 handshake: see hs_* above).
+    reg signed [15:0] dsp_l = 16'sd0, dsp_r = 16'sd0; reg ss_slot = 1'b1, ss_run = 1'b0;
+    wire slot1_stb = half_tick && ss_run && (ss_slot == 1'b0);
     reg [15:0] hs_shf = 16'h0000;                                        // 32 MHz handshake 2-bit left-shift state (Hatari save_special_transfer)
     wire [15:0] rx_l = (xdst[6:5] == 2'b00) ? dl : (xdst[6:5] == 2'b01) ? dsp_l : (xdst[6:5] == 2'b11) ? adc_l[18:3] : 16'h0;
     wire [15:0] rx_r = (xdst[6:5] == 2'b00) ? dr : (xdst[6:5] == 2'b01) ? dsp_r : (xdst[6:5] == 2'b11) ? adc_r[18:3] : 16'h0;
@@ -397,7 +402,7 @@ module falcon_dmasnd (
         else begin
             if (!p_run) begin hs_have <= 1'b0; hs_shf <= 16'h0000; end
             else if (hs_act && fr_done) hs_have <= 1'b1;
-            if ((tick || ss_c == 6'd32) && ss_run && hs_go) begin
+            if ((tick || slot1_stb) && ss_run && hs_go) begin
                 hs_req <= 1'b0; hs_ph <= !hs_ph; if (hs_ph) hs_have <= 1'b0;
                 hs_shf <= hs_raw;
             end
@@ -406,9 +411,9 @@ module falcon_dmasnd (
     end
     always @(posedge clk) begin
         ssi_slot_stb <= 1'b0;
-        if (reset) begin ss_c <= 6'd0; ss_slot <= 1'b1; ss_run <= 1'b0; ssi_rx_en <= 1'b0; ssi_tx_frame <= 1'b0; ssi_rx_frame <= 1'b0;
+        if (reset) begin ss_slot <= 1'b1; ss_run <= 1'b0; ssi_rx_en <= 1'b0; ssi_tx_frame <= 1'b0; ssi_rx_frame <= 1'b0;
                          ssi_rx_data <= 16'h0; dsp_l <= 16'sd0; dsp_r <= 16'sd0; end
-        else if (tick || ss_c == 6'd32) begin
+        else if (tick || slot1_stb) begin
             if (ss_run) begin       // the slot that ends now: DSP TX word in, crossbar word to the DSP RX
                 if (ss_slot == 1'b0) begin if (ssi_tx_drv) dsp_l <= ssi_tx_data; end
                 else begin if (ssi_tx_drv) dsp_r <= ssi_tx_data; end
@@ -420,8 +425,7 @@ module falcon_dmasnd (
                 end
             end
             ss_run <= 1'b1; ss_slot <= !ss_slot; ssi_tx_frame <= ss_slot; ssi_slot_stb <= 1'b1;
-            ss_c <= tick ? 6'd1 : 6'd0;
-        end else if (ss_c != 6'd0) ss_c <= ss_c + 6'd1;
+        end
     end
     wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dac_dl[15]}}, dac_dl} : (xdst[14:13] == 2'b11) ? adc_l : (xdst[14:13] == 2'b01) ? {{3{dsp_l[15]}}, dsp_l} : 19'sd0;
     wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dac_dr[15]}}, dac_dr} : (xdst[14:13] == 2'b11) ? adc_r : (xdst[14:13] == 2'b01) ? {{3{dsp_r[15]}}, dsp_r} : 19'sd0;
