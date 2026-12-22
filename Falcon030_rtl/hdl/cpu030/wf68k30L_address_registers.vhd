@@ -939,12 +939,12 @@ begin
             ISP_REG <= AR_IN_1;
         elsif RESET = '1' then
             ISP_REG <= (others => '0');
+        elsif SP_ADD_DISPL = '1' and AR_INC = '1' and SBIT = '1' and MBIT = '0' then
+            ISP_REG <= SP_DISP4; -- [AUD5] -- Used for RTD (must precede AR_INC-only branch).
         elsif AR_INC = '1' and AR_PNTR_1 = 7 and SBIT = '1' and MBIT = '0' then
             ISP_REG <= SP_INC; -- [AUD5]
         elsif (ISP_DEC = '1' and MBIT = '0') or (AR_DEC = '1' and AR_PNTR_1 = 7 and SBIT = '1' and MBIT = '0') then
             ISP_REG <= SP_DEC_MI; -- [AUD5]
-        elsif SP_ADD_DISPL = '1' and AR_INC = '1' and SBIT = '1' and MBIT = '0' then
-            ISP_REG <= SP_DISP4; -- [AUD5]
         elsif SP_ADD_DISPL = '1' and SBIT = '1' and MBIT = '0' then
             ISP_REG <= SP_DISP; -- [AUD5]
         end if;

@@ -1126,7 +1126,7 @@ begin
 
     LOAD_OP1 <= '1' when OP = BFINS and INIT_ENTRY = '1' else -- Load insertion pattern.
                 '1' when (OP = CHK2 or OP = CMP2) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = false else 
-                '1' when OP = CMPM and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = true else
+                '1' when OP = CMPM and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = false else -- [CMPM] Source (Ay)+ first into OP1.
                 '1' when OP = MOVE and BIW_0(8 downto 6) = "100" and BIW_0(5 downto 3) = "001" and BIW_0(11 downto 9) = BIW_0(2 downto 0) and INIT_ENTRY = '1' else -- Load early to write the undecremented Register for Ax, -(Ax).
 				'1' when OP = MOVES and FETCH_STATE = START_OP and NEXT_FETCH_STATE /= START_OP and ADR_MODE_I = "100" and BIW_1(15) = '1' and BIW_1(11) = '1' and BIW_1(14 downto 12) = BIW_0(2 downto 0) else -- Load the adressing register before decrementing.
                 '1' when OP = PEA and FETCH_STATE = SWITCH_STATE and PHASE2 = true else -- Load early not to stack the decremented value.
@@ -1145,7 +1145,7 @@ begin
                 '1' when (OP = BFINS or OP = BFSET) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and BF_HILOn = '0' else
                 '1' when (OP = BFEXTS or OP = BFEXTU) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and BF_HILOn = '0' else
                 '1' when (OP = BFFFO or OP = BFTST) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and BF_HILOn = '0' else
-                '1' when OP = CMPM and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = false else
+                '1' when OP = CMPM and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = true else -- [CMPM] Destination (Ax)+ second into OP2.
                 '1' when OP = LINK and BIW_0(2 downto 0) = "111" and FETCH_STATE = START_OP and NEXT_FETCH_STATE /= START_OP else -- Load early not to stack the decremented address register.
                 '0' when OP = ABCD or OP = SBCD or OP = ADDX or OP = SUBX or OP = CMPM else
                 '0' when OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU or OP = BFFFO or OP = BFINS or OP = BFSET or OP = BFTST else
@@ -1212,11 +1212,11 @@ begin
                    BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = CALC_AEFF and PHASE2 = false else
                    BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = FETCH_OPERAND and PHASE2 = false and (RD_RDY = '0' or DATA_VALID = '0') else -- Destination first (keep on BERR undo).
                    BIW_0(11 downto 9) when (OP = ADDX or OP = SUBX) and FETCH_STATE = INIT_EXEC_WB else
-                   -- [F122] CMPM: Ax (read first) must be selected in START_OP already: the address pipeline takes the
-                   -- selector one clock before the bus cycle. With the opword from the I-cache and the operand cycle
-                   -- starting at once, the first read used Ay, so CMPM (Ay)+,(Ax)+ compared (Ay) with itself (Linux memcmp).
-                   BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = START_OP else
-                   BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = FETCH_OPERAND and PHASE2 = false else -- Fetch destination.
+                   -- [CMPM] MC68030 PRM: source (Ay)+ is read and incremented first (START_OP + FETCH_OPERAND PHASE2=false,
+                   -- falling through to BIW_0(2 downto 0) below), then destination (Ax)+ is read and incremented second
+                   -- (selected in INIT_EXEC_WB one clock ahead of the Phase-2 bus cycle, and held through FETCH_OPERAND PHASE2=true).
+                   BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = INIT_EXEC_WB else
+                   BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = FETCH_OPERAND and PHASE2 = true else -- Fetch destination (Ax)+ second.
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_MEMADR and PHASE2 = true else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = START_OP and BIW_0(5 downto 3) < "010" and BIW_0(8 downto 6) /= "000" else  -- Dn, An.
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = CALC_AEFF and PHASE2 = true else
@@ -1768,7 +1768,7 @@ begin
         end case;
         --
         case OP is
-            when LINK | MOVEP => DISPLACEMENT_R <= DISPL_VAR;
+            when LINK | MOVEP | RTD => DISPLACEMENT_R <= DISPL_VAR;
             when others => DISPLACEMENT_R <= DISPL_VAR + "10";
         end case;
     end process P_DISPLACEMENT;

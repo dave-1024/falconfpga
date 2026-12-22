@@ -7,7 +7,10 @@ GROUP grp_dsp56 = { "u_soc/dsp/*" };
 // movem2 (C106, 20.4k LUTs) did not route, movem3 (C98) routed but missed clk32_core by 2.0 ns; take one small step: C102 -> C100 (+2 columns), rows and grp_din unchanged.
 // bf2e (BLI-121): bf2b/bf2c left 280/287 unrouted nets, bf2d (rows R24) 326; widen the DSP box two columns left (C100 -> C98), as in the earlier unrouted-net fixes.
 // bf2f (BLI-121): bf2e (C98) left 270 unrouted nets, down from 280/287 at C100; widen two more columns left (C98 -> C96).
-GRP_LOC grp_dsp56 R[26:100]C[96:178];
+// BLI-136 (fix/demo-hw-bugs): b1=253 unrouted (C96), b3=PR0004 (C94), b5=281 unrouted (C93), b6=256 unrouted (R[26:100]C[92:178]). Expand upward into unused R[14:25] band (+17% area) without encroaching on CPU/cpseq corridor.
+// BLI-136 b8: b7 upward expansion did not help (259 unrouted vs b6 256); restore b6 rows and trim grp_fpu instead.
+// BLI-136 b9: b8 (b6 + grp_fpu trim) left 306 unrouted, worse than b6 256, so the trim is reverted; widen the DSP box two more columns left (C92 -> C90).
+GRP_LOC grp_dsp56 R[26:100]C[88:178];
 // Pass 128 (placement): pll_hdmi (clk_sd80/clk32_core/clk_cpu030/O_sdram_clk) at PLL_B[2], next to PLL_B[3] (pll_usb48).
 // The 50 MHz pad V22 (IOB104[B], EMCCLK, not a GCLK pin) reaches every PLL CLKIN over generic routing (PR1014 clk_d).
 // To PLL_B[1] that route has varied build to build: pll_hdmi slow tCL 3.589 (60214a060 and older), 4.238 (7c084ea44),
@@ -58,4 +61,6 @@ GRP_LOC grp_fpu R[2:60]C[10:80];
 // [CPQ-c] experiment: WF68K30L coprocessor sequencer below the FPU, left of the DSP box (placement only).
 GROUP grp_cpseq = { "u_soc/core/cpu/G_CP.I_CPSEQ/*" };
 // mmu_build4 (BLI-126): trim grp_cpseq right edge C99->C95 (R40->R44) to remove C96..C99 overlap with grp_dsp56.
-GRP_LOC grp_cpseq R[40:100]C[36:95];
+// BLI-136 (fix/demo-hw-bugs): keep grp_cpseq non-overlapping with grp_dsp56 C92.
+// BLI-136 b9: keep grp_cpseq clear of grp_dsp56 C90.
+GRP_LOC grp_cpseq R[40:100]C[36:87];

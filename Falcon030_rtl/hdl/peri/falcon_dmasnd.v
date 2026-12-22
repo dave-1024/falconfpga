@@ -327,7 +327,7 @@ module falcon_dmasnd (
 `endif
     reg signed [15:0] dl, dr;
     wire [7:0] byte_v = bsel ? f_head[7:0] : f_head[15:8];
-    wire signed [15:0] v16 = is16 ? f_head : {{2{byte_v[7]}}, byte_v, 6'd0};   // 8-bit x 64 (Hatari)
+    wire signed [15:0] v16 = is16 ? f_head : {{8{byte_v[7]}}, byte_v};         // unscaled for DSP RX; DAC applies x64 below
     always @(posedge clk) begin
         pop <= 1'b0;
         if (reset || (!p_run && f_empty && !pop)) begin
@@ -379,21 +379,27 @@ module falcon_dmasnd (
         sat = (v > 21'sd32767) ? 16'h7FFF : (v < -21'sd32768) ? 16'h8000 : v[15:0];
     endfunction
     // crossbar -> DAC source ($8932 bits 14:13): 00 DMA play, 11 ADC, 01 DSP / 10 external (not present)
+    wire signed [15:0] dac_dl = is16 ? dl : {dl[9:0], 6'd0};     // 8-bit x 64 on DAC path only (Hatari crossbar.c)
+    wire signed [15:0] dac_dr = is16 ? dr : {dr[9:0], 6'd0};
 `ifdef DSP_ENABLE
     // DSP receive source = $FF8932 bits 6:5 (00 DMA play, 01 DSP TX (loop), 10 external = 0, 11 ADC); the DAC takes the
     // DSP TX words when $8932 bits 14:13 = 01. Slot boundary 0 at the tick, boundary 1 32 clk_32 later (word level:
     // the crossbar bit clock / $8934-$8935 prescalers are not modelled; PC4 handshake: see hs_* above).
     reg signed [15:0] dsp_l = 16'sd0, dsp_r = 16'sd0; reg [5:0] ss_c = 6'd0; reg ss_slot = 1'b1, ss_run = 1'b0;
+    reg [15:0] hs_shf = 16'h0000;                                        // 32 MHz handshake 2-bit left-shift state (Hatari save_special_transfer)
     wire [15:0] rx_l = (xdst[6:5] == 2'b00) ? dl : (xdst[6:5] == 2'b01) ? dsp_l : (xdst[6:5] == 2'b11) ? adc_l[18:3] : 16'h0;
     wire [15:0] rx_r = (xdst[6:5] == 2'b00) ? dr : (xdst[6:5] == 2'b01) ? dsp_r : (xdst[6:5] == 2'b11) ? adc_r[18:3] : 16'h0;
+    wire [15:0] hs_raw  = hs_ph ? dr : dl;
+    wire [15:0] hs_word = (pclk == 2'b10) ? {hs_shf[13:0], hs_raw[15:14]} : hs_raw;
     wire hs_go = hs_act && hs_req && hs_have && p_run;                 // deliver one word at this slot boundary
     always @(posedge clk) begin                                          // handshake state
-        if (reset || xdst_wr) begin hs_on <= 1'b0; hs_req <= 1'b0; hs_ph <= 1'b0; hs_have <= 1'b0; end
+        if (reset || xdst_wr) begin hs_on <= 1'b0; hs_req <= 1'b0; hs_ph <= 1'b0; hs_have <= 1'b0; hs_shf <= 16'h0000; end
         else begin
-            if (!p_run) hs_have <= 1'b0;
+            if (!p_run) begin hs_have <= 1'b0; hs_shf <= 16'h0000; end
             else if (hs_act && fr_done) hs_have <= 1'b1;
             if ((tick || ss_c == 6'd32) && ss_run && hs_go) begin
                 hs_req <= 1'b0; hs_ph <= !hs_ph; if (hs_ph) hs_have <= 1'b0;
+                hs_shf <= hs_raw;
             end
             if (ssi_hs_req) begin hs_on <= 1'b1; hs_req <= 1'b1; end   // last: a PC4 pulse at a delivery stays pending
         end
@@ -407,7 +413,7 @@ module falcon_dmasnd (
                 if (ss_slot == 1'b0) begin if (ssi_tx_drv) dsp_l <= ssi_tx_data; end
                 else begin if (ssi_tx_drv) dsp_r <= ssi_tx_data; end
                 if (hs_act) begin   // handshake: a word only when the DSP asked (PC4) and a DMA frame is ready
-                    ssi_rx_data <= hs_ph ? dr : dl; ssi_rx_frame <= !hs_ph; ssi_rx_en <= hs_go;
+                    ssi_rx_data <= hs_word; ssi_rx_frame <= !hs_ph; ssi_rx_en <= hs_go;
                 end else begin
                     ssi_rx_data <= (ss_slot == 1'b0) ? rx_l : rx_r;
                     ssi_rx_frame <= (ss_slot == 1'b0); ssi_rx_en <= 1'b1;
@@ -417,11 +423,11 @@ module falcon_dmasnd (
             ss_c <= tick ? 6'd1 : 6'd0;
         end else if (ss_c != 6'd0) ss_c <= ss_c + 6'd1;
     end
-    wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dl[15]}}, dl} : (xdst[14:13] == 2'b11) ? adc_l : (xdst[14:13] == 2'b01) ? {{3{dsp_l[15]}}, dsp_l} : 19'sd0;
-    wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dr[15]}}, dr} : (xdst[14:13] == 2'b11) ? adc_r : (xdst[14:13] == 2'b01) ? {{3{dsp_r[15]}}, dsp_r} : 19'sd0;
+    wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dac_dl[15]}}, dac_dl} : (xdst[14:13] == 2'b11) ? adc_l : (xdst[14:13] == 2'b01) ? {{3{dsp_l[15]}}, dsp_l} : 19'sd0;
+    wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dac_dr[15]}}, dac_dr} : (xdst[14:13] == 2'b11) ? adc_r : (xdst[14:13] == 2'b01) ? {{3{dsp_r[15]}}, dsp_r} : 19'sd0;
 `else
-    wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dl[15]}}, dl} : (xdst[14:13] == 2'b11) ? adc_l : 19'sd0;
-    wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dr[15]}}, dr} : (xdst[14:13] == 2'b11) ? adc_r : 19'sd0;
+    wire signed [18:0] xs_l = (xdst[14:13] == 2'b00) ? {{3{dac_dl[15]}}, dac_dl} : (xdst[14:13] == 2'b11) ? adc_l : 19'sd0;
+    wire signed [18:0] xs_r = (xdst[14:13] == 2'b00) ? {{3{dac_dr[15]}}, dac_dr} : (xdst[14:13] == 2'b11) ? adc_r : 19'sd0;
 `endif
     always @(posedge clk) begin
         if (reset) begin
