@@ -994,3 +994,33 @@ commit that those sources do not state.
   local flops. Sims: `sim/run_sdcard_dbg.sh` (DEBUG_LOG 0 against 1, cycle by cycle) and `sim/run_pll_wdog.sh` (narrowed against original).
   *Lesson:* a file name does not say what module it holds: the audit's "dead" `atarist_keymap.v` defines the module `keymap`, which `hid.v`
   instantiates. Check module names, not file names, before dropping a file from the build list.
+
+### Falcon IDE (BLI-46)
+
+- **The blitter is a bus master too: AHDI/HDX move IDE data with it through $F00000-$F0003F (BLI-46, 23 Dec 2026).**
+  *Symptom:* with the blitter present, HDX showed the drive name as one repeated word (`¥u¥u…`) and failed with
+  "Cannot format unit 0"; booting the HDX floppy, whose AHDI.PRG/SHDRIVER.SYS uses the same code, gave bus-error bombs.
+  HDX has no blitter option, and it checks `Blitmode` bit 1 (hardware blitter *present*), not bit 0 (*enabled*), so
+  unticking Blitter on the desktop does not stop it. *Cause:* the Falcon IDE port has no DMA channel, so Atari's
+  AHDI/HDX `IDE.S` uses the blitter as a fast word-copy engine: 256-word blocks between ST-RAM and the IDE data register,
+  addressed as `$F00000` by the 24-bit blitter (`$FFF00000` for the CPU). In our RTL the CPU reached `falcon_ide`, but the
+  blitter's bus cycles did not: its reads went to SDRAM (the same word over and over) and its writes at $E00000 and above
+  were dropped (the FORMAT TRACK descriptor never arrived). *History:* the Hybrid030 emulator hit exactly this and fixed it
+  as **M12f, "THE BLITTER-IDE WINDOW" (6 Aug 2026)**; that fix was not carried over when the blitter moved to RTL.
+  *Fix (branch `fix-blitter-ide`):* `falcon_blitter.v` sends blitter bus-master cycles with A23:6 = $F00000>>6 to a
+  `clk_32` IDE port (one `ide_sel` pulse per blitter cycle, DTACK from `ide_done`, read data returned to stBlitter),
+  and keeps them out of the SDRAM request and the dropped-write path; `falcon_soc.v` muxes the CPU and blitter IDE
+  selects onto `falcon_ide` (they cannot overlap: the blitter only owns the bus between CPU cycles).
+  *Sim:* `sim/blit/tb_blt_ide.v` (falcon_bus + falcon_blitter + falcon_blt_port + falcon_ide, 68030 bus model):
+  blitter IDENTIFY drain, 2-sector blitter read (shared mode), blitter WRITE SECTOR, blitter FORMAT TRACK $50, CPU
+  accesses through $FFF00000 and the $00F00000 alias, ST-RAM and ROM copies, writes to ROM and past the window; 34 checks,
+  0 errors. *Lesson:* when a peripheral is reachable by the CPU, check every other bus master (blitter, DMA) that real
+  software points at it, and when porting a core from an emulator, carry over the emulator's hardware fixes, not only
+  its feature list. The Falcon SCSI chip (NCR5380) does **not** need a blitter window: it sits behind the Falcon DMA
+  controller ($FF8600) and transfers to ST-RAM by DMA, never through the blitter.
+  *Testbench lesson:* the first `tb_blt_ide.v` failures were all in the testbench, not the RTL: HOG start written as
+  $8080 set FXSR (bit 7 of $FF8A3D; HOG is bit 14, so HOG start is $C000), which added an extra source read; the SDRAM
+  model's early ack came at a fixed latency although the read latency varied, so some blitter source reads latched the
+  previous word; status was checked while the drive was still BSY flushing a write; and the sector 9 read-back ran in CHS
+  mode because FORMAT TRACK had left the head register at $A0. Check the testbench against the register definitions and
+  the memory timing it models before suspecting the RTL.

@@ -407,13 +407,19 @@ module falcon_soc (
     wire [255:0] blt_snap;
     wire [31:0]  scan_probe = 32'h0;     // f1s: scanout debug probe removed
     wire [23:1]  scan_probe_a = 23'h0;
+    // BLI-46: blitter bus-master port to the IDE window
+    wire        bi_ide_sel, bi_ide_rw, bi_ide_uds, bi_ide_lds;
+    wire [5:1]  bi_ide_a;
+    wire [15:0] bi_ide_wdata;
     falcon_blitter blitter (
         .clk_32(clk_32), .reset(por | user_reset | cold_reset), .pwr_up(por | cold_reset),
         .sel(p_sel_blt), .a(p_a[5:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(blt_wd32),
         .rdata(blt_rdata), .done(blt_done),
         .br_want(blt_br), .bus_grant(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
         .grant_32(blt_g32), .m_tgl(blt_mtgl), .m_a(blt_ma), .m_we(blt_mwe), .m_wdata(blt_mwd),
-        .acc_tgl(blt_acc_tgl), .g_busy(blt_g_busy), .m_eack(blt_m_eack), .m_ack(m_ack_c), .m_rdata(m_rdata_c), .cpu_ph(blt_cpu_ph), .irq_n(blt_irq_n), .dbg(blt_dbg), .dbg_snap()
+        .acc_tgl(blt_acc_tgl), .g_busy(blt_g_busy), .m_eack(blt_m_eack), .m_ack(m_ack_c), .m_rdata(m_rdata_c), .cpu_ph(blt_cpu_ph), .irq_n(blt_irq_n), .dbg(blt_dbg), .dbg_snap(),
+        .ide_sel(bi_ide_sel), .ide_a(bi_ide_a), .ide_rw(bi_ide_rw), .ide_uds(bi_ide_uds), .ide_lds(bi_ide_lds),
+        .ide_wdata(bi_ide_wdata), .ide_rdata(ide_rdata), .ide_done(ide_done)
     );
 
     // ---- peripheral sub-bus (clk_32) ----
@@ -506,9 +512,19 @@ module falcon_soc (
     wire [15:0] ide_rdata;
     reg  [15:0] ide_wd32 = 16'h0000;
     always @(posedge clk_32) ide_wd32 <= p_wdata;
+    // BLI-46: the register port is shared by the CPU and the blitter's bus-master cycles in $F00000-$F0003F. They cannot
+    // overlap: falcon_bus grants the blitter only in S_IDLE, between CPU cycles, and starts no CPU cycle until the
+    // blitter releases the bus (br_want, which stays up until the blitter's last cycle has ended), so p_sel_ide is low
+    // whenever bi_ide_sel is high. The blitter side is all clk_32 registers; the mux only feeds falcon_ide's inputs.
+    wire        ide_h_sel = p_sel_ide | bi_ide_sel;
+    wire [5:1]  ide_h_a   = bi_ide_sel ? bi_ide_a   : p_a[5:1];
+    wire        ide_h_rw  = bi_ide_sel ? bi_ide_rw  : p_rw;
+    wire        ide_h_uds = bi_ide_sel ? bi_ide_uds : p_uds;
+    wire        ide_h_lds = bi_ide_sel ? bi_ide_lds : p_lds;
+    wire [15:0] ide_h_wd  = bi_ide_sel ? bi_ide_wdata : ide_wd32;
     falcon_ide ide (
         .clk(clk_32), .reset(por | user_reset),
-        .sel(p_sel_ide), .a(p_a[5:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(ide_wd32),
+        .sel(ide_h_sel), .a(ide_h_a), .rw(ide_h_rw), .uds(ide_h_uds), .lds(ide_h_lds), .wdata(ide_h_wd),
         .rdata(ide_rdata), .done(ide_done), .irq(ide_irq),
         .id_we(ide_id_we), .id_addr(ide_id_addr), .id_d(ide_id_d), .id_set(ide_id_set), .cfg_swap(ide_swap),
         .img_mounted(ide_img_mounted), .img_size(ide_img_size),

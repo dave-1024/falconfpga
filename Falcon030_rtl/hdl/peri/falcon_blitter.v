@@ -54,6 +54,14 @@ module falcon_blitter (
     input  wire        m_ack,          // controller ack (clk_cpu flop)
     input  wire [15:0] m_rdata,
     input  wire        cpu_ph,         // free-running clk_cpu toggle: 16 MHz bus phase reference
+    // BLI-46: blitter bus-master port to the IDE window $F00000-$F0003F (falcon_ide.v, clk_32, same sel/done port as the CPU)
+    output reg         ide_sel = 1'b0, // one IDE register cycle per blitter bus cycle, low again once AS/DS rise
+    output reg  [5:1]  ide_a = 5'd0,
+    output reg         ide_rw = 1'b1,
+    output wire        ide_uds, ide_lds,   // = ide_sel: the blitter drives one DSn for both strobes (word cycles)
+    output reg  [15:0] ide_wdata = 16'h0000,
+    input  wire [15:0] ide_rdata,
+    input  wire        ide_done,
     output wire        irq_n,
     output wire [127:0] dbg,         // HUD: 4 x 32-bit live slots (clk_32, no handshake)
     output wire [255:0] dbg_snap     // HUD: frozen 8-entry blit-start ring (dialog debug)
@@ -149,14 +157,36 @@ module falcon_blitter (
     //   read:  DTACK from the early ack (m_eack, one clk_cpu before the data; the data is in m_rdata exactly one clk_cpu
     //          after it, and stBlitter latches dmaInput two clk_32 after it samples DTACK).
     //   write >= $E00000 (ROM copy / IO): dropped and acknowledged at once, like falcon_bus ROM writes.
+    //   BLI-46: the IDE window $F00000-$F0003F is the exception. The blitter is a 24-bit bus master and Atari's
+    //   AHDI/HDX IDE.S moves 256-word blocks to/from the IDE data register with it (Falcon IDE has no DMA). Such a
+    //   cycle goes to falcon_ide instead: ide_sel rises on the first clk_32 of the cycle (AS and DS low, bus owned),
+    //   stays high until the blitter ends the cycle (AS or DS high, or bus released), falcon_ide raises ide_done and
+    //   holds it while ide_sel is high; DTACK follows ide_done. ide_sel low lets falcon_ide clear done before the next
+    //   cycle, so every word is one sel pulse and moves the data-register word index exactly once. No SDRAM request
+    //   (m_tgl unchanged) and no dropped write for these cycles.
     reg        m_busy = 1'b0;          // this AS' request has been loaded
     wire       rq_free = (m_tgl == acc_tgl);
     wire       cyc_m  = b_ctrlOe && grant_32 && !b_oASn && !b_oDSn;
-    wire       drop_w = !b_oRWn && b_oA[23:21] == 3'b111;
-    wire       m_fire = cyc_m && !m_busy && rq_free;
-    wire       d_w    = cyc_m && !b_oRWn && (drop_w || m_busy || rq_free);
-    wire       d_r    = cyc_m &&  b_oRWn && m_busy && rq_free && (m_eack || m_ack);
-    wire       m_dtack_n = !(d_w || d_r);
+    wire       ide_win = b_oA[23:6] == 18'h3C000;           // BLI-46: $F00000-$F0003F (24-bit blitter address)
+    wire       ide_m   = cyc_m && ide_win;                  // this blitter bus cycle goes to the IDE
+    wire       drop_w = !b_oRWn && b_oA[23:21] == 3'b111 && !ide_win;
+    wire       m_fire = cyc_m && !ide_win && !m_busy && rq_free;
+    wire       d_w    = cyc_m && !ide_win && !b_oRWn && (drop_w || m_busy || rq_free);
+    wire       d_r    = cyc_m && !ide_win &&  b_oRWn && m_busy && rq_free && (m_eack || m_ack);
+    wire       d_i    = ide_m && ide_sel && ide_done;
+    wire       m_dtack_n = !(d_w || d_r || d_i);
+    assign ide_uds = ide_sel;
+    assign ide_lds = ide_sel;
+    always @(posedge clk_32) begin
+        if (reset) ide_sel <= 1'b0;
+        else if (!b_ctrlOe || b_oASn || b_oDSn) ide_sel <= 1'b0;   // cycle ended: falcon_ide clears done
+        else if (ide_m && !ide_sel && !ide_done) begin            // !ide_done: never start on a stale done
+            ide_sel   <= 1'b1;
+            ide_a     <= b_oA[5:1];
+            ide_rw    <= b_oRWn;
+            ide_wdata <= b_oD;
+        end
+    end
     wire       m_req  = (m_tgl != acc_tgl);       // (debug) a request is waiting for the port
     always @(posedge clk_32) begin
         if (reset) begin
@@ -170,7 +200,11 @@ module falcon_blitter (
             end
         end
     end
-    wire [15:0] m_q = m_rdata;                    // stBlitter latches it at negIas: valid, see above
+    // BLI-46: IDE read data while the IDE cycle runs. ide_sel is still high on the negIas edge (AS rises on that same
+    // edge), and falcon_ide holds rdata until its next register cycle, so the value is stable when stBlitter latches it.
+    reg        ide_rd_r = 1'b0;
+    always @(posedge clk_32) ide_rd_r <= ide_sel && ide_rw;
+    wire [15:0] m_q = ide_rd_r ? ide_rdata : m_rdata;   // stBlitter latches it at negIas: valid, see above
     // the bus stays owned until the last posted write has been taken by the controller (the arbiter mux must not switch
     // to the CPU while a blitter request is still on the port)
     reg  drain_r = 1'b0;
