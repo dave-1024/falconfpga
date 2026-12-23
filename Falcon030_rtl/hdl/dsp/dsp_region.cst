@@ -64,3 +64,12 @@ GROUP grp_cpseq = { "u_soc/core/cpu/G_CP.I_CPSEQ/*" };
 // BLI-136 (fix/demo-hw-bugs): keep grp_cpseq non-overlapping with grp_dsp56 C92.
 // BLI-136 b9: keep grp_cpseq clear of grp_dsp56 C90.
 GRP_LOC grp_cpseq R[40:100]C[36:87];
+
+// BLI-46 Pass 3 (placement only): Pass 2 (f03fbd7) missed clk32_core by 1.259 ns on the DSP data RAM read paths
+// dram_dram_1_0_s (BSRAM_R28[34]) -> dram_DOL_0G[0] (R26C88) -> u_core lc_15/lc_14 (R20C128), and
+// dram_dram_0_8_s (BSRAM_R28[33][A]) -> dram_DOL_8G[0] (R26C90) -> u_core nf_iresN/nf_iresT (R40-48 C166-170).
+// The 24 Port-A DRAM output muxes dram_DOL_*G[0] (BSRAM bank select -> pa_q) had drifted to the left edge of the
+// DSP box (C88/C90): 4.7 ns BSRAM->mux and 1.9-2.8 ns mux->core. Keep them in the right-hand part of the DSP box,
+// between the DRAM BSRAMs and u_core. grp_dsp56 and all other regions unchanged.
+GROUP grp_dram_dol = { "u_soc/dsp/dram_DOL_0G[0]_s0" "u_soc/dsp/dram_DOL_1G[0]_s0" "u_soc/dsp/dram_DOL_2G[0]_s0" "u_soc/dsp/dram_DOL_3G[0]_s0" "u_soc/dsp/dram_DOL_4G[0]_s0" "u_soc/dsp/dram_DOL_5G[0]_s0" "u_soc/dsp/dram_DOL_6G[0]_s0" "u_soc/dsp/dram_DOL_7G[0]_s0" "u_soc/dsp/dram_DOL_8G[0]_s0" "u_soc/dsp/dram_DOL_9G[0]_s0" "u_soc/dsp/dram_DOL_10G[0]_s0" "u_soc/dsp/dram_DOL_11G[0]_s0" "u_soc/dsp/dram_DOL_12G[0]_s0" "u_soc/dsp/dram_DOL_13G[0]_s0" "u_soc/dsp/dram_DOL_14G[0]_s0" "u_soc/dsp/dram_DOL_15G[0]_s0" "u_soc/dsp/dram_DOL_16G[0]_s0" "u_soc/dsp/dram_DOL_17G[0]_s0" "u_soc/dsp/dram_DOL_18G[0]_s0" "u_soc/dsp/dram_DOL_19G[0]_s0" "u_soc/dsp/dram_DOL_20G[0]_s0" "u_soc/dsp/dram_DOL_21G[0]_s0" "u_soc/dsp/dram_DOL_22G[0]_s0" "u_soc/dsp/dram_DOL_23G[0]_s0" };
+GRP_LOC grp_dram_dol R[16:52]C[120:172];
