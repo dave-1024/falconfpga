@@ -104,6 +104,12 @@ FalconLinux (68030/68882, musl, Linux 6.12 LTS) at the `falcon login:` prompt on
 (23 December 2026), with the `HDE=$008D` VIDEL fix eliminating right-edge clipping in 320×240
 high-colour framebuffer mode.
 
+![FalconLinux (Linux 6.12.123 LTS) running Xorg, JWM, and a terminal window on the live Tang Console 138K board](docs/img/falconlinux_612_xorg_jwm_DEC23.png)
+
+FalconLinux (Linux 6.12.123 LTS) running the Xorg graphical desktop with JWM and a terminal window
+on the live Tang Console 138K board, showing the 6.12.123 kernel, memory, and 127 MB IDE swap
+partition (`/dev/sda3`).
+
 ![NetBSD 11.1/atari running the X11 desktop on the FalconFPGA Falcon030 core, with twm, xterm, xeyes, oclock and the Calculator](docs/img/netbsd_x11_DEC21.png)
 
 NetBSD 11.1/atari running the black-and-white X11 desktop, with the `twm` window manager, an
