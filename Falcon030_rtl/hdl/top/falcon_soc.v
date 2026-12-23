@@ -20,7 +20,8 @@ module falcon_soc (
     input  wire        clk_pixel,
     input  wire        por,              // async/sync reset, clk_32 domain (includes helper_hold)
     input  wire        loader_reset,     // por32 only: do not hold the loader with helper_hold
-    input  wire        user_reset,       // helper OSD reset (CPU/chipset only; TOS stays in SDRAM)
+    input  wire        user_reset,       // helper OSD warm reset (CPU/chipset only; TOS stays in SDRAM)
+    input  wire        cold_reset,       // BLI-144: helper cold reset R[1] (also resets scanout/vtim/blitter pwr_up)
     input  wire        mon_rgb,          // VID-SPLIT: helper option V (sysctrl system_video): 0 VGA 60, 1 RGB 50/60
     input  wire        ttram_on,         // TT1: helper option T (clk32 level), EXPERIMENTAL 16 MB TT-RAM at $01000000
     // sdram.v chip pins (16-bit)
@@ -126,7 +127,15 @@ module falcon_soc (
     input  wire [15:0] dbg_lock,         // S8d DEBUG: {pll_wdog status, main-PLL lock losses since config} (clk_g, sticky)
     input  wire        dbg_sticky,       // tos_mount_latch waiting
     output wire [31:0] loader_status,    // flags[31:16], sect[9:0]
-    output wire [18:0] dsp_probe         // sd7q (BLI-103): {dsp_rst_n, HI ireset, HC ack, DSP PC} -> dspq in falcon_top
+    output wire [18:0] dsp_probe,        // sd7q (BLI-103): {dsp_rst_n, HI ireset, HC ack, DSP PC} -> dspq in falcon_top
+    // BLI-112: helper NVRAM persistence bridge
+    input  wire        nv_wr_tog,
+    input  wire [5:0]  nv_waddr,
+    input  wire [7:0]  nv_wdata,
+    input  wire [5:0]  nv_raddr,
+    output wire [7:0]  nv_rdata,
+    input  wire        nv_clr_tog,
+    output wire        nv_dirty
 );
     wire        mem_req, mem_we, mem_ack;
     wire        mem_ack_b;            // P48: falcon_bus copy of the clk_sd ack (falcon_sdram_fast cpu_ack_b)
@@ -170,7 +179,7 @@ module falcon_soc (
     (* syn_preserve = 1 *) reg [1:0] rst_sync = 2'b11;
     reg [7:0] rst_cnt = 8'd0;
     reg       core_reset = 1'b1;
-    wire      rst_src = por | cpu_reset | user_reset;
+    wire      rst_src = por | cpu_reset | user_reset | cold_reset;
     always @(posedge clk_cpu) begin
         rst_sync <= {rst_sync[0], rst_src};
         if (rst_sync[1]) begin
@@ -372,7 +381,10 @@ module falcon_soc (
         .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode),   // BLI-55
         .geom_hbb(geom_hbb), .geom_vbb(geom_vbb), .geom_vbe(geom_vbe),                                                   // BLI-55 S27
         .dbg_cycs(dbg_cycs), .dbg_ncyc(dbg_ncyc),
-        .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring)
+        .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring),
+        .nv_wr_tog(nv_wr_tog), .nv_waddr(nv_waddr), .nv_wdata(nv_wdata),
+        .nv_raddr(nv_raddr), .nv_rdata(nv_rdata),
+        .nv_clr_tog(nv_clr_tog), .nv_dirty(nv_dirty)
     );
 
     wire [31:0] dbg_pc, dbg_berr_addr;
@@ -396,7 +408,7 @@ module falcon_soc (
     wire [31:0]  scan_probe = 32'h0;     // f1s: scanout debug probe removed
     wire [23:1]  scan_probe_a = 23'h0;
     falcon_blitter blitter (
-        .clk_32(clk_32), .reset(por | user_reset), .pwr_up(por),
+        .clk_32(clk_32), .reset(por | user_reset | cold_reset), .pwr_up(por | cold_reset),
         .sel(p_sel_blt), .a(p_a[5:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(blt_wd32),
         .rdata(blt_rdata), .done(blt_done),
         .br_want(blt_br), .bus_grant(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
@@ -688,7 +700,7 @@ module falcon_soc (
         .width(geom_width), .height(geom_height), .hoff(geom_hoff), .st_path(geom_st_path)
     );
     falcon_scanout #(.GEOM_PLACE(1)) scanout (   // BLI-55: centre non-stock Falcon pictures
-        .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por),
+        .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(por | cold_reset),
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
         .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .hscroll(hscroll_s32), .vquad(vquad_s32), .dbg_pal(),
         .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path), .geom_xsh(geom_xsh), .geom_ysh(geom_ysh),   // BLI-55, clk_32; S14: HHT 0 (Videl not programmed, reset) = never placed
@@ -715,14 +727,14 @@ module falcon_soc (
     wire [11:0] linebytes_32;
     wire [11:0] lineoff_32;    // BLI-55 S7
     reg  [1:0]  por_c = 2'b11;
-    always @(posedge clk_cpu) por_c <= {por_c[0], por};
+    always @(posedge clk_cpu) por_c <= {por_c[0], por | cold_reset};
     falcon_fb_base_x u_fbx (
         .clk_cpu(clk_cpu), .clk_32(clk_32), .reset_cpu(por_c[1]),
         .fb_base_c(fb_base), .linebytes_c(linebytes), .lineoff_c(lineoff_b),
         .fb_base_32(fb_base_32), .linebytes_32(linebytes_32), .lineoff_32(lineoff_32)
     );
     falcon_videl_timing vtim (
-        .clk_32(clk_32), .reset(por), .mon_rgb(mon_rgb),
+        .clk_32(clk_32), .reset(por | cold_reset), .mon_rgb(mon_rgb),
         .vft(dbg_vft), .vdb(nat_vdb), .vdbl(nat_vdbl), .height(height),
         .fb_base(fb_base_32), .linebytes(linebytes_32), .lineoff_b(lineoff_32),
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),

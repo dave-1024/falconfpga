@@ -36,8 +36,10 @@
 #include "ae350_hw.h"
 
 void rtos_poll(void);  /* rtos_shim/coop.c */
+void nvram_boot_load(void);  /* console.c (BLI-112) */
+void nvram_poll(void);       /* console.c (BLI-112) */
 
-#define FW_VERSION "falcon3+usbh7"   /* SCSI1: Falcon SCSI disks (drives 5/6/7/1, scsiN=); IDE1: drives 2/3 */
+#define FW_VERSION "falcon4+usbh7"   /* SCSI1: Falcon SCSI disks (drives 5/6/7/1, scsiN=); IDE1: drives 2/3 */
 
 static void load_config(void) {
   FIL fil;
@@ -101,9 +103,9 @@ int main(void) {
          releases the ST (R=0), which then boots with these settings. */
       osd_init();
       menu_init();
-      if(sdc_get_cwd(0)) sdc_mount_defaults();
+      if(sdc_get_cwd(0)) { nvram_boot_load(); sdc_mount_defaults(); }
       sys_run_action_by_name("ready");
-    } else if(sdc_get_cwd(0)) sdc_mount_defaults();
+    } else if(sdc_get_cwd(0)) { nvram_boot_load(); sdc_mount_defaults(); }
     debugf("Start-up done after %lu ms, entering main loop", (unsigned long)xTaskGetTickCount());
   }
 
@@ -116,6 +118,7 @@ int main(void) {
     usbh_stack_poll();   /* new host engine: TinyUSB, hubs, HID (usbh_hid.c) */
     rtos_poll();      /* menu task and its timers (OSD) */
     console_poll();
+    nvram_poll();
   }
   return 0;
 }

@@ -85,13 +85,15 @@ static void uart_init(void) {
 /* RX is drained into a ring whenever we wait for anything (TX space, SPI
    bits, delays), so a line from the ST mailbox or the PC is not lost to the
    16 byte UART FIFO while the companion code is busy. */
+static unsigned rx_errs; static int rx_keep_nul;
 static unsigned char rxq[512];
 static volatile unsigned rxh, rxt;
 void ae350_rx_poll(void) {
   unsigned lsr, c;
   while((lsr = rd(UART_LSR)) & 0x01u) {
     c = rd(UART_THR) & 0xFFu;
-    if((lsr & 0x1Cu) || c == 0u) continue;          /* PE, FE, BI, NUL */
+    if(lsr & 0x1Cu) { rx_errs++; continue; }         /* PE, FE, BI */
+    if(c == 0u && !rx_keep_nul) continue;            /* NUL (kept during binary bput) */
     if(((rxh + 1u) & 511u) != rxt) { rxq[rxh] = (unsigned char)c; rxh = (rxh + 1u) & 511u; }
   }
 }
@@ -278,3 +280,30 @@ void *_sbrk(ptrdiff_t incr) {
   return prev;
 }
 void *sbrk(ptrdiff_t incr) { return _sbrk(incr); }
+
+/* ---------------- binary upload support (bput) ----------------
+   Temporary baud change for one upload session. baud = UCLK / (OSCR * div).
+   OSCR is the oversampling ratio (default 16); picking OSCR and div together
+   gives exact or near-exact rates such as 1, 2, 2.5 and 3.125 Mbaud. */
+void ae350_rx_keep_nul(int on) { rx_keep_nul = on; }
+unsigned ae350_rx_errors(void) { return rx_errs; }
+void ae350_uart_set(unsigned osc, unsigned div) {
+  while(!(rd(UART_LSR) & 0x40u)) ;                 /* TEMT: last TX bit gone */
+  wr(UART_OSCR, osc);
+  wr(UART_LCR, 0x80u);
+  wr(UART_THR, div & 0xFFu);
+  wr(UART_IER, (div >> 8) & 0xFFu);
+  wr(UART_LCR, 0x03u);
+  wr(UART_FCR, 0x07u);                            /* FIFO on, clear both FIFOs */
+}
+void ae350_uart_default(void) {
+  unsigned div = (UCLK_HZ + 8u * BAUD) / (16u * BAUD);   /* 27, as uart_init */
+  ae350_uart_set(16u, div);
+}
+void ae350_rx_flush(void) { ae350_rx_poll(); rxt = rxh; }
+/* raw byte out (binary replies may contain 0x00) */
+void ae350_putc_raw(unsigned char c) {
+  while((rd(UART_LSR) & 0x20u) == 0) ae350_rx_poll();
+  wr(UART_THR, c);
+}
+void ae350_tx_flush(void) { while(!(rd(UART_LSR) & 0x40u)) ae350_rx_poll(); }

@@ -12,31 +12,48 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-## Where it stands (21 Dec 2026)
+## Where we are as of 23 December 2026
 
-The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the Tang Console 138K, on a
-full build with the DSP and the FPU. NetBSD reaches its login prompt, compiles and runs C
-programs with its own **GCC 12.5.0** compiler, and runs the black-and-white **X11 desktop**
-(`twm`, `xterm`, `xeyes`, `oclock` and `xcalc`; see the first screenshot below). NetBSD needs the
-optional TT-RAM switched off, because of a bug in NetBSD itself (see the note under the
-screenshot). **Linux/m68k**, **TOS 4.04**, **EmuTOS** and **FreeMiNT** still run, and the
-**DSP56001** and the **MC68882 FPU** are still built in.
+The **23 December 2026** release on **main** (and in [`falcon_built/`](falcon_built/)) brings
+together a new full release bitstream (with the **DSP56001** and **MC68882 FPU** built in) and
+a **new helper firmware (`falcon4+usbh7`)**:
 
-The ready-to-flash download in [`falcon_built/`](falcon_built/) is now the **21 December 2026**
-build of main. It has all the 21 December 68030 memory-manager (MMU) and exception fixes that let
-**NetBSD 11.1/atari** boot and run its X11 desktop, and a fix so that writing to the ROM, or to the
-copy of the exception vectors at the very start of memory (`$000000`–`$000007`), gives a bus error
-as it does on a real Falcon. Without that fix, the stock, unpatched `atari-bootstrap` Linux loader
-mistook the core for an Afterburner040 (a 68040 accelerator) instead of a plain Falcon 030.
+> **Important: flash the new helper firmware (`falcon4+usbh7`) alongside the new bitstream.**
+> This release updates both the Falcon core (`falcon.fs`) and the board's support processor
+> (`helper_companion_falcon4_usbh7.bin`). Flash the new helper to **`0x600000`** (op 56)
+> **without bulk-erasing SPI flash** and without touching the BL616 USB chip. Both must be updated
+> together so persistent NVRAM, the fixed F12 Reset, and the new serial commands all work. See the
+> full **[Helper & Serial Link Guide](docs/HELPER_GUIDE.md)** for step-by-step instructions.
 
-The core has the 68030 processor running at 16 MHz, a built-in **MC68882 maths co-processor (FPU)**, the
-Falcon's **DSP56001** sound and maths chip, a full-speed **USB host** with hub support, **IDE and
-SCSI-2 hard disks**, floppy drive sound, and the latest 68030 and blitter speed-ups. **Linux/m68k now
-boots** to a BusyBox command-line prompt (see the Linux screenshot below). GEMBENCH 6.31 scores
-Display 102%, CPU 110% and average 106% against its stock Falcon030 reference, so the core is about as
-fast as a stock Falcon overall. The design is nearly full and the spare timing is very small, so a
-build that fails its timing check must not be flashed. Full release notes, with dates and details,
-are in the [changelog](docs/CHANGELOG.md).
+Highlights verified on the live Tang Console 138K board on 23 December 2026:
+
+- **FalconLinux (Linux 6.12.123 LTS)** boots cleanly via EmuTOS to its colour framebuffer console
+  and `falcon login:` prompt (with `atari-falcon-ide`, keyboard/mouse, and Xorg/JWM/xterm
+  support; see the live screenshots below).
+- **VIDEL display fix (`HDE=$008D`):** fixed right-edge clipping in 320×240 high-colour Linux
+  framebuffer mode so text and graphics reach the right edge cleanly.
+- **Persistent Falcon NVRAM:** Falcon settings (language, keyboard, video mode, boot preferences)
+  are now automatically saved to **`/sd/nvram.bin`** on the SD card and reloaded at boot,
+  surviving cold resets and power cycles.
+- **Fixed F12 OSD System Reset:** choosing **Reset** in the F12 on-screen menu now performs a
+  true cold reset, clearing warm-boot memory and reloading TOS cleanly while keeping NVRAM intact.
+- **New `falcon4+usbh7` helper features:** adds SD card file management (`rm`/`del`, `mv`, `df`),
+  safe general-purpose high-speed binary uploads (`bput` up to 3.125 Mbaud, with built-in
+  protection for `falcon.ini` and `atarist.ini`), and `nvram load|save|dump`, on top of disk
+  mounting, USB hub/gamepad support, F12 menu control, and remote keyboard/mouse input. Full
+  command list: **[Helper & Serial Link Guide](docs/HELPER_GUIDE.md)**.
+- **NetBSD 11.1/atari** boots cleanly on the full DSP + FPU build, runs the monochrome **X11
+  desktop** (`twm`, `xterm`, `xeyes`, `oclock`, `xcalc`), and has **GCC and g++ 12.5.0**
+  verified running cleanly (note: compiling full C++ programs needs more RAM than the 10.6 MB
+  available in the ST-RAM-only NetBSD image; NetBSD still needs the optional TT-RAM switched off
+  because of an upstream NetBSD bug).
+
+**TOS 4.04**, **EmuTOS**, **FreeMiNT**, the **DSP56001**, the **MC68882 FPU**, **IDE and SCSI-2
+hard disks**, full-speed **USB host with hub support**, and floppy drive sound all continue to
+work. GEMBENCH 6.31 scores Display 102%, CPU 110% and average 106% against its stock Falcon030
+reference, so the core is about as fast as a stock Falcon overall. The design is nearly full and
+the spare timing is very small, so a build that fails its timing check must not be flashed. Full
+release notes, with dates and details, are in the [changelog](docs/CHANGELOG.md).
 
 ## What you need, and how to get started
 
@@ -46,10 +63,13 @@ keyboard and mouse (with a USB hub if you want more than two devices, or a gamep
 see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04 image.
 
 **To try it without building:** start with the [ready-to-flash build](falcon_built/),
-`falconfpga_tang138k_2026-12-21.zip`. It holds the 21 December 2026 bitstream (`falcon.fs`, md5
-`587788b0df8f0f9ef1122a064352934e`), the **falcon3+usbh7** helper, a known-working `falcon.ini`, and a
-README with flashing instructions and SD card setup. The core and the helper go together: flash both.
-The core must end below the helper at `0x600000`; this build ends at about `0x4F8800`.
+`falconfpga_tang138k_2026-12-23.zip`. It holds the 23 December 2026 bitstream (`falcon.fs`, md5
+`445ca6f8f07e0aea21d804ffecc1dc7c`), the new **`falcon4+usbh7`** helper
+(`helper_companion_falcon4_usbh7.bin`, SHA-256
+`07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`), a known-working
+`falcon.ini`, and a README with flashing instructions and SD card setup. **Flash both the new
+core and the new helper** (helper at `0x600000`, no bulk erase). The core must end below the
+helper at `0x600000`; this build ends at `0x4FEE00`.
 
 **To build from source:** use Gowin EDA version V1.9.12.03, and clone **main** — that is the mostly
 verified, semi-stable source. Other branches in this repository are in-flight development and are
@@ -71,6 +91,18 @@ for that build. The same source can meet its timing on one placement and miss it
 If the timing check fails, do not flash that build.
 
 ## Screenshots
+
+![FalconLinux (Linux 6.12.123 LTS) booting on the live Tang Console 138K board with the Tux penguin logo and 80x30 colour framebuffer](docs/img/falconlinux_612_boot_DEC23.png)
+
+**FalconLinux (Linux 6.12.123 LTS)** booting live on the Tang Console 138K (23 December 2026
+release build, booted via EmuTOS), showing the Linux Tux logo on the 80×30 colour framebuffer,
+the `atari-falcon-ide` hard-disk controller, and the Atari keyboard and mouse drivers.
+
+![FalconLinux (Linux 6.12.123 LTS, 68030/68882, musl) at the falcon login prompt on the live Tang Console 138K board](docs/img/falconlinux_612_login_DEC23.png)
+
+FalconLinux (68030/68882, musl, Linux 6.12 LTS) at the `falcon login:` prompt on the live board
+(23 December 2026), with the `HDE=$008D` VIDEL fix eliminating right-edge clipping in 320×240
+high-colour framebuffer mode.
 
 ![NetBSD 11.1/atari running the X11 desktop on the FalconFPGA Falcon030 core, with twm, xterm, xeyes, oclock and the Calculator](docs/img/netbsd_x11_DEC21.png)
 
@@ -120,18 +152,9 @@ Treasure Island Dizzy (Codemasters, 1989), running via GameX, 2 December 2026.
 
 ![Spot check of the standard screen modes on the Falcon core (RGB and VGA)](docs/img/screen_modes_M1f.png)
 
-A spot check of the standard Falcon screen modes (RGB-monitor modes in the top two rows, VGA-monitor
-modes below), from the HDMI output.
+Spot check of the standard Falcon screen modes in RGB and VGA timing (6 December 2026).
 
-![All 21 RGB screen modes EmuTOS offers on the Falcon core](docs/img/etos_modes_rgb.png)
-
-All 21 RGB screen modes EmuTOS offers on the Falcon core, 3 December 2026.
-
-![All 19 VGA screen modes EmuTOS offers on the Falcon core](docs/img/etos_modes_vga.png)
-
-All 19 VGA screen modes EmuTOS offers on the Falcon core, 3 December 2026.
-
-![TeraDesk running under FreeMiNT and XaAES on the Falcon core](docs/img/freemint_teradesk.png)
+![FreeMiNT with XaAES and the TeraDesk desktop on the Falcon core](docs/img/freemint_teradesk.png)
 
 FreeMiNT with XaAES and the TeraDesk desktop, booted from an IDE hard-disk image, 3 December 2026.
 
@@ -149,27 +172,38 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
 
 - **TOS 4.04 and EmuTOS** boot to the GEM desktop. TOS is loaded from the SD card (`TOS404.IMG`); you
   supply your own copy. **FreeMiNT** boots too, including with XaAES and TeraDesk from an IDE hard-disk image.
-- **Linux/m68k** boots to a BusyBox text shell from an IDE hard-disk image (an early test; see
-  [changelog](docs/CHANGELOG.md)).
-- **NetBSD 11.1/atari** boots to its login prompt and runs the X11 desktop (see the first
-  screenshot above), with the optional TT-RAM switched off. It does not work with TT-RAM switched
-  on; that is a bug in NetBSD, not in this core (see the note above). The NetBSD fixes are in the
-  `main` sources and in the ready-to-flash download of 21 December 2026.
+- **FalconLinux (Linux 6.12.123 LTS)** boots via EmuTOS from an IDE hard-disk image to the colour
+  framebuffer console and `falcon login:` prompt (with Xorg/JWM/xterm support), alongside the
+  earlier **Linux 6.18.60** BusyBox image.
+- **NetBSD 11.1/atari** boots to its login prompt, runs the monochrome **X11 desktop** (see the
+  screenshot above), and runs **GCC and g++ 12.5.0** cleanly (C compiles and runs; full C++
+  compiles need more RAM than the 10.6 MB available in the ST-RAM-only image). NetBSD needs the
+  optional TT-RAM switched off because of an upstream NetBSD bug (see the note above).
+- **Persistent Falcon NVRAM** is automatically saved to **`/sd/nvram.bin`** on the SD card when
+  changed and reloaded at boot, surviving cold resets and power cycles.
+- **Fixed F12 OSD System Reset:** the **Reset** button in the F12 on-screen menu performs a true
+  cold reset, clearing warm-boot memory and reloading TOS cleanly while preserving NVRAM.
+- **Helper firmware (`falcon4+usbh7`) & USB-serial console:** manages the F12 menu, disk/ROM
+  mounting (floppy A:, IDE 0/1, SCSI 0–6, TOS), USB hubs/keyboards/mice/gamepads, persistent
+  NVRAM (`nvram load|save|dump`), SD card file management (`ls`, `df`, `rm`/`del`, `mv`, `crc`,
+  `scrc`, `get`, `zfill`), high-speed binary uploads (`bput` up to 3.125 Mbaud with built-in
+  protection for `falcon.ini` and `atarist.ini`), warm/cold resets (`w`/`c`), and remote
+  keyboard/mouse/OSD control. See the **[Helper & Serial Link Guide](docs/HELPER_GUIDE.md)**.
 - **The MC68882 FPU**, our own design, built in and found by TOS at boot. Details: [changelog](docs/CHANGELOG.md#what-works-now).
 - **The DSP56001**, our own design from the Motorola manuals. It runs real DSP software, including
   Sonolumineszenz, Hmmm and Electric Night. Details: [DSP page](Falcon030_rtl/docs/DSP.md).
 - **USB keyboard and mouse**, plus **USB hubs, full-speed devices and gamepads** on the left socket
   (written by **laoo**). The right socket keeps the original low-speed host. The core and the helper
   must be updated together. Guide: [Using USB keyboards, mice and gamepads](Falcon030_rtl/docs/USB.md).
-- **Floppy disk images** from the SD card, and the on-screen menu (press **F12**).
 - **HDMI picture** at 640×480, with Falcon **VGA 60 Hz** or **RGB 50 Hz** timing, and **all the standard
-  Falcon screen modes**, including a true-colour GEM desktop. Custom and overscan sizes are placed as a
-  real Falcon places them and shrunk to fit if too big.
+  Falcon screen modes**, including a true-colour GEM desktop and the **VIDEL `HDE=$008D` fix**
+  (eliminating right-edge clipping in 320×240 high-colour Linux framebuffer mode). Custom and
+  overscan sizes are placed as a real Falcon places them and shrunk to fit if too big.
 - **Sound over HDMI**: the **YM2149** and the Falcon's own **DMA sound** with the sound crossbar, on by
   default, plus optional **floppy drive sound** (suggested by **Łukasz Jokiel**).
 - **IDE** and **SCSI-2** hard-disk images on the SD card, working with EmuTOS. Guides:
   [IDE](Falcon030_rtl/docs/IDE.md) and [SCSI](Falcon030_rtl/docs/SCSI.md).
-- **Reading and writing the SD card**, the blitter, 14 MB of main memory (ST-RAM), and the clock/settings memory (NVRAM).
+- **Reading and writing the SD card**, the blitter, and 14 MB of main memory (ST-RAM).
 - **Optional, experimental 16 MB of TT-RAM**, off by default: [TT-RAM](docs/TT-RAM.md).
 - **GEMBENCH, FrontBench** and period software such as Treasure Island Dizzy, Paula 2.5 and ACE Tracker 2.
 
@@ -177,21 +211,22 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
 
 This is a map of the work, not a timetable. More detail is in the [changelog](docs/CHANGELOG.md#what-doesnt-work-yet-and-whats-next).
 
-- **Linux** boots to a text shell only, with no network and no sound, and needs the optional TT-RAM switched on.
+- **Linux** has no network and no sound yet; the 6.18.60 BusyBox image needs TT-RAM on, while
+  FalconLinux 6.12 LTS boots via EmuTOS on ST-RAM (with swap on IDE).
 - **Hmmm** runs through; one rare restart back to the desktop, an older issue, is being investigated.
 - **VDI Graphics** scores 92% in GEMBENCH and is the next score to look at. Some 68030 instructions are
   still slower than a real 68030 ([cycle profile](MC68030_CYCLE_PROFILE.md)).
 - The **FPU** is not proven bit-for-bit identical to a real 68882.
 - Some **Sonolumineszenz** differences from Hatari remain (see the [DSP page](Falcon030_rtl/docs/DSP.md)).
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
-- The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on the board.
-- The on-screen menu's **Reset** option does not work yet.
-- **On hold:** the 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos).
+- **No MIDI, no DSP external audio port, no floppy drive hardware** (images only), and **no cartridge
+  port**.
 
-## Glossary
+## Plain-English glossary
 
-- **FPGA**: a chip you can rewire by loading a file (a **bitstream**) into it. Here it becomes an Atari.
-- **Atari ST / STE / TT / Falcon**: Atari home computers. The ST and STE used a 68000 processor.
+- **FPGA**: a reconfigurable chip that acts as the Falcon's hardware once you load the bitstream file.
+- **Bitstream (`.fs`)**: the file produced by the Gowin tools and flashed into the board.
+- **68000 / 68030**: the Motorola processor family inside the Atari ST (68000) and the Falcon (68030).
   The TT and the Falcon (1992) used a 68030.
 - **TOS**: the Atari operating system, with the GEM desktop. **EmuTOS** is a free replacement.
 - **Cache**: a small fast memory inside the processor that keeps recently used code and data.
@@ -203,8 +238,11 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
   instruction range it sends to a co-processor.
 - **IDE**: the Falcon's internal hard-disk port. **SCSI-2** is its external SCSI port. The Falcon
   has no ACSI (that was an ST interface).
-- **Helper**: a small extra processor on the board. It looks after the SD card, floppy images,
-  USB keyboards, mice and gamepads, and the on-screen menu.
+- **Helper**: a small extra processor on the board. It looks after the SD card, floppy and hard-disk
+  images, USB keyboards, mice and gamepads, persistent NVRAM, the on-screen menu, and the USB-serial
+  console ([Helper & Serial Link Guide](docs/HELPER_GUIDE.md)).
+- **NVRAM**: the Falcon's 64 bytes of settings memory (language, keyboard, video mode, boot options),
+  saved automatically to `/sd/nvram.bin` on the SD card.
 - **YM2149**: the sound chip the Falcon shares with the ST. **DMA sound** is the Falcon's own
   sample playback, mixed by the **sound crossbar**.
 - **GEMBENCH / FrontBench**: well-known Atari speed tests.
@@ -238,17 +276,10 @@ in `NOTICE.md` and in their files. Nothing here assigns their work to David.
   hybrid Falcon), cross-checked against Hatari and EmuTOS
 - The SCSI port was checked against EmuTOS `bios/scsi.c` and Hatari `src/ncr5380.c` (register-level
   behaviour; nothing was copied from those files)
-- **Aeon & Chris of AURA**: "Atari Falcon Hardware Registers" (version 0.4, 11 April 1993), used as a cross-check for the video chip
-- **Individual Computers**: the ACA1230-55N used as the real-030 instruction oracle
-- **exxos**: GEMBENCH and the ST536 TOS 2.06 images used as test references
-- **agranlund**: `tftools` (fastram, maprom, blitfix) referenced for the ST536/TF536 TOS notes
-- **Łukasz Jokiel**: bug testing on his own Tang Console 138K, finding that Gowin V1.9.12.04 builds give no HDMI sync,
-  finding the bug where the TOS 2.06 menu bar text was squashed up (stacked), finding that unpacking
-  the Andes toolchain with Midnight Commander corrupts it (`Bad fd number`; use `tar xf`), inviting
-  David into the Discord where the SD card fix was found, which led directly to that fix, suggesting floppy drive sounds,
-  and finding the EmuTOS bug where copying larger files from an IDE disk to a SCSI disk could fail (fixed 9 December 2026)
+- **Łukasz Jokiel** (Lukas): requested the floppy drive sound feature
+- **Sipeed**: the Tang Console 138K board and documentation
 
-If a name is missing or something is credited wrongly, please say so and it
+If anything is missing a credit or an attribution, please open an issue and it
 will be fixed.
 
 ## Licence
@@ -259,6 +290,7 @@ the header in each file wins.
 
 ## More detail
 
+- [docs/HELPER_GUIDE.md](docs/HELPER_GUIDE.md): **Helper (`falcon4+usbh7`) & USB-serial console guide** — flashing, all commands, high-speed `bput`, persistent NVRAM, and F12 menu.
 - [docs/CHANGELOG.md](docs/CHANGELOG.md): release notes, recent fixes, speed work, and how the design was fitted on the chip.
 - [Falcon030_rtl/BUILD.md](Falcon030_rtl/BUILD.md): the step-by-step build and flash guide.
 - [Falcon030_rtl/README.md](Falcon030_rtl/README.md): technical status of the Falcon core.

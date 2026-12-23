@@ -18,6 +18,8 @@
 #include <strings.h>
 #include <stdint.h>
 #include <ff.h>
+#include <FreeRTOS.h>
+#include <task.h>
 
 #include "../mcu_hw.h"
 #include "../sysctrl.h"
@@ -109,7 +111,7 @@ static void help(void) {
          "  uh ...       new USB host engine on the first USB-A port ('uh help' lists its commands)\r\n"
          "  s            core status over the companion link (SYS target)\r\n"
          "  i            core IRQ line and pending sources\r\n"
-         "  w / c        reset the Falcon (sysctrl R=1 / R=3, then 0; TOS stays loaded)\r\n"
+         "  w / c        warm / cold reset the Falcon (R=1 keeps TOS; R=3 reloads TOS & clears warm-boot magic)\r\n"
          "  sd [init]    SD card and drive status [re-initialise the card]\r\n"
          "  ls [dir]     list an SD directory (default /sd)\r\n"
          "  mount a <file>  insert a floppy image (.st) in A:\r\n"
@@ -137,6 +139,12 @@ static void help(void) {
          "  put <f> / h <hex> / pend  upload a file to /sd (PC script, hex lines)\r\n"
          "  crc <f>      size and CRC32 of /sd/<f>\r\n"
          "  zfill <f> <bytes>|<n>M  pad /sd/<f> with zeros to that size (hard-disk image after a head-only put)\r\n"
+         "  bput <f> <baud> [r]  binary high-speed upload to /sd/<f> (any file name except falcon.ini/atarist.ini;\r\n"
+         "               overwrites <f>; temporary baud, returns to 115200)\r\n"
+         "  rm <f> / del <f>  delete file /sd/<f> (not falcon.ini/atarist.ini, not directories)\r\n"
+         "  mv <src> <dst>  rename/move file /sd/<src> to /sd/<dst> (fails if <dst> exists; .ini files protected)\r\n"
+         "  df           SD card free and total space\r\n"
+         "  nvram load|save [f] | dump  load/save/dump Falcon 64-byte NVRAM (default /sd/nvram.bin)\r\n"
          "  ?            this help; other lines are echoed in upper case\r\n");
 }
 
@@ -527,6 +535,437 @@ static void up_zfill(const char *name, const char *mb) {
   printf("done %lu bytes\r\n", size);
 }
 
+
+/* ---- bput: high-speed binary upload to /sd (HSD1 protocol) ----------------
+   bput <file> <baud> [r]
+     Temporary high baud for one session only. Boot default stays 115200 8N1;
+     the helper returns to 115200 on finish, abort, error, 8 s without valid
+     traffic, or 20 s without completing the start handshake.
+   Handshake: helper prints "bput: ready ...", switches, host switches and
+     sends "HSD1GO"; helper answers 'G' (at high baud, or 115200 + "bput: echo"
+     in echo mode) or, after 3 s, tries 115200 and answers 'g'.
+   Frame (host -> helper): A5 5A type seq len:u16 payload[len] crc32:u32
+     crc32 is zlib CRC32 of type, seq, len and payload. Replies: 'A' seq
+     (payload accepted, next seq = seq+1), 'A' seq (duplicate: already done),
+     'N' seq (bad frame: resend seq).
+   Types: 1 DATA raw bytes; 2 ZERO u32 count; 3 DEFLATE: u32 rawlen (<=32768)
+     + raw deflate stream; 4 END u32 size + u32 crc32 of the whole file;
+     5 ABORT.
+   hsd3: any /sd root file name can be written (an existing file is overwritten),
+   except falcon.ini / atarist.ini; paths, subdirectories and '..' are refused. */
+/* hsd3 name checks, defined below */
+static int sd_file_name(const char *in, char *out, unsigned outsz, const char **why);
+static int sd_protected_name(const char *bare);
+#include <setjmp.h>
+#include "../puff.h"
+#define BP_IDLE_MS     8000u
+#define BP_HS_MS       20000u
+#define BP_MAXPAY      34816u
+static uint8_t bp_pay[BP_MAXPAY];
+static uint8_t bp_out[32768];
+static uint32_t bp_crc_tab[256]; static int bp_crc_init;
+static uint32_t bp_crc32(uint32_t c, const uint8_t *b, unsigned n) {
+  if(!bp_crc_init) {
+    for(uint32_t i = 0; i < 256; i++) { uint32_t v = i; for(int k = 0; k < 8; k++) v = (v >> 1) ^ (0xEDB88320u & -(v & 1u)); bp_crc_tab[i] = v; }
+    bp_crc_init = 1;
+  }
+  while(n--) c = bp_crc_tab[(c ^ *b++) & 0xFF] ^ (c >> 8);
+  return c;
+}
+static const uint8_t *bp_src; static unsigned long bp_src_len, bp_src_pos;
+static unsigned char bp_getsrc(void) { return bp_src_pos < bp_src_len ? bp_src[bp_src_pos++] : 0; }
+
+#define UCLK_HZ_BP 50000000ul
+/* pick OSCR (8..32) and divisor for the smallest baud error */
+static int bp_baud_params(unsigned long baud, unsigned *osc, unsigned *div, unsigned long *actual) {
+  unsigned long bestd = 0xFFFFFFFFul; int found = 0;
+  if(baud < 115200ul || baud > 4000000ul) return 0;
+  for(unsigned o = 8; o <= 32; o++) {
+    unsigned long d = (UCLK_HZ_BP + (baud * o) / 2) / (baud * o);
+    if(d < 1 || d > 65535) continue;
+    unsigned long a = UCLK_HZ_BP / (o * d);
+    unsigned long e = a > baud ? a - baud : baud - a;
+    if(e < bestd) { bestd = e; *osc = o; *div = (unsigned)d; *actual = a; found = 1; }
+  }
+  if(!found) return 0;
+  /* within 2.5% */
+  return bestd * 1000ul <= baud * 25ul;
+}
+
+static uint32_t bp_now(void) { return (uint32_t)xTaskGetTickCount(); }
+static int bp_getc(uint32_t *last, uint32_t tmo) {
+  for(;;) {
+    int c = ae350_getc_nb();
+    if(c >= 0) { *last = bp_now(); return c; }
+    if((uint32_t)(bp_now() - *last) > tmo) return -1;
+  }
+}
+static void bp_reply(uint8_t r, uint8_t seq) { ae350_putc_raw(r); ae350_putc_raw(seq); }
+
+static void bp_put(const char *name, const char *bauds, int echo) {
+  char path[96]; FIL f; UINT w;
+  unsigned osc, div; unsigned long baud, actual;
+  if(!sd_ready()) { printf("bput: e sd not ready\r\n"); return; }
+  char bare[84]; const char *nwhy = NULL;
+  if(!sd_file_name(name, bare, sizeof(bare), &nwhy)) { printf("bput: e name (%s)\r\n", nwhy); return; }
+  if(sd_protected_name(bare)) { printf("bput: e name (%s is protected)\r\n", bare); return; }
+  if(!bauds) { printf("usage: bput <hs_file> <baud> [r]\r\n"); return; }
+  baud = strtoul(bauds, 0, 10);
+  if(!bp_baud_params(baud, &osc, &div, &actual)) { printf("bput: e baud\r\n"); return; }
+  snprintf(path, sizeof(path), "%s/%s", CARD_MOUNTPOINT, bare);
+  name = bare;
+  sdc_lock();
+  {
+    FILINFO fi;
+    FRESULT sr = f_stat(path, &fi);
+    if(sr == FR_OK && (fi.fattrib & (AM_DIR | AM_RDO))) {
+      sdc_unlock(); printf("bput: e %s is a %s\r\n", bare, (fi.fattrib & AM_DIR) ? "directory" : "read-only file"); return; }
+  }
+  if(f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { sdc_unlock(); printf("bput: e open\r\n"); return; }
+
+  printf("bput: ready %s baud %lu (osc %u div %u)%s\r\n", name, actual, osc, div, echo ? " echo" : "");
+  ae350_tx_flush();
+  ae350_rx_keep_nul(1);
+  if(!echo) ae350_uart_set(osc, div);
+  ae350_rx_flush();
+
+  /* handshake */
+  const char *magic = "HSD1GO"; unsigned mi = 0; int hs = 0; uint32_t t_hs = bp_now(), last = bp_now(), t_try = bp_now();
+  int at115 = echo; (void)t_try;
+  while(!hs) {
+    int c = ae350_getc_nb();
+    if(c >= 0) { mi = (c == magic[mi]) ? mi + 1 : (c == magic[0] ? 1 : 0); if(mi == 6) { hs = 1; break; } }
+    uint32_t el = bp_now() - t_hs;
+    if(el > BP_HS_MS) break;
+    if(!echo && !at115 && el > 3000u) { ae350_uart_default(); at115 = 1; ae350_rx_flush(); mi = 0; }
+  }
+  uint32_t fcrc = 0xFFFFFFFFu, flen = 0, nframes = 0, nnak = 0, nzero = 0, ndefl = 0;
+  int status = -1; const char *why = "handshake timeout";
+  uint8_t expect = 0, lastseq = 0; int have_last = 0;
+  unsigned e0 = ae350_rx_errors();
+  if(hs) {
+    ae350_putc_raw(at115 ? 'g' : 'G');
+    why = "ok";
+    last = bp_now();
+    for(;;) {
+      /* seek sync A5 5A */
+      int c, st = 0;
+      while(st < 2) {
+        c = bp_getc(&last, BP_IDLE_MS);
+        if(c < 0) { why = "idle timeout"; goto out; }
+        if(st == 0) st = (c == 0xA5) ? 1 : 0;
+        else st = (c == 0x5A) ? 2 : (c == 0xA5 ? 1 : 0);
+      }
+      uint8_t h[4]; int bad = 0;
+      for(int i = 0; i < 4; i++) { c = bp_getc(&last, BP_IDLE_MS); if(c < 0) { why = "idle timeout"; goto out; } h[i] = (uint8_t)c; }
+      unsigned len = h[2] | (h[3] << 8);
+      if(len > BP_MAXPAY) { bad = 1; len = 0; /* resync */ }
+      uint32_t crc = bp_crc32(0xFFFFFFFFu, h, 4);
+      for(unsigned i = 0; i < len; i++) { c = bp_getc(&last, BP_IDLE_MS); if(c < 0) { why = "idle timeout"; goto out; } bp_pay[i] = (uint8_t)c; }
+      uint8_t cb[4];
+      for(int i = 0; i < 4; i++) { c = bp_getc(&last, BP_IDLE_MS); if(c < 0) { why = "idle timeout"; goto out; } cb[i] = (uint8_t)c; }
+      crc = bp_crc32(crc, bp_pay, len) ^ 0xFFFFFFFFu;
+      uint32_t rxcrc = cb[0] | (cb[1] << 8) | ((uint32_t)cb[2] << 16) | ((uint32_t)cb[3] << 24);
+      uint8_t type = h[0], seq = h[1];
+      if(bad || rxcrc != crc) { nnak++; bp_reply('N', expect); last = bp_now(); continue; }
+      if(have_last && seq == lastseq) { bp_reply('A', seq); last = bp_now(); continue; }    /* duplicate */
+      if(seq != expect) { nnak++; bp_reply('N', expect); continue; }
+      /* process */
+      if(type == 1) {
+        if(f_write(&f, bp_pay, len, &w) != FR_OK || w != len) { status = 2; why = "sd write"; bp_reply('E', seq); goto out; }
+        fcrc = bp_crc32(fcrc, bp_pay, len); flen += len;
+      } else if(type == 2 && len == 4) {
+        uint32_t cnt = bp_pay[0] | (bp_pay[1] << 8) | ((uint32_t)bp_pay[2] << 16) | ((uint32_t)bp_pay[3] << 24);
+        static uint8_t zb[4096]; static int zinit; if(!zinit) { memset(zb, 0, sizeof(zb)); zinit = 1; }
+        nzero += cnt;
+        while(cnt) {
+          UINT n = cnt > sizeof(zb) ? sizeof(zb) : cnt;
+          if(f_write(&f, zb, n, &w) != FR_OK || w != n) { status = 2; why = "sd write"; bp_reply('E', seq); goto out; }
+          fcrc = bp_crc32(fcrc, zb, n); flen += n; cnt -= n;
+        }
+      } else if(type == 3 && len > 4) {
+        unsigned long raw = bp_pay[0] | (bp_pay[1] << 8) | ((unsigned long)bp_pay[2] << 16) | ((unsigned long)bp_pay[3] << 24);
+        unsigned long dl = sizeof(bp_out), sl = len - 4;
+        bp_src = bp_pay + 4; bp_src_len = sl; bp_src_pos = 0;
+        ndefl++;
+        if(raw > sizeof(bp_out) || puff(bp_out, &dl, bp_getsrc, &sl) != 0 || dl != raw) { status = 3; why = "inflate"; bp_reply('E', seq); goto out; }
+        if(f_write(&f, bp_out, (UINT)dl, &w) != FR_OK || w != dl) { status = 2; why = "sd write"; bp_reply('E', seq); goto out; }
+        fcrc = bp_crc32(fcrc, bp_out, (unsigned)dl); flen += (uint32_t)dl;
+      } else if(type == 4 && len == 8) {
+        uint32_t sz = bp_pay[0] | (bp_pay[1] << 8) | ((uint32_t)bp_pay[2] << 16) | ((uint32_t)bp_pay[3] << 24);
+        uint32_t fc = bp_pay[4] | (bp_pay[5] << 8) | ((uint32_t)bp_pay[6] << 16) | ((uint32_t)bp_pay[7] << 24);
+        status = (sz == flen && fc == (fcrc ^ 0xFFFFFFFFu)) ? 0 : 1;
+        if(status) why = "end crc/size mismatch";
+        bp_reply('A', seq); goto out;
+      } else if(type == 5) { status = 4; why = "abort"; bp_reply('A', seq); goto out; }
+      else { nnak++; bp_reply('N', expect); continue; }
+      nframes++;
+      lastseq = seq; have_last = 1; expect = (uint8_t)(seq + 1);
+      bp_reply('A', seq);
+      last = bp_now();   /* hsd2: idle timer counts from the ACK, not from the last RX byte
+                           (a long SD write, e.g. a 1 MiB zero run > 8 s, used to trip it) */
+    }
+  }
+out:
+  f_close(&f);
+  /* final report at the session baud, then back to 115200 */
+  {
+    char msg[200];
+    uint32_t ms = bp_now() - t_hs;
+    snprintf(msg, sizeof(msg), "\r\nbput: %s (%s) %lu bytes crc32 %08lx frames %lu nak %lu zero %lu defl %lu rxerr %lu %lu ms\r\n",
+             status == 0 ? "done" : "FAILED", why, (unsigned long)flen, (unsigned long)(fcrc ^ 0xFFFFFFFFu),
+             (unsigned long)nframes, (unsigned long)nnak, (unsigned long)nzero, (unsigned long)ndefl,
+             (unsigned long)(ae350_rx_errors() - e0), (unsigned long)ms);
+    if(hs) { ae350_puts(msg); ae350_tx_flush(); }
+    if(!echo) ae350_uart_default();
+    ae350_rx_keep_nul(0);
+    ae350_rx_flush();
+    ae350_puts(msg);
+  }
+  sdc_unlock();
+}
+
+
+/* ---- hsd3: SD file management (rm/del, mv, df) and shared name checks ------
+   Names are /sd root file names: "name", "/name" or "/sd/name". Subdirectories,
+   '\', ':', other FAT-invalid characters, ".", ".." and trailing dots/spaces are
+   refused, so no path can reach outside /sd or alias a protected file. */
+static int sd_file_name(const char *in, char *out, unsigned outsz, const char **why) {
+  const char *s = in;
+  unsigned n;
+  if(!s || !*s) { *why = "empty name"; return 0; }
+  if(*s == '/') s++;
+  if(!strncasecmp(s, "sd/", 3)) s += 3;
+  n = (unsigned)strlen(s);
+  if(!n) { *why = "empty name"; return 0; }
+  if(n >= outsz || n > 80) { *why = "name too long"; return 0; }
+  if(!strcmp(s, ".") || !strcmp(s, "..")) { *why = "'.' or '..' not allowed"; return 0; }
+  for(unsigned i = 0; i < n; i++) {
+    unsigned char ch = (unsigned char)s[i];
+    if(ch < 0x20 || ch == 0x7f || strchr("/\\\":*?<>|", ch)) { *why = "path or invalid character"; return 0; }
+  }
+  if(s[0] == ' ' || s[n - 1] == ' ' || s[n - 1] == '.') { *why = "leading/trailing space or trailing dot"; return 0; }
+  memcpy(out, s, n + 1);
+  return 1;
+}
+static int sd_protected_name(const char *bare) {
+  return !strcasecmp(bare, "falcon.ini") || !strcasecmp(bare, "atarist.ini");
+}
+static const char *fr_name(FRESULT r) {
+  static const char *n[] = { "OK", "DISK_ERR", "INT_ERR", "NOT_READY", "NO_FILE", "NO_PATH", "INVALID_NAME", "DENIED",
+                             "EXIST", "INVALID_OBJECT", "WRITE_PROTECTED", "INVALID_DRIVE", "NOT_ENABLED", "NO_FILESYSTEM",
+                             "MKFS_ABORTED", "TIMEOUT", "LOCKED", "NOT_ENOUGH_CORE", "TOO_MANY_OPEN_FILES", "INVALID_PARAMETER" };
+  return (unsigned)r < sizeof(n) / sizeof(n[0]) ? n[r] : "?";
+}
+
+static void sd_rm(const char *cmd, const char *name) {
+  char bare[84], path[96]; const char *why = NULL; FILINFO fi; FRESULT r;
+  if(!name) { printf("usage: %s <file>\r\n", cmd); return; }
+  if(!sd_ready()) return;
+  if(!sd_file_name(name, bare, sizeof(bare), &why)) { printf("%s: ERR invalid name '%s' (%s)\r\n", cmd, name, why); return; }
+  if(sd_protected_name(bare)) { printf("%s: ERR %s is protected\r\n", cmd, bare); return; }
+  snprintf(path, sizeof(path), "%s/%s", CARD_MOUNTPOINT, bare);
+  sdc_lock();
+  r = f_stat(path, &fi);
+  if(r == FR_OK && (fi.fattrib & AM_DIR)) { sdc_unlock(); printf("%s: ERR %s is a directory\r\n", cmd, bare); return; }
+  if(r == FR_OK) r = f_unlink(path);
+  sdc_unlock();
+  if(r == FR_OK) printf("%s: OK deleted %s (%lu bytes)\r\n", cmd, bare, (unsigned long)fi.fsize);
+  else printf("%s: ERR %s FatFs %d (%s)\r\n", cmd, bare, (int)r, fr_name(r));
+}
+
+static void sd_mv(const char *src, const char *dst) {
+  char bs[84], bd[84], ps[96], pd[96]; const char *why = NULL; FILINFO fi; FRESULT r;
+  if(!src || !dst) { printf("usage: mv <src> <dst>\r\n"); return; }
+  if(!sd_ready()) return;
+  if(!sd_file_name(src, bs, sizeof(bs), &why)) { printf("mv: ERR invalid source name '%s' (%s)\r\n", src, why); return; }
+  if(!sd_file_name(dst, bd, sizeof(bd), &why)) { printf("mv: ERR invalid destination name '%s' (%s)\r\n", dst, why); return; }
+  if(sd_protected_name(bs)) { printf("mv: ERR %s is protected\r\n", bs); return; }
+  if(sd_protected_name(bd)) { printf("mv: ERR %s is protected\r\n", bd); return; }
+  if(!strcasecmp(bs, bd)) { printf("mv: ERR source and destination are the same\r\n"); return; }
+  snprintf(ps, sizeof(ps), "%s/%s", CARD_MOUNTPOINT, bs);
+  snprintf(pd, sizeof(pd), "%s/%s", CARD_MOUNTPOINT, bd);
+  sdc_lock();
+  r = f_stat(ps, &fi);
+  if(r != FR_OK) { sdc_unlock(); printf("mv: ERR %s FatFs %d (%s)\r\n", bs, (int)r, fr_name(r)); return; }
+  if(fi.fattrib & AM_DIR) { sdc_unlock(); printf("mv: ERR %s is a directory\r\n", bs); return; }
+  r = f_stat(pd, &fi);
+  if(r == FR_OK) {
+    sdc_unlock();
+    printf("mv: ERR %s already exists%s\r\n", bd, (fi.fattrib & AM_DIR) ? " (directory)" : "");
+    return;
+  }
+  r = f_rename(ps, pd);
+  sdc_unlock();
+  if(r == FR_OK) printf("mv: OK %s -> %s\r\n", bs, bd);
+  else printf("mv: ERR %s -> %s FatFs %d (%s)\r\n", bs, bd, (int)r, fr_name(r));
+}
+
+static void sd_df(void) {
+  DWORD fre = 0; FATFS *fs = NULL; FRESULT r;
+  if(!sd_ready()) return;
+  sdc_lock();
+  r = f_getfree(CARD_MOUNTPOINT, &fre, &fs);
+  if(r != FR_OK || !fs) { sdc_unlock(); printf("df: ERR FatFs %d (%s)\r\n", (int)r, fr_name(r)); return; }
+  {
+    uint64_t tot_cl = fs->n_fatent > 2 ? (uint64_t)(fs->n_fatent - 2) : 0;
+    uint64_t spc = fs->csize, ss = 512;          /* FF_MIN_SS == FF_MAX_SS == 512 */
+    uint64_t clbytes = spc * ss;
+    uint64_t tot_b = tot_cl * clbytes, fre_b = (uint64_t)fre * clbytes;
+    const char *fst = fs->fs_type == FS_FAT12 ? "FAT12" : fs->fs_type == FS_FAT16 ? "FAT16" :
+                      fs->fs_type == FS_FAT32 ? "FAT32" :
+#if FF_FS_EXFAT
+                      fs->fs_type == FS_EXFAT ? "exFAT" :
+#endif
+                      "?";
+    sdc_unlock();
+    printf("df: %s %s\r\n", CARD_MOUNTPOINT, fst);
+    printf("  total %llu MiB (%llu KiB, %llu bytes)\r\n", (unsigned long long)(tot_b >> 20),
+           (unsigned long long)(tot_b >> 10), (unsigned long long)tot_b);
+    printf("  free  %llu MiB (%llu KiB, %llu bytes)\r\n", (unsigned long long)(fre_b >> 20),
+           (unsigned long long)(fre_b >> 10), (unsigned long long)fre_b);
+    printf("  used  %llu MiB (%llu KiB)\r\n", (unsigned long long)((tot_b - fre_b) >> 20), (unsigned long long)((tot_b - fre_b) >> 10));
+    printf("  clusters: %lu free of %lu, %lu sectors (%lu KiB) per cluster, %lu-byte sectors\r\n",
+           (unsigned long)fre, (unsigned long)tot_cl, (unsigned long)spc, (unsigned long)(clbytes >> 10), (unsigned long)ss);
+  }
+}
+
+
+/* ---- BLI-112: persistent Falcon NVRAM to/from SD card (/sd/nvram.bin) ----- */
+static int nvram_checksum_ok(const uint8_t buf[64]) {
+  uint8_t sum = 0;
+  for(int i = 14; i <= 61; i++) sum = (uint8_t)(sum + buf[i]);
+  return buf[62] == (uint8_t)(~sum) && buf[63] == sum;
+}
+
+static int nvram_load_file(const char *name, int quiet) {
+  char bare[84], path[96]; const char *why = NULL;
+  if(!sd_file_name(name, bare, sizeof(bare), &why)) {
+    if(!quiet) printf("nvram load: ERR invalid name '%s' (%s)\r\n", name, why);
+    return 0;
+  }
+  if(sd_protected_name(bare)) {
+    if(!quiet) printf("nvram load: ERR %s is protected\r\n", bare);
+    return 0;
+  }
+  snprintf(path, sizeof(path), "%s/%s", CARD_MOUNTPOINT, bare);
+  FIL f; UINT br = 0; uint8_t buf[64];
+  sdc_lock();
+  FRESULT r = f_open(&f, path, FA_READ | FA_OPEN_EXISTING);
+  if(r != FR_OK) {
+    sdc_unlock();
+    if(!quiet) printf("nvram load: ERR open %s: FatFs %d (%s)\r\n", bare, (int)r, fr_name(r));
+    return 0;
+  }
+  FSIZE_t sz = f_size(&f);
+  if(sz == 64) r = f_read(&f, buf, 64, &br);
+  f_close(&f);
+  sdc_unlock();
+  if(sz != 64 || r != FR_OK || br != 64) {
+    printf("NVRAM: ignoring %s (size %lu, want 64)\r\n", bare, (unsigned long)sz);
+    return 0;
+  }
+  if(!nvram_checksum_ok(buf)) {
+    printf("NVRAM: ignoring %s (bad Atari NVRAM checksum %02x %02x)\r\n", bare, buf[62], buf[63]);
+    return 0;
+  }
+  sys_nvram_write(buf);
+  printf("NVRAM: loaded %s (64 bytes, checksum OK)\r\n", bare);
+  return 1;
+}
+
+static int nvram_save_file(const char *name, int quiet) {
+  char bare[84], path[96]; const char *why = NULL;
+  if(!sd_file_name(name, bare, sizeof(bare), &why)) {
+    if(!quiet) printf("nvram save: ERR invalid name '%s' (%s)\r\n", name, why);
+    return 0;
+  }
+  if(sd_protected_name(bare)) {
+    if(!quiet) printf("nvram save: ERR %s is protected\r\n", bare);
+    return 0;
+  }
+  uint8_t buf[64];
+  sys_nvram_read(buf);
+  if(quiet && !nvram_checksum_ok(buf)) {
+    printf("NVRAM: skipping auto-save (checksum invalid %02x %02x)\r\n", buf[62], buf[63]);
+    return 0;
+  }
+  snprintf(path, sizeof(path), "%s/%s", CARD_MOUNTPOINT, bare);
+  FIL f; UINT bw = 0;
+  sdc_lock();
+  FRESULT r = f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS);
+  if(r == FR_OK) {
+    r = f_write(&f, buf, 64, &bw);
+    FRESULT rc = f_close(&f);
+    if(r == FR_OK) r = rc;
+  }
+  sdc_unlock();
+  if(r != FR_OK || bw != 64) {
+    printf("NVRAM: ERR write %s: FatFs %d (%s)\r\n", bare, (int)r, fr_name(r));
+    return 0;
+  }
+  printf("NVRAM: saved %s (64 bytes, checksum %s)\r\n", bare, nvram_checksum_ok(buf) ? "OK" : "INVALID");
+  return 1;
+}
+
+static void nvram_dump(void) {
+  uint8_t buf[64];
+  sys_nvram_read(buf);
+  for(int row = 0; row < 64; row += 16) {
+    printf("  %02x:", row);
+    for(int j = 0; j < 16; j++) printf(" %02x", buf[row + j]);
+    printf("\r\n");
+  }
+  uint8_t sum = 0;
+  for(int i = 14; i <= 61; i++) sum = (uint8_t)(sum + buf[i]);
+  printf("NVRAM checksum: bytes[62..63]=%02x %02x (expected %02x %02x -> %s)\r\n",
+         buf[62], buf[63], (uint8_t)(~sum), sum, nvram_checksum_ok(buf) ? "OK" : "INVALID");
+}
+
+void nvram_boot_load(void) {
+  if(!ae350_link_up() || !sdc_get_cwd(0)) return;
+  nvram_load_file("nvram.bin", 1);
+}
+
+void nvram_poll(void) {
+  static TickType_t last_poll = 0;
+  static TickType_t dirty_since = 0;
+  static int dirty_pending = 0;
+  if(!ae350_link_up() || !sdc_get_cwd(0)) return;
+  TickType_t now = xTaskGetTickCount();
+  if(!dirty_pending) {
+    if((now - last_poll) < pdMS_TO_TICKS(500)) return;
+    last_poll = now;
+    if(sys_nvram_is_dirty()) {
+      dirty_pending = 1;
+      dirty_since = now;
+    }
+  } else {
+    if((now - dirty_since) >= pdMS_TO_TICKS(2000)) {
+      dirty_pending = 0;
+      last_poll = now;
+      nvram_save_file("nvram.bin", 1);
+    }
+  }
+}
+
+static void nvram_cmd(int argc, char **argv) {
+  if(argc < 2) { printf("usage: nvram load [file] | save [file] | dump\r\n"); return; }
+  if(!ae350_link_up()) { printf("companion link not up\r\n"); return; }
+  if(!strcmp(argv[1], "dump")) { nvram_dump(); return; }
+  if(!strcmp(argv[1], "load")) {
+    if(!sd_ready()) return;
+    nvram_load_file(argc > 2 ? argv[2] : "nvram.bin", 0);
+    return;
+  }
+  if(!strcmp(argv[1], "save")) {
+    if(!sd_ready()) return;
+    nvram_save_file(argc > 2 ? argv[2] : "nvram.bin", 0);
+    return;
+  }
+  printf("usage: nvram load [file] | save [file] | dump\r\n");
+}
+
 static void run_line(const char *line) {
   char *argv[4]; int argc = 0;
   char buf[160];
@@ -546,6 +985,11 @@ static void run_line(const char *line) {
   if(!strcmp(c, "h")) { up_hex(argc > 1 ? argv[1] : ""); return; }
   if(!strcmp(c, "put")) { sdc_log = 0; up_put(argc > 1 ? argv[1] : NULL); return; }
   if(!strcmp(c, "pend")) { up_end(); return; }
+  if(!strcmp(c, "bput")) { bp_put(argc > 1 ? argv[1] : NULL, argc > 2 ? argv[2] : NULL, argc > 3 && !strcmp(argv[3], "r")); return; }
+  if(!strcmp(c, "rm") || !strcmp(c, "del")) { sd_rm(c, argc > 1 ? argv[1] : NULL); return; }
+  if(!strcmp(c, "mv")) { sd_mv(argc > 1 ? argv[1] : NULL, argc > 2 ? argv[2] : NULL); return; }
+  if(!strcmp(c, "df")) { sd_df(); return; }
+  if(!strcmp(c, "nvram")) { nvram_cmd(argc, argv); return; }
   if(!strcmp(c, "scrc")) { up_scrc(argc > 1 ? argv[1] : NULL); return; }
   if(!strcmp(c, "get")) { up_get(argc > 1 ? argv[1] : NULL, argc > 2 ? strtoul(argv[2], 0, 0) : 0, argc > 3 ? strtoul(argv[3], 0, 0) : 512); return; }
   if(!strcmp(c, "crc")) { up_crcfile(argc > 1 ? argv[1] : NULL); return; }

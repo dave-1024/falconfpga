@@ -49,6 +49,9 @@ module tos_loader (
     reg        drain;           // copying the sector buffer to SDRAM
     reg        sdone;           // one clock: the sector is in SDRAM
     reg [1:0]  dph;
+    // BLI-144: clear Atari warm-boot magic words ($420/$426/$43A/$51A) before releasing CPU
+    reg        wipe;
+    reg [1:0]  wstep;
     reg        bufw;            // sector buffer write strobe (odd byte)
     reg [7:0]  bufwa;
     reg [15:0] bufwd;
@@ -72,17 +75,24 @@ module tos_loader (
     endfunction
     assign crc = ~crc_s;
     // one-word buffer: sd bytes arrive faster than nothing, slower than SDRAM writes (~8 clk/byte)
-    assign ram_a = {5'b11100, sect, widx};   // $E00000 + sect*512 + widx*2
+    reg [23:1] wipe_a;
+    always @(*) case (wstep)
+        2'd0: wipe_a = 23'h000210; // $000420 memvalid
+        2'd1: wipe_a = 23'h000213; // $000426 resvalid
+        2'd2: wipe_a = 23'h00021D; // $00043A memval2
+        default: wipe_a = 23'h00028D; // $00051A memval3
+    endcase
+    assign ram_a = wipe ? wipe_a : {5'b11100, sect, widx};   // $E00000 + sect*512 + widx*2
     always @(posedge clk) begin
         if (reset) begin
             cpu_reset <= 1'b1; err <= 1'b0; busy <= 1'b0; sect <= 10'd0; sd_rd <= 1'b0; ram_req <= 1'b0; got <= 1'b0; issued <= 1'b0;
-            drain <= 1'b0; sdone <= 1'b0; bufw <= 1'b0; dph <= 2'd0;
+            drain <= 1'b0; sdone <= 1'b0; bufw <= 1'b0; dph <= 2'd0; wipe <= 1'b0; wstep <= 2'd0;
             crc_s <= 32'hFFFFFFFF;
         end else begin
             if (img_mounted) begin
                 if (img_size != 32'd524288) err <= 1'b1;
-                else begin busy <= 1'b1; err <= 1'b0; cpu_reset <= 1'b1; sect <= 10'd0; sd_lba <= 32'd0; sd_rd <= 1'b1; issued <= 1'b0; crc_s <= 32'hFFFFFFFF; end
-            end else if (busy && !issued && !sd_rd && !sd_ack && !got && !ram_req && !drain && !sdone) begin
+                else begin busy <= 1'b1; err <= 1'b0; cpu_reset <= 1'b1; sect <= 10'd0; sd_lba <= 32'd0; sd_rd <= 1'b1; issued <= 1'b0; wipe <= 1'b0; wstep <= 2'd0; crc_s <= 32'hFFFFFFFF; end
+            end else if (busy && !wipe && !issued && !sd_rd && !sd_ack && !got && !ram_req && !drain && !sdone) begin
                 // re-issue the first request if sd_ack was already high on the start cycle
                 // (last-assignment would have cleared sd_rd) or the pulse was otherwise dropped
                 sd_rd <= 1'b1;
@@ -114,10 +124,25 @@ module tos_loader (
                     else widx <= widx + 8'd1;
                 end
             endcase
+            if (wipe) begin
+                if (!ram_req && !ram_ack) begin
+                    ram_wdata <= 16'h0000;
+                    ram_req <= 1'b1;
+                end else if (ram_req && ram_ack) begin
+                    ram_req <= 1'b0;
+                    if (wstep == 2'd3) begin
+                        wipe <= 1'b0;
+                        busy <= 1'b0;
+                        cpu_reset <= 1'b0;
+                    end else begin
+                        wstep <= wstep + 2'd1;
+                    end
+                end
+            end
             if (sdone) begin
                 if (sect == 10'd1023) begin
-                    busy <= 1'b0;
-                    if (base == 32'h00E00000) cpu_reset <= 1'b0; else err <= 1'b1;
+                    if (base == 32'h00E00000) begin wipe <= 1'b1; wstep <= 2'd0; end
+                    else begin busy <= 1'b0; err <= 1'b1; end
                 end else begin
                     // Board 39bbce6 tray: mount/size/go/busy/rd/ack/strobe/ram_ack
                     // all on, but sect stuck at 1. rbusy (sd_ack) is still high

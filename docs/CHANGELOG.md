@@ -8,7 +8,9 @@ status is in the [Falcon core README](../Falcon030_rtl/README.md).
 
 Build and flash from **main** only. Other branches are in-flight development and are not for building.
 
-**Where it stands (21 Dec 2026).** The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the board, on a full build with the DSP and the FPU (see the NetBSD entry below). NetBSD reaches its login prompt, compiles and runs C programs with its own GCC 12.5.0 compiler, and runs the black-and-white X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. Linux/m68k, TOS 4.04, EmuTOS and FreeMiNT still run. The ready-to-flash download in [`falcon_built/`](../falcon_built/) is now the **21 December 2026** build of main, with the NetBSD fixes and the ROM and vector-table write fix described below.
+**Where it stands (23 Dec 2026).** The **23 December 2026** release on **main** (and in [`falcon_built/`](../falcon_built/), `falconfpga_tang138k_2026-12-23.zip`) ships a new full release bitstream (`falcon.fs`, MD5 `445ca6f8f07e0aea21d804ffecc1dc7c`, ends at `0x4FEE00`) AND a **new helper firmware (`falcon4+usbh7`)** (`helper_companion_falcon4_usbh7.bin`, SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`) that must be flashed together (helper at `0x600000`, no bulk erase). It adds **FalconLinux (Linux 6.12.123 LTS)** support with the VIDEL `HDE=$008D` fix, **persistent Falcon NVRAM** (`/sd/nvram.bin`), a **fixed F12 OSD System Reset** (true cold reset preserving NVRAM), and new helper commands (`rm`/`del`, `mv`, `df`, safe general `bput`, `nvram load|save|dump`; see [docs/HELPER_GUIDE.md](HELPER_GUIDE.md)). **NetBSD 11.1/atari** (monochrome X11 and GCC/g++ 12.5.0), **TOS 4.04**, **EmuTOS**, **FreeMiNT**, the **DSP56001** and the **MC68882 FPU** all continue to work.
+
+**Earlier (21 Dec 2026).** The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the board, on a full build with the DSP and the FPU (see the NetBSD entry below). NetBSD reaches its login prompt, compiles and runs C programs with its own GCC 12.5.0 compiler, and runs the black-and-white X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. Linux/m68k, TOS 4.04, EmuTOS and FreeMiNT still run. The ready-to-flash download in [`falcon_built/`](../falcon_built/) is now the **21 December 2026** build of main, with the NetBSD fixes and the ROM and vector-table write fix described below.
 
 **Where it stood (18 Dec 2026).** The build on main was then **LX1**, and it was the
 ready-to-flash download in [`falcon_built/`](../falcon_built/) until 21 December 2026. It has a working **MC68882 maths
@@ -24,7 +26,14 @@ stock Falcon030 reference, GEMBENCH 6.31 scores Display 102%, CPU 110%, average 
 includes GEMBENCH's Float Math test, which runs on the FPU. Earlier builds had no FPU, so GEMBENCH
 skipped that test and their 111% is not a like-for-like comparison.)
 
-**Recent changes (15 to 21 Dec 2026).**
+**Recent changes (15 to 23 Dec 2026).**
+- **23 December 2026 release: FalconLinux 6.12 LTS, VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 OSD Reset, and new `falcon4+usbh7` helper.**
+  - **VIDEL display fix (`falcon_videl_geom.v`):** Fixed `HDE=$008D` handling so 320×240 high-colour Linux framebuffer mode no longer clips the right edge. **FalconLinux (Linux 6.12.123 LTS)** boots cleanly via EmuTOS to its colour framebuffer console and `falcon login:` prompt on the live board (with `atari-falcon-ide`, keyboard/mouse, and Xorg/JWM/xterm support).
+  - **Persistent Falcon NVRAM (`falcon_nvram.v`, `sysctrl.v`, `falcon_core.v`, `falcon_soc.v`, `falcon_top.sv` + helper `falcon4+usbh7`):** Automatically loads `/sd/nvram.bin` at boot and automatically saves changes back to `/sd/nvram.bin` when TOS or software updates NVRAM, surviving cold resets and power cycles. Manual `nvram load|save|dump` commands are also available on the serial console.
+  - **Fixed F12 OSD System Reset (`osd/falcon.xml`, `osd/falcon_xml.hex`, `tos_loader.v`, `sysctrl.v`, `falcon_soc.v`, `falcon_top.sv`):** Selecting **Reset** in the F12 menu now asserts a true cold reset (`R=3`), clearing warm-boot memory and reloading TOS cleanly while preserving NVRAM.
+  - **New helper firmware (`falcon4+usbh7`):** Adds `rm`/`del`, `mv`, `df`, safe general-purpose `bput` (high-speed binary transfer up to 3.125 Mbaud with built-in protection for `falcon.ini` and `atarist.ini`), and `nvram load|save|dump`. Full usage guide: [docs/HELPER_GUIDE.md](HELPER_GUIDE.md).
+  - **NetBSD 11.1/atari GCC/g++ 12.5.0:** Verified both `gcc` and `g++` 12.5.0 running cleanly on the board (full C++ compiles need more RAM than the 10.6 MB ST-RAM-only image).
+  - **Release build:** Passed all mandatory timing gates (0 unrouted nets, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `clk_cpu030` 16.014 MHz, `clk32_core` 32.124 MHz, `clk_sd80` 91.569 MHz, `clk_hdmi640_pix` 26.756 MHz), packaged in `falcon_built/falconfpga_tang138k_2026-12-23.zip`.
 - **ROM and vector-table write fix, and a new ready-to-flash build (21 Dec 2026).** On a real Falcon, writing to the ROM, or to the copy of the exception vectors that the hardware shows at the very start of memory (`$000000`–`$000007`), is not allowed and causes a bus error. The core used to accept such writes quietly. It now reports a bus error, like the real machine. This is a general hardware correction. The stock, unpatched `atari-bootstrap` loader that starts Linux/m68k relies on it: it tries to write to the vectors at the start of memory, and when that write did not fail, it decided the machine was an Afterburner040 (a 68040 accelerator card) instead of a plain Falcon 030. On the board, the unpatched loader now reports `Model: Falcon`. The full build with the DSP and the FPU passed all the timing checks (the 68030 clock measured 16.21 MHz), and TOS 4.04 reached the GEM desktop.
   The ready-to-flash build of **21 December 2026** includes all the 21 December 68030 memory-manager (MMU) and exception fixes (the NetBSD 11.1/atari fixes listed below, which also let its black-and-white X11 desktop run, and which Linux/m68k uses too), this ROM and vector-table write fix, the **DSP56001**, the **MC68882 FPU**, the USB host, **IDE and SCSI-2** hard disks and floppy drive sound. It replaces the LX1 build of 18 December 2026.
 - **NetBSD/atari 11.1: 68030 MMU and timing fixes (21 Dec 2026).**
@@ -106,7 +115,7 @@ pitch and loudness, and the pictures matched closely. Some differences remain:
 
 The details, with what has and has not been checked, are on the [DSP page](../Falcon030_rtl/docs/DSP.md).
 
-**What we are working on now (21 Dec 2026).**
+**What we are working on now (23 Dec 2026).**
 - **Watching Hmmm.** It runs through; one rare restart back to the desktop is an older issue and is being investigated (see above).
 - **VDI Graphics (92%) is next.** It is GEMBENCH's line-drawing test and the one score still a little
   low. The 68030 core is a clock or two slower than a real 68030 on a few instructions that line
@@ -135,8 +144,7 @@ connection and a Falcon-shaped motherboard.
 work. The **left** USB socket is a full-speed USB host with hub support (written by **laoo**): it
 takes USB hubs, wireless dongles, full-speed keyboards and mice, and gamepads. The **right** socket
 keeps the original low-speed host (one keyboard or mouse, no hub). This needs the matching helper,
-**falcon3+usbh7**. The on-screen menu appears when you press **F12** (its Reset option does not work
-yet). All the standard Falcon screen modes work, including a true-colour GEM desktop. Screen modes
+**falcon4+usbh7**. The on-screen menu appears when you press **F12** (its Reset option performs a true cold reset while preserving NVRAM; see [docs/HELPER_GUIDE.md](HELPER_GUIDE.md)). All the standard Falcon screen modes work, including a true-colour GEM desktop. Screen modes
 that games and demos set up themselves (overscan and custom sizes) are placed on the HDMI picture
 the way a real Falcon places them, and a picture too big for the screen is shrunk to fit it. This
 also fixed the **flickering logo in Llamazap**. **YM2149 sound** and the Falcon's own **DMA sound**
@@ -148,7 +156,7 @@ has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period pr
 Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**[Download a ready-to-flash build](../falcon_built/)**: the 21 December 2026 bitstream (the NetBSD 11.1/atari MMU and exception fixes, the ROM and vector-table write fix, and everything in LX1: Linux now boots, plus everything in FPU2: the MC68882 FPU with its faster hand-over and divides, the
+**[Download a ready-to-flash build](../falcon_built/)**: the 23 December 2026 bitstream (FalconLinux 6.12 LTS & VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 Reset, plus the 21 December NetBSD 11.1/atari MMU/exception/BERR fixes and earlier builds) and the new **falcon4+usbh7** helper — replaces the 21 December 2026 zip. Earlier note: (the NetBSD 11.1/atari MMU and exception fixes, the ROM and vector-table write fix, and everything in LX1: Linux now boots, plus everything in FPU2: the MC68882 FPU with its faster hand-over and divides, the
 DSP loop fix, the Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
 sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
 file, and a README with flashing instructions, SD card setup, a [USB guide](../Falcon030_rtl/docs/USB.md),

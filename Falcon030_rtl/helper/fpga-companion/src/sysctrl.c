@@ -557,3 +557,27 @@ void sys_set_time(uint8_t flags, uint8_t year, uint8_t month, uint8_t day,
   mcu_hw_spi_tx_u08(second);   // 0..59
   mcu_hw_spi_end();
 }
+
+bool sys_nvram_is_dirty(void) {
+  sys_begin(SPI_SYS_NVRAM);
+  mcu_hw_spi_tx_u08(SPI_SYS_NVRAM_STATUS);
+  uint8_t st = mcu_hw_spi_tx_u08(0);
+  mcu_hw_spi_end();
+  return (st & 1) != 0;
+}
+
+void sys_nvram_read(uint8_t buf[64]) {
+  sys_begin(SPI_SYS_NVRAM);
+  mcu_hw_spi_tx_u08(SPI_SYS_NVRAM_READ);
+  for(int i = 0; i < 64; i++)
+    buf[i] = mcu_hw_spi_tx_u08(0);
+  mcu_hw_spi_end();
+}
+
+void sys_nvram_write(const uint8_t buf[64]) {
+  sys_begin(SPI_SYS_NVRAM);
+  mcu_hw_spi_tx_u08(SPI_SYS_NVRAM_WRITE);
+  for(int i = 0; i < 64; i++)
+    mcu_hw_spi_tx_u08(buf[i]);
+  mcu_hw_spi_end();
+}

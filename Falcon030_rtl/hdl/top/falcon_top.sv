@@ -915,7 +915,7 @@ wire [7:0]  scsi_sd_din;
 reg         scsi_own = 1'b0;
 wire        hd_own = ide_own | scsi_own;
 always @(posedge clk32) begin
-    if (por32) begin ide_own <= 1'b0; scsi_own <= 1'b0; ide_seen <= 1'b0; end
+    if (por32 || gate_cold_reset) begin ide_own <= 1'b0; scsi_own <= 1'b0; ide_seen <= 1'b0; end
     else if (!hd_own) begin
         if (!tos_sd_rd && !fdc_sd_rd && !fdc_sd_wr && !sd_busy) begin
             if (|ide_sd_rd || |ide_sd_wr) begin ide_own <= 1'b1; ide_seen <= 1'b0; end
@@ -956,10 +956,15 @@ always @(posedge clk32) begin
 end
 // Sticky TOS mount: see tos_mount_latch.v. Reset by por32 only; go waits for
 // !soc_reset && ram_ready plus 1 ms for the helper's CMD 6 direct-map.
+// BLI-144: rising edge of R[1] (cold_reset) re-triggers TOS reload if a 512K TOS image was mounted.
+reg         cold_rst_d = 1'b0;
+always @(posedge clk32) cold_rst_d <= por32 ? 1'b0 : gate_cold_reset;
+wire        cold_rst_rise = gate_cold_reset && !cold_rst_d;
+wire        tos_cold_retrig = cold_rst_rise && (tos_img_size_r == 32'd524288);
 wire        tos_mnt_sticky;
 tos_mount_latch #(.DELAY(32_000)) u_tos_mnt (
-    .clk(clk32), .por(por32), .hold(soc_reset), .ram_ready(ram_ready),
-    .img_mounted(sd_img_mounted[4]),
+    .clk(clk32), .por(por32), .hold(soc_reset | gate_cold_reset), .ram_ready(ram_ready),
+    .img_mounted(sd_img_mounted[4] | tos_cold_retrig),
     .img_size(sd_img_mounted[4] ? sd_img_size[31:0] : tos_img_size_r),
     .go(tos_mnt_go), .size(tos_mnt_size), .sticky(tos_mnt_sticky)
 );
@@ -991,21 +996,21 @@ wire [7:0]  hid_joy [4];
 // motion/buttons, joystick, user reset, monitor option) are frozen for 2 s, so whatever GEM does
 // after a click (e.g. the form_alert parse) runs with the helper link quiet. Release builds: wires.
 wire [7:0] gate_kbd_in; wire [5:0] gate_mouse; wire [4:0] gate_joy1;
-wire       gate_user_reset, gate_video;
+wire       gate_user_reset, gate_cold_reset, gate_video;
 wire       system_video_h;   // sysctrl option V (VID-SPLIT), before the HG-1 gate
 wire       system_ttram_h;   // TT1: sysctrl option T, EXPERIMENTAL 16 MB TT-RAM (falcon_soc latches it at CPU reset)
 `ifdef FALCON_HELPER_GATE
 reg [26:0] hg_cnt = 27'd0;
 reg [5:0]  hg_mouse = 6'd0;
 reg [4:0]  hg_joy1 = 5'd0;
-reg        hg_rst = 1'b0, hg_vid = 1'b0;
+reg        hg_rst = 1'b0, hg_cold = 1'b0, hg_vid = 1'b0;
 reg [7:0]  hg_edges = 8'd0;
 wire       hg_frozen = (hg_cnt != 27'd0);
 always @(posedge clk32) begin
     if (por32) begin hg_cnt <= 27'd0; hg_edges <= 8'd0; end
     else if (hg_frozen) hg_cnt <= hg_cnt - 27'd1;
     else begin
-        hg_mouse <= hid_mouse; hg_joy1 <= hid_joy[0][4:0]; hg_rst <= system_reset[0]; hg_vid <= system_video_h;
+        hg_mouse <= hid_mouse; hg_joy1 <= hid_joy[0][4:0]; hg_rst <= system_reset[0]; hg_cold <= system_reset[1]; hg_vid <= system_video_h;
         if (hid_mouse[5:4] != hg_mouse[5:4]) begin hg_cnt <= 27'd64_000_000; hg_edges <= hg_edges + 8'd1; end
     end
 end
@@ -1013,18 +1018,25 @@ assign gate_kbd_in = hg_frozen ? 8'hff : keyboard_matrix_in;
 assign gate_mouse  = hg_mouse;
 assign gate_joy1   = hg_joy1;
 assign gate_user_reset = hg_rst;
+assign gate_cold_reset = hg_cold;
 assign gate_video  = hg_vid;
 `else
 assign gate_kbd_in = keyboard_matrix_in;
 assign gate_mouse  = hid_mouse;
 assign gate_joy1   = hid_joy[0][4:0];
 assign gate_user_reset = system_reset[0];
+assign gate_cold_reset = system_reset[1];
 assign gate_video  = system_video_h;
 `endif
 
 // LEDs: [0] ROM/TOS loader done (was rom_fetch), [1] CPU running
 assign rom_fetch   = ~cpu_reset & ram_ready & ~tos_err;
 assign leds_int_n  = {4'b1111, cpu_halted_n, ~(cpu_reset | tos_err)};
+
+// BLI-112: persistent NVRAM bridge wires (sysctrl <-> falcon_soc/falcon_nvram)
+wire       nv_wr_tog, nv_clr_tog, nv_dirty;
+wire [5:0] nv_waddr, nv_raddr;
+wire [7:0] nv_wdata, nv_rdata;
 
 // VID-SPLIT: helper option "V" (falcon.xml list Monitor): 0 = VGA 60 Hz, 1 = RGB 50/60 Hz -> $FF8006 b7:6
 falcon_soc u_soc (
@@ -1034,8 +1046,9 @@ falcon_soc u_soc (
     .clk_cpu_n       ( clk_cpu030_n ),
     .clk_pixel       ( clk_hdmi     ),
     .por             ( soc_reset    ),
-    .loader_reset    ( por32        ),
+    .loader_reset    ( por32 | gate_cold_reset ),
     .user_reset      ( gate_user_reset ),
+    .cold_reset      ( gate_cold_reset ),
     .mon_rgb         ( gate_video ),
     .ttram_on        ( system_ttram_h ),
     .sd_clk          ( sd_clk_unused ),
@@ -1130,7 +1143,14 @@ falcon_soc u_soc (
     .dbg_lock        ( {wd_status, lk_loss} ),   // S8d DEBUG
     .dbg_sticky      ( tos_mnt_sticky ),
     .loader_status   ( loader_status ),
-    .dsp_probe       ( dsp_probe )
+    .dsp_probe       ( dsp_probe ),
+    .nv_wr_tog       ( nv_wr_tog ),
+    .nv_waddr        ( nv_waddr ),
+    .nv_wdata        ( nv_wdata ),
+    .nv_raddr        ( nv_raddr ),
+    .nv_rdata        ( nv_rdata ),
+    .nv_clr_tog      ( nv_clr_tog ),
+    .nv_dirty        ( nv_dirty )
 );
 // sd7q (BLI-103): lean DSP freeze probe read by the helper console 'sdstate' (SD cmd 10, 12 bytes).
 wire [18:0] dsp_probe; wire [95:0] dq_snap;
@@ -1191,7 +1211,9 @@ sysctrl sysctrl (
     .system_port_mouse(), .system_port_joy(), .system_tos_slot(), .system_fdd_snd(system_fdd_snd),
     .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap),
     .scsi_cfg_we(scsi_cfg_we), .scsi_cfg_addr(scsi_cfg_addr), .scsi_cfg_d(scsi_cfg_d), .scsi_cfg_id_we(scsi_cfg_id_we),
-    .scsi_cfg_unit(scsi_cfg_unit), .scsi_cfg_id(scsi_cfg_id), .scsi_cfg_wp(scsi_cfg_wp)
+    .scsi_cfg_unit(scsi_cfg_unit), .scsi_cfg_id(scsi_cfg_id), .scsi_cfg_wp(scsi_cfg_wp),
+    .nv_dirty(nv_dirty), .nv_rdata(nv_rdata), .nv_raddr(nv_raddr),
+    .nv_clr_tog(nv_clr_tog), .nv_wr_tog(nv_wr_tog), .nv_waddr(nv_waddr), .nv_wdata(nv_wdata)
 );
 
 wire hid_iack = int_ack[1];

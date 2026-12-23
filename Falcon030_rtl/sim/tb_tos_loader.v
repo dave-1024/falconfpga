@@ -114,12 +114,19 @@ module tb_tos_loader;
     end
 
     // RAM stub: 1-cycle ack
+    reg [3:0] wipe_seen;
     always @(posedge clk) begin
-        if (por) ram_ack <= 1'b0;
+        if (por) begin ram_ack <= 1'b0; wipe_seen <= 4'b0000; end
         else begin
             ram_ack <= 1'b0;
             if (ram_req && !ram_ack) begin
-                ram[ram_a[18:1]] <= ram_wdata;
+                if (ram_a[23:19] == 5'b11100) ram[ram_a[18:1]] <= ram_wdata;
+                else begin
+                    if (ram_a == 23'h000210 && ram_wdata == 16'h0000) wipe_seen[0] <= 1'b1;
+                    if (ram_a == 23'h000213 && ram_wdata == 16'h0000) wipe_seen[1] <= 1'b1;
+                    if (ram_a == 23'h00021D && ram_wdata == 16'h0000) wipe_seen[2] <= 1'b1;
+                    if (ram_a == 23'h00028D && ram_wdata == 16'h0000) wipe_seen[3] <= 1'b1;
+                end
                 ram_ack <= 1'b1;
             end
         end
@@ -230,6 +237,7 @@ module tb_tos_loader;
                 $fatal(1, "%0s sector count", name);
             end
             check_ram;
+            if (wipe_seen !== 4'b1111) begin $display("FAIL %0s: wipe_seen=%b want 1111", name, wipe_seen); $fatal(1, "wipe"); end
             if (errors != 0) $fatal(1, "%0s RAM compare", name);
             $display("%0s PASS", name);
         end

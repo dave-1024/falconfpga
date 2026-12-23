@@ -42,4 +42,8 @@ bool sys_port_get_status(unsigned char);
 void sys_set_time(uint8_t flags, uint8_t year, uint8_t month, uint8_t day,
 		  uint8_t hour, uint8_t minute, uint8_t second); 
 
+bool sys_nvram_is_dirty(void);
+void sys_nvram_read(uint8_t buf[64]);
+void sys_nvram_write(const uint8_t buf[64]);
+
 #endif // SYS_CTRL_H

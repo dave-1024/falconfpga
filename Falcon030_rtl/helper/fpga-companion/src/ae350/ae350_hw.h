@@ -17,6 +17,15 @@ void ae350_spi_set_div(unsigned d);
 uint32_t ae350_cycles_per_ms(void);
 int  ae350_tick_source(void);
 
+/* binary upload support (bput, console.c) */
+void ae350_rx_keep_nul(int on);
+unsigned ae350_rx_errors(void);
+void ae350_uart_set(unsigned osc, unsigned div);
+void ae350_uart_default(void);
+void ae350_rx_flush(void);
+void ae350_putc_raw(unsigned char c);
+void ae350_tx_flush(void);
+
 /* console.c */
 void console_init(void);
 void console_poll(void);

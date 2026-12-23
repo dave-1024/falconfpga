@@ -88,8 +88,8 @@ assistant.
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The ready-to-flash pair is now the **21 December 2026** build (NetBSD 11.1/atari boots, with the ROM and vector-table write bus-error fix). Before it, it was **LX1** (18 Dec 2026, which boots Linux/m68k). Before that, it was **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides; updated on 16 Dec 2026 with the calibrated main clock settings and the DSP loop fix that lets Electric Night run through),
-  with helper **falcon3+usbh7**; see the [front page](../README.md) and
+  `0x500000` is no longer reserved). The ready-to-flash pair is now the **23 December 2026** build (FalconLinux 6.12 LTS & VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 Reset, plus the 21 December NetBSD 11.1/atari fixes; (NetBSD 11.1/atari boots, with the ROM and vector-table write bus-error fix). Before it, it was **LX1** (18 Dec 2026, which boots Linux/m68k). Before that, it was **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides; updated on 16 Dec 2026 with the calibrated main clock settings and the DSP loop fix that lets Electric Night run through),
+  with the new helper **falcon4+usbh7**; see the [front page](../README.md) and
   [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
   at `0x0497A00`, and helper **falcon1c**.)
   Before FPU2, the ready-to-flash pair was **FPU1** (15 Dec 2026, earlier the same day: P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and the routing fixes that made it fit). Before that it was **P162** (12 Dec 2026: the 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up). Before that it was the 11 December build, which added laoo's timing fix (pull request #29) and, earlier that day, the video-interrupt fix that removed the long striped frames in demos. The 9 December build before that added the Sonolumineszenz and hard-disk fixes to the 8 December build, which had added the floppy drive sound to the DSP build.
@@ -182,7 +182,7 @@ It is all in DMA1b and later builds, including the current one, unless noted.
 - **YM2149 sound over HDMI** (YM1): JT49 at the usual $FF8800 ports, with the Sound out Off / HDMI
   switch. Checked on the board with a test tune and with FrontBench (Sound out Off still gives a
   normal DVI picture).
-- **Helper falcon1c:** the fragmented-image fix from FPGA-Companion, then the helper in flash (later replaced by falcon3 and falcon3+usbh7).
+- **Helper falcon1c:** the fragmented-image fix from FPGA-Companion, then the helper in flash (later replaced by falcon3, falcon3+usbh7, and falcon4+usbh7).
 - **DMA sound and the sound crossbar** (DMA1b): see
   [Falcon030_rtl/docs/DMA_SOUND_PLAN.md](../Falcon030_rtl/docs/DMA_SOUND_PLAN.md). An earlier report
   of gaps in the sound was a fault in the recording script, not in the core.

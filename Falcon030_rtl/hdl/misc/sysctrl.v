@@ -69,7 +69,15 @@ module sysctrl (
   output reg        scsi_cfg_id_we,
   output reg [2:0]  scsi_cfg_unit,
   output reg [2:0]  scsi_cfg_id,
-  output reg        scsi_cfg_wp
+  output reg        scsi_cfg_wp,
+  // BLI-112 (FalconFPGA): CMD 13, persistent Falcon NVRAM bridge
+  input             nv_dirty,
+  input      [7:0]  nv_rdata,
+  output reg [5:0]  nv_raddr,
+  output reg        nv_clr_tog,
+  output reg        nv_wr_tog,
+  output reg [5:0]  nv_waddr,
+  output reg [7:0]  nv_wdata
 );
 
 reg [3:0] state;
@@ -104,6 +112,11 @@ reg [6:0] ide_idx;
 // SCSI1: CMD 12 state
 reg [2:0] scsi_unit;
 reg [4:0] scsi_idx;
+// BLI-112: CMD 13 NVRAM state
+reg [1:0] nv_sub;
+reg [5:0] nv_idx;
+reg       nv_active;
+reg [1:0] nv_dirty_s;
 
 // include the menu rom derived from atarist.xml
 reg [11:0] menu_rom_addr;
@@ -162,6 +175,7 @@ always @(posedge clk) begin
       system_chipset <= 2'd0;       // regular ST
       system_memory <= 1'b0;        // 4 MB
       system_video <= 1'b0;         // color
+      system_reset <= 2'b00;        // running
       system_scanlines <= 2'b00;    // no scanlines
       system_volume <= 2'b00;       // mute
       system_screen <= 2'b00;       // normal video 
@@ -171,7 +185,11 @@ always @(posedge clk) begin
       system_port_joy <= 2'd0;
       system_tos_slot <= 1'b0;      // primary tos slot
       system_fdd_snd  <= 1'b0;      // BLI-70: floppy drive sound off
+      nv_raddr <= 6'd0; nv_clr_tog <= 1'b0; nv_wr_tog <= 1'b0;
+      nv_waddr <= 6'd0; nv_wdata <= 8'h00;
+      nv_sub <= 2'd0; nv_idx <= 6'd0; nv_active <= 1'b0; nv_dirty_s <= 2'b00;
    end else begin // if (reset)
+      nv_dirty_s <= {nv_dirty_s[0], nv_dirty};
       //  bring button state into local clock domain
       buttonsD <= buttons;
       buttonsD2 <= buttonsD;
@@ -203,6 +221,8 @@ always @(posedge clk) begin
            state <= 4'd0;
            command <= data_in;
 	   menu_rom_addr <= 12'd0;
+	   nv_raddr <= 6'd0;
+	   nv_active <= 1'b0;
 	   data_out <= 8'h00;
         end else begin
             if(state != 4'd15) state <= state + 4'd1;
@@ -376,6 +396,34 @@ always @(posedge clk) begin
                   scsi_cfg_addr <= { scsi_unit, scsi_idx };
                   scsi_cfg_d <= data_in;
                   scsi_idx <= scsi_idx + 5'd1;
+               end
+            end
+
+            // CMD 13 (FalconFPGA BLI-112): persistent NVRAM (0=status, 1=read 64B, 2=write 64B)
+            if(command == 8'd13) begin
+               if(state == 4'd0) begin
+                  nv_sub <= data_in[1:0];
+                  if(data_in[1:0] == 2'd0) begin
+                     data_out <= { 7'd0, nv_dirty_s[1] };
+                  end else if(data_in[1:0] == 2'd1) begin
+                     data_out <= nv_rdata;
+                     nv_raddr <= 6'd1;
+                     nv_clr_tog <= ~nv_clr_tog;
+                  end else if(data_in[1:0] == 2'd2) begin
+                     nv_idx <= 6'd0;
+                     nv_active <= 1'b1;
+                  end
+               end else begin
+                  if(nv_sub == 2'd1) begin
+                     data_out <= nv_rdata;
+                     nv_raddr <= nv_raddr + 6'd1;
+                  end else if(nv_sub == 2'd2 && nv_active) begin
+                     nv_waddr <= nv_idx;
+                     nv_wdata <= data_in;
+                     nv_wr_tog <= ~nv_wr_tog;
+                     if(nv_idx == 6'd63) nv_active <= 1'b0;
+                     else nv_idx <= nv_idx + 6'd1;
+                  end
                end
             end
 

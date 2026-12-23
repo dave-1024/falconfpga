@@ -15,8 +15,8 @@
       <save file="falcon.ini"/>
     </action>
     <action name="reset">
-      <set id="R" value="1"/>
-      <delay ms="10"/>
+      <set id="R" value="3"/>
+      <delay ms="100"/>
       <set id="R" value="0"/>
     </action>
     <action name="reset_hide">

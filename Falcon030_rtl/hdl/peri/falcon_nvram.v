@@ -25,7 +25,15 @@ module falcon_nvram #(
     input  wire       sel_data,    // byte cycle at $FF8963
     input  wire       wr,          // write strobe (one clk), with sel_*
     input  wire [7:0] din,
-    output reg  [7:0] dout
+    output reg  [7:0] dout,
+    // BLI-112: helper NVRAM persistence bridge (sysctrl CMD 13, clk32 -> clk_cpu)
+    input  wire       host_wr_tog,
+    input  wire [5:0] host_waddr,
+    input  wire [7:0] host_wdata,
+    input  wire [5:0] host_raddr,
+    output reg  [7:0] host_rdata,
+    input  wire       host_clr_tog,
+    output reg        host_dirty
 );
     reg [5:0] idx;
     reg [7:0] mem [0:63];
@@ -41,6 +49,10 @@ module falcon_nvram #(
             mem[62] = ~SUM; mem[63] = SUM;
         end
     end
+    // BLI-112: CDC toggle synchronizers for helper write & dirty-clear
+    reg [1:0] h_wr_s = 2'b00, h_clr_s = 2'b00;
+    reg       h_wr_q = 1'b0,  h_clr_q = 1'b0;
+    initial begin host_dirty = 1'b0; host_rdata = 8'h00; end
     // seconds tick and the clock (BCD)
     reg [24:0] pre = 0;
     reg [7:0] sec = 8'h00, min = 8'h00, hour = 8'h12;
@@ -61,6 +73,10 @@ module falcon_nvram #(
                 if (min == 8'h59) hour <= binc(hour, 8'h23);
             end
         end
+        h_wr_s  <= {h_wr_s[0],  host_wr_tog};
+        h_wr_q  <= h_wr_s[1];
+        h_clr_s <= {h_clr_s[0], host_clr_tog};
+        h_clr_q <= h_clr_s[1];
         if (wr && sel_addr) idx <= din[5:0];
         if (wr && sel_data) begin
             case (idx)
@@ -68,7 +84,21 @@ module falcon_nvram #(
                 6'd12, 6'd13: ;
                 default: mem[idx] <= din;
             endcase
+            if (idx >= 6'd14) host_dirty <= 1'b1;
+        end else begin
+            if (h_wr_s[1] != h_wr_q && host_waddr >= 6'd14)
+                mem[host_waddr] <= host_wdata;
+            if (h_clr_s[1] != h_clr_q)
+                host_dirty <= 1'b0;
         end
+        case (host_raddr)
+            6'd0:  host_rdata <= sec;
+            6'd2:  host_rdata <= min;
+            6'd4:  host_rdata <= hour;
+            6'd10: host_rdata <= {uip, 7'h26};
+            6'd12: host_rdata <= 8'h00;
+            default: host_rdata <= mem[host_raddr];
+        endcase
     end
     always @(*) begin
         if (sel_addr) dout = {2'b00, idx};

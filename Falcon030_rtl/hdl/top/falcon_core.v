@@ -115,7 +115,15 @@ module falcon_core (
     output wire [383:0] dbg_cycs,
     output wire [3:0]   dbg_ncyc,      // [0] = has left $E0 program space
     output reg  [255:0] dbg_io_ring,   // 8 x {addr[15:0], data[15:0]}, oldest in [31:0]
-    output reg  [255:0] dbg_pc_ring    // 8 x pc[31:0], oldest in [31:0]; frozen after leave
+    output reg  [255:0] dbg_pc_ring,   // 8 x pc[31:0], oldest in [31:0]; frozen after leave
+    // BLI-112: helper NVRAM persistence bridge
+    input  wire        nv_wr_tog,
+    input  wire [5:0]  nv_waddr,
+    input  wire [7:0]  nv_wdata,
+    input  wire [5:0]  nv_raddr,
+    output wire [7:0]  nv_rdata,
+    input  wire        nv_clr_tog,
+    output wire        nv_dirty
 );
     wire [31:0] cpu_a, cpu_dout, cpu_din;
     wire        cpu_as_n, cpu_ds_n, cpu_rw, cpu_rmc_n, cpu_reset_out;
@@ -383,7 +391,10 @@ module falcon_core (
     assign p_sel_blt = sel_blt; assign p_sel_snd = sel_snd; assign p_sel_ide = sel_ide; assign p_uds = io_uds; assign p_lds = io_lds;
 
     falcon_nvram nvram (.clk(clk_cpu), .reset(reset), .sel_addr(sel_nv_a), .sel_data(sel_nv_d), .wr(io_wr),
-        .din(io_wdata[7:0]), .dout(nv_d));
+        .din(io_wdata[7:0]), .dout(nv_d),
+        .host_wr_tog(nv_wr_tog), .host_waddr(nv_waddr), .host_wdata(nv_wdata),
+        .host_raddr(nv_raddr), .host_rdata(nv_rdata),
+        .host_clr_tog(nv_clr_tog), .host_dirty(nv_dirty));
     falcon_ym ym (.clk(clk_cpu), .reset(reset), .sel(sel_ym), .a(io_a[1]), .wr(io_wr),
         .din(io_wdata[15:8]), .dout(ym_d), .porta(ym_porta), .sample(ym_sample), .sample_tog(ym_tog));
     videl_regs videl (.clk(clk_cpu), .reset(reset), .sel(sel_videl), .a(io_a), .uds(io_uds), .lds(io_lds),

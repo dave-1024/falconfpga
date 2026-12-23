@@ -20,6 +20,7 @@
 #define SPI_SYS_READ_CFG  8
 #define SPI_SYS_JTAGSEL   9
 #define SPI_SYS_TIME     10
+#define SPI_SYS_NVRAM    13
 
 // port subcommands
 #define SPI_SYS_PORT_STATUS 0
@@ -29,6 +30,11 @@
 // time subcommands
 #define SPI_SYS_TIME_SET  0
 #define SPI_SYS_TIME_GET  1
+
+// nvram subcommands (BLI-112)
+#define SPI_SYS_NVRAM_STATUS 0
+#define SPI_SYS_NVRAM_READ   1
+#define SPI_SYS_NVRAM_WRITE  2
 
 #define SPI_TARGET_HID    1   // human interface devices
 #define SPI_HID_STATUS    0

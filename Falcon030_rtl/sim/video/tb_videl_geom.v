@@ -10,7 +10,7 @@ module tb_videl_geom;
     reg clk = 1'b0;
     always #15.625 clk = ~clk;
 
-    reg  [15:0] mode = 16'd0, hht = 16'd0, hbe = 16'd0, hdb = 16'd0, hde = 16'd0;
+    reg  [15:0] mode = 16'd0, hht = 16'd0, hbb = 16'd0, hbe = 16'd0, hdb = 16'd0, hde = 16'd0;
     reg  [15:0] vdb = 16'd0, vde = 16'd0, vmode = 16'd0;
     wire [11:0] width;
     wire [10:0] height;
@@ -18,7 +18,7 @@ module tb_videl_geom;
     wire        st_path;
 
     falcon_videl_geom dut (
-        .clk_32(clk), .mode(mode), .hht(hht), .hbe(hbe), .hdb(hdb), .hde(hde),
+        .clk_32(clk), .mode(mode), .hht(hht), .hbb(hbb), .hbe(hbe), .hdb(hdb), .hde(hde),
         .vdb(vdb), .vde(vde), .vmode(vmode),
         .width(width), .height(height), .hoff(hoff), .st_path(st_path)
     );
@@ -71,7 +71,7 @@ module tb_videl_geom;
         while (!$feof(fd)) begin
             rc = $fscanf(fd, "%h %h %h %h %h %h %h %h %h %h %h %h", f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11);
             if (rc == 12) begin
-                mode <= f0; hht <= f1; hbe <= f3; hdb <= f4; hde <= f5; vdb <= f6; vde <= f7; vmode <= f8;
+                mode <= f0; hht <= f1; hbb <= f2; hbe <= f3; hdb <= f4; hde <= f5; vdb <= f6; vde <= f7; vmode <= f8;
                 exp_w <= f9; exp_h <= f10; exp_o <= f11; exp_st <= {15'd0, exp_st_f(f0, f1)};
                 valid <= 1'b1;
                 @(negedge clk);

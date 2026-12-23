@@ -1,21 +1,10 @@
 # AE350 helper firmware
 
-> **falcon3+usbh7** (6 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
-> `helper_companion.bin` (shipped in the ready-to-flash zip as `helper_companion_falcon3_usbh7.bin`) at **0x600000** (op 56, never 0x500000, no bulk erase). It must be flashed together with the
-> matching core (the current main core and the 21 December 2026 download both use it; the same helper was used with P162 and with the USB1 and DSP46 cores before it). It keeps **falcon3**'s SCSI image mount, **falcon2**'s IDE image
-> mount, `mount tos` and `zfill`, **falcon1c**'s fragmented-image fix and **falcon1b**'s `mdown`/`mup`, and adds
-> the USB host stack for hubs, full-speed devices and gamepads on the **left** USB socket (see below).
-> It was preceded by **falcon3** (3 Dec 2026), **falcon2** (3 Dec 2026), **falcon1c** (2 Dec 2026),
-> **falcon1b** (2 Dec 2026, 08:39:00), **falcon1** (30 Nov 2026) and `osd3` (15 Oct 2026).
-> Step-by-step build and flash, including `FALCON_TC` /
-> `FALCON_SDK`: [BUILD.md](../BUILD.md). IDE use: [docs/IDE.md](../docs/IDE.md). SCSI use:
-> [docs/SCSI.md](../docs/SCSI.md).
->
-> Older build and boot notes live with the retired ST tree:
-> `Atarist_030_wip/docs/BUILD.md`,
-> `ST_HELPER.md`,
-> `SD_WRITE_DEBUG.md`
-> (all in `Atarist_030_wip/docs/`, now in the archive zip in `Historic_retired_workbench/`).
+> **falcon4+usbh7** (23 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
+> `helper_companion.bin` (shipped in the ready-to-flash zip as `helper_companion_falcon4_usbh7.bin`) at **0x600000** (op 56, never 0x500000,
+> never bulk erase). **Flash it alongside the 23 December 2026 core** — it adds persistent NVRAM (`/sd/nvram.bin`), `rm`/`del`, `mv`, `df`,
+> safe general-purpose `bput` (up to 3.125 Mbaud with `.ini` protection), and `nvram load|save|dump`, on top of all earlier `falcon4+usbh7`
+> features. For the full user guide and command reference, see **[docs/HELPER_GUIDE.md](../../docs/HELPER_GUIDE.md)**.
 
 The Tang Console 138K SOM has an Andes AE350 RISC-V SoC. In the `ST_HELPER` builds it does the job the BL616 does
 on MiSTeryNano: SD card, floppy images, USB keyboard/mouse, the OSD and a serial console. The BL616 stays the USB
@@ -85,7 +74,7 @@ JTAG/serial bridge and is never reflashed.
   a blocking 115200 Bd console and held the main loop up. Two marked edits in those files.
 - **Test without a board.** `test/run.sh` builds the stack, the driver, the glue and the real `hid.c` natively
   and runs them against devices emulated from recordings (it needs Homebrew gcc on a Mac).
-- The board prints `FPGA-Companion for the AE350 (falcon3+usbh7, <date>)` on its console.
+- The board prints `FPGA-Companion for the AE350 (falcon4+usbh7, <date>)` on its console.
 - User guide: [docs/USB.md](../docs/USB.md). Design, tests and findings: [docs/USB_HOST.md](../docs/USB_HOST.md).
 
 ## What is here
@@ -118,7 +107,7 @@ JTAG/serial bridge and is never reflashed.
 
 Both make `Falcon030_rtl/helper/companion/output/helper_companion.bin` and print its SHA-256 and size. If you see
 **"WARNING: no .bootloader section. Do not flash."**, do not flash that file. Every build has a different
-checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon3+usbh7, <date>)`
+checksum (it contains the build date and time); the board prints `FPGA-Companion for the AE350 (falcon4+usbh7, <date>)`
 on its console when it starts.
 
 **3. Flash** (from the Gowin Programmer folder; find `LOC` with `./programmer_cli --scan-cables` first):
@@ -142,8 +131,7 @@ BL616 USB serial (Linux `/dev/ttyUSB1`), 115200 8N1. `help` lists the commands: 
 `DEBUG_LOG` core (SD1 and the older `SD_WRITE_DEBUG` builds), `sdwlog`,
 `sdstate`, `sdrw` (`Atarist_030_wip/docs/SD_WRITE_DEBUG.md`, in the archive).
 
-The console has no mkdir, rename, move or delete commands. To reorganise the SD card, take it out with the board
-off and do it on a PC.
+New in `falcon4+usbh7`: SD file management (`rm`/`del`, `mv`, `df`), safe high-speed binary uploads (`bput` up to 3.125 Mbaud; `falcon.ini` and `atarist.ini` are protected), and persistent Falcon NVRAM (`nvram load|save|dump`, plus automatic load at boot and debounced save to `/sd/nvram.bin`). There is still no `mkdir` command. Full command reference: **[docs/HELPER_GUIDE.md](../../docs/HELPER_GUIDE.md)**.
 
 Note: contiguous images are read/written by the core directly (sd_card.v direct mapping), so `sdlog` shows only
 helper-handled requests; use the core-side `sdwlog` for those.

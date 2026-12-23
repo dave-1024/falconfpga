@@ -9,7 +9,7 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (21 Dec 2026):** building from `main` makes a bitstream with the 21 December 2026 68030 memory-manager (MMU), exception and timing fixes: **NetBSD 11.1/atari boots** on it, as well as **Linux/m68k**. It also has the ROM and vector-table write bus-error fix of 21 December 2026. The ready-to-flash download is the same 21 December 2026 build. The main build also has the faster CPU-to-FPU hand-over and faster word divides of the FPU2 build, the calibrated main clock settings and the DSP loop fix, and a built-in
+> **What you get (23 Dec 2026):** building from `main` makes a bitstream with the 23 December 2026 updates (VIDEL `HDE=$008D` fix for FalconLinux 6.12 LTS, persistent Falcon NVRAM to `/sd/nvram.bin`, fixed F12 OSD System Reset) plus the 21 December 2026 NetBSD 11.1/atari fixes; pair it with the new **`falcon4+usbh7`** helper (see [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)). Earlier note: building from `main` makes a bitstream with the 21 December 2026 68030 memory-manager (MMU), exception and timing fixes: **NetBSD 11.1/atari boots** on it, as well as **Linux/m68k**. It also has the ROM and vector-table write bus-error fix of 21 December 2026. The ready-to-flash download is the same 21 December 2026 build. The main build also has the faster CPU-to-FPU hand-over and faster word divides of the FPU2 build, the calibrated main clock settings and the DSP loop fix, and a built-in
 > **MC68882 FPU** (TOS finds it by itself at boot and sets the `_FPU` cookie, so software that checks
 > for an FPU finds it; `FALCON_FPU=0` in the environment builds without it), the fixes that let the
 > **Hmmm** demo run through (one rare restart back to the desktop is an older issue and is being investigated), a DSP
@@ -28,7 +28,7 @@ You only need to type the commands shown in the grey boxes.
 > the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.03 MHz** (with the DSP and the FPU; the margins can still be tight, so a source change can miss timing: build, check the timing report, and flash only a build that passes).
 > Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at about `0x4F8800`, about 1 MB below
 > that limit. The matching helper is
-> **falcon3+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
+> **falcon4+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
 "This is not a product" in the main [README](../README.md) before you buy anything.
@@ -56,7 +56,7 @@ Project overview: the top [README](../README.md). Technical status:
 2. **Gowin Programmer** (`programmer_cli`), which comes with Gowin EDA.
 3. **git**, to download the code.
 4. Your own **TOS 4.04** image (512 KB). Atari TOS is not in this repository.
-5. To build the **helper** firmware (**falcon3+usbh7**, the Falcon-only helper; needed if your
+5. To build the **helper** firmware (**falcon4+usbh7**, the Falcon-only helper; needed if your
    board still has an older helper, and required together with this core for the left USB socket):
    - The **Andes AST v5.1.1** toolchain (`nds32le-elf-newlib-v5`), from GitHub
      `andestech/Andes-Development-Kit`, release `ast-v5_1_1-release-linux`.
@@ -161,12 +161,12 @@ straight out of the CPU.
 
 The helper is a small program that lives on the board. It looks after the SD card, floppy
 images, hard-disk images, USB keyboards, mice and gamepads, and the F12 on-screen menu. The
-current helper is **falcon3+usbh7** (6 Dec 2026, Falcon-only). It keeps the earlier falcon3
+current helper is **falcon4+usbh7** (23 Dec 2026, Falcon-only — see [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)). It keeps the earlier falcon3
 features (console commands to hold and release the left mouse button, the fix from the
 FPGA-Companion project so floppy images that are split into many pieces on the card still
 mount reliably, IDE and SCSI image mount, `mount tos`, and `zfill`) and adds the USB host
 for hubs, full-speed devices and gamepads. It identifies itself on its console as
-`falcon3+usbh7`. **The core and the helper must be updated together.** A new core with an
+`falcon4+usbh7`. **The core and the helper must be updated together.** A new core with an
 older helper leaves the left USB socket dead; a new helper with an older core says
 `USB host: this core has no host engine` and behaves like the old helper. The F12 menu
 needs a core from 30 Nov 2026 or later. The USB code (TinyUSB) is in the repository, under
@@ -186,7 +186,7 @@ Falcon030_rtl\helper\companion\build_companion.bat
 ```
 
 The result is `Falcon030_rtl/helper/companion/output/helper_companion.bin`. The DSP build needs
-the same **falcon3+usbh7** helper as the USB1 build, flashed at `0x600000`; there is no new helper. The script prints
+the new **falcon4+usbh7** helper, flashed at `0x600000` (op 56, no bulk erase; flash it alongside the 23 December 2026 bitstream). The script prints
 the size and a checksum. If it warns that the `.bootloader` section is missing, do not flash
 the file.
 
@@ -248,7 +248,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the 21 December 2026 build it was about `0x4F8800`, about 1 MB below the limit: if it is
+   `0x600000`. For the 23 December 2026 build it is `0x4FEE00`, about 1 MB below the limit: if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA

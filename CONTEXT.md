@@ -1,6 +1,6 @@
 # CONTEXT: external memory for catching up after a context reset
 
-**Update this file whenever the project state changes.** Last full update: 21 Dec 2026. Current state is in this file and
+**Update this file whenever the project state changes.** Last full update: 23 Dec 2026. Current state is in this file and
 the front [`README.md`](README.md). Retired material (the ST core, the reference trees, the old handoff notes) is in one zip,
 [`Historic_retired_workbench/`](Historic_retired_workbench/README.md); paths in this file such as `reference/` or
 `Atarist_030_wip/` mean the same path inside that zip. The Grok chat / watcher handshake files are gone from the tree (git history only).
@@ -13,7 +13,7 @@ timing. clk_cpu030 must stay at or above 16 MHz. The ST/STE 68030 test bed (`Ata
 ## Repo layout and key docs
 - `Falcon030_rtl/`: the Falcon core, self-contained (no file of the build is read from the archive). Build and flash from **main**
   (`gw_sh Falcon030_rtl/build_falcon.tcl` from the repo root, Gowin V1.9.12.03 only). Other branches are in-flight development and are
-  not for building. Helper source (**falcon3+usbh7**, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56.
+  not for building. Helper source (**falcon4+usbh7**, Falcon-only) is `Falcon030_rtl/helper/`; flash at 0x600000 with op 56 (see `docs/HELPER_GUIDE.md`).
 - `falcon_built/`: the one ready-to-flash download of main (core, helper, `falcon.ini`).
 - `Historic_retired_workbench/`: the archive zip `falconfpga_retired_workbench_2026-12-08.zip` (8,262,495 bytes, md5 `449bdb124382a2d49b2f986bb7027023`) plus a short README with the stages,
   8 Dec 2026. It holds `reference/` (`rigsdram/` 030 + SDRAM oracle, `misterynano_tc138k/` stock fx68k ST, `Hybrid030/` frozen history),
@@ -60,7 +60,10 @@ timing. clk_cpu030 must stay at or above 16 MHz. The ST/STE 68030 test bed (`Ata
 - Bulk erase, BL616, other flash areas: check with David first (writing the helper at 0x600000 to restore it is fine).
 - Do not strip working features to free up routing (asked and dropped 8 Dec 2026: little or no effect on the Sonolumineszenz work).
 
-## Current state (21 Dec 2026)
+## Current state (23 Dec 2026)
+Main now includes the 23 December 2026 verified release: VIDEL `HDE=$008D` fix (`falcon_videl_geom.v`, eliminating right-edge clipping in 320x240 high-colour Linux framebuffer mode), true cold reset `R[1]` + fixed F12 OSD System Reset (`osd/falcon.xml`, `osd/falcon_xml.hex`, `falcon_top.sv`, `falcon_soc.v`, `tos_loader.v`, `sysctrl.v`), persistent Falcon NVRAM bridge to `/sd/nvram.bin` (`falcon_nvram.v`, `sysctrl.v`, `falcon_core.v`, `falcon_soc.v`, `falcon_top.sv`), and the new **falcon4+usbh7** helper firmware (`Falcon030_rtl/helper/fpga-companion/src/`, adding `rm`/`del`, `mv`, `df`, safe general `bput` up to 3.125 Mbaud with `.ini` protection, and `nvram load|save|dump` + auto load/save). Release bitstream: `falcon.fs` 41,979,817 bytes (MD5 `445ca6f8f07e0aea21d804ffecc1dc7c`), `falcon.bin` 5,238,272 bytes (`0x4FEE00 < 0x600000`, MD5 `9bdbc2f8091f667b191c09162996100e`), helper `helper_companion_falcon4_usbh7.bin` 317,480 bytes (SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`); timing gates PASS (0 unrouted, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `clk_cpu030` 16.014 MHz, `clk32_core` 32.124 MHz, `clk_sd80` 91.569 MHz, `clk_hdmi640_pix` 26.756 MHz). Live board verified: FalconLinux (Linux 6.12.123 LTS via EmuTOS), NetBSD 11.1/atari (X11 + GCC/g++ 12.5.0), persistent NVRAM across cold resets/power cycles, fixed F12 OSD Reset, and all new `falcon4+usbh7` helper commands. Ready-to-flash zip: `falcon_built/falconfpga_tang138k_2026-12-23.zip` (replaces 2026-12-21). New doc: `docs/HELPER_GUIDE.md`.
+
+### Earlier (21 Dec 2026)
 Main is at 5e0cc7c (docs) on top of 3e7faec (21 Dec 2026), plus the ROM/vector write BERR fix (falcon_bus.v: writes to ROM and to the $000000-$000007 vector mirror now give BERR instead of being dropped; grp_din/grp_eack placement groups regenerated): general 68030 MMU, exception and HDMI timing fixes found with NetBSD. On the board, a full DSP + FPU build passed timing (clk_cpu030 16.15 MHz); TOS 4.04 reached the GEM desktop; NetBSD 11.1/atari booted cleanly to login:, compiled and ran C programs with GCC 12.5.0, and ran the monochrome X11 desktop (twm, xterm, xeyes, oclock, xcalc), with TT-RAM off. NetBSD with the 16 MB TT-RAM on fails in NetBSD's own pmap_bootstrap (memory-map overlap at 14+16 MB); not a core bug. With the BERR fix, the full DSP+FPU release build passed all gates (0 unrouted, TNS 0.000, timing_pairs ok, clk_cpu030 16.205 MHz, falcon.bin 5,212,052 bytes) and was flashed; TOS 4.04 reached the GEM desktop, and the unpatched atari-bootstrap on /sd/linux_small.img (CRC fa6b7bdc) reported Model: Falcon and booted Linux to the BusyBox # prompt (19:55 GMT). The ready-to-flash zip is now falcon_built/falconfpga_tang138k_2026-12-21.zip (falcon.fs md5 587788b0df8f0f9ef1122a064352934e, helper falcon3+usbh7, falcon.ini, README); it replaced the LX1 zip of 18 Dec 2026.
 
 ## Earlier state (18 Dec 2026)

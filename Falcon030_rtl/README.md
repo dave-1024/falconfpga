@@ -13,7 +13,11 @@ Other branches are in-flight development and are not for building. How the core 
 flashing, and SD card setup). Lessons and every bug found, including Falcon-era items:
 [docs/FALCON_LESSONS.md](docs/FALCON_LESSONS.md). Design note: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Current status (21 Dec 2026): NetBSD 11.1/atari boots on main
+## Current status (23 Dec 2026): FalconLinux 6.12 LTS, persistent NVRAM, fixed F12 Reset, and `falcon4+usbh7` helper on main
+
+Main now includes the **23 December 2026** verified release: VIDEL `HDE=$008D` fix (`falcon_videl_geom.v`, eliminating right-edge clipping in 320×240 high-colour Linux framebuffer mode so **FalconLinux / Linux 6.12.123 LTS** boots cleanly via EmuTOS), **persistent Falcon NVRAM** (`/sd/nvram.bin`), **fixed F12 OSD System Reset** (true cold reset `R=3` preserving NVRAM), and the new **`falcon4+usbh7`** helper firmware (`rm`/`del`, `mv`, `df`, safe general `bput` up to 3.125 Mbaud, `nvram load|save|dump`; see [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)). Release build: 0 unrouted nets, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `clk_cpu030` **16.014 MHz**, `clk32_core` **32.124 MHz**, `clk_sd80` **91.569 MHz**, `clk_hdmi640_pix` **26.756 MHz**, `falcon.bin` ends at `0x4FEE00` (`falcon_built/falconfpga_tang138k_2026-12-23.zip`).
+
+### Earlier (21 Dec 2026): NetBSD 11.1/atari boots on main
 
 Main now has the 21 December 2026 fixes (commit `3e7faec`): general 68030 memory-manager (MMU), exception-handling and HDMI timing corrections found while bringing up NetBSD. On the board, a full build with the DSP and the FPU passed the timing checks (clk_cpu030 16.15 MHz), TOS 4.04 reached the GEM desktop, and NetBSD 11.1/atari booted cleanly to `login:`, compiled and ran C programs with GCC 12.5.0, and ran the X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. The list of fixes is in the [changelog](../docs/CHANGELOG.md). Main also has the 21 December 2026 ROM and vector-table (`$000000`–`$000007`) write fix: such writes now give a bus error, as on a real Falcon, so the stock unpatched `atari-bootstrap` loader detects a plain Falcon 030 instead of an Afterburner040. The ready-to-flash zip in [`../falcon_built/`](../falcon_built/) is now the 21 December 2026 build of main, with these fixes.
 
@@ -211,7 +215,7 @@ boots to the GEM desktop. HDMI output is 640x480@60; the core runs native Falcon
 (`falcon_sdram_fast.v`). Working: VIDEL modes, blitter, MFP, keyboard ACIA and IKBD,
 floppy A:, NVRAM/RTC, 14 MB ST-RAM, the instruction and data caches, SD card reads and writes,
 EmuTOS 1.4, FreeMiNT 1.19, YM2149 and DMA sound over HDMI, IDE, SCSI-2, the USB host, TT-RAM
-(optional) and the DSP. Linux now boots to a BusyBox shell (LX1, 18 Dec 2026), and NetBSD 11.1/atari boots and runs X11 (21 Dec 2026). Not yet: recording (planned, see below),
+(optional) and the DSP. FalconLinux (Linux 6.12.123 LTS) and Linux 6.18.60 BusyBox boot on the board, NetBSD 11.1/atari boots and runs X11 + GCC/g++ 12.5.0, NVRAM persists to `/sd/nvram.bin`, and F12 OSD Reset performs a true cold reset (23 Dec 2026). Not yet: recording (planned, see below),
 and the F12 menu's Reset option. Analogue output is parked. The
 Falcon has no ACSI port.
 
@@ -229,7 +233,7 @@ exactly, slightly faster is better than slower. No Fmax chasing beyond keeping c
   is in the helper. See [docs/USB.md](docs/USB.md) and [docs/USB_HOST.md](docs/USB_HOST.md).
 - `hdl/jt49`, `hdl/gstmcu` — YM2149 (JT49 wired in YM1 at $FF8800) and a copy of STE DMA sound (unused; Falcon DMA is `hdl/peri/falcon_dmasnd.v`)
 - `osd/falcon.xml`, `osd/falcon_xml.hex` — Falcon OSD menu used by the build
-- `helper/` — the AE350 helper firmware source ("falcon3+usbh7", Falcon-only), plus `helper/osd/`.
+- `helper/` — the AE350 helper firmware source ("falcon4+usbh7", Falcon-only; see [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)), plus `helper/osd/`.
   Build scripts: `helper/companion/build_companion.sh` (Linux) and `build_companion.bat` (Windows).
   See [BUILD.md](BUILD.md) and [helper/README.md](helper/README.md). Flash at 0x600000 (op 56).
 - `sim/` — GHDL/iverilog benches (bus, video/timing, blitter, TOS loader, alias, IDE, SCSI).
@@ -335,8 +339,7 @@ ground to ground) with no RS-232 level-shifter chip, such as a MAX232, which wou
 **Helper cleanup.** falcon1 (F12 menu, Falcon-only options), falcon1b (`mdown`/`mup`),
 falcon1c (fragmented-image fix from FPGA-Companion / laoo PR #26), falcon2 (IDE image
 mount, `mount tos`, `zfill`) and falcon3 (SCSI image mount, IDs 0-6) came first. The current helper is
-**falcon3+usbh7** (6 Dec 2026), which keeps all of those and adds the USB host stack; it is still the current helper.
-The F12 menu's Reset option still does not work.
+**falcon4+usbh7** (23 Dec 2026), which keeps all of those and adds persistent NVRAM (`/sd/nvram.bin`), `rm`/`del`, `mv`, `df`, and safe general `bput` (up to 3.125 Mbaud). The F12 menu's Reset option now performs a true cold reset (`R=3`) while preserving NVRAM.
 
 ## Known issues
 
@@ -347,7 +350,7 @@ Open CPU/helper items still relevant here: some user-mode prefetch bus-fault fra
 board lack the FC/FB bits (not reproduced in simulation); turning on instruction tracing (T1) from
 supervisor mode just before a `BSR` can loop forever; a stale bus-fault flag on a chained late BERR
 is an open corner; the serial port can stall after one kind of blitter operation. The F12 menu's
-Reset option does not work yet. SD card writes and helper serial uploads, which could jam the card
+Reset option now performs a true cold reset (fixed 23 Dec 2026). SD card writes and helper serial uploads, which could jam the card
 in CMD24 (state 13), were fixed in SD1 (`075f0e1`, flashed 2 Dec 2026).
 
 **TRAKPLAY** (TCB's module player) crashes or hangs with the 030 CPU caches on. It copies its

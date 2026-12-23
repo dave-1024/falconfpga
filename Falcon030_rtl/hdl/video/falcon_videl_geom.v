@@ -150,7 +150,11 @@ module falcon_videl_geom (
     reg signed [13:0] ticks4 = 14'sd0, t2_4 = 14'sd0, hoff4 = 13'sd0;
     reg        st4 = 1'b0, ppp2_4 = 1'b0, c80_4 = 1'b0;
     reg [10:0] hgt4 = 11'd0;
-    wire signed [13:0] hdeiw3 = (hdei3 <= hdbi3) ? (hdei3 + L3) : hdei3;
+    // BLI-142: VGA Falcon-shifter modes. Aura's Videl doc: on VGA true colour the visible area ends at HDE = HBB;
+    // TOS/EmuTOS write HDE = HBB + 4 (the extra 4 ticks fall in horizontal blanking). Linux atafb writes HDE = HBB
+    // ($008D, 320x240-16), which the TOS-based formula turns into width 316. Snap HDEI in HBB..HBB+3 up to HBB + 4.
+    wire signed [13:0] hdeiw3_raw = (hdei3 <= hdbi3) ? (hdei3 + L3) : hdei3;
+    wire signed [13:0] hdeiw3 = (vga3 && !st3 && (hdeiw3_raw >= hbb3) && (hdeiw3_raw < hbb3 + 14'sd4)) ? (hbb3 + 14'sd4) : hdeiw3_raw;
     always @(posedge clk_32) begin
         ticks4 <= hht3 + (hdeiw3 - hdbi3);
         t2_4   <= (hht3 + (hdeiw3 - hdbi3)) <<< 1;

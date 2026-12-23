@@ -215,6 +215,8 @@ static SDC_RESULT sdc_ioctl(BYTE cmd, void *buff) {
   sdc_debugf("sdc_ioctl(%d,%p)", cmd, buff);
 
   switch(cmd) {
+  case CTRL_SYNC:
+    return RES_OK;
   case GET_SECTOR_SIZE:
     *((WORD*) buff) = 512;
     return RES_OK;
