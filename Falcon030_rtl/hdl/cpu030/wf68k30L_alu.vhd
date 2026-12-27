@@ -373,9 +373,9 @@ begin
                 if OP_SIZE = LONG then K := 3; T := 90; elsif REG then K := 5; T := 56; else K := 4; T := 56; end if;
             when BCHG | BCLR | BSET => K := 4; if REG then T := 6; end if;
             when NBCD => K := 4; if REG then T := 6; end if;
-            when CHK => K := 4; if REG then T := 8; end if; -- Memory CHK is already at the table.
-            when ANDI_TO_SR | EORI_TO_SR | ORI_TO_SR => K := 3; T := 14;
-            when ANDI_TO_CCR | EORI_TO_CCR | ORI_TO_CCR => K := 2; T := 14;
+            when CHK => K := 5; if REG then T := 8; end if; -- [P2] UM CC=8 (was 9 with K=4). Memory CHK is already at the table.
+            when ANDI_TO_SR | EORI_TO_SR | ORI_TO_SR => K := 7; T := 14; -- [P2] UM CC=12 (was 16 with K=3).
+            when ANDI_TO_CCR | EORI_TO_CCR | ORI_TO_CCR => K := 6; T := 14; -- [P2] UM CC=12 (was 16 with K=2).
             when LSL | LSR | ASR =>
                 K := 4; -- [SH1] barrel: shift done one clock earlier.
                 if BIW_0(7 downto 6) = "11" then T := 0; -- Memory, not padded.

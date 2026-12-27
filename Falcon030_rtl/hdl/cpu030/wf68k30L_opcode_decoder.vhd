@@ -235,6 +235,7 @@ constant F157_PHASE_A       : boolean := false; -- [F157a] keep pipe at two word
 constant F162_RDN           : boolean := true; -- [F162] back-to-back word request after a level-D issue from a two-word pipe.
 constant F162_DQ            : boolean := true; -- [F162] a dismissed ready does not clear the restart request.
 signal F157_NEED_REFILL     : bit := '0'; -- [F157a] pulse: last clock issued a level-D word.
+signal AFTER_RDY2           : bit := '0'; -- [P2] 1-clock pulse after a 2-word I-cache restart delivery (OPCODE_RDY_2).
 begin
     P_BSY: process(BUSY_EXH, CLK, IPIPE_FILL, OPCODE_RDY, IPIPE_FLUSH, OPCODE_FLUSH)
     -- This logic requires asynchronous reset. This flip flop is intended 
@@ -279,7 +280,21 @@ begin
         end if;
     end process P_OPCODE_FLUSH;
 
-    OPCODE_RD <= '1' when IPIPE_FILL = '1' and IPIPE_PNTR < 3 and OPCODE_RDY = '0' else OPCODE_RD_I; -- [EXC1] Glitch-free refill request
+    -- [P2] Eliminate the 1-clock dead gap after a 2-word I-cache restart delivery (OPCODE_RDY_2):
+    -- OPCODE_RDY_2 only fires on I-cache hits (never in NCC) and when IPIPE_PNTR was 0, so OPD_ACK and
+    -- IPIPE_FLUSH are guaranteed 0 on the following clock; 100% flop-driven for Gowin timing.
+    P_AFTER_RDY2: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        if OPCODE_RDY_2 = '1' and IPIPE_PNTR = 0 and IPIPE_FLUSH = '0' and OPCODE_FLUSH = '0' and BUSY_EXH = '0' then
+            AFTER_RDY2 <= '1';
+        else
+            AFTER_RDY2 <= '0';
+        end if;
+    end process P_AFTER_RDY2;
+
+    OPCODE_RD <= '1' when IPIPE_FILL = '1' and IPIPE_PNTR < 3 and OPCODE_RDY = '0' else -- [EXC1] Glitch-free refill request
+                 '1' when AFTER_RDY2 = '1' and IPIPE_PNTR < 3 and OPCODE_RDY = '0' and BUSY_EXH = '0' and EXH_REQ = '0' else OPCODE_RD_I;
     PIPE_FULL <= '1' when IPIPE_PNTR = 3 else '0'; -- [F140]
     -- [F140] OPCODE_RD_I is cleared by OPCODE_RDY, so a word could only be requested every other clock.
     -- In the clock of a ready strobe, ask the prefetch queue for the next word as well when the pipe has

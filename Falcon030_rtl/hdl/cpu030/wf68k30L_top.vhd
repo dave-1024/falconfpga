@@ -1861,6 +1861,7 @@ begin
             PMMU_EXT                => PMMU_EXT,
             MMU_BUSY                => MMU_CMD_BUSY,
             MMU_ON                  => MMU_TC(31),
+            IC_EN                   => CACR(0),
             PMMU_RD_SEL             => PMMU_RD_SEL,
             PMMU_LD_HI              => PMMU_LD_HI,
             PMMU_LO                 => PMMU_LO,

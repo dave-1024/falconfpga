@@ -563,6 +563,7 @@ component WF68K30L_CONTROL
         PMMU_EXT            : out std_logic_vector(15 downto 0);
         MMU_BUSY            : in std_logic := '0';
         MMU_ON              : in std_logic := '0'; -- [PMMU4]
+        IC_EN               : in std_logic := '0'; -- [P2] CACR.EI (I-cache enabled)
         PMMU_RD_SEL         : out std_logic_vector(5 downto 0);
         PMMU_LD_HI          : out bit;
         PMMU_LO             : out bit;

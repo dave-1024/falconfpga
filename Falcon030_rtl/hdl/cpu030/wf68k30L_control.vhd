@@ -401,6 +401,7 @@ entity WF68K30L_CONTROL is
         PMMU_EXT            : out std_logic_vector(15 downto 0); -- [PMMU2b] its extension word.
         MMU_BUSY            : in std_logic := '0'; -- [PMMU2b] MMU operation still running: no next opcode.
         MMU_ON              : in std_logic := '0'; -- [PMMU4]
+        IC_EN               : in std_logic := '0'; -- [P2] CACR.EI (I-cache enabled)
         PMMU_RD_SEL         : out std_logic_vector(5 downto 0); -- [PMMU1] Ext word bits 15-10 of the current PMOVE.
         PMMU_LD_HI          : out bit; -- [PMMU1] Upper long of a CRP/SRP read is on DATA_TO_CORE.
         PMMU_LO             : out bit; -- [PMMU1] Second (lower) long of a CRP/SRP transfer.
@@ -1801,9 +1802,9 @@ begin
                   '1' when (OP_WB_I = ADD or OP_WB_I = SUB or OP_WB_I = AND_B or OP_WB_I = OR_B) and BIW_0_WB(8) = '0' else
                   '1' when (OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = EOR) and BIW_0_WB(5 downto 3) = "000" else '0';
 
-    BCC_EARLY <= '0' when not F160_BCC_EARLY or OP /= Bcc or FETCH_STATE /= START_OP or OPD_ACK = '0' or OW_VALID /= '1' else
-                 '0' when BIW_0(7 downto 0) = x"00" or BIW_0(7 downto 0) = x"FF" else -- Byte displacement only.
-                 '0' when BCC_LCOND = false else -- Not taken: ALU_COND path (UM 4, never faster).
+    BCC_EARLY <= '0' when not F160_BCC_EARLY or (OP /= Bcc and OP /= BRA) or FETCH_STATE /= START_OP or OPD_ACK = '0' or OW_VALID /= '1' else
+                 '0' when IC_EN = '0' and (OP = BRA or BIW_0(7 downto 0) = x"00" or BIW_0(7 downto 0) = x"FF") else -- [P2] Uncached stream keeps bus prefetch alignment.
+                 '0' when OP = Bcc and BCC_LCOND = false else -- Not taken: ALU_COND path (UM 4, never faster).
                  '0' when ALU_BSY = '1' and CCR_FWD_OK = '0' else -- [F163] CCR forwarded.
                  '0' when TRACE_MODE /= "00" or IRQ_HOT = '1' or EXH_REQ = '1' or LOOP_BSY = '1' else
                  '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' or WR_FLT = '1' or WFLT = '1' else
@@ -1816,7 +1817,7 @@ begin
     -- Not taken keeps the ALU path (UM 4, never faster). Same exclusions as BCC_EARLY. F160a tried this and lost the
     -- clock to the stale OPCODE_RDY after the flush; F162_DQ removes that.
     BCC_INIT <= '0' when not F162_BCC_INIT or OP /= Bcc or FETCH_STATE /= INIT_EXEC_WB else
-                '0' when BIW_0(7 downto 0) = x"00" or BIW_0(7 downto 0) = x"FF" else -- Byte displacement only.
+                '0' when IC_EN = '0' and (BIW_0(7 downto 0) = x"00" or BIW_0(7 downto 0) = x"FF") else -- [P2] Uncached stream keeps bus prefetch alignment.
                 '0' when BCC_LCOND = false else
                 '0' when ALU_BSY = '1' or TRACE_MODE /= "00" or IRQ_HOT = '1' or EXH_REQ = '1' or LOOP_BSY = '1' else
                 '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' or WR_FLT = '1' or WFLT = '1' else
@@ -1845,7 +1846,7 @@ begin
                                                       OP_WB_I = EORI_TO_SR or OP_WB_I = ORI_TO_SR or OP_WB_I = STOP or
                                                       OP_WB_I = ANDI_TO_CCR or OP_WB_I = EORI_TO_CCR or OP_WB_I = ORI_TO_CCR) else '1';
     DR_DEC <= DBCC_EARLY; -- [F161]
-    RTS_EARLY <= true when F161_RTS_EARLY and OP = RTS and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and
+    RTS_EARLY <= true when F161_RTS_EARLY and (OP = RTS or OP = RTD or (OP = RTR and PHASE2 = true)) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and
                            ALU_BSY = '0' and TRACE_MODE = "00" and IRQ_HOT = '0' and EXH_REQ = '0' and PM_INFL = '0' and
                            PMMU_WR_D = '0' and MMU_BUSY = '0' and WR_FLT = '0' and WFLT = '0' else false;
     -- [F168] 1-bit OP decodes (combinational, in sync with the OP flop) so FETCH_DEC and the AR mux
@@ -1907,9 +1908,11 @@ begin
                             DBcc_COND = true and DBCC_CNT < 5 else false;
     DISPL_DBCC(31 downto 16) <= (others => BIW_1(15));
     DISPL_DBCC(15 downto 0) <= BIW_1;
-    DISPL_EARLY(31 downto 8) <= (others => '1') when BIW_0(7) = '1' else (others => '0');
-    DISPL_EARLY(7 downto 0) <= BIW_0(7 downto 0);
-    DISPLACEMENT <= DISPL_EARLY + "10" when F160_BCC_EARLY and OP = Bcc and FETCH_STATE = START_OP else -- [F160]
+    DISPL_EARLY <= BIW_1 & BIW_2 when BIW_0(7 downto 0) = x"FF" else
+                   DISPL_DBCC when BIW_0(7 downto 0) = x"00" else
+                   x"FFFFFF" & BIW_0(7 downto 0) when BIW_0(7) = '1' else
+                   x"000000" & BIW_0(7 downto 0);
+    DISPLACEMENT <= DISPL_EARLY + "10" when F160_BCC_EARLY and (OP = Bcc or OP = BRA) and FETCH_STATE = START_OP else -- [F160]
                     DISPL_DBCC + "10" when F161_DBCC_EARLY and OP = DBcc and FETCH_STATE = START_OP else DISPLACEMENT_R; -- [F161]
 
     PC_ADD_DISPL <= PC_ADD_DISPL_I;
@@ -2464,7 +2467,7 @@ begin
             PHASE2 <= true; -- One clock cycle delay for address calculation.
         elsif OP = PEA and FETCH_STATE = SWITCH_STATE then
             PHASE2 <= true; -- One clock cycle delay for address calculation.
-        elsif OP = RTR and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = CALC_AEFF then
+        elsif OP = RTR and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = FETCH_OPERAND then
             PHASE2 <= true; -- Used as a control flow switch.
         elsif OP = MOVE and FETCH_STATE = INIT_EXEC_WB and ALU_BSY_MV = '0' and BIW_0(8 downto 6) > "100" then -- [F166] _MV
             PHASE2 <= true; -- Indicate destination address calculation is in progress.
@@ -3102,7 +3105,11 @@ begin
                         end if;                    
                     when LEA | PEA =>
                         if (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
-                            NEXT_FETCH_STATE <= SWITCH_STATE;
+                            if OP = LEA and BIW_0(13 downto 12) = "00" then
+                                NEXT_FETCH_STATE <= INIT_EXEC_WB; -- [P2] ADR_EFF valid on this edge ([AX2]).
+                            else
+                                NEXT_FETCH_STATE <= SWITCH_STATE;
+                            end if;
                         else
                             NEXT_FETCH_STATE <= FETCH_DISPL;
                         end if;
@@ -3166,7 +3173,7 @@ begin
                             else
                                 NEXT_FETCH_STATE <= FETCH_EXWORD_1;
                             end if;
-						when LEA | PEA =>
+						when JMP | LEA | PEA => -- [P2] JMP needs 1 clock after STORE_ADR_FORMAT so CALC_EA sees new F_E/B_S/I_S/I_IS.
                             if (EXT_WORD(15) = '0' and AR_IN_USE = '0' and DR_IN_USE = '0') or (EXT_WORD(15) = '1' and AR_IN_USE = '0') then -- ADH.
                                 NEXT_FETCH_STATE <= SWITCH_STATE;
                             else
@@ -3322,7 +3329,11 @@ begin
                         when CLR | JMP | JSR | MOVE_FROM_CCR | MOVE_FROM_SR | MOVEM | Scc =>
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         when LEA | PEA =>
-                            NEXT_FETCH_STATE <= SWITCH_STATE;
+                            if OP = LEA and BIW_0(13 downto 12) = "00" then
+                                NEXT_FETCH_STATE <= INIT_EXEC_WB; -- [P2] ADR_EFF valid on this edge ([AX2]).
+                            else
+                                NEXT_FETCH_STATE <= SWITCH_STATE;
+                            end if;
                         when MOVE =>
                             if PHASE2 = false then
                                 NEXT_FETCH_STATE <= CALC_AEFF;
@@ -3478,7 +3489,7 @@ begin
                         else
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         end if;
-                    when Bcc | CHK | DBcc | JMP | TRAPcc | TRAPV =>
+                    when Bcc | CHK | DBcc | TRAPcc | TRAPV =>
                         if BCC_INIT = '1' then
                             NEXT_FETCH_STATE <= START_OP; -- [F162] taken Bcc.B from the live CCR (like BRA).
                         elsif F157_ALU_FREE then
@@ -3493,7 +3504,7 @@ begin
                         else
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         end if;
-                    when BRA | BSR | RTD | RTS =>
+                    when BRA | BSR | JMP | RTD | RTS =>
                         if F157_ALU_FREE then
                             NEXT_FETCH_STATE <= START_OP;
                         else
@@ -3601,7 +3612,7 @@ begin
                         end if;
                     when RTR =>
                         if F157_ALU_FREE and PHASE2 = false then
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P2] SP already incremented on CCR read; ADR_EFF latches SP on this edge.
                         elsif F157_ALU_FREE and PHASE2 = true then
                             NEXT_FETCH_STATE <= START_OP;
                         else
