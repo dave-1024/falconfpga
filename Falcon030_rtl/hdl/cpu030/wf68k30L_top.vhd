@@ -1504,7 +1504,7 @@ begin
             STORE_MEM_ADR           => STORE_MEM_ADR,
             STORE_OD_HI             => STORE_OD_HI,
             STORE_OD_LO             => STORE_OD_LO,
-            STORE_AEFF              => STORE_AEFF,
+            STORE_AEFF              => STORE_AEFF and not BUSY_EXH,
             OP_SIZE                 => OP_SIZE,
             AR_MARK_USED            => AR_MARK_USED,
             USE_APAIR               => USE_APAIR,

@@ -260,7 +260,7 @@ begin
                 OPCODE_RD_I <= '1';
             elsif (LOOP_ATN = true and OPCODE_RD_I = '0') or LOOP_BSY_I = true then
                 OPCODE_RD_I <= '0';
-            elsif IPIPE_PNTR < 3 then
+            elsif IPIPE_PNTR < 3 and not (EXH_REQ = '1' and IPIPE_PNTR > 0) then -- [EXC1] No throwaway prefetch when exception pending
                 OPCODE_RD_I <= '1';
             end if;
         end if;
@@ -279,7 +279,7 @@ begin
         end if;
     end process P_OPCODE_FLUSH;
 
-    OPCODE_RD <= OPCODE_RD_I;
+    OPCODE_RD <= '1' when IPIPE_FILL = '1' and IPIPE_PNTR < 3 and OPCODE_RDY = '0' else OPCODE_RD_I; -- [EXC1] Glitch-free refill request
     PIPE_FULL <= '1' when IPIPE_PNTR = 3 else '0'; -- [F140]
     -- [F140] OPCODE_RD_I is cleared by OPCODE_RDY, so a word could only be requested every other clock.
     -- In the clock of a ready strobe, ask the prefetch queue for the next word as well when the pipe has
@@ -302,7 +302,7 @@ begin
                             BKPT_INSERT = '0' and BKPT_REQ = '0' and LOOP_ATN = false and LOOP_BSY_I = false else
                    -- [F162] And with room in the pipe also without a pending OW_REQ/EW_REQ (the clocked request would
                    -- follow one clock later anyway; this only removes the dead clock after each ready).
-                   '1' when F162_RDN and OPCODE_RDY = '1' and OPCODE_RDY_2 = '0' and OPCODE_FLUSH = '0' and IPIPE_FLUSH = '0' and BUSY_EXH = '0' and
+                   '1' when F162_RDN and OPCODE_RDY = '1' and OPCODE_RDY_2 = '0' and OPCODE_FLUSH = '0' and IPIPE_FLUSH = '0' and (BUSY_EXH = '0' or IPIPE_FILL = '1') and -- [EXC1]
                             IPIPE_PNTR < 2 and BKPT_INSERT = '0' and BKPT_REQ = '0' and LOOP_ATN = false and LOOP_BSY_I = false else
                    '1' when F157_PHASE_A and F157_NEED_REFILL = '1' and OPCODE_FLUSH = '0' and IPIPE_FLUSH = '0' and BUSY_EXH = '0' and
                             IPIPE_PNTR = 1 and OPCODE_RDY = '0' and OPCODE_RD_I = '1' and

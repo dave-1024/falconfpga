@@ -401,7 +401,7 @@ begin
         else
             case AR_PNTR_1 is
                 when 7 =>
-                    if SBIT = '1' and MBIT = '0' and ISP_EARLY = '1' then
+                    if MBIT = '0' and ISP_EARLY = '1' then -- [EXC1] Also INIT->BUILD_STACK from user mode (SBIT becomes 1 on this edge)
                         ADR_MUX := ISP_M4;
                     elsif SBIT = '1' and MBIT = '0' then
                         ADR_MUX := ISP_REG;
@@ -693,7 +693,7 @@ begin
         else
             case AR_PNTR_1 is
                 when 7 =>
-                    if SBIT = '1' and MBIT = '0' and ISP_EARLY = '1' then
+                    if MBIT = '0' and ISP_EARLY = '1' then -- [EXC1] Also INIT->BUILD_STACK from user mode (SBIT becomes 1 on this edge)
                         -- [XT1] BUILD_STACK DATA_RDY clock: the ISP steps by 4 at this edge; the registered effective
                         -- address takes the stepped value from ISP_M4 (a register: no subtractor in this path).
                         -- ISP_REG has not changed for the whole stack bus cycle, so ISP_M4 = ISP_REG - 4 here.

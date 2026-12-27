@@ -1502,7 +1502,7 @@ begin
     PW_GO <= '1' when BUS_CTRL_STATE = IDLE and
                       ((WP_LAST = '1' and ((OP_RD = '0' and OP_WR = '1') or (OP_RD = '1' and (DC_ON = '0' or DC_GO = '1')))) or -- [DC] [P138]
                        (F170_WR_GO and OP_RD = '0' and OP_WR = '1') or -- [F170]
-                       (F170_RD_GO and OP_RD = '1' and (DC_ON = '0' or DC_GO = '1'))) -- [F170] [P138]
+                       ((F170_RD_GO or EXH_STK = '1') and OP_RD = '1' and (DC_ON = '0' or DC_GO = '1'))) -- [F170/EXC1] [P138]
                       and RA_HELD = '0' -- [F2]
                       and FILL_PEND = '0' and DC_DECIDE = '0' -- [DC] BLI-11e: no operand cycle from IDLE ahead of pending D-cache fills
                       and RMC = '0' and (BUSY_EXH = '0' or EXH_STK = '1') and SIZE_N = "000" -- [XT2]

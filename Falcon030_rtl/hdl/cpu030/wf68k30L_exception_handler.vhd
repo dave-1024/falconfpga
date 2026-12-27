@@ -205,7 +205,7 @@ entity WF68K30L_EXCEPTION_HANDLER is
 end entity WF68K30L_EXCEPTION_HANDLER;
     
 architecture BEHAVIOR of WF68K30L_EXCEPTION_HANDLER is
-type EX_STATES is (IDLE, BUILD_STACK, BUILD_TSTACK, CALC_VECT_No, EXAMINE_VERSION, GET_VECTOR, HALTED, INIT, READ_BOTTOM, 
+type EX_STATES is (IDLE, BUILD_STACK, BUILD_TSTACK, EXAMINE_VERSION, GET_VECTOR, HALTED, INIT, READ_BOTTOM, 
                    READ_TOP, REFILL_PIPE, RESTORE_ISP, RESTORE_PC, RESTORE_STATUS, UPDATE_PC, SWITCH_STATE, VALIDATE_FRAME,
                    RERUN_SSW, RERUN_FA, RERUN_DOB, RERUN_WRITE); -- [PMMU3]
 
@@ -270,6 +270,7 @@ signal IRQ_PEND_I           : std_logic_vector(2 downto 0);
 signal MBIT                 : std_logic;
 signal PIPE_CNT             : std_logic_vector(1 downto 0);
 signal PIPE_FULL            : boolean := false;  -- [F54] measured warm-boot value
+signal PIPE_FULL_NOW        : bit; -- [EXC1] 3rd refill word arriving in this clock
 signal STACK_CNT            : integer range 0 to 46 := 0;  -- [F54] measured warm-boot value
 signal STACK_FORMAT_I       : std_logic_vector(3 downto 0);
 signal RR_SIZE              : OP_SIZETYPE := LONG; -- [PMMU3]
@@ -601,7 +602,7 @@ begin
             VB_REG := (others => '0');
         end if;
         --
-        if EX_STATE = CALC_VECT_No or EX_STATE = GET_VECTOR then
+        if EX_STATE = INIT or EX_STATE = GET_VECTOR then -- [EXC1] Compute vector during INIT
             case EXCEPTION is
                 when EX_RESET       => VECT_No := x"00";
                 when EX_BERR        => VECT_No := x"02";
@@ -745,10 +746,14 @@ begin
 
     -- [XT1] Next stack long on the ISP: requested in the DATA_RDY clock of the previous one (no bus error), its address
     -- from ISP_M4 in the address section, its data by STACK_POS at the same edge. Only BUILD_STACK on the ISP (M = 0).
-    ISP_EARLY_I <= '1' when EX_STATE = BUILD_STACK and DATA_RDY = '1' and DATA_VALID = '1' and
+    ISP_EARLY_I <= '1' when EX_STATE = INIT and NEXT_EX_STATE = BUILD_STACK and STATUS_REG_IN(12) = '0' else -- [EXC1] First stack long on ISP
+                   '1' when EX_STATE = BUILD_STACK and DATA_RDY = '1' and DATA_VALID = '1' and
                             NEXT_EX_STATE = BUILD_STACK and STATUS_REG_IN(13) = '1' and STATUS_REG_IN(12) = '0' else '0';
     ISP_EARLY <= ISP_EARLY_I;
-    EXH_STK <= '1' when EX_STATE = BUILD_STACK or EX_STATE = UPDATE_PC else '0'; -- [XT2] Registered state: stack writes, vector read.
+    EXH_STK <= '1' when EX_STATE = BUILD_STACK or EX_STATE = BUILD_TSTACK or EX_STATE = UPDATE_PC or
+                        EX_STATE = VALIDATE_FRAME or EX_STATE = RESTORE_PC or EX_STATE = RESTORE_STATUS or
+                        EX_STATE = EXAMINE_VERSION or EX_STATE = READ_TOP or EX_STATE = READ_BOTTOM or
+                        EX_STATE = RERUN_SSW or EX_STATE = RERUN_FA or EX_STATE = RERUN_DOB or EX_STATE = RERUN_WRITE else '0'; -- [XT2/EXC1]
 
     -- [XT3] Vector read after the last stack long: requested in that long's DATA_RDY clock (no bus error); its address
     -- (VBR + offset, RESTORE_ISP_PC from NEXT_EX_STATE) is in the registered effective address at the same edge.
@@ -920,7 +925,7 @@ begin
     variable CNT    : std_logic_vector(1 downto 0);
     begin
         wait until CLK = '1' and CLK' event;
-        if EX_STATE = CALC_VECT_No then
+        if EX_STATE = INIT then -- [EXC1]
             case EXCEPTION is
                 when EX_RESET | EX_AERR | EX_BERR | EX_1111 => 
                     CNT := "11";
@@ -966,6 +971,9 @@ begin
         PIPE_CNT <= CNT;
     end process PIPE_STATUS;
 
+    PIPE_FULL_NOW <= '1' when EX_STATE = REFILL_PIPE and OPCODE_RDY = '1' and
+                              (PIPE_CNT = "10" or (OPCODE_RDY_2 = '1' and PIPE_CNT = "01")) else '0'; -- [EXC1]
+
     EXCEPTION_HANDLER_REG: process
     -- This is the register portion of the 
     -- exception control state machine.
@@ -980,7 +988,7 @@ begin
 
     EXCEPTION_HANDLER_DEC: process(ACCESS_ERR, BUSY_MAIN, BUSY_OPD, DATA_IN, DATA_VALID, DOUBLE_BUSFLT, EX_STATE, EX_P_RESET, EX_P_AERR, EX_P_BERR, EX_P_TRACE, 
                                    INT_REQ, EX_P_ILLEGAL, EX_P_1010, EX_P_TRAPcc, EX_P_RTE, EX_P_1111, EX_P_FORMAT, EX_P_PRIV, EX_P_TRAP, EX_P_TRAPV, 
-                                   EX_P_CHK, EX_P_DIVZERO, EXCEPTION, DATA_RDY, PIPE_FULL, MBIT, STACK_CNT, STACK_FORMAT_I, EX_P_MMUCFG, EX_P_CP) -- [F145] EX_P_MMUCFG
+                                   EX_P_CHK, EX_P_DIVZERO, EXCEPTION, DATA_RDY, PIPE_FULL, PIPE_FULL_NOW, MBIT, STACK_CNT, STACK_FORMAT_I, EX_P_MMUCFG, EX_P_CP) -- [F145/EXC1]
     begin
         case EX_STATE is
             when IDLE =>
@@ -1027,8 +1035,10 @@ begin
                         NEXT_EX_STATE <= VALIDATE_FRAME; -- 68K10.
                     when EX_INT =>
                         NEXT_EX_STATE <= GET_VECTOR;
+                    when EX_RESET =>
+                        NEXT_EX_STATE <= RESTORE_ISP; -- [EXC1] Skip CALC_VECT_No
                     when others =>
-                        NEXT_EX_STATE <= CALC_VECT_No;
+                        NEXT_EX_STATE <= BUILD_STACK; -- [EXC1] Skip CALC_VECT_No
                 end case;
             when GET_VECTOR =>
                 -- This state is intended to determine the vector number for the current process.
@@ -1038,15 +1048,6 @@ begin
                 else
                     NEXT_EX_STATE <= GET_VECTOR;
                 end if;
-            when CALC_VECT_No =>
-                -- This state is introduced to control the generation of the vector number
-                -- for all exceptions except the external interrupts.
-                case EXCEPTION is
-                    when EX_RESET => 
-                        NEXT_EX_STATE <= RESTORE_ISP; -- Do not stack anything but update the SSP and PC.
-                    when others => 
-                        NEXT_EX_STATE <= BUILD_STACK;
-                end case;
             -- The following states provide writing to the stack pointer or reading
             -- the exception vector address from memory. If there is a bus error
             -- or an address error during the read or write cycles, the processor
@@ -1209,7 +1210,7 @@ begin
                     NEXT_EX_STATE <= HALTED;
                 elsif ACCESS_ERR = '1' then
                     NEXT_EX_STATE <= IDLE;
-                elsif PIPE_FULL = true then
+                elsif PIPE_FULL = true or PIPE_FULL_NOW = '1' then -- [EXC1] Exit on 3rd word clock
                     NEXT_EX_STATE <= IDLE;
                 else
                     NEXT_EX_STATE <= REFILL_PIPE;
