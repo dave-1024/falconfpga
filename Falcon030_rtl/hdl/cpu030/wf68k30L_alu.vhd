@@ -206,6 +206,7 @@ signal SHIFT_WIDTH_IN       : Std_Logic_Vector(5 downto 0);
 signal SHFT_LOAD            : bit;
 signal SHFT_RDY             : bit;
 signal SHFT_EN              : bit;
+signal MEM_SHFT_IN          : bit; -- [P3] 1-clock 16-bit memory shift/rotate
 signal STATUS_REG           : Std_Logic_Vector(15 downto 0) := x"2700";  -- [F49]
 signal X_LATCH              : std_logic := '0'; -- [F157v] X sampled at ALU_INIT
 -- F46 forces the SREG_MEM VARIABLE to $2700 on RESET, but STATUS_REG is the
@@ -431,8 +432,8 @@ begin
     P_F157_REARM: process
     begin
         wait until CLK = '1' and CLK' event;
-        if OP_IN = ASL or OP_IN = ASR or OP_IN = LSL or OP_IN = LSR or
-           OP_IN = ROTL or OP_IN = ROTR or OP_IN = ROXL or OP_IN = ROXR or
+        if ((OP_IN = ASL or OP_IN = ASR or OP_IN = LSL or OP_IN = LSR or
+             OP_IN = ROTL or OP_IN = ROTR or OP_IN = ROXL or OP_IN = ROXR) and BIW_0_IN(7 downto 6) /= "11") or
            OP_IN = MULS or OP_IN = MULU or OP_IN = DIVS or OP_IN = DIVU then
             F157_REARM_OK <= '0';
         else
@@ -456,15 +457,16 @@ begin
             ALU_REQ <= F157_REARM_OK; -- '1' single-cycle/MOVEM; '0' shift/mul/div
         elsif ALU_ACK = '1' then
             ALU_REQ <= '0';
-        elsif (OP = ASL or OP = ASR or OP = LSL or OP = LSR or OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) and SHFT_RDY = '1' then
+        elsif (OP = ASL or OP = ASR or OP = LSL or OP = LSR or OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) and
+              (SHFT_RDY = '1' or (FAST_SHIFT and SHIFT_STATE = RUN)) then -- [P3] barrel shift done on RUN edge
             REQ_SET := true;
         elsif (OP = DIVS or OP = DIVU) and DIV_RDY = '1' then
             REQ_SET := true;
         elsif OP_IN = DIVS or OP_IN = DIVU then
             null;
-        elsif OP_IN = ASL or OP_IN = ASR or OP_IN = LSL or OP_IN = LSR then
+        elsif (OP_IN = ASL or OP_IN = ASR or OP_IN = LSL or OP_IN = LSR) and MEM_SHFT_IN = '0' then
             null;
-        elsif OP_IN = ROTL or OP_IN = ROTR or OP_IN = ROXL or OP_IN = ROXR then
+        elsif (OP_IN = ROTL or OP_IN = ROTR or OP_IN = ROXL or OP_IN = ROXR) and MEM_SHFT_IN = '0' then
             null;
         elsif ALU_INIT = '1' then
             REQ_SET := true;
@@ -476,7 +478,8 @@ begin
             PAD_PEND <= '0';
         elsif REQ_SET and ALU_INIT = '1' and PAD_EN = '1' and PAD_OP_IN = '1' then
             PAD_PEND <= '1'; -- Padded op: always parked, released by PAD_ZERO.
-        elsif REQ_SET and ALU_INIT = '0' and PAD_EN = '1' and PAD_ZERO = '0' then
+        elsif REQ_SET and ALU_INIT = '0' and PAD_EN = '1' and
+              ((PAD_LD = '1' and PAD_TGT /= x"00") or (PAD_LD = '0' and PAD_ZERO = '0')) then -- [P3] exact PAD_TGT on RUN edge
             PAD_PEND <= '1';
         elsif REQ_SET then
             ALU_REQ <= '1';
@@ -954,6 +957,10 @@ begin
     end process P_OTHERS;
     RESULT_MV <= RESULT_OTHERS; -- [F3]
 
+    MEM_SHFT_IN <= '1' when (OP_IN = ASL or OP_IN = ASR or OP_IN = LSL or OP_IN = LSR or
+                             OP_IN = ROTL or OP_IN = ROTR or OP_IN = ROXL or OP_IN = ROXR) and
+                            BIW_0_IN(7 downto 6) = "11" else '0';
+
     SHFT_LOAD <= '1' when ALU_INIT = '1' and (OP_IN = ASL or OP_IN = ASR) else
                  '1' when ALU_INIT = '1' and (OP_IN = LSL or OP_IN = LSR) else
                  '1' when ALU_INIT = '1' and (OP_IN = ROTL or OP_IN = ROTR) else
@@ -974,7 +981,11 @@ begin
         SHFT_RDY <= '0';
         
         if SHIFT_STATE = IDLE then
-            if SHFT_LOAD = '1' and SHIFT_WIDTH_IN = "000000" then
+            if SHFT_LOAD = '1' and MEM_SHFT_IN = '1' then -- [P3] 1-clock memory shift completes on ALU_INIT
+                SHIFT_STATE <= IDLE;
+                BIT_CNT := (others => '0');
+                SHFT_EN <= '0';
+            elsif SHFT_LOAD = '1' and SHIFT_WIDTH_IN = "000000" then
                 SHFT_RDY <= '1';
             elsif SHFT_LOAD = '1' then
                 SHIFT_STATE <= RUN;
@@ -1069,7 +1080,18 @@ begin
     SHIFTER: process
     begin
         wait until CLK = '1' and CLK' event;
-        if SHFT_LOAD = '1' then -- Load data in the shifter unit.
+        if SHFT_LOAD = '1' and MEM_SHFT_IN = '1' then -- [P3] 1-bit 16-bit memory shift/rotate in 1 clock
+            case OP_IN is
+                when ASL | LSL => RESULT_SHIFTOP <= x"0000" & OP2_IN(14 downto 0) & '0';
+                when ASR       => RESULT_SHIFTOP <= x"0000" & OP2_IN(15) & OP2_IN(15 downto 1);
+                when LSR       => RESULT_SHIFTOP <= x"0000" & '0' & OP2_IN(15 downto 1);
+                when ROTL      => RESULT_SHIFTOP <= x"0000" & OP2_IN(14 downto 0) & OP2_IN(15);
+                when ROTR      => RESULT_SHIFTOP <= x"0000" & OP2_IN(0) & OP2_IN(15 downto 1);
+                when ROXL      => RESULT_SHIFTOP <= x"0000" & OP2_IN(14 downto 0) & STATUS_REG(4);
+                when ROXR      => RESULT_SHIFTOP <= x"0000" & STATUS_REG(4) & OP2_IN(15 downto 1);
+                when others    => RESULT_SHIFTOP <= OP2_IN;
+            end case;
+        elsif SHFT_LOAD = '1' then -- Load data in the shifter unit.
             RESULT_SHIFTOP <= OP2_IN; -- Load data for the shift or rotate operations.
         elsif SHFT_EN = '1' and FAST_SHIFT then
             RESULT_SHIFTOP <= FS_R; -- [SH1]
@@ -1206,6 +1228,9 @@ begin
                   (OP = AND_B or OP = ANDI or OP = EOR or OP = EORI or OP = NOT_B or
                    OP = OR_B or OP = ORI or OP = ANDI_TO_SR or OP = EORI_TO_SR or
                    OP = ORI_TO_SR) else
+              x"00000000" & RESULT_SHIFTOP when F157_PHASE_B and
+                  (OP = ASL or OP = ASR or OP = LSL or OP = LSR or
+                   OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else -- [P3] registered shift result
               RESULT_REG;
 
     -- Out of bounds condition:
@@ -1267,7 +1292,13 @@ begin
     begin
         -- Shifter C, X and V flags:
         if CLK = '1' and CLK' event then
-            if SHFT_LOAD = '1' or SHIFT_WIDTH = "000000" then
+            if SHFT_LOAD = '1' and MEM_SHFT_IN = '1' then -- [P3] 1-clock memory shift X flag
+                case OP_IN is
+                    when ROTL | ROTR      => XFLAG_SHFT <= STATUS_REG(4);
+                    when ASL | LSL | ROXL => XFLAG_SHFT <= OP2_IN(15);
+                    when others           => XFLAG_SHFT <= OP2_IN(0);
+                end case;
+            elsif SHFT_LOAD = '1' or SHIFT_WIDTH = "000000" then
                 XFLAG_SHFT <= STATUS_REG(4);
             elsif SHFT_EN = '1' and FAST_SHIFT then
                 XFLAG_SHFT <= FS_X; -- [SH1]
@@ -1289,7 +1320,12 @@ begin
                 end case;
             end if;
             --
-            if (OP = ROXL or OP = ROXR) and SHIFT_WIDTH = "000000" then
+            if SHFT_LOAD = '1' and MEM_SHFT_IN = '1' then -- [P3] 1-clock memory shift C flag
+                case OP_IN is
+                    when ASL | LSL | ROTL | ROXL => CFLAG_SHFT := OP2_IN(15);
+                    when others                  => CFLAG_SHFT := OP2_IN(0);
+                end case;
+            elsif (OP = ROXL or OP = ROXR) and SHIFT_WIDTH = "000000" then
                 CFLAG_SHFT := STATUS_REG(4);
             elsif SHIFT_WIDTH = "000000" then
                 CFLAG_SHFT := '0';
@@ -1314,7 +1350,13 @@ begin
             -- This logic provides a detection of any toggling of the most significant
             -- bit of the shifter unit during the ASL shift process. For all other shift
             -- operations, the V flag is always zero.
-            if SHFT_LOAD = '1' or SHIFT_WIDTH = "000000" then
+            if SHFT_LOAD = '1' and MEM_SHFT_IN = '1' then -- [P3] 1-clock memory shift V flag
+                if OP_IN = ASL then
+                    VFLAG_SHFT := OP2_IN(15) xor OP2_IN(14);
+                else
+                    VFLAG_SHFT := '0';
+                end if;
+            elsif SHFT_LOAD = '1' or SHIFT_WIDTH = "000000" then
                 VFLAG_SHFT := '0';
             elsif SHFT_EN = '1' and FAST_SHIFT then
                 VFLAG_SHFT := FS_V; -- [SH1]

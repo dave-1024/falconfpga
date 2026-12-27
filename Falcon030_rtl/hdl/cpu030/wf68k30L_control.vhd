@@ -695,12 +695,16 @@ begin
     -- before is the value of the acknowledge clock (checked by P_WO_CHK in simulation).
     WR_OLAP_OPS <= '1' when (OP_WB_I = MOVE or OP_WB_I = CLR or OP_WB_I = ADD or OP_WB_I = SUB or OP_WB_I = AND_B or OP_WB_I = OR_B or
                          OP_WB_I = EOR or OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
-                         OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = NEG or OP_WB_I = NOT_B) and
+                         OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = NEG or OP_WB_I = NOT_B or
+                         OP_WB_I = ASL or OP_WB_I = ASR or OP_WB_I = LSL or OP_WB_I = LSR or
+                         OP_WB_I = ROTL or OP_WB_I = ROTR or OP_WB_I = ROXL or OP_WB_I = ROXR) and
                         ((F166_MV_OLAP and OP = MOVE) or -- [F166]
                          OP = CLR or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B or OP = EOR or
                          OP = CMP or OP = TST or OP = CMPI or OP = MOVEQ or OP = EXT or OP = SWAP or
                          ((OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) /= "001") or
-                         OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NOT_B) else '0';
+                         OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NOT_B or
+                         OP = ASL or OP = ASR or OP = LSL or OP = LSR or
+                         OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else '0';
     P_WO_Q: process
     begin
         wait until CLK = '1' and CLK' event;
@@ -909,7 +913,10 @@ begin
                               ((OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
                                 OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = EOR or
                                 OP_WB_I = CLR or OP_WB_I = NEG or OP_WB_I = NEGX or OP_WB_I = NOT_B) and
-                               BIW_0_WB(5 downto 3) = "000")) else '0';
+                               BIW_0_WB(5 downto 3) = "000") or
+                              ((OP_WB_I = ASL or OP_WB_I = ASR or OP_WB_I = LSL or OP_WB_I = LSR or
+                                OP_WB_I = ROTL or OP_WB_I = ROTR or OP_WB_I = ROXL or OP_WB_I = ROXR) and
+                               BIW_0_WB(7 downto 6) /= "11")) else '0';
 
     DATA_AVAILABLE: process
     -- These flip flops store the information whether the data required in the different
@@ -1045,7 +1052,8 @@ begin
         wait until CLK = '1' and CLK' event;
         if FETCH_STATE = FETCH_OPERAND and (OP = MOVE or OP = MOVEA or OP = ADD or OP = ADDA or OP = SUB or OP = SUBA or
            OP = AND_B or OP = OR_B or OP = EOR or OP = CMP or OP = CMPA or OP = TST or OP = ADDQ or OP = SUBQ or
-           OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = CMPI or OP = NEG or OP = NOT_B) then
+           OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = CMPI or OP = NEG or OP = NOT_B or
+           OP = ASL or OP = ASR or OP = LSL or OP = LSR or OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) then
             F170_RW_Q <= '1';
         else
             F170_RW_Q <= '0';
@@ -2824,7 +2832,7 @@ begin
                             end if;
                         when ASL | ASR | LSL | LSR | ROTL | ROTR | ROXL | ROXR =>
                             if BIW_0(7 downto 6) /= "11" then -- Register shifts.
-                                if DR_IN_USE = '0' then
+                                if DR_IN_USE = '0' or F157_WR_EXEC = '1' then -- [P3] same-edge forward as ADD/ADDI
                                     NEXT_FETCH_STATE <= INIT_EXEC_WB; -- ADH.
                                 else
                                     NEXT_FETCH_STATE <= START_OP;
@@ -3772,7 +3780,11 @@ begin
                             end if;
                         when ASL | ASR | LSL | LSR | ROTL | ROTR | ROXL | ROXR =>
                             if BIW_0_WB(7 downto 6) /= "11" then
-                                NEXT_EXEC_WB_STATE <= WRITEBACK; -- Register shifts.
+                                if F157_PHASE_B then
+                                    NEXT_EXEC_WB_STATE <= IDLE; -- [P3] write in EXECUTE (RESULT_SHIFTOP registered).
+                                else
+                                    NEXT_EXEC_WB_STATE <= WRITEBACK; -- Register shifts.
+                                end if;
                             else
                                 NEXT_EXEC_WB_STATE <= WRITE_DEST; -- Memory shifts.
                             end if;
