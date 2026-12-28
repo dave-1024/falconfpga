@@ -880,7 +880,8 @@ begin
                '1' when OP = MOVE and BIW_0(8 downto 6) = "000" else
                '1' when (OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) and BIW_0(8) = '0' else
                '1' when OP = CMP or OP = TST else
-               '1' when (OP = CMPI or OP = BTST) else '0';
+               '1' when (OP = CMPI or OP = BTST) else
+               '1' when OP = MOVE_TO_CCR and BIW_0(5 downto 3) /= "011" else '0'; -- [P5] (An)+ needs INIT post-inc
     -- [P4] Memory-source An-destination ops (MOVEA, ADDA, SUBA except (Ax)+,Ax which needs post-inc before ALU load).
     AN_MEM_OPS <= '0' when BIW_0(5 downto 3) = "000" or BIW_0(5 downto 3) = "001" else
                   '1' when OP = MOVEA else
@@ -898,7 +899,7 @@ begin
                 '0' when MVF_OPS = '1' and MVF_HZQ = '1' else -- [F173] destination An not final.
                 '0' when TRACE_MODE /= "00" or IRQ_HOT = '1' or EXH_REQ = '1' else
                 '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' or WR_FLT = '1' or WFLT = '1' else
-                '0' when DR_IN_USE = '1' and OP /= MOVE and OP /= TST and OP /= CMPI else '1';
+                '0' when DR_IN_USE = '1' and OP /= MOVE and OP /= TST and OP /= CMPI and OP /= MOVE_TO_CCR else '1';
 
     P_RD_OK: process
     begin
@@ -1207,7 +1208,7 @@ begin
 
     SR_WR <= SR_WR_I;
     SR_WR_I <= '1' when (OP_WB_I = ANDI_TO_SR or OP_WB_I = EORI_TO_SR or OP_WB_I = ORI_TO_SR) and EXEC_WB_STATE = WRITEBACK else 
-               '1' when (OP_WB_I = MOVE_TO_CCR or OP_WB_I = MOVE_TO_SR) and EXEC_WB_STATE = WRITEBACK else
+               '1' when (OP_WB_I = MOVE_TO_CCR or OP_WB_I = MOVE_TO_SR) and EXEC_WB_STATE = EXECUTE and ALU_REQ = '1' else -- [P5] write SR/CCR in EXECUTE.
                '1' when OP_WB_I = STOP and EXEC_WB_STATE = WRITEBACK else '0';
 
     BF_BYTES_OUT <= BF_BYTES;
@@ -1764,7 +1765,7 @@ begin
 
     USP_RD <= '1' when OP = MOVE_USP and BIW_0(3) = '1' else
               '1' when OP = MOVEC and BIW_0(0) = '0' and BIW_1(11 downto 0) = x"800" else '0';
-    USP_WR <= '1' when OP_WB_I = MOVE_USP and EXEC_WB_STATE = WRITEBACK and BIW_0_WB(3) = '0' else
+    USP_WR <= '1' when OP_WB_I = MOVE_USP and EXEC_WB_STATE = EXECUTE and ALU_REQ = '1' and BIW_0_WB(3) = '0' else -- [P5] write USP in EXECUTE.
               '1' when OP_WB_I = MOVEC and BIW_0_WB(0) = '1' and BIW_1_WB(11 downto 0) = x"800" and EXEC_WB_STATE = WRITEBACK else '0';
 
     P_DISPLACEMENT: process
@@ -1993,7 +1994,7 @@ begin
                      '1' when (OP = ANDI_TO_SR or OP = EORI_TO_SR or OP = MOVE_TO_SR or OP = ORI_TO_SR) and FETCH_STATE = SLEEP and NEXT_FETCH_STATE = START_OP else
                      '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
                      '1' when OP = CPOP and FETCH_STATE = SLEEP and CP_DONE = '1' else -- [CP]
-                     '1' when OP = MOVEC and BIW_0(0) = '1' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else -- Writing control registers.
+                     '1' when OP = MOVEC and BIW_0(0) = '1' and BIW_1(11) = '0' and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else -- [P5] Flush only for SFC/DFC/CACR, not VBR/USP/MSP/CAAR/ISP.
                      '1' when (OP = RTD or OP = RTR or OP = RTS) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else '0';
 
     SP_ADD_DISPL_S <= '1' when OP = LINK and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' else 
@@ -3798,8 +3799,20 @@ begin
                                 NEXT_EXEC_WB_STATE <= WRITEBACK;
                             end if;
                         when ANDI_TO_SR | BFEXTS | BFEXTU | BFFFO | DIVS | DIVU | EORI_TO_SR | EXG | EXT | EXTB | 
-                             LEA | MOVE_TO_CCR | MOVE_TO_SR | MOVE_USP | MOVEC | MULS | MULU | ORI_TO_SR | STOP | SWAP | UNLK =>
+                             LEA | MOVEC | MULS | MULU | ORI_TO_SR | STOP | SWAP | UNLK =>
                             NEXT_EXEC_WB_STATE <= WRITEBACK;
+                        when MOVE_TO_CCR | MOVE_TO_SR =>
+                            if F162_MQ then
+                                NEXT_EXEC_WB_STATE <= IDLE; -- [P5] write SR/CCR in EXECUTE.
+                            else
+                                NEXT_EXEC_WB_STATE <= WRITEBACK;
+                            end if;
+                        when MOVE_USP =>
+                            if F162_MQ and BIW_0_WB(3) = '0' then
+                                NEXT_EXEC_WB_STATE <= IDLE; -- [P5] write USP in EXECUTE.
+                            else
+                                NEXT_EXEC_WB_STATE <= WRITEBACK;
+                            end if;
                         when ADDI | ADDQ | ANDI | BCHG | BCLR | BFCHG | BFCLR | BFINS | BFSET | BSET | CLR | EOR | EORI |
                                      MOVE_FROM_CCR | MOVE_FROM_SR | NBCD | NEG | NEGX | NOT_B | ORI | Scc | SUBI | SUBQ | TAS =>
                             if BIW_0_WB(5 downto 3) = "000" then
