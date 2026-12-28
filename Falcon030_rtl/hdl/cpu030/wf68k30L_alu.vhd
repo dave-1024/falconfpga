@@ -189,6 +189,14 @@ signal OP1_SIGNEXT          : Std_Logic_Vector(31 downto 0);
 signal OP2_SIGNEXT          : Std_Logic_Vector(31 downto 0);
 signal OP3_SIGNEXT          : Std_Logic_Vector(31 downto 0);
 signal OP_SIZE              : OP_SIZETYPE := LONG;
+signal OP_SIZE_SE           : OP_SIZETYPE := LONG; -- [TIMING-2026-12-23] Dedicated fanout copy for SIGNEXT
+signal OP_SIZE_SH           : OP_SIZETYPE := LONG; -- [TIMING-2026-12-23] Dedicated fanout copy for P_FAST_SHIFT/SHIFTER
+signal OP_SIZE_CC           : OP_SIZETYPE := LONG; -- [TIMING-2026-12-23] Dedicated fanout copy for COND_CODES
+attribute syn_preserve : integer;
+attribute syn_preserve of OP_SIZE : signal is 1;
+attribute syn_preserve of OP_SIZE_SE : signal is 1;
+attribute syn_preserve of OP_SIZE_SH : signal is 1;
+attribute syn_preserve of OP_SIZE_CC : signal is 1;
 signal QUOTIENT             : unsigned(31 downto 0);
 signal REMAINDER            : unsigned(31 downto 0);
 signal RESULT_BCDOP         : Std_Logic_Vector(7 downto 0);
@@ -248,6 +256,9 @@ begin
             ADR_MODE <= ADR_MODE_IN;
             CHK2CMP2_DR <= USE_DREG;
             OP_SIZE <= OP_SIZE_IN;
+            OP_SIZE_SE <= OP_SIZE_IN;
+            OP_SIZE_SH <= OP_SIZE_IN;
+            OP_SIZE_CC <= OP_SIZE_IN;
             OP <= OP_IN;
             BIW_0 <= BIW_0_IN;
             BIW_1 <= BIW_1_IN;
@@ -506,10 +517,10 @@ begin
                15 when WORD,
                 7 when BYTE;
 
-    SIGNEXT: process(OP, OP1, OP2, OP3, OP_SIZE)
+    SIGNEXT: process(OP, OP1, OP2, OP3, OP_SIZE_SE)
     -- This module provides the required sign extensions.
     begin
-        case OP_SIZE is
+        case OP_SIZE_SE is
             when LONG =>
                 OP1_SIGNEXT <= OP1;
                 OP2_SIGNEXT <= OP2;
@@ -1013,7 +1024,7 @@ begin
     -- SHFT_LOAD), count (SHIFT_WIDTH, 1..63) and X (XFLAG_SHFT = X at load). Same result and C/V/X as
     -- the bit-serial loop: LSx/ASL C = last bit out (0 beyond the size), ASR fills with the sign,
     -- ASL V = any MSB change, ROx modulo size, ROXx modulo size+1 through X.
-    P_FAST_SHIFT: process(RESULT_SHIFTOP, SHIFT_WIDTH, OP, OP_SIZE, XFLAG_SHFT)
+    P_FAST_SHIFT: process(RESULT_SHIFTOP, SHIFT_WIDTH, OP, OP_SIZE_SH, XFLAG_SHFT)
         -- [AUD4] Same R/C/V/X as the original per-op shifters (bit exact for every op, size, count 0..63 and X),
         -- from one shared 66 bit right funnel shifter: left shifts go through it bit reversed, rotates as {D,D}.
         variable SZ, N, M, K : natural;
@@ -1022,7 +1033,7 @@ begin
         variable L          : unsigned(32 downto 0);
         variable C, V, X    : std_logic;
     begin
-        case OP_SIZE is
+        case OP_SIZE_SH is
             when LONG => SZ := 32; SM := x"FFFFFFFF";
             when WORD => SZ := 16; SM := x"0000FFFF";
             when others => SZ := 8; SM := x"000000FF";
@@ -1098,69 +1109,69 @@ begin
         elsif SHFT_EN = '1' then -- Shift and rotate operations:
             case OP is
                 when ASL =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= RESULT_SHIFTOP(30 downto 0) & '0';
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & RESULT_SHIFTOP(14 downto 0) & '0';
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & RESULT_SHIFTOP(6 downto 0) & '0';
                     end if;
                 when ASR =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= RESULT_SHIFTOP(31) & RESULT_SHIFTOP(31 downto 1);
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & RESULT_SHIFTOP(15) & RESULT_SHIFTOP(15 downto 1);
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & RESULT_SHIFTOP(7) & RESULT_SHIFTOP(7 downto 1);
                     end if;
                 when LSL =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= RESULT_SHIFTOP(30 downto 0) & '0';
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & RESULT_SHIFTOP(14 downto 0) & '0';
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & RESULT_SHIFTOP(6 downto 0) & '0';
                     end if;
                 when LSR =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= '0' & RESULT_SHIFTOP(31 downto 1);
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & '0' & RESULT_SHIFTOP(15 downto 1);
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & '0' & RESULT_SHIFTOP(7 downto 1);
                     end if;
                 when ROTL =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= RESULT_SHIFTOP(30 downto 0) & RESULT_SHIFTOP(31);
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & RESULT_SHIFTOP(14 downto 0) & RESULT_SHIFTOP(15);
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & RESULT_SHIFTOP(6 downto 0) & RESULT_SHIFTOP(7);
                     end if;
                     -- X not affected;
                 when ROTR =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= RESULT_SHIFTOP(0) & RESULT_SHIFTOP(31 downto 1);
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & RESULT_SHIFTOP(0) & RESULT_SHIFTOP(15 downto 1);
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & RESULT_SHIFTOP(0) & RESULT_SHIFTOP(7 downto 1);
                     end if;
                     -- X not affected;
                 when ROXL =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= RESULT_SHIFTOP(30 downto 0) & XFLAG_SHFT;
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & RESULT_SHIFTOP(14 downto 0) & XFLAG_SHFT;
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & RESULT_SHIFTOP(6 downto 0) & XFLAG_SHFT;
                     end if;
                 when ROXR =>
-                    if OP_SIZE = LONG then
+                    if OP_SIZE_SH = LONG then
                         RESULT_SHIFTOP <= XFLAG_SHFT & RESULT_SHIFTOP(31 downto 1);
-                    elsif OP_SIZE = WORD then
+                    elsif OP_SIZE_SH = WORD then
                         RESULT_SHIFTOP <= x"0000" & XFLAG_SHFT & RESULT_SHIFTOP(15 downto 1);
-                    else -- OP_SIZE = BYTE.
+                    else -- OP_SIZE_SH = BYTE.
                         RESULT_SHIFTOP <= x"000000" & XFLAG_SHFT & RESULT_SHIFTOP(7 downto 1);
                     end if;
                 when others => null; -- Unaffected, forbidden.
@@ -1273,7 +1284,7 @@ begin
     TRAP_DIVZERO <= '1' when ALU_INIT = '1' and (OP_IN = DIVS or OP_IN = DIVU) and OP1_IN = x"00000000" else '0';
     
     COND_CODES: process(BF_DATA_IN, BF_LOWER_BND, BF_UPPER_BND, BIW_1, BITPOS, CB_BCD, CHK_CMP_COND, CLK, OP1, OP1_SIGNEXT, OP2, OP2_SIGNEXT,
-                        OP3, OP3_SIGNEXT, MSB, OP, OP_SIZE, QUOTIENT, RESULT_BCDOP, RESULT_INTOP, RESULT_LOGOP, RESULT_MUL, RESULT_SHIFTOP, 
+                        OP3, OP3_SIGNEXT, MSB, OP, OP_SIZE_CC, QUOTIENT, RESULT_BCDOP, RESULT_INTOP, RESULT_LOGOP, RESULT_MUL, RESULT_SHIFTOP, 
                         RESULT_OTHERS, SHIFT_WIDTH, STATUS_REG, USE_DREG, VFLAG_DIV, XFLAG_SHFT, CHK2_RN) -- CHK2_RN: Gowin EX4749
     -- In this process all the condition codes X (eXtended), N (Negative)
     -- Z (Zero), V (oVerflow) and C (Carry / borrow) are calculated for
@@ -1307,7 +1318,7 @@ begin
                     when ROTL | ROTR => 
                         XFLAG_SHFT <= STATUS_REG(4); -- Unaffected.
                     when ASL | LSL | ROXL =>
-                        case OP_SIZE is
+                        case OP_SIZE_CC is
                             when LONG =>
                                 XFLAG_SHFT <= RESULT_SHIFTOP(31);
                             when WORD =>
@@ -1334,7 +1345,7 @@ begin
             elsif SHFT_EN = '1' then
                 case OP is
                     when ASL | LSL | ROTL | ROXL =>
-                        case OP_SIZE is
+                        case OP_SIZE_CC is
                             when LONG =>
                                 CFLAG_SHFT := RESULT_SHIFTOP(31);
                             when WORD =>
@@ -1363,11 +1374,11 @@ begin
             elsif SHFT_EN = '1' then
                 case OP is
                     when ASL => -- ASR MSB is always unchanged.
-                        if OP_SIZE = LONG then
+                        if OP_SIZE_CC = LONG then
                             VFLAG_SHFT := (RESULT_SHIFTOP(31) xor RESULT_SHIFTOP(30)) or VFLAG_SHFT;
-                        elsif OP_SIZE = WORD then
+                        elsif OP_SIZE_CC = WORD then
                             VFLAG_SHFT := (RESULT_SHIFTOP(15) xor RESULT_SHIFTOP(14)) or VFLAG_SHFT;
-                        else -- OP_SIZE = BYTE.
+                        else -- OP_SIZE_CC = BYTE.
                             VFLAG_SHFT := (RESULT_SHIFTOP(7) xor RESULT_SHIFTOP(6)) or VFLAG_SHFT;
                         end if;
                 when others =>
@@ -1377,9 +1388,9 @@ begin
         end if;
 
         -- DIVISION:
-        if OP_SIZE = LONG and QUOTIENT(31) = '1' then
+        if OP_SIZE_CC = LONG and QUOTIENT(31) = '1' then
             NFLAG_DIV := '1';
-        elsif OP_SIZE = WORD and QUOTIENT(15) = '1' then
+        elsif OP_SIZE_CC = WORD and QUOTIENT(15) = '1' then
             NFLAG_DIV := '1';
         else
             NFLAG_DIV := '0';
@@ -1408,7 +1419,7 @@ begin
         RM_SM_DM := To_Bit(RM) & To_Bit(SM) & To_Bit(DM);
 
         -- Multiplication:
-        if OP_SIZE = LONG and BIW_1(10) = '1' and RESULT_MUL(63) = '1' then -- 64 bit result.
+        if OP_SIZE_CC = LONG and BIW_1(10) = '1' and RESULT_MUL(63) = '1' then -- 64 bit result.
             NFLAG_MUL := '1';
         elsif RESULT_MUL(31) = '1' then -- 32 bit result.
             NFLAG_MUL := '1';
@@ -1416,11 +1427,11 @@ begin
             NFLAG_MUL := '0';
         end if;
 
-        if OP_SIZE = LONG and BIW_1(10) = '0' and OP = MULS and RESULT_MUL(31) = '0' and  RESULT_MUL(63 downto 32) /= x"00000000" then
+        if OP_SIZE_CC = LONG and BIW_1(10) = '0' and OP = MULS and RESULT_MUL(31) = '0' and  RESULT_MUL(63 downto 32) /= x"00000000" then
             VFLAG_MUL := '1';
-        elsif OP_SIZE = LONG and BIW_1(10) = '0' and OP = MULS and RESULT_MUL(31) = '1' and RESULT_MUL(63 downto 32) /= x"FFFFFFFF" then
+        elsif OP_SIZE_CC = LONG and BIW_1(10) = '0' and OP = MULS and RESULT_MUL(31) = '1' and RESULT_MUL(63 downto 32) /= x"FFFFFFFF" then
             VFLAG_MUL := '1';
-        elsif OP_SIZE = LONG and BIW_1(10) = '0' and OP = MULU and RESULT_MUL(63 downto 32) /= x"00000000" then
+        elsif OP_SIZE_CC = LONG and BIW_1(10) = '0' and OP = MULU and RESULT_MUL(63 downto 32) /= x"00000000" then
             VFLAG_MUL := '1';
         else
             VFLAG_MUL := '0';
@@ -1491,7 +1502,7 @@ begin
                 end loop;
                 Z := not TMP; -- Invert for Z fLAG .
             when MULS | MULU =>
-                if OP_SIZE = LONG and BIW_1(10) = '1' and RESULT_MUL = x"0000000000000000" then -- 64 bit result.
+                if OP_SIZE_CC = LONG and BIW_1(10) = '1' and RESULT_MUL = x"0000000000000000" then -- 64 bit result.
                     Z := '1';
                 elsif RESULT_MUL(31 downto 0) = x"00000000" then -- 32 bit result.
                     Z := '1';

@@ -276,8 +276,14 @@ report_timing -setup -max_paths 5 -max_common_paths 1 -from_clock [get_clocks {c
 // in that enable cycle, so a path from one to the other (ROM -> address -> bus read -> opcode -> next ROM lookup, 35 LUT levels)
 // really has 31 clk32 cycles. It is given two instead of 32 (conservative). All other ikbd paths, incl. the negedge PHASE
 // register and clk_cnt/en, stay timed in one cycle.
-set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
-set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+// 23 Dec 2026 (timing cleanup pass 2): Gowin P&R lowers pROMX9 r2/mc2_0_s to r2/gowin_add_mc2_0_s; use r*/*mc*/CLK
+// (verified in Icarus sim over 128k clk32 cycles: 5192 r0..r9 ROM changes, 0 non-EN changes, min gap to EN = 32 clk32 cycles).
+set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/*mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/*mc*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+// 23 Dec 2026 (timing cleanup): mcr/p latches negedge PHASE on posedge CLK, so p only changes on the posedge where EN=1
+// (verified in Icarus sim over 120k clk32 cycles: 2580 p changes, 0 non-EN changes, min p->r*/mcode gap = 32 clk32 cycles).
+set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/p_*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/p_*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
 
 // P163 (12 Dec 2026): line-fetch start address crossing clk32 -> clk_sd80. lfa_p is loaded on the same clk_32 edge as
 // lft_p and held until lf_done; lf_ca samples lfa_s only after lft_p has passed the 2-flop lft_s synchroniser
