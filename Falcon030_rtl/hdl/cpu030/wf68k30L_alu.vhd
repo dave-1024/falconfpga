@@ -374,17 +374,32 @@ begin
         T := 0; K := 0;
         case OP is
             when MULS | MULU =>
-                if REG then K := 3; else K := 0; end if;
-                if OP_SIZE = LONG then T := 44; else T := 28; end if;
+                if OP_SIZE = LONG then
+                    if REG then K := 3; else K := 0; end if;
+                    T := 44;
+                else
+                    if REG then K := 5; else K := 4; end if; -- [P5] .W reg/mem exact UM 28/31
+                    T := 28;
+                end if;
             -- [BUS-A DIV] K for the .W forms: the .L forms spend two more clocks outside the padded window
             -- (the extension word), so K = 3 left DIVU.W/DIVS.W Dn,Dn two clocks over the UM 11.6.8 table (46/58
-            -- for 44/56) and the memory forms one over. .W now uses K = 5 (register) / 4 (memory); .L unchanged.
+            -- for 44/56) and the memory forms one over. .W now uses K = 5 (register) / 4 (memory); .L mem K=4 [P5].
             when DIVU =>
-                if OP_SIZE = LONG then K := 3; T := 78; elsif REG then K := 5; T := 44; else K := 4; T := 44; end if;
+                if OP_SIZE = LONG then
+                    if REG then K := 3; else K := 4; end if;
+                    T := 78;
+                elsif REG then K := 5; T := 44;
+                else K := 4; T := 44;
+                end if;
             when DIVS =>
-                if OP_SIZE = LONG then K := 3; T := 90; elsif REG then K := 5; T := 56; else K := 4; T := 56; end if;
-            when BCHG | BCLR | BSET => K := 4; if REG then T := 6; end if;
-            when NBCD => K := 4; if REG then T := 6; end if;
+                if OP_SIZE = LONG then
+                    if REG then K := 3; else K := 4; end if;
+                    T := 90;
+                elsif REG then K := 5; T := 56;
+                else K := 4; T := 56;
+                end if;
+            when BCHG | BCLR | BSET => K := 5; if REG then T := 6; end if; -- [P5] exact UM 6
+            when NBCD => K := 5; if REG then T := 6; end if; -- [P5] exact UM 6
             when CHK => K := 5; if REG then T := 8; end if; -- [P2] UM CC=8 (was 9 with K=4). Memory CHK is already at the table.
             when ANDI_TO_SR | EORI_TO_SR | ORI_TO_SR => K := 7; T := 14; -- [P2] UM CC=12 (was 16 with K=3).
             when ANDI_TO_CCR | EORI_TO_CCR | ORI_TO_CCR => K := 6; T := 14; -- [P2] UM CC=12 (was 16 with K=2).
@@ -404,12 +419,12 @@ begin
                 K := 4; if BIW_0(7 downto 6) = "11" then T := 0; else T := 12; end if;
             when BFTST =>
                 K := 3; if REG then T := 8; elsif BF_BYTES_R = 5 then T := 14; else T := 10; end if;
-            when BFCHG | BFCLR | BFSET => K := 3; if REG then T := 14; end if;
+            when BFCHG | BFCLR | BFSET => K := 5; if REG then T := 14; end if; -- [P5] exact UM 14
             when BFEXTS | BFEXTU =>
-                if REG then K := 2; T := 10; elsif BF_BYTES_R = 5 then K := 0; T := 19; else K := 0; T := 13; end if; -- Memory: +1 (K = -1).
-            when BFINS => K := 3; if REG then T := 12; end if;
+                if REG then K := 5; T := 10; elsif BF_BYTES_R = 5 then K := 13; T := 19; else K := 8; T := 13; end if; -- [P5] exact UM 10/14/20
+            when BFINS => K := 5; if REG then T := 12; end if; -- [P5] exact UM 12
             when BFFFO =>
-                if REG then K := 2; T := 20; elsif BF_BYTES_R = 5 then K := 0; T := 29; else K := 0; T := 23; end if; -- Memory: +1 (K = -1).
+                if REG then K := 5; T := 20; elsif BF_BYTES_R = 5 then K := 13; T := 29; else K := 8; T := 23; end if; -- [P5] exact UM 20/24/30
             when others => T := 0;
         end case;
         if T > K then
