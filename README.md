@@ -230,13 +230,54 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
 - **Linux** has no network and no sound yet; the 6.18.60 BusyBox image needs TT-RAM on, while
   FalconLinux 6.12 LTS boots via EmuTOS on ST-RAM (with swap on IDE).
 - **Hmmm** runs through; one rare restart back to the desktop, an older issue, is being investigated.
-- **VDI Graphics** scores 92% in GEMBENCH and is the next score to look at. Some 68030 instructions are
-  still slower than a real 68030 ([cycle profile](MC68030_CYCLE_PROFILE.md)).
+- **VDI Graphics** is now up to 95% in GEMBENCH (up from 90–92% before the December 68030 speed-ups),
+  and is the only test still below 99%. The remaining 68030 instruction timing gaps are tracked in the
+  [68030 CPU timing audit](#68030-cpu-timing-audit) below.
 - The **FPU** is not proven bit-for-bit identical to a real 68882.
 - Some **Sonolumineszenz** differences from Hatari remain (see the [DSP page](Falcon030_rtl/docs/DSP.md)).
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
 - **No MIDI, no DSP external audio port, no floppy drive hardware** (images only), and **no cartridge
   port**.
+
+## 68030 CPU timing audit
+
+We benchmark 616 variations of 106 Motorola 68030 instructions in simulation against the official
+MC68030 User's Manual (Cache Case, 614 comparable variants). As of the **28 December 2026**
+re-audit, **489 of 614 variants (79.6%)** match or beat a real 68030 (up from **320 / 52.1%** on
+11 December), cutting the slower-than-manual list from **294 down to 125** (242 variants improved).
+See [MC68030_CYCLE_PROFILE.md](MC68030_CYCLE_PROFILE.md) for the measurement method.
+
+**Closed so far (11–28 December 2026):**
+
+- **16-bit divides (`DIVU.W`, `DIVS.W`):** brought into line with the manual.
+- **Phase 1 — Exceptions and `RTE`:** cut big 19–26 clock gaps roughly in half across `TRAP`,
+  `ILLEGAL`, `A-line`, `F-line`, and `RTE`.
+- **Phase 2 — Branches and control flow:** sped up `BRA`, `Bcc`, `DBcc`, `BSR`, `JMP`, `JSR`,
+  `RTS`, `RTR`, `RTD`, `LEA`, `PEA`, `LINK`, and `UNLK`.
+- **Phase 3 — Shifts and rotates (`ASL`/`ASR`/`LSL`/`LSR`/`ROL`/`ROR`/`ROXL`/`ROXR`):** all
+  **77** slower variants cleared (**77 → 0**).
+- **Phase 4 — Address-register ops and memory read-modify-write:** closed `MOVEA`, `ADDA`, `SUBA`,
+  `ADDQ`/`SUBQ` to `An`, register `ADDX`/`SUBX`, and memory-destination ALU/immediate ops
+  (`ADD`, `SUB`, `AND`, `OR`, `EOR`, `ADDQ`, `SUBQ`, `ADDI`, `SUBI`, `ANDI`, `ORI`, `EORI`, `NEG`,
+  `NEGX`, `NOT`).
+
+**What remains (125 slower variants, mostly 1–4 clocks):**
+
+- **Complex and PC-relative addressing modes (39 variants across ALU, EA fetch, and `MOVE`):**
+  memory-indirect modes such as `([8,a0])` (+3 to +5 clocks), `(d16,pc)` (+3 clocks), `CMPM` (+4
+  clocks), and a few displaced `MOVE` stores (+2 clocks).
+- **Remaining control-flow and 32-bit branch cases (17 variants):** `JSR`/`RTS` pairs (+4 to +4.5
+  clocks), `RTR` (+4), `JMP (xxx).L` (+3), `LINK.W` (+3), and 32-bit `BRA.L`/`Bcc.L` (+2).
+- **Bitfields (13 variants):** `BFEXTS`, `BFEXTU`, `BFFFO`, `BFCHG`, `BFCLR`, `BFINS`, `BFSET`
+  (+1 to +3 clocks on registers; +8 to +13 on memory).
+- **Special and MMU instructions (21 variants):** `MOVEP` (+5 to +13 clocks), `MOVEC` / `MOVE SR` /
+  `CCR` / `USP` (+1 to +3), and `PFLUSH` / `PMOVE` / `PTEST` (+1 to +4).
+- **Remaining exception overhead (11 variants):** `ILLEGAL` / `A-line` / `F-line` (+12 clocks),
+  `TRAP` + `RTE` (+6), and `RTE` (+5).
+- **16-bit multiplies (10 variants):** `MULU.W` and `MULS.W` (+2 clocks register, +4 memory).
+- **Small tail (14 variants):** register `BCHG`/`BCLR`/`BSET` (6 variants, +1 clock), `TST`/`NBCD`/
+  `TAS` (5 variants, +1 to +3), memory `ADDX`/`SUBX` (2 variants, +4), and `CMPI.W #imm,d16(An)`
+  (1 variant, +1).
 
 ## Plain-English glossary
 
