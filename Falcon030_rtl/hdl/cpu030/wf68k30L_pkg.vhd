@@ -199,8 +199,8 @@ component WF68K30L_ADDRESS_REGISTERS
         AR_IN_2             : in std_logic_vector(31 downto 0);
         AR_OUT_1            : out std_logic_vector(31 downto 0);
         AR_OUT_2            : out std_logic_vector(31 downto 0);
-        AR_FWD_1            : out std_logic_vector(31 downto 0); -- [P4] same-edge forward for ALU operands only.
-        AR_FWD_2            : out std_logic_vector(31 downto 0); -- [P4] same-edge forward for ALU operands only.
+        AR_FWD_1_EN         : out bit; -- [P4] same-edge forward enable for ALU operands (AR_IN_1 folded into ALU_OP1/2_IN mux).
+        AR_FWD_2_EN         : out bit; -- [P4] same-edge forward enable for ALU operands (AR_IN_1 folded into ALU_OP1/2_IN mux).
         INDEX_IN            : in std_logic_vector(31 downto 0);
         INDEX_LIVE          : in std_logic_vector(31 downto 0) := x"00000000"; -- [F97]
         INDEX_PEND          : in bit := '0';                                   -- [F97]

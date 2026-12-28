@@ -76,8 +76,8 @@ entity WF68K30L_ADDRESS_REGISTERS is
         AR_IN_2             : in std_logic_vector(31 downto 0);
         AR_OUT_1            : out std_logic_vector(31 downto 0);
         AR_OUT_2            : out std_logic_vector(31 downto 0);
-        AR_FWD_1            : out std_logic_vector(31 downto 0); -- [P4] same-edge forward for ALU operands only.
-        AR_FWD_2            : out std_logic_vector(31 downto 0); -- [P4] same-edge forward for ALU operands only.
+        AR_FWD_1_EN         : out bit; -- [P4] same-edge forward enable for ALU operands (AR_IN_1 folded into ALU_OP1/2_IN mux).
+        AR_FWD_2_EN         : out bit; -- [P4] same-edge forward enable for ALU operands (AR_IN_1 folded into ALU_OP1/2_IN mux).
         INDEX_IN            : in std_logic_vector(31 downto 0);
         INDEX_LIVE          : in std_logic_vector(31 downto 0) := x"00000000"; -- [F97]
         INDEX_PEND          : in bit := '0';                                   -- [F97]
@@ -201,6 +201,7 @@ signal AR_P1_DELTA      : std_logic_vector(31 downto 0); -- [AUD2]
 signal AR_P1_STEP       : std_logic_vector(31 downto 0); -- [AUD2]
 signal AR_OUT_1_I       : std_logic_vector(31 downto 0);
 signal AR_OUT_2_I       : std_logic_vector(31 downto 0);
+signal AR_FWD_BASE      : bit; -- [P4] shared AR_WR_1 + SP-bank check for AR_FWD_1_EN / AR_FWD_2_EN.
 signal ADR_WB           : std_logic_vector(32 downto 0);
 signal AR_PNTR_1        : integer range 0 to 7;
 signal MV_SNAP          : std_logic_vector(31 downto 0); -- [F126]
@@ -342,13 +343,11 @@ begin
     -- [P4] Same-edge forward for ALU operands only (as [F157o] DR_FWD_1/DR_FWD_2).
     -- Address register writes are always full 32-bit; never forward over explicit ISP/MSP/USP reads
     -- (MOVEC/MOVE_USP) and skip A7 when SBIT/MBIT selects a different SP bank than MSBIT.
-    AR_FWD_1 <= AR_IN_1 when AR_WR_1 = '1' and ISP_RD = '0' and MSP_RD = '0' and USP_RD = '0' and
-                             AR_PNTR_WB_1 = AR_PNTR_1 and
-                             not (AR_PNTR_WB_1 = 7 and (MSBIT(0) /= SBIT or (SBIT = '1' and MSBIT(1) /= MBIT))) else
-                AR_OUT_1_I;
-    AR_FWD_2 <= AR_IN_1 when AR_WR_1 = '1' and AR_PNTR_WB_1 = AR_PNTR_2 and
-                             not (AR_PNTR_WB_1 = 7 and (MSBIT(0) /= SBIT or (SBIT = '1' and MSBIT(1) /= MBIT))) else
-                AR_OUT_2_I;
+    AR_FWD_BASE <= '1' when AR_WR_1 = '1' and
+                            not (AR_PNTR_WB_1 = 7 and (MSBIT(0) /= SBIT or (SBIT = '1' and MSBIT(1) /= MBIT))) else '0';
+    AR_FWD_1_EN <= '1' when AR_FWD_BASE = '1' and ISP_RD = '0' and MSP_RD = '0' and USP_RD = '0' and
+                            AR_PNTR_WB_1 = AR_PNTR_1 else '0';
+    AR_FWD_2_EN <= '1' when AR_FWD_BASE = '1' and AR_PNTR_WB_1 = AR_PNTR_2 else '0';
 
     -- [F173] MOVE <mem>,(An) fast path (control F173_MVF): ADR_FAST_MVF loads ADR_WB from AR port 2 (pointed at the
     -- destination by control during FETCH_OPERAND, [F173b]) in the read-ready clock. Own load enable, not through

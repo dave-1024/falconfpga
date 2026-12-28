@@ -280,8 +280,10 @@ entity WF68K30L_TOP is
 end entity WF68K30L_TOP;
     
 architecture STRUCTURE of WF68K30L_TOP is
-signal ALU_OP1_IN_SEL : integer range 0 to 30; -- [AUD3]
-signal ALU_OP2_IN_SEL : integer range 0 to 5; -- [AUD3]
+signal ALU_OP1_IN_SEL   : integer range 0 to 30; -- [AUD3]
+signal ALU_OP1_IN_SEL_F : integer range 0 to 31; -- [P4] fold AR_IN_1 forward into slot 31
+signal ALU_OP2_IN_SEL   : integer range 0 to 5;  -- [AUD3]
+signal ALU_OP2_IN_SEL_F : integer range 0 to 6;  -- [P4] fold AR_IN_1 forward into slot 6
 signal ALU_OP3_IN_SEL : integer range 0 to 1; -- [AUD3]
 signal CLK_F                : std_logic; -- [F58] clock of the falling-edge registers (rising edge used)
 signal ADn                      : bit;
@@ -343,8 +345,9 @@ signal AR_INC                   : bit;
 signal AR_MARK_USED             : bit;
 signal AR_OUT_1                 : std_logic_vector(31 downto 0);
 signal AR_OUT_2                 : std_logic_vector(31 downto 0);
-signal AR_FWD_1                 : std_logic_vector(31 downto 0); -- [P4] ALU operands only
-signal AR_FWD_2                 : std_logic_vector(31 downto 0); -- [P4] ALU operands only
+signal AR_FWD_1_EN              : bit; -- [P4] ALU operand forward enable
+signal AR_FWD_2_EN              : bit; -- [P4] ALU operand forward enable
+signal AR_FWD_ALU_OK            : bit; -- [P4] AR_IN_1 is guaranteed to be ALU_RESULT(31 downto 0)
 signal AR_SEL_RD_1              : std_logic_vector(2 downto 0);
 signal AR_SEL_RD_1_MAIN         : std_logic_vector(2 downto 0);
 signal AR_SEL_RD_2              : std_logic_vector(2 downto 0);
@@ -1118,15 +1121,23 @@ begin
            2 when BIW_0(5 downto 3) = "000" else
            7 when BIW_0(5 downto 3) = "001" else
            1 when BIW_0(5 downto 0) = "111100" else 0;
-    with ALU_OP1_IN_SEL select ALU_OP1_IN <=
+    -- [P4] Only forward ALU_RESULT(31 downto 0) (never the 10-way AR_IN_1 mux with CP_NPC/MMU_AN_DATA).
+    AR_FWD_ALU_OK <= '1' when ALU_BSY = '1' and BUSY_EXH = '0' and UNLK_SW = '0' and
+                              CP_PCL = '0' and MMU_AN_WR = '0' and
+                              not ((OP_IS_LINK = '1' or OP_IS_UNLK = '1') and DATA_WR = '1') else '0';
+    ALU_OP1_IN_SEL_F <= 31 when AR_FWD_ALU_OK = '1' and
+                                ((ALU_OP1_IN_SEL = 6 and AR_FWD_2_EN = '1') or
+                                 (ALU_OP1_IN_SEL = 7 and AR_FWD_1_EN = '1')) else
+                        ALU_OP1_IN_SEL;
+    with ALU_OP1_IN_SEL_F select ALU_OP1_IN <=
         DATA_TO_CORE when 0,
         DATA_IMMEDIATE when 1,
         DR_FWD_1 when 2,
         DR_FWD_2 when 3,
         PC + PC_EW_OFFSET when 4,
         ADR_EFF when 5,
-        AR_FWD_2 when 6,
-        AR_FWD_1 when 7,
+        AR_OUT_2 when 6,
+        AR_OUT_1 when 7,
         VBR when 8,
         CACR when 9,
         PMMU_RD_DATA when 10,
@@ -1149,7 +1160,8 @@ begin
         x"0000" & DATA_TO_CORE(15 downto 0) when 27,
         x"000000" & "000" & STATUS_REG(4 downto 0) when 28,
         x"0000" & STATUS_REG when 29,
-        x"00000000" when others;
+        x"00000000" when 30,
+        ALU_RESULT(31 downto 0) when others;
 
     -- [AUD3] ALU_OP2_IN: priority select (29 arms -> 6 distinct sources) + one mux.
     ALU_OP2_IN_SEL <= 0 when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
@@ -1172,13 +1184,18 @@ begin
            5 when OP_IS_LINK = '1' else
            0 when BIW_0(5 downto 3) = "000" else
            2 when BIW_0(5 downto 3) = "001" else 1;
-    with ALU_OP2_IN_SEL select ALU_OP2_IN <=
+    ALU_OP2_IN_SEL_F <= 6 when AR_FWD_ALU_OK = '1' and
+                               ((ALU_OP2_IN_SEL = 2 and AR_FWD_2_EN = '1') or
+                                (ALU_OP2_IN_SEL = 5 and AR_FWD_1_EN = '1')) else
+                        ALU_OP2_IN_SEL;
+    with ALU_OP2_IN_SEL_F select ALU_OP2_IN <=
         DR_FWD_2 when 0,
         DATA_TO_CORE when 1,
-        AR_FWD_2 when 2,
+        AR_OUT_2 when 2,
         x"0000" & STATUS_REG when 3,
         DR_FWD_1 when 4,
-        AR_FWD_1 when others;
+        AR_OUT_1 when 5,
+        ALU_RESULT(31 downto 0) when others;
 
     -- [AUD3] ALU_OP3_IN: priority select (3 arms -> 2 distinct sources) + one mux.
     ALU_OP3_IN_SEL <= 0 when (((OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU) and BIW_0(5 downto 3) /= "000") or ((OP = BFFFO or OP = BFINS or OP = BFSET or OP = BFTST) and BIW_0(5 downto 3) /= "000")) or (OP = CAS2 or OP = CHK2 or OP = CMP2) else 1;
@@ -1491,8 +1508,8 @@ begin
             AR_IN_2                 => AR_IN_2,
             AR_OUT_1                => AR_OUT_1,
             AR_OUT_2                => AR_OUT_2,
-            AR_FWD_1                => AR_FWD_1, -- [P4]
-            AR_FWD_2                => AR_FWD_2, -- [P4]
+            AR_FWD_1_EN             => AR_FWD_1_EN, -- [P4]
+            AR_FWD_2_EN             => AR_FWD_2_EN, -- [P4]
             INDEX_IN                => DR_OUT_1, -- From data register section.
             INDEX_LIVE              => DR_IDX_OUT,
             INDEX_PEND              => DR_IDX_PEND,
