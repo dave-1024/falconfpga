@@ -12,11 +12,11 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-## Where we are as of 23 December 2026
+## Where we are as of 28 December 2026
 
-The **23 December 2026** release on **main** (and in [`falcon_built/`](falcon_built/)) brings
-together a new full release bitstream (with the **DSP56001** and **MC68882 FPU** built in) and
-a **new helper firmware (`falcon4+usbh7`)**:
+The **28 December 2026** release on **main** (and in [`falcon_built/`](falcon_built/)) brings
+together a new full release bitstream (with the **DSP56001** and **MC68882 FPU** built in,
+closing four phases of 68030 instruction timing gaps) and the **`falcon4+usbh7` helper firmware**:
 
 > **Important: flash the new helper firmware (`falcon4+usbh7`) alongside the new bitstream.**
 > This release updates both the Falcon core (`falcon.fs`) and the board's support processor
@@ -25,7 +25,16 @@ a **new helper firmware (`falcon4+usbh7`)**:
 > together so persistent NVRAM, the fixed F12 Reset, and the new serial commands all work. See the
 > full **[Helper & Serial Link Guide](docs/HELPER_GUIDE.md)** for step-by-step instructions.
 
-Highlights verified on the live Tang Console 138K board on 23 December 2026:
+Highlights verified on the live Tang Console 138K board on 28 December 2026:
+
+- **68030 instruction speed-ups (Phases 1–4):** closed remaining cycle-count gaps across
+  exception entry and `RTE`, branches and loops (`Bcc`, `DBcc`, `BSR`, `JMP`, `JSR`,
+  `RTS`), shifts and rotates, address-register moves and arithmetic (`MOVEA`, `ADDA`,
+  `SUBA`, `ADDQ` to `An`), and memory read-modify-write instructions (`ADD`, `SUB`,
+  `AND`, `OR`, `EOR`, `NOT`, `NEG`, `CLR`, `TST`, `TAS`, `BCHG`, `BCLR`,
+  `BSET`). Verified on the live board with TOS 4.04, GEMBench 6.31 in ST Medium (Display 102%,
+  CPU 110%, Average 106%, VDI Graphics 95%), DSP demos (*Hmmm* and *Sonolumineszenz*),
+  FalconLinux 6.18.60, and NetBSD 11.1/atari.
 
 - **FalconLinux (Linux 6.12.123 LTS)** boots cleanly via EmuTOS to its colour framebuffer console
   and `falcon login:` prompt (with `atari-falcon-ide`, keyboard/mouse, and Xorg/JWM/xterm
@@ -63,13 +72,14 @@ keyboard and mouse (with a USB hub if you want more than two devices, or a gamep
 see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04 image.
 
 **To try it without building:** start with the [ready-to-flash build](falcon_built/),
-`falconfpga_tang138k_2026-12-23.zip`. It holds the 23 December 2026 bitstream (`falcon.fs`, md5
-`445ca6f8f07e0aea21d804ffecc1dc7c`), the new **`falcon4+usbh7`** helper
+`falconfpga_tang138k_2026-12-28.zip`. It holds the 28 December 2026 bitstream (`falcon.fs`, md5
+`259e094370528a032fadd9646b5784ff`), the **`falcon4+usbh7`** helper
 (`helper_companion_falcon4_usbh7.bin`, SHA-256
 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`), a known-working
-`falcon.ini`, and a README with flashing instructions and SD card setup. **Flash both the new
-core and the new helper** (helper at `0x600000`, no bulk erase). The core must end below the
-helper at `0x600000`; this build ends at `0x4FEE00`.
+`falcon.ini`, and a README with flashing instructions and SD card setup. **Flash both the
+core and the `falcon4+usbh7` helper** (helper at `0x600000`, no bulk erase; if you already
+flashed `falcon4+usbh7` from the 23 December build, only `falcon.fs` changed). The core must
+end below the helper at `0x600000`; this build ends at about `0x4FBB00`.
 
 **To build from source:** use Gowin EDA version V1.9.12.03, and clone **main** — that is the mostly
 verified, semi-stable source. Other branches in this repository are in-flight development and are
