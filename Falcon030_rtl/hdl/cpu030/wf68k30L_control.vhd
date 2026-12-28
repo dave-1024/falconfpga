@@ -430,6 +430,7 @@ entity WF68K30L_CONTROL is
         ADR_FAST            : out bit; -- [F3]
         ADR_FAST_MV         : out bit; -- [F171]
         ADR_FAST_MVF        : out bit; -- [F173] MOVE <mem>,(An) fast path: ADR_WB <= An (MVF_SEL) now.
+        ADR_FAST_RMW        : out bit; -- [P4] RMW <mem>: ADR_WB <= ADR_EFF_I now.
         MVF_SEL             : out std_logic_vector(2 downto 0); -- [F173] destination An.
         MVF_BSY             : in bit; -- [F173] destination An marked in use (address unit).
 
@@ -589,6 +590,9 @@ constant F166_MV_AMODE      : boolean := true; -- [F166] MOVE destination addres
 constant F173_MVF          : boolean := true; -- [F173] MOVE <mem>,(An): ALU load + write address in the read-ready clock (no INIT).
     signal MVF_OPS              : bit; -- [F173] operation/mode qualifies.
     signal MVF_FAST             : bit; -- [F173] MEM_FAST taken by such a MOVE.
+    signal RMW_OPS              : bit; -- [P4] RMW memory-destination ops qualifying for MEM_FAST.
+    signal RMW_FAST             : bit; -- [P4] MEM_FAST taken by an RMW memory op.
+    signal AN_MEM_OPS           : bit; -- [P4] MOVEA/ADDA/SUBA memory-source ops qualifying for MEM_EI/MEM_FAST.
     signal MVF_HZQ              : bit := '1'; -- [F173] registered MVF_BSY.
 constant F171_MV_WX         : boolean := true; -- [F171] MOVE <ea>,(An)/(An)+: write requested in EXECUTE (ADR_FAST + RESULT_MV bypass).
     signal MVX_FAST             : bit; -- [F171] ADR_FAST term for MOVE (An)/(An)+ destination in INIT_EXEC_WB.
@@ -642,6 +646,7 @@ constant F157_PHASE_B       : boolean := true; -- [F157c] write ADD/ADDQ/AND/NEG
     signal F157_ALU_FREE        : boolean;
     signal F157_OLAP            : bit;
     signal F157_WR_EXEC         : bit;
+    signal F157_AR_WR_EXEC      : bit; -- [P4] MOVEA/ADDA/SUBA/ADDQ/SUBQ to An written in EXECUTE.
 signal CMPA_DLY             : bit := '0'; -- [F142]
 signal MEMADR_IN            : bit := '0'; -- [C2] FETCH_STATE was FETCH_MEMADR last clock.
 signal MEMADR_Q1, MEMADR_OK : bit := '0'; -- [F130] base/index register final for the pointer read.
@@ -695,14 +700,14 @@ begin
     -- before is the value of the acknowledge clock (checked by P_WO_CHK in simulation).
     WR_OLAP_OPS <= '1' when (OP_WB_I = MOVE or OP_WB_I = CLR or OP_WB_I = ADD or OP_WB_I = SUB or OP_WB_I = AND_B or OP_WB_I = OR_B or
                          OP_WB_I = EOR or OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
-                         OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = NEG or OP_WB_I = NOT_B or
+                         OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = NEG or OP_WB_I = NEGX or OP_WB_I = NOT_B or
                          OP_WB_I = ASL or OP_WB_I = ASR or OP_WB_I = LSL or OP_WB_I = LSR or
                          OP_WB_I = ROTL or OP_WB_I = ROTR or OP_WB_I = ROXL or OP_WB_I = ROXR) and
                         ((F166_MV_OLAP and OP = MOVE) or -- [F166]
                          OP = CLR or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B or OP = EOR or
                          OP = CMP or OP = TST or OP = CMPI or OP = MOVEQ or OP = EXT or OP = SWAP or
                          ((OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) /= "001") or
-                         OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NOT_B or
+                         OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NEGX or OP = NOT_B or
                          OP = ASL or OP = ASR or OP = LSL or OP = LSR or
                          OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else '0';
     P_WO_Q: process
@@ -792,6 +797,14 @@ begin
     MVF_SEL <= BIW_0(11 downto 9);
     MVF_FAST <= MEM_FAST and MVF_OPS;
     ADR_FAST_MVF <= MVF_FAST;
+    -- [P4] RMW memory-destination ops skip INIT_EXEC_WB when ALU is idle: ALU loads from DATA_TO_CORE
+    -- and ADR_WB loads ADR_EFF_I directly (no ADR_MARK_USED fan-out). No early OW_REQ (write can fault).
+    RMW_OPS <= '1' when ((OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) and BIW_0(8) = '1') or
+                        ((OP = EOR or OP = ADDQ or OP = SUBQ or OP = ADDI or OP = SUBI or
+                          OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NEGX or OP = NOT_B) and
+                         BIW_0(5 downto 3) > "001") else '0';
+    RMW_FAST <= MEM_FAST and RMW_OPS;
+    ADR_FAST_RMW <= RMW_FAST;
     P_F173_HZ: process
     begin
         wait until CLK = '1' and CLK' event;
@@ -829,7 +842,7 @@ begin
               '1' when NO_PIPELINE = false and FETCH_STATE = START_OP else
               '1' when NO_PIPELINE = false and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = START_OP and EARLY_OW = '1' else -- [F141]
               '1' when NO_PIPELINE = false and AQW = '1' else -- [P139]
-              '1' when NO_PIPELINE = false and MEM_FAST = '1' and MVF_OPS = '0' else '0'; -- [F165] [F173] not for MOVE <mem>,(An)
+              '1' when NO_PIPELINE = false and MEM_FAST = '1' and MVF_OPS = '0' and RMW_OPS = '0' else '0'; -- [F165] [F173] [P4] not for mem-write ops
 
     -- [F141] Early issue. A register-only instruction that leaves INIT_EXEC_WB for START_OP asks for the next
     -- operation word in INIT_EXEC_WB already, so the decoder's (registered) acknowledge arrives in the START_OP
@@ -841,8 +854,6 @@ begin
     -- [F143] Early issue is off: the F142 board build ran the desktop, but no AUTO program (TTRAM.PRG, LOOPTEST.PRG)
     -- ran; the same build with EARLY_OW = '0' runs them (board bisect 2026-11-04). Root cause not reproduced in sim yet.
     EARLY_OW <= '0' when EARLY_ISSUE = false or TRACE_MODE /= "00" or IRQ_HOT = '1' else
-                '0' when (OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) = "001" else -- [F145] no early issue for ADDQ/SUBQ #,An (board AUTO failure, bld_aq).
-                '0' when OP = ADDA or OP = SUBA else -- [F159] no early issue for ADDA/SUBA (TOS 2.06 stacked menu, board g2an).
                 '1' when P159_ADDX and (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else -- [P159] register form only (BIW_0(3)=1 is -(Ay),-(Ax)).
                 '1' when EI_G1_MOVEQ and (OP = MOVEQ or OP = NOP or OP = EXG or OP = SWAP or OP = EXT or OP = EXTB) else -- [F157c] NOP: early OW_REQ
                 '1' when EI_G2_ADD and (OP = ADD or OP = ADDA or OP = ADDQ or OP = SUB or OP = SUBA or OP = SUBQ or OP = AND_B or OP = OR_B or
@@ -865,16 +876,20 @@ begin
                '1' when (OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) and BIW_0(8) = '0' else
                '1' when OP = CMP or OP = TST else
                '1' when (OP = CMPI or OP = BTST) else '0';
+    -- [P4] Memory-source An-destination ops (MOVEA, ADDA, SUBA except (Ax)+,Ax which needs post-inc before ALU load).
+    AN_MEM_OPS <= '0' when BIW_0(5 downto 3) = "000" or BIW_0(5 downto 3) = "001" else
+                  '1' when OP = MOVEA else
+                  '1' when (OP = ADDA or OP = SUBA) and not (BIW_0(11 downto 9) = BIW_0(2 downto 0) and ADR_MODE_I = "011") else '0';
     MEM_EI <= '0' when not F165_MEM_EI or LOOP_BSY = '1' else
               '0' when RD_OK = '0' and not (BIW_0(5 downto 0) = "111100") else -- Read not done / bus error.
-              MEM_OPS;
+              MEM_OPS or AN_MEM_OPS;
 
     -- [F165] Read-ready clock: load the ALU from DATA_TO_CORE (DBUFFER, registered with DATA_RDY) and leave for
     -- START_OP. The Dn operand of ADD/SUB/AND/OR/CMP/BTST must be final (DR_IN_USE), as in the FETCH_OPERAND
     -- decision of the INIT path. MOVE/TST/CMPI read no data register. ALU_BSY = '0': no operation in EXECUTE,
     -- WRITEBACK or WRITE_DEST.
     MEM_FAST <= '0' when not F165_MEM_FAST or FETCH_STATE /= FETCH_OPERAND or RD_RDY = '0' or DATA_VALID /= '1' else
-                '0' when (MEM_OPS = '0' and MVF_OPS = '0') or ALU_BSY = '1' or LOOP_BSY = '1' or OP = BTST else -- BTST: bit number path not checked.
+                '0' when (MEM_OPS = '0' and MVF_OPS = '0' and RMW_OPS = '0' and AN_MEM_OPS = '0') or ALU_BSY = '1' or LOOP_BSY = '1' or OP = BTST else -- BTST: bit number path not checked.
                 '0' when MVF_OPS = '1' and MVF_HZQ = '1' else -- [F173] destination An not final.
                 '0' when TRACE_MODE /= "00" or IRQ_HOT = '1' or EXH_REQ = '1' else
                 '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' or WR_FLT = '1' or WFLT = '1' else
@@ -917,6 +932,11 @@ begin
                               ((OP_WB_I = ASL or OP_WB_I = ASR or OP_WB_I = LSL or OP_WB_I = LSR or
                                 OP_WB_I = ROTL or OP_WB_I = ROTR or OP_WB_I = ROXL or OP_WB_I = ROXR) and
                                BIW_0_WB(7 downto 6) /= "11")) else '0';
+
+    -- [P4] Address-register-destination single-cycle ops written in EXECUTE (skip WRITEBACK).
+    F157_AR_WR_EXEC <= '1' when F157_PHASE_B and EXEC_WB_STATE = EXECUTE and ALU_REQ = '1' and
+                                (OP_WB_I = MOVEA or OP_WB_I = ADDA or OP_WB_I = SUBA or
+                                 ((OP_WB_I = ADDQ or OP_WB_I = SUBQ) and BIW_0_WB(5 downto 3) = "001")) else '0';
 
     DATA_AVAILABLE: process
     -- These flip flops store the information whether the data required in the different
@@ -1052,7 +1072,7 @@ begin
         wait until CLK = '1' and CLK' event;
         if FETCH_STATE = FETCH_OPERAND and (OP = MOVE or OP = MOVEA or OP = ADD or OP = ADDA or OP = SUB or OP = SUBA or
            OP = AND_B or OP = OR_B or OP = EOR or OP = CMP or OP = CMPA or OP = TST or OP = ADDQ or OP = SUBQ or
-           OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = CMPI or OP = NEG or OP = NOT_B or
+           OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = CMPI or OP = NEG or OP = NEGX or OP = NOT_B or
            OP = ASL or OP = ASR or OP = LSL or OP = LSR or OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) then
             F170_RW_Q <= '1';
         else
@@ -1282,6 +1302,7 @@ begin
                -- NEXT_FETCH_STATE /= SWITCH_STATE was constant '1' here; it only made STA time the MOVEM F3 decision
                -- (WR_EARLY -> F3_EARLY -> MOVEM_PVAR -> NEXT_FETCH_STATE) into AR_IN_1 (tt21 worst, -1.010 ns).
                '1' when OP = UNLK and FETCH_STATE = SWITCH_STATE else -- Write An to SP.
+               '1' when F157_AR_WR_EXEC = '1' else -- [P4] valid RESULT in EXECUTE.
                '0' when EXEC_WB_STATE /= WRITEBACK else
                '1' when OP_WB_I = ADDA or OP_WB_I = SUBA else
                '1' when (OP_WB_I = ADDQ or OP_WB_I = SUBQ) and BIW_0_WB(5 downto 3) = "001" else
@@ -1301,6 +1322,7 @@ begin
                    BIW_1(14 downto 12) when OP = MOVES else
                    BIW_0(2 downto 0) when OP = ADDQ or OP = MOVE or OP = SUBQ or OP = TST else
                    BIW_0(2 downto 0) when OP = EXG and BIW_0(7 downto 3) = "10001" else -- Data and address register.
+                   BIW_0(2 downto 0) when (OP = ADDA or OP = SUBA) and BIW_0(5 downto 3) > "001" and (FETCH_STATE = START_OP or FETCH_STATE = FETCH_DISPL) else -- [P4] mem-src ADDA/SUBA does not read dest An until FETCH_OPERAND/INIT.
                    BIW_0(11 downto 9) when OP = ADDA or OP = CMPA or OP = EXG or OP = SUBA else "000";
 
     AR_SEL_WR_2 <= BIW_0(2 downto 0); -- Used for EXG, UNLK.
@@ -1338,7 +1360,7 @@ begin
               '1' when OP = MOVE and ADR_MODE_I = "011" and FETCH_STATE = FETCH_OPERAND and NEXT_FETCH_STATE /= FETCH_OPERAND and
                        not (RD_RDY = '1' and DATA_VALID = '0') else
               '1' when OP = MOVE and BIW_0(8 downto 6) = "011" and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE /= INIT_EXEC_WB else
-              '1' when OP = MOVEA and ADR_MODE_I = "011" and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE /= INIT_EXEC_WB else
+              '1' when OP = MOVEA and ADR_MODE_I = "011" and ALU_INIT_I = '1' else
               '1' when OP = MOVEM and ADR_MODE_I = "011" and ALU_INIT_I = '1' else
               '1' when (OP = MOVES or OP = PMOVE) and ADR_MODE_I = "011" and ALU_INIT_I = '1' else 
               '1' when (OP = UNLK or OP = RTD or OP = RTR or OP = RTS) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' else '0';
@@ -2110,7 +2132,9 @@ begin
 
     AR_MARK_USED <= '1' when OP = UNLK and FETCH_STATE /= SWITCH_STATE and NEXT_FETCH_STATE = SWITCH_STATE else -- This is for An to SP.
                     '1' when OP = LINK and FETCH_STATE = SWITCH_STATE and NEXT_FETCH_STATE /= SWITCH_STATE else -- This is for SP to An.
+                    '1' when MEM_FAST = '1' and AN_MEM_OPS = '1' else -- [P4] An destination on MEM_FAST.
                     '0' when FETCH_STATE /= INIT_EXEC_WB or NEXT_FETCH_STATE = INIT_EXEC_WB else -- Deactivate except in the end of INIT_EXEC_WB.
+                    '0' when WR_FLT = '1' or WFLT = '1' else -- [P4] aborted INIT_EXEC_WB on data write fault: do not mark.
                     '0' when AQW = '1' else -- [P139] committed through the AQ port: nothing to mark.
                     '1' when OP = ADDA or OP = SUBA else
                     '1' when (OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) = "001" else
@@ -2126,7 +2150,7 @@ begin
     DR_MARK_USED <= '1' when OP_WB_I = CAS and EXEC_WB_STATE = EXECUTE and ALU_COND = false else
                     '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = EXECUTE and ALU_COND = false else
                     '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = WRITEBACK and PHASE2 = false else
-                    '1' when MEM_FAST = '1' and MVF_OPS = '0' and (OP = MOVE or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) else -- [F165] Dn destination.
+                    '1' when MEM_FAST = '1' and MEM_OPS = '1' and (OP = MOVE or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) else -- [F165][P4] Dn destination only.
                     '0' when FETCH_STATE /= INIT_EXEC_WB or NEXT_FETCH_STATE = INIT_EXEC_WB else -- Deactivate except in the end of INIT_EXEC_WB.
                     '1' when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
                     '1' when (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else
@@ -2635,7 +2659,7 @@ begin
     --                         Bcc | BSR | CHK | DBcc | JSR | TRAPV | RTR | Scc | STOP | 
     --                         ADDI | ANDI | SUBI | CMPI | EORI | ORI | MULS | MULU, '0' when others;
 
-    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, 
+    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, F157_AR_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
                        OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_FLT, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
@@ -2695,9 +2719,9 @@ begin
                                         NEXT_FETCH_STATE <= START_OP;
                                     end if;
                                 when "001" => -- An.
-                                    if (OP = ADD or OP = SUB or OP = AND_B or OP = EOR or OP = OR_B or OP = CMP) and (AR_IN_USE = '1' or DR_IN_USE = '1')then -- ADH.
+                                    if (OP = ADD or OP = SUB or OP = AND_B or OP = EOR or OP = OR_B or OP = CMP) and ((AR_IN_USE = '1' and F157_AR_WR_EXEC = '0') or (DR_IN_USE = '1' and F157_WR_EXEC = '0')) then -- ADH [P4].
                                         NEXT_FETCH_STATE <= START_OP;
-                                    elsif AR_IN_USE = '0' then
+                                    elsif AR_IN_USE = '0' or F157_AR_WR_EXEC = '1' then -- [P4] An written at this edge before INIT_EXEC_WB reads it.
                                         NEXT_FETCH_STATE <= INIT_EXEC_WB;
                                     else
                                         NEXT_FETCH_STATE <= START_OP;
@@ -2744,9 +2768,11 @@ begin
                                 when "000" => -- Source is Dn.
                                     if OP = CMPA and CMPA_DLY = '0' then -- [F142] CMPA Rn,An: 4 clocks (MC68030UM 11.6.7).
                                         NEXT_FETCH_STATE <= START_OP;
-                                    elsif (OP = ADDA or OP = SUBA or OP = CMPA or OP = MOVEA) and (AR_IN_USE = '1' or DR_IN_USE = '1') then -- ADH.
+                                    elsif (OP = ADDA or OP = SUBA or OP = MOVEA) and ((AR_IN_USE = '1' and F157_AR_WR_EXEC = '0') or (DR_IN_USE = '1' and F157_WR_EXEC = '0')) then -- ADH [P4].
                                         NEXT_FETCH_STATE <= START_OP;
-                                    elsif DR_IN_USE = '0' then
+                                    elsif OP = CMPA and (AR_IN_USE = '1' or DR_IN_USE = '1') then -- ADH.
+                                        NEXT_FETCH_STATE <= START_OP;
+                                    elsif DR_IN_USE = '0' or ((OP = ADDA or OP = SUBA or OP = MOVEA) and F157_WR_EXEC = '1') then
                                         NEXT_FETCH_STATE <= INIT_EXEC_WB;
                                     else
                                         NEXT_FETCH_STATE <= START_OP;
@@ -2754,8 +2780,8 @@ begin
                                 when "001" => -- Valid for ADDA, CMPA, MOVEA, SUBA; source is An.
                                     if OP = CMPA and CMPA_DLY = '0' then -- [F142]
                                         NEXT_FETCH_STATE <= START_OP;
-                                    elsif AR_IN_USE = '0' then
-                                        NEXT_FETCH_STATE <= INIT_EXEC_WB; -- ADH.
+                                    elsif AR_IN_USE = '0' or ((OP = ADDA or OP = SUBA or OP = MOVEA) and F157_AR_WR_EXEC = '1') then
+                                        NEXT_FETCH_STATE <= INIT_EXEC_WB; -- ADH [P4].
                                     else
                                         NEXT_FETCH_STATE <= START_OP;
                                     end if;
@@ -3759,8 +3785,14 @@ begin
                             else
                                 NEXT_EXEC_WB_STATE <= WRITEBACK;
                             end if;
-                        when ADDA | SUBA | ANDI_TO_SR | BFEXTS | BFEXTU | BFFFO | DIVS | DIVU | EORI_TO_SR | EXG | EXT | EXTB | 
-                             LEA | MOVE_TO_CCR | MOVE_TO_SR | MOVE_USP | MOVEA | MOVEC | MULS | MULU | ORI_TO_SR | STOP | SWAP | UNLK =>
+                        when ADDA | SUBA | MOVEA =>
+                            if F157_PHASE_B then
+                                NEXT_EXEC_WB_STATE <= IDLE; -- [P4] write An in EXECUTE.
+                            else
+                                NEXT_EXEC_WB_STATE <= WRITEBACK;
+                            end if;
+                        when ANDI_TO_SR | BFEXTS | BFEXTU | BFFFO | DIVS | DIVU | EORI_TO_SR | EXG | EXT | EXTB | 
+                             LEA | MOVE_TO_CCR | MOVE_TO_SR | MOVE_USP | MOVEC | MULS | MULU | ORI_TO_SR | STOP | SWAP | UNLK =>
                             NEXT_EXEC_WB_STATE <= WRITEBACK;
                         when ADDI | ADDQ | ANDI | BCHG | BCLR | BFCHG | BFCLR | BFINS | BFSET | BSET | CLR | EOR | EORI |
                                      MOVE_FROM_CCR | MOVE_FROM_SR | NBCD | NEG | NEGX | NOT_B | ORI | Scc | SUBI | SUBQ | TAS =>
@@ -3774,7 +3806,11 @@ begin
                                     NEXT_EXEC_WB_STATE <= WRITEBACK; -- Destination is a data register.
                                 end if;
                             elsif BIW_0_WB(5 downto 3) = "001" then -- Valid for ADDQ and SUBQ.
-                                NEXT_EXEC_WB_STATE <= WRITEBACK; -- Destination is an address register.
+                                if F157_PHASE_B then
+                                    NEXT_EXEC_WB_STATE <= IDLE; -- [P4] write An in EXECUTE.
+                                else
+                                    NEXT_EXEC_WB_STATE <= WRITEBACK; -- Destination is an address register.
+                                end if;
                             else
                                 NEXT_EXEC_WB_STATE <= WRITE_DEST; -- Destination is in memory.
                             end if;

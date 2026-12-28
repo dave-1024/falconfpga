@@ -1234,7 +1234,7 @@ begin
                    OP = CLR or OP = CMP or OP = CMPA or OP = CMPI or OP = CMPM or
                    OP = DBcc or OP = NEG or OP = NEGX or OP = SUB or OP = SUBA or
                    OP = SUBI or OP = SUBQ) else
-              OP2 & RESULT_OTHERS when F162_MQ and OP = MOVEQ else -- [F162] MOVEQ written in EXECUTE.
+              OP2 & RESULT_OTHERS when F162_MQ and (OP = MOVEQ or OP = MOVEA) else -- [F162][P4] MOVEQ/MOVEA written in EXECUTE.
               x"00000000" & RESULT_LOGOP when F157_PHASE_B and
                   (OP = AND_B or OP = ANDI or OP = EOR or OP = EORI or OP = NOT_B or
                    OP = OR_B or OP = ORI or OP = ANDI_TO_SR or OP = EORI_TO_SR or

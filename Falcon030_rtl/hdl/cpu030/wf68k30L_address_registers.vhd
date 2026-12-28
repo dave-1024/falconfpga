@@ -76,6 +76,8 @@ entity WF68K30L_ADDRESS_REGISTERS is
         AR_IN_2             : in std_logic_vector(31 downto 0);
         AR_OUT_1            : out std_logic_vector(31 downto 0);
         AR_OUT_2            : out std_logic_vector(31 downto 0);
+        AR_FWD_1            : out std_logic_vector(31 downto 0); -- [P4] same-edge forward for ALU operands only.
+        AR_FWD_2            : out std_logic_vector(31 downto 0); -- [P4] same-edge forward for ALU operands only.
         INDEX_IN            : in std_logic_vector(31 downto 0);
         INDEX_LIVE          : in std_logic_vector(31 downto 0) := x"00000000"; -- [F97]
         INDEX_PEND          : in bit := '0';                                   -- [F97]
@@ -101,6 +103,7 @@ entity WF68K30L_ADDRESS_REGISTERS is
         ADR_FAST            : in bit; -- [F3] Load the write address without the calculation delay.
         ADR_FAST_MV         : in bit; -- [F171] MOVE (An)/(An)+ destination: load ADR_WB from ADR_EFF_NXT now.
         ADR_FAST_MVF        : in bit; -- [F173] MOVE <mem>,(An) fast path: load ADR_WB from An (MVF_SEL) now.
+        ADR_FAST_RMW        : in bit; -- [P4] RMW <mem>: load ADR_WB from ADR_EFF_I now.
         MVF_SEL             : in std_logic_vector(2 downto 0); -- [F173]
         MVF_BSY             : out bit; -- [F173] MVF_SEL marked in use.
         USE_APAIR           : in boolean;
@@ -267,14 +270,21 @@ begin
     variable DELAY  : boolean;
     begin
         wait until CLK = '1' and CLK' event;
-        if RESET = '1' or UNMARK = '1' then
+        -- [P4] A new mark wins over the release of the previous write-back in the same clock
+        -- (as [F141] DR_USED_1 in data_registers.vhd and [F169] MSBIT below).
+        if RESET = '1' then
             AR_USED_1(3) <= '0';
             AR_USED_2(3) <= '0';
         elsif AR_MARK_USED = '1' then
             AR_USED_1 <= '1' & AR_SEL_WR_1;
             if USE_APAIR = true then
                 AR_USED_2 <= '1' & AR_SEL_WR_2;
+            elsif UNMARK = '1' then
+                AR_USED_2(3) <= '0';
             end if;
+        elsif UNMARK = '1' then
+            AR_USED_1(3) <= '0';
+            AR_USED_2(3) <= '0';
         end if;
         -- [COLD] 68030 reset SR is S=1 M=0.  MSBIT had no reset and
         -- only updated on AR_MARK_USED, so move.l %sp could write
@@ -297,6 +307,9 @@ begin
             DELAY := false;
         elsif ADR_FAST_MVF = '1' then
             ADR_WB <= '1' & AR_OUT_2_I; -- [F173b] MOVE <mem>,(An): the destination address is An itself (AR port 2 = MVF_SEL).
+            DELAY := false;
+        elsif ADR_FAST_RMW = '1' then
+            ADR_WB <= '1' & ADR_EFF_I; -- [P4] RMW <mem>: destination address is already in ADR_EFF_I.
             DELAY := false;
         elsif ADR_MARK_USED = '1' and ADR_FAST_MV = '1' then
             ADR_WB <= '1' & ADR_EFF_NXT; -- [F171] MOVE (An)/(An)+: same value the DELAY clock would load.
@@ -326,6 +339,16 @@ begin
 
     AR_OUT_1 <= AR_OUT_1_I;
     AR_OUT_2 <= AR_OUT_2_I;
+    -- [P4] Same-edge forward for ALU operands only (as [F157o] DR_FWD_1/DR_FWD_2).
+    -- Address register writes are always full 32-bit; never forward over explicit ISP/MSP/USP reads
+    -- (MOVEC/MOVE_USP) and skip A7 when SBIT/MBIT selects a different SP bank than MSBIT.
+    AR_FWD_1 <= AR_IN_1 when AR_WR_1 = '1' and ISP_RD = '0' and MSP_RD = '0' and USP_RD = '0' and
+                             AR_PNTR_WB_1 = AR_PNTR_1 and
+                             not (AR_PNTR_WB_1 = 7 and (MSBIT(0) /= SBIT or (SBIT = '1' and MSBIT(1) /= MBIT))) else
+                AR_OUT_1_I;
+    AR_FWD_2 <= AR_IN_1 when AR_WR_1 = '1' and AR_PNTR_WB_1 = AR_PNTR_2 and
+                             not (AR_PNTR_WB_1 = 7 and (MSBIT(0) /= SBIT or (SBIT = '1' and MSBIT(1) /= MBIT))) else
+                AR_OUT_2_I;
 
     -- [F173] MOVE <mem>,(An) fast path (control F173_MVF): ADR_FAST_MVF loads ADR_WB from AR port 2 (pointed at the
     -- destination by control during FETCH_OPERAND, [F173b]) in the read-ready clock. Own load enable, not through

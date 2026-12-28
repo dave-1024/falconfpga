@@ -316,6 +316,7 @@ signal F3_BYP                   : bit;
 signal ADR_FAST                 : bit;
 signal ADR_FAST_MV              : bit; -- [F171]
 signal ADR_FAST_MVF             : bit; -- [F173]
+signal ADR_FAST_RMW             : bit; -- [P4]
 signal MVF_SEL                  : std_logic_vector(2 downto 0); -- [F173]
 signal MVF_BSY                  : bit; -- [F173]
 signal ALU_RESULT_MV            : std_logic_vector(31 downto 0);
@@ -342,6 +343,8 @@ signal AR_INC                   : bit;
 signal AR_MARK_USED             : bit;
 signal AR_OUT_1                 : std_logic_vector(31 downto 0);
 signal AR_OUT_2                 : std_logic_vector(31 downto 0);
+signal AR_FWD_1                 : std_logic_vector(31 downto 0); -- [P4] ALU operands only
+signal AR_FWD_2                 : std_logic_vector(31 downto 0); -- [P4] ALU operands only
 signal AR_SEL_RD_1              : std_logic_vector(2 downto 0);
 signal AR_SEL_RD_1_MAIN         : std_logic_vector(2 downto 0);
 signal AR_SEL_RD_2              : std_logic_vector(2 downto 0);
@@ -1122,8 +1125,8 @@ begin
         DR_FWD_2 when 3,
         PC + PC_EW_OFFSET when 4,
         ADR_EFF when 5,
-        AR_OUT_2 when 6,
-        AR_OUT_1 when 7,
+        AR_FWD_2 when 6,
+        AR_FWD_1 when 7,
         VBR when 8,
         CACR when 9,
         PMMU_RD_DATA when 10,
@@ -1172,10 +1175,10 @@ begin
     with ALU_OP2_IN_SEL select ALU_OP2_IN <=
         DR_FWD_2 when 0,
         DATA_TO_CORE when 1,
-        AR_OUT_2 when 2,
+        AR_FWD_2 when 2,
         x"0000" & STATUS_REG when 3,
         DR_FWD_1 when 4,
-        AR_OUT_1 when others;
+        AR_FWD_1 when others;
 
     -- [AUD3] ALU_OP3_IN: priority select (3 arms -> 2 distinct sources) + one mux.
     ALU_OP3_IN_SEL <= 0 when (((OP = BFCHG or OP = BFCLR or OP = BFEXTS or OP = BFEXTU) and BIW_0(5 downto 3) /= "000") or ((OP = BFFFO or OP = BFINS or OP = BFSET or OP = BFTST) and BIW_0(5 downto 3) /= "000")) or (OP = CAS2 or OP = CHK2 or OP = CMP2) else 1;
@@ -1488,6 +1491,8 @@ begin
             AR_IN_2                 => AR_IN_2,
             AR_OUT_1                => AR_OUT_1,
             AR_OUT_2                => AR_OUT_2,
+            AR_FWD_1                => AR_FWD_1, -- [P4]
+            AR_FWD_2                => AR_FWD_2, -- [P4]
             INDEX_IN                => DR_OUT_1, -- From data register section.
             INDEX_LIVE              => DR_IDX_OUT,
             INDEX_PEND              => DR_IDX_PEND,
@@ -1518,6 +1523,7 @@ begin
             ADR_FAST                => ADR_FAST,
             ADR_FAST_MV             => ADR_FAST_MV, -- [F171]
             ADR_FAST_MVF            => ADR_FAST_MVF, -- [F173]
+            ADR_FAST_RMW            => ADR_FAST_RMW, -- [P4]
             MVF_SEL                 => MVF_SEL, -- [F173]
             MVF_BSY                 => MVF_BSY, -- [F173]
             ADR_IN_USE              => ADR_IN_USE,
@@ -1886,6 +1892,7 @@ begin
             ADR_FAST                => ADR_FAST,
             ADR_FAST_MV             => ADR_FAST_MV, -- [F171]
             ADR_FAST_MVF            => ADR_FAST_MVF, -- [F173]
+            ADR_FAST_RMW            => ADR_FAST_RMW, -- [P4]
             MVF_SEL                 => MVF_SEL, -- [F173]
             MVF_BSY                 => MVF_BSY, -- [F173]
             BKPT_CYCLE              => BKPT_CYCLE,
