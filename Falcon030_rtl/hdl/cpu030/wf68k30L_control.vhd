@@ -781,9 +781,10 @@ begin
     WR_TAKE <= F3_EARLY and ALU_INIT_I;
     -- [F171] MOVE <ea>,(An)/(An)+ (no PHASE2): the destination address is final in INIT_EXEC_WB (F166_MV_AMODE),
     -- so ADR_WB loads in the ADR_MARK_USED clock itself (registered terms only; the address unit ANDs ADR_MARK_USED).
-    MVX_FAST <= '1' when F171_MV_WX and OP = MOVE and FETCH_STATE = INIT_EXEC_WB and PHASE2 = false and
-                         (BIW_0(8 downto 6) = "010" or BIW_0(8 downto 6) = "011" or BIW_0(8 downto 6) = "100") and
-                         BIW_0(5 downto 0) /= "111100" else '0'; -- Not #imm: its fetch side is the limit and the F165 WR_OLAP would be lost (survey 4 -> 5).
+    MVX_FAST <= '1' when F171_MV_WX and OP = MOVE and FETCH_STATE = INIT_EXEC_WB and
+                         ((PHASE2 = false and (BIW_0(8 downto 6) = "010" or BIW_0(8 downto 6) = "011" or BIW_0(8 downto 6) = "100")) or
+                          (PHASE2 = true and (BIW_0(8 downto 6) = "101" or BIW_0(8 downto 6) = "110" or BIW_0(8 downto 6) = "111"))) and
+                         BIW_0(5 downto 0) /= "111100" else '0'; -- [P5] also PHASE2=true dst; not #imm (survey 4 -> 5).
     ADR_FAST <= F3_EARLY and ALU_INIT_I;
     ADR_FAST_MV <= MVX_FAST; -- [F171]
     -- [F173] MOVE <mem>,(An) (MC68030UM 11.6.1/11.6.6: the write may start right after the read data): in the
@@ -813,7 +814,11 @@ begin
     P_F171_MVX: process
     begin
         wait until CLK = '1' and CLK' event;
-        MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I); -- [F173]
+        if PHASE2 = true then
+            MVX_Q <= MVX_FAST and ADR_MARK_USED_I; -- [P5] PHASE2=true: ALU already loaded in PHASE1
+        else
+            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I); -- [F173]
+        end if;
     end process P_F171_MVX;
     F3_BYP <= F3_BYP_I or MVX_Q; -- [F171] RESULT_MV (the MOVE's operand) in the clock after its ALU load.
     P_F3: process
@@ -925,9 +930,10 @@ begin
                              (((OP_WB_I = ADD or OP_WB_I = SUB or OP_WB_I = AND_B or OP_WB_I = OR_B) and BIW_0_WB(8) = '0') or
                               (P159_ADDX and (OP_WB_I = ADDX or OP_WB_I = SUBX) and BIW_0_WB(3) = '0') or -- [P159] register form
                               (F162_MQ and OP_WB_I = MOVEQ) or -- [F162]
+                              (F162_MQ and OP_WB_I = MOVE and BIW_0_WB(8 downto 6) = "000") or -- [P5] MOVE to Dn in EXECUTE
                               ((OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
                                 OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = EOR or
-                                OP_WB_I = CLR or OP_WB_I = NEG or OP_WB_I = NEGX or OP_WB_I = NOT_B) and
+                                OP_WB_I = CLR or OP_WB_I = NEG or OP_WB_I = NEGX or OP_WB_I = NOT_B or OP_WB_I = TAS) and
                                BIW_0_WB(5 downto 3) = "000") or
                               ((OP_WB_I = ASL or OP_WB_I = ASR or OP_WB_I = LSL or OP_WB_I = LSR or
                                 OP_WB_I = ROTL or OP_WB_I = ROTR or OP_WB_I = ROXL or OP_WB_I = ROXR) and
@@ -2966,13 +2972,13 @@ begin
                                     -- Destination is -(An) and will be decremented here, wait.
                                     if BIW_0(8 downto 6) = "100" and (AR_IN_USE = '1' or DR_IN_USE = '1') then
                                         NEXT_FETCH_STATE <= START_OP;
-                                    elsif DR_IN_USE = '1' then
+                                    elsif DR_IN_USE = '1' and not (BIW_0(8 downto 6) = "000" and F157_WR_EXEC = '1') then -- [P5] same-edge Dn->Dn forward
                                         NEXT_FETCH_STATE <= START_OP;
                                     else
                                         NEXT_FETCH_STATE <= INIT_EXEC_WB;
                                     end if;
                                 when "001" => -- An.
-                                    if AR_IN_USE = '1' then
+                                    if AR_IN_USE = '1' and not (BIW_0(8 downto 6) = "000" and F157_AR_WR_EXEC = '1') then -- [P5] same-edge An->Dn forward
                                         NEXT_FETCH_STATE <= START_OP;
                                     else
                                         NEXT_FETCH_STATE <= INIT_EXEC_WB;
@@ -3111,7 +3117,7 @@ begin
                 case OP is
                     when ADD | CMP | SUB | AND_B | EOR | OR_B =>
                         if (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                         else
                             NEXT_FETCH_STATE <= FETCH_DISPL;
                         end if;
@@ -3119,19 +3125,19 @@ begin
                         if (EW_ACK = '1' or EW_RDY = '1') and OP = MOVE and PHASE2 = true and AR_IN_USE = '0' then -- ADH.
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         elsif (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                         else
                             NEXT_FETCH_STATE <= FETCH_DISPL;
                         end if;
                     when ADDI | ADDQ | ANDI | CAS | CMPI | EORI | NBCD | NEG | NEGX | NOT_B | ORI | SUBI | SUBQ | TST | TAS | ASL | ASR | LSL | LSR | ROTL | ROTR | ROXL | ROXR =>
                         if (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                         else
                             NEXT_FETCH_STATE <= FETCH_DISPL;
                         end if;
                     when MOVES | PMOVE =>
                         if (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' and MV_RW = '0' then
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                         elsif (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         else
@@ -3240,7 +3246,7 @@ begin
                     case OP is
                         when ADD | CMP | SUB | AND_B | EOR | OR_B =>
                             if AR_IN_USE = '0' then -- ADH.
-                                NEXT_FETCH_STATE <= CALC_AEFF;
+                                NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
                                 NEXT_FETCH_STATE <=  FETCH_D_LO;
                             end if;
@@ -3248,7 +3254,7 @@ begin
                             if OP = MOVE and PHASE2 = true and AR_IN_USE = '0' then -- ADH.
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB;
                             elsif AR_IN_USE = '0' then -- ADH.
-                                NEXT_FETCH_STATE <= CALC_AEFF;
+                                NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
                                 NEXT_FETCH_STATE <= FETCH_D_LO;
                             end if;
@@ -3256,13 +3262,13 @@ begin
                             if AR_IN_USE = '1' then -- ADH.
                                 NEXT_FETCH_STATE <= FETCH_D_LO; -- Wait, ADH.
                             elsif MV_RW = '0' then
-                                NEXT_FETCH_STATE <= CALC_AEFF;
+                                NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB;
                             end if;
                         when ADDI | ADDQ | ANDI | CAS | CMPI | EORI | NBCD | NEG | NEGX | NOT_B | ORI | SUBI | SUBQ | TST | TAS | ASL | ASR | LSL | LSR | ROTL | ROTR | ROXL | ROXR =>
                             if AR_IN_USE = '0' then -- ADH.
-                                NEXT_FETCH_STATE <= CALC_AEFF;
+                                NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
                                 NEXT_FETCH_STATE <=  FETCH_D_LO;
                             end if;
@@ -3370,18 +3376,18 @@ begin
                             end if;
                         when MOVE =>
                             if PHASE2 = false then
-                                NEXT_FETCH_STATE <= CALC_AEFF;
+                                NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB;
                             end if;
                         when MOVES | PMOVE =>
                             if MV_RW = '0' then
-                                NEXT_FETCH_STATE <= CALC_AEFF;
+                                NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB;
                             end if;
                         when others =>
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                     end case;
                 else
                     NEXT_FETCH_STATE <= FETCH_ABS_LO;
@@ -3800,7 +3806,7 @@ begin
                                 if F157_PHASE_B and (OP_WB_I = ADDI or OP_WB_I = ADDQ or OP_WB_I = ANDI or
                                                      OP_WB_I = CLR or OP_WB_I = EOR or OP_WB_I = EORI or
                                                      OP_WB_I = NEG or OP_WB_I = NEGX or OP_WB_I = NOT_B or
-                                                     OP_WB_I = ORI or OP_WB_I = SUBI or OP_WB_I = SUBQ) then
+                                                     OP_WB_I = ORI or OP_WB_I = SUBI or OP_WB_I = SUBQ or OP_WB_I = TAS) then
                                     NEXT_EXEC_WB_STATE <= IDLE; -- [F157c] write in EXECUTE (RESULT already valid).
                                 else
                                     NEXT_EXEC_WB_STATE <= WRITEBACK; -- Destination is a data register.
@@ -3851,7 +3857,11 @@ begin
                             end if;
                         when MOVE =>
                             if BIW_0_WB(8 downto 6) = "000" then
-                                NEXT_EXEC_WB_STATE <= WRITEBACK; -- Destination is register.
+                                if F157_PHASE_B and F162_MQ then
+                                    NEXT_EXEC_WB_STATE <= IDLE; -- [P5] write Dn in EXECUTE.
+                                else
+                                    NEXT_EXEC_WB_STATE <= WRITEBACK; -- Destination is register.
+                                end if;
                             elsif PHASE2 = false then
                                 NEXT_EXEC_WB_STATE <= WRITE_DEST; -- Destination is in memory.
                             else
