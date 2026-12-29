@@ -1123,7 +1123,9 @@ begin
                '1' when EXEC_WB_STATE = WRITE_DEST and WR_RDY = '1' else
                '1' when F3_EARLY = '1' and ALU_INIT_I = '1' else '0'; -- [F3]
 
-    FETCH_MEM_ADR <= '1' when FETCH_STATE = FETCH_MEMADR else '0';
+    -- [P5d] Assert FETCH_MEM_ADR in FETCH_D_LO/FETCH_OD_LO for memory-indirect EAs so [AX2] latches the pointer address before FETCH_MEMADR.
+    FETCH_MEM_ADR <= '1' when FETCH_STATE = FETCH_MEMADR else
+                     '1' when MEM_INDIRECT = '1' and (FETCH_STATE = FETCH_D_LO or FETCH_STATE = FETCH_OD_LO) else '0';
     STORE_MEM_ADR <= '1' when FETCH_STATE = FETCH_MEMADR and RD_RDY = '1' and DATA_VALID = '1' else '0';
 
     -- Store the extension word right in the end due to used data and/or address registers.
@@ -1253,7 +1255,7 @@ begin
                    -- (selected in INIT_EXEC_WB one clock ahead of the Phase-2 bus cycle, and held through FETCH_OPERAND PHASE2=true).
                    BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = INIT_EXEC_WB else
                    BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = FETCH_OPERAND and PHASE2 = true else -- Fetch destination (Ax)+ second.
-                   BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_MEMADR and PHASE2 = true else
+                   BIW_0(11 downto 9) when OP = MOVE and PHASE2 = true and (FETCH_STATE = FETCH_MEMADR or FETCH_STATE = FETCH_D_LO or FETCH_STATE = FETCH_OD_LO) else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = START_OP and BIW_0(5 downto 3) < "010" and BIW_0(8 downto 6) /= "000" else  -- Dn, An.
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = CALC_AEFF and PHASE2 = true else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and BIW_0(8 downto 6) = "100" and BIW_0(5 downto 3) /= "011" else -- All except (An)+,-(An); keep source on BERR so F125 restores As.
@@ -2069,7 +2071,7 @@ begin
     P_MEMADR_IN: process
     begin
         wait until CLK = '1' and CLK' event;
-        if FETCH_STATE = FETCH_MEMADR then
+        if FETCH_STATE = FETCH_MEMADR or (MEM_INDIRECT = '1' and (FETCH_STATE = FETCH_D_LO or FETCH_STATE = FETCH_OD_LO)) then
             MEMADR_IN <= '1';
         else
             MEMADR_IN <= '0';
@@ -2084,11 +2086,14 @@ begin
     P_MEMADR_OK: process
     begin
         wait until CLK = '1' and CLK' event;
-        if FETCH_STATE /= FETCH_MEMADR then
-            MEMADR_Q1 <= '0'; MEMADR_OK <= '0';
-        else
+        if FETCH_STATE = FETCH_MEMADR then
             if AR_IN_USE = '0' then MEMADR_Q1 <= '1'; end if;
             if MEMADR_Q1 = '1' then MEMADR_OK <= '1'; end if;
+        elsif MEM_INDIRECT = '1' and (FETCH_STATE = FETCH_D_LO or FETCH_STATE = FETCH_OD_LO) and AR_IN_USE = '0' then
+            -- [P5d] After STORE_ADR_FORMAT, IDX_TRK is live in AR_IN_USE and [AX2] latches the pointer address on this edge.
+            MEMADR_Q1 <= '1'; MEMADR_OK <= '1';
+        else
+            MEMADR_Q1 <= '0'; MEMADR_OK <= '0';
         end if;
     end process P_MEMADR_OK;
 
