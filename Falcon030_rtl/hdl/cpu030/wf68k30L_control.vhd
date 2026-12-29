@@ -2559,8 +2559,8 @@ begin
             PHASE2 <= true; -- [PMMU1] Upper long loaded for writing, the lower one follows.
         elsif OP = JSR and FETCH_STATE = SLEEP then
             PHASE2 <= true; -- One clock cycle delay for address calculation.
-        elsif OP = PEA and (FETCH_STATE = SWITCH_STATE or ((FETCH_STATE = START_OP or FETCH_STATE = FETCH_DISPL or FETCH_STATE = FETCH_ABS_LO or FETCH_STATE = FETCH_EXWORD_1 or FETCH_STATE = FETCH_D_LO) and NEXT_FETCH_STATE = SWITCH_STATE)) then
-            PHASE2 <= true; -- [P5f] ADR_EFF already valid on non-memind entry to SWITCH_STATE ([AX2]).
+        elsif OP = PEA and FETCH_STATE = SWITCH_STATE then
+            PHASE2 <= true; -- One clock cycle delay for address calculation.
         elsif OP = RTR and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = FETCH_OPERAND then
             PHASE2 <= true; -- Used as a control flow switch.
         elsif OP = MOVE and FETCH_STATE = INIT_EXEC_WB and ALU_BSY_MV = '0' and BIW_0(8 downto 6) > "100" then -- [F166] _MV
