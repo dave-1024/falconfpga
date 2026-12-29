@@ -649,6 +649,7 @@ constant F157_PHASE_B       : boolean := true; -- [F157c] write ADD/ADDQ/AND/NEG
     signal F157_AR_WR_EXEC      : bit; -- [P4] MOVEA/ADDA/SUBA/ADDQ/SUBQ to An written in EXECUTE.
 signal CMPA_DLY             : bit := '0'; -- [F142]
 signal MEMADR_IN            : bit := '0'; -- [C2] FETCH_STATE was FETCH_MEMADR last clock.
+signal JSR_RECALC           : bit := '0'; -- [P5f] JSR stalled in INIT_EXEC_WB; ADR_EFF must be recomputed in SLEEP.
 signal MEMADR_Q1, MEMADR_OK : bit := '0'; -- [F130] base/index register final for the pointer read.
 signal ADR_MARK_USED_W      : bit; -- [C1]
 signal WR_RDY               : bit := '0';  -- [F54] measured warm-boot value
@@ -786,7 +787,7 @@ begin
                           (PHASE2 = true and (BIW_0(8 downto 6) = "101" or BIW_0(8 downto 6) = "110" or BIW_0(8 downto 6) = "111"))) and
                          BIW_0(5 downto 0) /= "111100" else '0'; -- [P5] also PHASE2=true dst; not #imm (survey 4 -> 5).
     ADR_FAST <= F3_EARLY and ALU_INIT_I;
-    ADR_FAST_MV <= MVX_FAST; -- [F171]
+    ADR_FAST_MV <= '1' when MVX_FAST = '1' or (OP = JSR and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0') else '0'; -- [F171][P5f]
     -- [F173] MOVE <mem>,(An) (MC68030UM 11.6.1/11.6.6: the write may start right after the read data): in the
     -- read-ready clock (MEM_FAST) the ALU loads from DATA_TO_CORE, ADR_WB loads from An (address unit, registered
     -- target), MVX_Q is set, and EXECUTE raises the write next clock as F171. Source modes that change an address
@@ -943,7 +944,8 @@ begin
     -- [P4] Address-register-destination single-cycle ops written in EXECUTE (skip WRITEBACK).
     F157_AR_WR_EXEC <= '1' when F157_PHASE_B and EXEC_WB_STATE = EXECUTE and ALU_REQ = '1' and
                                 (OP_WB_I = MOVEA or OP_WB_I = ADDA or OP_WB_I = SUBA or
-                                 ((OP_WB_I = ADDQ or OP_WB_I = SUBQ) and BIW_0_WB(5 downto 3) = "001")) else '0';
+                                 (OP_WB_I = LEA and BIW_0_WB_MMU = '0') or
+                                 ((OP_WB_I = ADDQ or OP_WB_I = SUBQ) and BIW_0_WB(5 downto 3) = "001")) else '0'; -- [P5f] LEA
 
     DATA_AVAILABLE: process
     -- These flip flops store the information whether the data required in the different
@@ -2509,14 +2511,24 @@ begin
             PHASE2 <= true; -- [PMMU1] Upper long loaded for writing, the lower one follows.
         elsif OP = JSR and FETCH_STATE = SLEEP then
             PHASE2 <= true; -- One clock cycle delay for address calculation.
-        elsif OP = PEA and FETCH_STATE = SWITCH_STATE then
-            PHASE2 <= true; -- One clock cycle delay for address calculation.
+        elsif OP = PEA and (FETCH_STATE = SWITCH_STATE or ((FETCH_STATE = START_OP or FETCH_STATE = FETCH_DISPL or FETCH_STATE = FETCH_ABS_LO or FETCH_STATE = FETCH_EXWORD_1 or FETCH_STATE = FETCH_D_LO) and NEXT_FETCH_STATE = SWITCH_STATE)) then
+            PHASE2 <= true; -- [P5f] ADR_EFF already valid on non-memind entry to SWITCH_STATE ([AX2]).
         elsif OP = RTR and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = FETCH_OPERAND then
             PHASE2 <= true; -- Used as a control flow switch.
         elsif OP = MOVE and FETCH_STATE = INIT_EXEC_WB and ALU_BSY_MV = '0' and BIW_0(8 downto 6) > "100" then -- [F166] _MV
             PHASE2 <= true; -- Indicate destination address calculation is in progress.
         end if;
     end process PHASE2_CONTROL;
+
+    P_JSR_RECALC: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        if OP = JSR and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '1' then
+            JSR_RECALC <= '1';
+        elsif FETCH_STATE /= INIT_EXEC_WB then
+            JSR_RECALC <= '0';
+        end if;
+    end process P_JSR_RECALC;
 
     -- [FLT1] Data write fault: the bus interface ends the write with DATA_RDY and DATA_VALID = '0'.
     OW_FLT <= '1' when (OPD_ACK = '1' or EW_ACK = '1') and OW_VALID = '0' else '0';
@@ -2673,7 +2685,7 @@ begin
 
     FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, F157_AR_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
-                       OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_FLT, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
+                       OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_FLT, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD, JSR_RECALC) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
     -- ASH: avoid structural hazard.
     -- ASH: avoid control hazard.
@@ -3543,7 +3555,15 @@ begin
                         else
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         end if;
-                    when CAS | JSR | MOVEC | TAS =>
+                    when JSR =>
+                        if ALU_BSY = '0' and JSR_RECALC = '0' and BIW_0(5 downto 3) /= "010" then
+                            NEXT_FETCH_STATE <= START_OP; -- [P5f] ADR_EFF holds target; ADR_WB loads SP via ADR_FAST_MV.
+                        elsif F157_ALU_FREE then
+                            NEXT_FETCH_STATE <= SLEEP;
+                        else
+                            NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                        end if;
+                    when CAS | MOVEC | TAS =>
                         -- CAS, TAS provide a RMC operation so have to sleep a little bit ;-)
                         if F157_ALU_FREE then
                             NEXT_FETCH_STATE <= SLEEP;
@@ -3759,7 +3779,7 @@ begin
         end if;
     end process FETCH_DEC;
 
-    EXEC_WB_DEC: process(ALU_COND, ALU_INIT_I, ALU_REQ, BIW_0_WB, BIW_1_WB, BF_BYTES, EXEC_WB_STATE, FETCH_STATE, MOVEM_INH_WR, OP_WB_I, PHASE2, WR_RDY, MV_RW_WB, WR_OLAP) -- [F145] MV_RW_WB [F165] WR_OLAP
+    EXEC_WB_DEC: process(ALU_COND, ALU_INIT_I, ALU_REQ, BIW_0_WB, BIW_0_WB_MMU, BIW_1_WB, BF_BYTES, EXEC_WB_STATE, FETCH_STATE, MOVEM_INH_WR, OP_WB_I, PHASE2, WR_RDY, MV_RW_WB, WR_OLAP) -- [F145] MV_RW_WB [F165] WR_OLAP
     begin
         case EXEC_WB_STATE is
             when IDLE =>
@@ -3803,8 +3823,14 @@ begin
                             else
                                 NEXT_EXEC_WB_STATE <= WRITEBACK;
                             end if;
+                        when LEA =>
+                            if F157_PHASE_B and BIW_0_WB_MMU = '0' then
+                                NEXT_EXEC_WB_STATE <= IDLE; -- [P5f] write An in EXECUTE.
+                            else
+                                NEXT_EXEC_WB_STATE <= WRITEBACK;
+                            end if;
                         when ANDI_TO_SR | BFEXTS | BFEXTU | BFFFO | DIVS | DIVU | EORI_TO_SR | EXG | EXT | EXTB | 
-                             LEA | MOVEC | MULS | MULU | ORI_TO_SR | STOP | SWAP | UNLK =>
+                             MOVEC | MULS | MULU | ORI_TO_SR | STOP | SWAP | UNLK =>
                             NEXT_EXEC_WB_STATE <= WRITEBACK;
                         when MOVE_TO_CCR | MOVE_TO_SR =>
                             if F162_MQ then
