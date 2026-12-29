@@ -597,6 +597,7 @@ constant F173_MVF          : boolean := true; -- [F173] MOVE <mem>,(An): ALU loa
     signal ADDX_FAST            : bit; -- [P5f] MEM_FAST taken by ADDX/SUBX -(Ay),-(Ax).
     signal MOVEP_M2R_FAST       : bit; -- [P5g] MOVEP mem->reg: load ALU in FETCH_OPERAND, skip INIT_EXEC_WB.
     signal MOVEP_R2M_FAST       : bit; -- [P5g] MOVEP reg->mem: ADR_FAST_RMW + MVX_Q write in EXECUTE (WW_GO S5->S0).
+    signal STK_MVX              : bit; -- [P5g] BSR/JSR/PEA/LINK: ADR_FAST_MV + MVX_Q write in EXECUTE.
     signal MV_P2_FAST           : bit; -- [P5f] MOVE PHASE2 skipping INIT_EXEC_WB.
     signal MV_P2_MVX            : bit; -- [P5f] MV_P2_FAST with F171 write in EXECUTE (not #imm).
     signal AN_MEM_OPS           : bit; -- [P4] MOVEA/ADDA/SUBA memory-source ops qualifying for MEM_EI/MEM_FAST.
@@ -796,7 +797,8 @@ begin
                           (PHASE2 = true and (BIW_0(8 downto 6) = "101" or BIW_0(8 downto 6) = "110" or BIW_0(8 downto 6) = "111"))) and
                          BIW_0(5 downto 0) /= "111100" else '0'; -- [P5] also PHASE2=true dst; not #imm (survey 4 -> 5).
     ADR_FAST <= F3_EARLY and ALU_INIT_I;
-    ADR_FAST_MV <= '1' when MVX_FAST = '1' or (OP = JSR and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0') else '0'; -- [F171][P5f]
+    STK_MVX <= '1' when (OP = BSR or OP = JSR or OP = PEA or OP = LINK) and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' else '0'; -- [P5g]
+    ADR_FAST_MV <= '1' when MVX_FAST = '1' or STK_MVX = '1' else '0'; -- [F171][P5f][P5g]
     -- [F173] MOVE <mem>,(An) (MC68030UM 11.6.1/11.6.6: the write may start right after the read data): in the
     -- read-ready clock (MEM_FAST) the ALU loads from DATA_TO_CORE, ADR_WB loads from An (address unit, registered
     -- target), MVX_Q is set, and EXECUTE raises the write next clock as F171. Source modes that change an address
@@ -837,9 +839,9 @@ begin
     begin
         wait until CLK = '1' and CLK' event;
         if PHASE2 = true then
-            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I) or MV_P2_MVX; -- [P5][P5f] PHASE2=true: ALU already loaded in PHASE1
+            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I) or MV_P2_MVX or STK_MVX; -- [P5][P5f][P5g] PHASE2=true: MOVE P2 or PEA
         else
-            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I) or MOVEP_R2M_FAST; -- [F173][P5g]
+            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I) or MOVEP_R2M_FAST or STK_MVX; -- [F173][P5g]
         end if;
     end process P_F171_MVX;
     F3_BYP <= F3_BYP_I or MVX_Q; -- [F171] RESULT_MV (the MOVE's operand) in the clock after its ALU load.
@@ -1355,7 +1357,7 @@ begin
                    BIW_1(14 downto 12) when OP = CHK2 or OP = CMP2 else
                    MOVEM_PNTR(2 downto 0) when OP = MOVEM else -- This is the non addressing output.
                    BIW_1(14 downto 12) when OP = MOVES else
-                   BIW_0(2 downto 0) when OP = ADDQ or OP = MOVE or OP = SUBQ or OP = TST else
+                   BIW_0(2 downto 0) when OP = ADDQ or OP = MOVE or OP = SUBQ or OP = TST or OP = LINK else -- [P5g]
                    BIW_0(2 downto 0) when OP = EXG and BIW_0(7 downto 3) = "10001" else -- Data and address register.
                    BIW_0(2 downto 0) when (OP = ADDA or OP = SUBA) and BIW_0(5 downto 3) > "001" and (FETCH_STATE = START_OP or FETCH_STATE = FETCH_DISPL) else -- [P4] mem-src ADDA/SUBA does not read dest An until FETCH_OPERAND/INIT.
                    BIW_0(11 downto 9) when OP = ADDA or OP = CMPA or OP = EXG or OP = SUBA else "000";
@@ -1600,7 +1602,7 @@ begin
             -- This condition may not overwhelm the ALU_INIT_I sowe have to wait in INIT_EXEC_WB for the 
             -- bit field operations until the last bus cycle finishes.
             OP_SIZE_WB <= BYTE; -- Remaining Byte.
-        elsif OP = LINK and FETCH_STATE = START_OP and NEXT_FETCH_STATE = SWITCH_STATE then
+        elsif OP = LINK and FETCH_STATE = START_OP and NEXT_FETCH_STATE = INIT_EXEC_WB then -- [P5g]
             OP_SIZE_WB <= OP_SIZE_I; -- Bring this information early because the registers are written early.
         elsif ALU_INIT_I = '1' then
             if OP = DIVS or OP = DIVU or OP = MULS or OP = MULU then
@@ -2169,7 +2171,7 @@ begin
                      '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = WRITE_DEST and WR_RDY = '1' and PHASE2 = false else ADR_MARK_USED_I;
 
     AR_MARK_USED <= '1' when OP = UNLK and FETCH_STATE /= SWITCH_STATE and NEXT_FETCH_STATE = SWITCH_STATE else -- This is for An to SP.
-                    '1' when OP = LINK and FETCH_STATE = SWITCH_STATE and NEXT_FETCH_STATE /= SWITCH_STATE else -- This is for SP to An.
+                    '1' when OP = LINK and FETCH_STATE = START_OP and NEXT_FETCH_STATE /= START_OP else -- [P5g] This is for SP to An.
                     '1' when MEM_FAST = '1' and AN_MEM_OPS = '1' else -- [P4] An destination on MEM_FAST.
                     '0' when FETCH_STATE /= INIT_EXEC_WB or NEXT_FETCH_STATE = INIT_EXEC_WB else -- Deactivate except in the end of INIT_EXEC_WB.
                     '0' when WR_FLT = '1' or WFLT = '1' else -- [P4] aborted INIT_EXEC_WB on data write fault: do not mark.
@@ -3006,6 +3008,8 @@ begin
                             -- (LEA 8(An),An then UNLK: AR_IN_USE can be low in EXECUTE).
                             if LU_HOLD then -- [F168] same F167_LU_GO hold, factored (OP_IS_LINK / OP_IS_UNLK).
                                 NEXT_FETCH_STATE <= START_OP; -- Wait, ADH, ASH (two address registers are affected).
+                            elsif OP = LINK then
+                                NEXT_FETCH_STATE <= INIT_EXEC_WB; -- [P5g] skip SWITCH_STATE; ADR_FAST_MV loads decremented SP.
                             else
                                 NEXT_FETCH_STATE <= SWITCH_STATE; -- Stack pointer is decremented in this state.
                             end if;

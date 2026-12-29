@@ -1182,7 +1182,7 @@ begin
            0 when ((OP = DBcc or OP = SWAP) or (OP = DIVS or OP = DIVU)) or (OP = MULS or OP = MULU) else
            4 when (OP = PACK or OP = UNPK) and BIW_0(3) = '0' else
            1 when OP = PACK or OP = UNPK else
-           5 when OP_IS_LINK = '1' else
+           2 when OP_IS_LINK = '1' else -- [P5g] AR_OUT_2 carries An during START_OP (LINK skips SWITCH_STATE)
            0 when BIW_0(5 downto 3) = "000" else
            2 when BIW_0(5 downto 3) = "001" else 1;
     ALU_OP2_IN_SEL_F <= 6 when AR_FWD_ALU_OK = '1' and
