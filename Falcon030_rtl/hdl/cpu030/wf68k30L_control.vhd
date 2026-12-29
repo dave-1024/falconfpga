@@ -595,6 +595,8 @@ constant F173_MVF          : boolean := true; -- [F173] MOVE <mem>,(An): ALU loa
     signal RMW_FAST             : bit; -- [P4] MEM_FAST taken by an RMW memory op.
     signal ADDX_OPS             : bit; -- [P5f] ADDX/SUBX -(Ay),-(Ax) PHASE2=true qualifying for MEM_FAST.
     signal ADDX_FAST            : bit; -- [P5f] MEM_FAST taken by ADDX/SUBX -(Ay),-(Ax).
+    signal MOVEP_M2R_FAST       : bit; -- [P5g] MOVEP mem->reg: load ALU in FETCH_OPERAND, skip INIT_EXEC_WB.
+    signal MOVEP_R2M_FAST       : bit; -- [P5g] MOVEP reg->mem: ADR_FAST_RMW + MVX_Q write in EXECUTE (WW_GO S5->S0).
     signal MV_P2_FAST           : bit; -- [P5f] MOVE PHASE2 skipping INIT_EXEC_WB.
     signal MV_P2_MVX            : bit; -- [P5f] MV_P2_FAST with F171 write in EXECUTE (not #imm).
     signal AN_MEM_OPS           : bit; -- [P4] MOVEA/ADDA/SUBA memory-source ops qualifying for MEM_EI/MEM_FAST.
@@ -716,7 +718,8 @@ begin
                          OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NEGX or OP = NOT_B or
                          OP = ASL or OP = ASR or OP = LSL or OP = LSR or
                          OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else
-                   '1' when OP_WB_I = PMOVE and MV_RW_WB = '1' and OP = PMOVE and MV_RW = '1' else '0'; -- [P5f] PMOVE quad-write overlap
+                   '1' when OP_WB_I = PMOVE and MV_RW_WB = '1' and OP = PMOVE and MV_RW = '1' else -- [P5f] PMOVE quad-write overlap
+                   '1' when OP_WB_I = MOVEP and OP = MOVEP else '0'; -- [P5g] MOVEP reg->mem byte-write overlap
     P_WO_Q: process
     begin
         wait until CLK = '1' and CLK' event;
@@ -814,7 +817,10 @@ begin
                           OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NEGX or OP = NOT_B) and
                          BIW_0(5 downto 3) > "001") else '0';
     RMW_FAST <= MEM_FAST and RMW_OPS;
-    ADR_FAST_RMW <= RMW_FAST;
+    MOVEP_R2M_FAST <= '1' when OP = MOVEP and BIW_0(7 downto 6) > "01" and FETCH_STATE = INIT_EXEC_WB and ALU_BSY_M_F = '0' else '0'; -- [P5g]
+    MOVEP_M2R_FAST <= '1' when OP = MOVEP and BIW_0(7 downto 6) < "10" and FETCH_STATE = FETCH_OPERAND and
+                               RD_RDY = '1' and DATA_VALID = '1' and ALU_BSY = '0' else '0'; -- [P5g]
+    ADR_FAST_RMW <= RMW_FAST or MOVEP_R2M_FAST;
     MV_P2_FAST <= '1' when OP = MOVE and PHASE2 = true and (
                       (FETCH_STATE = FETCH_DISPL and (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0') or
                       (FETCH_STATE = FETCH_ABS_LO and EW_ACK = '1') or
@@ -833,7 +839,7 @@ begin
         if PHASE2 = true then
             MVX_Q <= (MVX_FAST and ADR_MARK_USED_I) or MV_P2_MVX; -- [P5][P5f] PHASE2=true: ALU already loaded in PHASE1
         else
-            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I); -- [F173]
+            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I) or MOVEP_R2M_FAST; -- [F173][P5g]
         end if;
     end process P_F171_MVX;
     F3_BYP <= F3_BYP_I or MVX_Q; -- [F171] RESULT_MV (the MOVE's operand) in the clock after its ALU load.
@@ -949,6 +955,7 @@ begin
                               (P159_ADDX and (OP_WB_I = ADDX or OP_WB_I = SUBX) and BIW_0_WB(3) = '0') or -- [P159] register form
                               (F162_MQ and OP_WB_I = MOVEQ) or -- [F162]
                               (F162_MQ and OP_WB_I = MOVE and BIW_0_WB(8 downto 6) = "000") or -- [P5] MOVE to Dn in EXECUTE
+                              (OP_WB_I = MOVEP and BIW_0_WB(7 downto 6) < "10") or -- [P5g] MOVEP mem->reg to Dn in EXECUTE
                               ((OP_WB_I = ADDQ or OP_WB_I = SUBQ or OP_WB_I = ADDI or OP_WB_I = SUBI or
                                 OP_WB_I = ANDI or OP_WB_I = ORI or OP_WB_I = EORI or OP_WB_I = EOR or
                                 OP_WB_I = CLR or OP_WB_I = NEG or OP_WB_I = NEGX or OP_WB_I = NOT_B or OP_WB_I = TAS) and
@@ -1087,7 +1094,8 @@ begin
     -- The control unit is waiting in FETCH_OPERAND and the register list has a further bit set (MOVEM_END), so
     -- that read is certain to be requested next, at the next address. The control unit still requests it as
     -- before; the bus interface hands it the data read ahead (or the bus error) only on a matching request.
-    MOVEM_RA <= '1' when OP = MOVEM and BIW_0(10) = '1' and FETCH_STATE = FETCH_OPERAND and MOVEM_END = false else '0';
+    MOVEM_RA <= '1' when OP = MOVEM and BIW_0(10) = '1' and FETCH_STATE = FETCH_OPERAND and MOVEM_END = false else
+                '1' when OP = MOVEP and BIW_0(7 downto 6) < "10" and FETCH_STATE = FETCH_OPERAND and MOVEP_PNTR_I /= 0 else '0'; -- [P5g]
     MOVEM_RA2 <= '1' when OP = MOVEM and BIW_0(10) = '1' and FETCH_STATE = CALC_AEFF and MOVEM_FIRST_RD = true and MOVEM_END = false else '0'; -- [F172]
 
     -- [F170] Operations whose FETCH_OPERAND read may be presented in a write's DATA_RDY clock (one operand read,
@@ -1597,7 +1605,7 @@ begin
         elsif ALU_INIT_I = '1' then
             if OP = DIVS or OP = DIVU or OP = MULS or OP = MULU then
                 OP_SIZE_WB <= LONG;
-            elsif OP = MOVEM and BIW_0(10) = '1' then -- Memory to register.
+            elsif (OP = MOVEM and BIW_0(10) = '1') or (OP = MOVEP and BIW_0(7 downto 6) < "10") then -- Memory to register. [P5g]
                 OP_SIZE_WB <= LONG; -- Registers are always written long.
             else
                 OP_SIZE_WB <= OP_SIZE_I; -- Store right in the end before data processing starts.
@@ -2022,7 +2030,7 @@ begin
 
     -- [F157a] A new ALU_INIT may overlap the current WRITEBACK (ALU_BSY still set until this
     -- clock's ALU_ACK). Without this, ALU_TRIG stays low and the next op never loads.
-    ALU_TRIG <= '1' when MEM_FAST = '1' else -- [F165] read-ready clock, ALU idle.
+    ALU_TRIG <= '1' when MEM_FAST = '1' or MOVEP_M2R_FAST = '1' else -- [F165][P5g] read-ready clock, ALU idle.
                 '0' when (ALU_BSY_M_F = '1' and F157_OLAP = '0') or FETCH_STATE /= INIT_EXEC_WB else -- [T10b] not live ALU_BSY_M
                 '0' when WR_FLT = '1' or WFLT = '1' else -- [FLT1] Nothing new after a data write fault.
                 '0' when BCC_INIT = '1' else -- [F162] decided from the live CCR, no ALU.
@@ -2181,6 +2189,7 @@ begin
                     '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = EXECUTE and ALU_COND = false else
                     '1' when OP_WB_I = CAS2 and EXEC_WB_STATE = WRITEBACK and PHASE2 = false else
                     '1' when MEM_FAST = '1' and MEM_OPS = '1' and (OP = MOVE or OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) else -- [F165][P4] Dn destination only.
+                    '1' when MOVEP_M2R_FAST = '1' else -- [P5g] MOVEP mem->reg Dn destination.
                     '0' when FETCH_STATE /= INIT_EXEC_WB or NEXT_FETCH_STATE = INIT_EXEC_WB else -- Deactivate except in the end of INIT_EXEC_WB.
                     '1' when (OP = ABCD or OP = SBCD) and BIW_0(3) = '0' else
                     '1' when (OP = ADDX or OP = SUBX) and BIW_0(3) = '0' else
@@ -2314,7 +2323,7 @@ begin
                         ADR_OFFS_VAR := ADR_OFFS_VAR + "10"; -- Register to memory.
                     end if;
                 when MOVEP =>
-                    if FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' then
+                    if MOVEP_M2R_FAST = '1' or (FETCH_STATE = INIT_EXEC_WB and ALU_BSY_MV = '0') then -- [P5g]
                         ADR_OFFS_VAR := ADR_OFFS_VAR + "10";
                     end if;
                 when PMOVE => -- [PMMU1] CRP/SRP: the lower long is at EA+4.
@@ -2493,8 +2502,8 @@ begin
                 MOVEP_PNTR_I <= 3; -- LONG.
             elsif FETCH_STATE = START_OP then
                 MOVEP_PNTR_I <= 1; -- WORD.
-            elsif FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' and MOVEP_PNTR_I /= 0 then
-                MOVEP_PNTR_I <= MOVEP_PNTR_I - 1; -- Register to memory
+            elsif (MOVEP_M2R_FAST = '1' or (FETCH_STATE = INIT_EXEC_WB and ALU_BSY_MV = '0')) and MOVEP_PNTR_I /= 0 then -- [P5g]
+                MOVEP_PNTR_I <= MOVEP_PNTR_I - 1;
             end if;
         end if;
         MOVEP_PNTR <= MOVEP_PNTR_I;
@@ -2699,7 +2708,7 @@ begin
     --                         Bcc | BSR | CHK | DBcc | JSR | TRAPV | RTR | Scc | STOP | 
     --                         ADDI | ANDI | SUBI | CMPI | EORI | ORI | MULS | MULU, '0' when others;
 
-    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, F157_AR_WR_EXEC, 
+    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, MOVEP_M2R_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, F157_AR_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
                        OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_FLT, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD, JSR_RECALC) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
@@ -3460,6 +3469,12 @@ begin
                     NEXT_FETCH_STATE <= FETCH_OPERAND; -- [F167] wait for previous register WB, then UNLK_EARLY.
                 elsif MEM_FAST = '1' then
                     NEXT_FETCH_STATE <= START_OP; -- [F165] ALU loaded from DATA_TO_CORE now, next opword requested.
+                elsif MOVEP_M2R_FAST = '1' then -- [P5g] MOVEP mem->reg byte loaded in FETCH_OPERAND
+                    if MOVEP_PNTR_I = 0 then
+                        NEXT_FETCH_STATE <= START_OP;
+                    else
+                        NEXT_FETCH_STATE <= CALC_AEFF;
+                    end if;
                 elsif RD_RDY = '1' then
                     case OP is
                         when ABCD | ADDX | SBCD | SUBX =>
@@ -3531,7 +3546,7 @@ begin
                         end if;
                     when MOVEP => -- Register select and displacement update.
                         if DR_IN_USE = '0' and BIW_0(7 downto 6) < "10" then
-                            NEXT_FETCH_STATE <= CALC_AEFF;
+                            NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5g] STORE_DISPL fired in START_OP; ADR_EFF_I valid on this edge.
                         elsif DR_IN_USE = '0' and ALU_BSY = '0' then -- ASH.
                             NEXT_FETCH_STATE <= INIT_EXEC_WB; -- Register to memory.
                         else
@@ -3939,7 +3954,11 @@ begin
                             end if;
                         when MOVEP =>
                             if BIW_0_WB(7 downto 6) < "10" then
-                                NEXT_EXEC_WB_STATE <= WRITEBACK; -- Memory to register.
+                                if F157_PHASE_B then
+                                    NEXT_EXEC_WB_STATE <= IDLE; -- [P5g] write Dn in EXECUTE.
+                                else
+                                    NEXT_EXEC_WB_STATE <= WRITEBACK; -- Memory to register.
+                                end if;
                             else
                                 NEXT_EXEC_WB_STATE <= WRITE_DEST; -- Register to memory.
                             end if;

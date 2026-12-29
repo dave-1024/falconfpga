@@ -1383,7 +1383,7 @@ begin
             case OP_SIZE_BUS is
                 when LONG => ADR_LATCH <= ADR_LATCH + x"4";
                 when WORD => ADR_LATCH <= ADR_LATCH + x"2";
-                when others => ADR_LATCH <= ADR_LATCH + x"1";
+                when others => ADR_LATCH <= ADR_LATCH + x"2"; -- [P5g] MOVEP BYTE read-ahead stride is +2
             end case;
         elsif C_BERRn = '0' then
             FAULT_ADR <= ADR_LATCH;

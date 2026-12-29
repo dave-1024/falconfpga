@@ -1177,8 +1177,7 @@ begin
         elsif RA_GO = '1' then
             case OP_SIZE is
                 when LONG => ALAT_N := ADR_LAT + x"4";
-                when WORD => ALAT_N := ADR_LAT + x"2";
-                when others => ALAT_N := ADR_LAT + x"1";
+                when others => ALAT_N := ADR_LAT + x"2"; -- [P5g] WORD + MOVEP BYTE stride is +2
             end case;
         else
             ALAT_N := ADR_LAT;
@@ -1576,7 +1575,7 @@ begin
             case OP_SIZE is
                 when LONG => RA_NADR <= ADR_NXT + x"4";
                 when WORD => RA_NADR <= ADR_NXT + x"2";
-                when others => RA_NADR <= ADR_NXT + x"1";
+                when others => RA_NADR <= ADR_NXT + x"2"; -- [P5g] MOVEP BYTE read-ahead stride is +2
             end case;
         end if;
         if RESET_CPU_I = '1' then
@@ -2360,8 +2359,10 @@ begin
                         end if;
                     end if;
                 when BYTE => -- Byte always aligned.
-                    DATA_RDY_I <= RDY_VAR;
                     DBUFFER <= x"000000" & DATA_INMUX(7 downto 0);
+                    if RA_ACC = '0' or RA_MATCH = '1' then -- [P5g] Hold read-ahead until requested (as LONG/WORD).
+                        DATA_RDY_I <= RDY_VAR;
+                    end if;
             end case;
         end if;
     end process PREFETCH_BUFFERS;
