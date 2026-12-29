@@ -971,7 +971,9 @@ begin
         PIPE_CNT <= CNT;
     end process PIPE_STATUS;
 
-    PIPE_FULL_NOW <= '1' when EX_STATE = REFILL_PIPE and OPCODE_RDY = '1' and
+    PIPE_FULL_NOW <= '1' when EX_STATE = REFILL_PIPE and OPCODE_RDY = '1' and EXCEPTION /= EX_RESET and
+                              (PIPE_CNT /= "00" or OPCODE_RDY_2 = '1') else -- [P5g] Exit on 2nd word clock (non-reset)
+                     '1' when EX_STATE = REFILL_PIPE and OPCODE_RDY = '1' and
                               (PIPE_CNT = "10" or (OPCODE_RDY_2 = '1' and PIPE_CNT = "01")) else '0'; -- [EXC1]
 
     EXCEPTION_HANDLER_REG: process
