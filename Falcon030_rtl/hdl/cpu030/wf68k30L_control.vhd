@@ -592,6 +592,8 @@ constant F173_MVF          : boolean := true; -- [F173] MOVE <mem>,(An): ALU loa
     signal MVF_FAST             : bit; -- [F173] MEM_FAST taken by such a MOVE.
     signal RMW_OPS              : bit; -- [P4] RMW memory-destination ops qualifying for MEM_FAST.
     signal RMW_FAST             : bit; -- [P4] MEM_FAST taken by an RMW memory op.
+    signal ADDX_OPS             : bit; -- [P5f] ADDX/SUBX -(Ay),-(Ax) PHASE2=true qualifying for MEM_FAST.
+    signal ADDX_FAST            : bit; -- [P5f] MEM_FAST taken by ADDX/SUBX -(Ay),-(Ax).
     signal AN_MEM_OPS           : bit; -- [P4] MOVEA/ADDA/SUBA memory-source ops qualifying for MEM_EI/MEM_FAST.
     signal MVF_HZQ              : bit := '1'; -- [F173] registered MVF_BSY.
 constant F171_MV_WX         : boolean := true; -- [F171] MOVE <ea>,(An)/(An)+: write requested in EXECUTE (ADR_FAST + RESULT_MV bypass).
@@ -710,7 +712,8 @@ begin
                          ((OP = ADDQ or OP = SUBQ) and BIW_0(5 downto 3) /= "001") or
                          OP = ADDI or OP = SUBI or OP = ANDI or OP = ORI or OP = EORI or OP = NEG or OP = NEGX or OP = NOT_B or
                          OP = ASL or OP = ASR or OP = LSL or OP = LSR or
-                         OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else '0';
+                         OP = ROTL or OP = ROTR or OP = ROXL or OP = ROXR) else
+                   '1' when OP_WB_I = PMOVE and MV_RW_WB = '1' and OP = PMOVE and MV_RW = '1' else '0'; -- [P5f] PMOVE quad-write overlap
     P_WO_Q: process
     begin
         wait until CLK = '1' and CLK' event;
@@ -798,7 +801,9 @@ begin
                          (BIW_0(5 downto 3) = "111" and BIW_0(2 downto 0) /= "100")) else '0';
     MVF_SEL <= BIW_0(11 downto 9);
     MVF_FAST <= MEM_FAST and MVF_OPS;
-    ADR_FAST_MVF <= MVF_FAST;
+    ADDX_OPS <= '1' when (OP = ADDX or OP = SUBX) and BIW_0(3) = '1' and PHASE2 = true else '0'; -- [P5f]
+    ADDX_FAST <= MEM_FAST and ADDX_OPS;
+    ADR_FAST_MVF <= MVF_FAST or ADDX_FAST; -- [P5f] ADDX/SUBX -(Ay),-(Ax) dst Ax on AR port 2
     -- [P4] RMW memory-destination ops skip INIT_EXEC_WB when ALU is idle: ALU loads from DATA_TO_CORE
     -- and ADR_WB loads ADR_EFF_I directly (no ADR_MARK_USED fan-out). No early OW_REQ (write can fault).
     RMW_OPS <= '1' when ((OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) and BIW_0(8) = '1') or
@@ -848,7 +853,7 @@ begin
               '1' when NO_PIPELINE = false and FETCH_STATE = START_OP else
               '1' when NO_PIPELINE = false and FETCH_STATE = INIT_EXEC_WB and NEXT_FETCH_STATE = START_OP and EARLY_OW = '1' else -- [F141]
               '1' when NO_PIPELINE = false and AQW = '1' else -- [P139]
-              '1' when NO_PIPELINE = false and MEM_FAST = '1' and MVF_OPS = '0' and RMW_OPS = '0' else '0'; -- [F165] [F173] [P4] not for mem-write ops
+              '1' when NO_PIPELINE = false and MEM_FAST = '1' and MVF_OPS = '0' and RMW_OPS = '0' and ADDX_OPS = '0' else '0'; -- [F165] [F173] [P4] [P5f] not for mem-write ops
 
     -- [F141] Early issue. A register-only instruction that leaves INIT_EXEC_WB for START_OP asks for the next
     -- operation word in INIT_EXEC_WB already, so the decoder's (registered) acknowledge arrives in the START_OP
@@ -877,7 +882,8 @@ begin
     -- ended without a bus error (RD_OK), so the instruction cannot fault and the next operation word may be
     -- requested now. Immediate sources (#) have no read and are always final. Never an address register
     -- destination (F145/F159 An early-issue race).
-    MEM_OPS <= '0' when BIW_0(5 downto 3) = "000" or BIW_0(5 downto 3) = "001" else -- Register source: F141 groups.
+    MEM_OPS <= '1' when OP = CMPM and PHASE2 = true else -- [P5f] CMPM (Ay)+,(Ax)+ Phase 2 (BIW_0(5 downto 3)="001")
+               '0' when BIW_0(5 downto 3) = "000" or BIW_0(5 downto 3) = "001" else -- Register source: F141 groups.
                '1' when OP = MOVE and BIW_0(8 downto 6) = "000" else
                '1' when (OP = ADD or OP = SUB or OP = AND_B or OP = OR_B) and BIW_0(8) = '0' else
                '1' when OP = CMP or OP = TST else
@@ -896,11 +902,11 @@ begin
     -- decision of the INIT path. MOVE/TST/CMPI read no data register. ALU_BSY = '0': no operation in EXECUTE,
     -- WRITEBACK or WRITE_DEST.
     MEM_FAST <= '0' when not F165_MEM_FAST or FETCH_STATE /= FETCH_OPERAND or RD_RDY = '0' or DATA_VALID /= '1' else
-                '0' when (MEM_OPS = '0' and MVF_OPS = '0' and RMW_OPS = '0' and AN_MEM_OPS = '0') or ALU_BSY = '1' or LOOP_BSY = '1' or OP = BTST else -- BTST: bit number path not checked.
-                '0' when MVF_OPS = '1' and MVF_HZQ = '1' else -- [F173] destination An not final.
+                '0' when (MEM_OPS = '0' and MVF_OPS = '0' and RMW_OPS = '0' and AN_MEM_OPS = '0' and ADDX_OPS = '0') or ALU_BSY = '1' or LOOP_BSY = '1' or OP = BTST else -- BTST: bit number path not checked.
+                '0' when (MVF_OPS = '1' or ADDX_OPS = '1') and MVF_HZQ = '1' else -- [F173] [P5f] destination An not final.
                 '0' when TRACE_MODE /= "00" or IRQ_HOT = '1' or EXH_REQ = '1' else
                 '0' when PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' or WR_FLT = '1' or WFLT = '1' else
-                '0' when DR_IN_USE = '1' and OP /= MOVE and OP /= TST and OP /= CMPI and OP /= MOVE_TO_CCR else '1';
+                '0' when DR_IN_USE = '1' and OP /= MOVE and OP /= TST and OP /= CMPI and OP /= MOVE_TO_CCR and OP /= CMPM and ADDX_OPS = '0' else '1';
 
     P_RD_OK: process
     begin
@@ -1176,7 +1182,7 @@ begin
                 '0' when OP = PEA and ADR_MODE_I = "001" and BIW_0(2 downto 0) = "111" else
                 '1' when ALU_INIT_I = '1' else '0';
 
-    LOAD_OP2 <= '1' when MEM_FAST = '1' else -- [F165] no INIT_ENTRY on the fast path: Dn / memory operand now.
+    LOAD_OP2 <= '1' when MEM_FAST = '1' and ADDX_OPS = '0' else -- [F165] [P5f] no INIT_ENTRY on the fast path (ADDX/SUBX keeps Phase 1 dst in OP2).
                 '1' when (OP = ABCD or OP = SBCD) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = false else
                 '1' when (OP = ADDX or OP = SUBX) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and PHASE2 = false else
                 '1' when (OP = ABCD or OP = SBCD) and FETCH_STATE = INIT_EXEC_WB and BIW_0(3) = '0' else -- Register direct.
@@ -1327,7 +1333,7 @@ begin
                '1' when OP_WB_I = MOVES and BIW_1_WB(15) = '1' else
                '1' when OP_WB_I = MOVEM and MOVEM_ADn_WB = '1' else '0';
 
-    AR_SEL_RD_2 <= BIW_0(11 downto 9) when MVF_OPS = '1' and FETCH_STATE = FETCH_OPERAND else -- [F173b] destination An for ADR_WB (port 2 unused by these MOVEs).
+    AR_SEL_RD_2 <= BIW_0(11 downto 9) when (MVF_OPS = '1' or ADDX_OPS = '1') and FETCH_STATE = FETCH_OPERAND else -- [F173b] [P5f] destination An for ADR_WB.
                    BIW_1(14 downto 12) when OP = CHK2 or OP = CMP2 else
                    MOVEM_PNTR(2 downto 0) when OP = MOVEM else -- This is the non addressing output.
                    BIW_1(14 downto 12) when OP = MOVES else
@@ -2304,7 +2310,7 @@ begin
                 when PMOVE => -- [PMMU1] CRP/SRP: the lower long is at EA+4.
                     if PM_QUAD = '1' and PHASE2 = false and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' then
                         ADR_OFFS_VAR := ADR_OFFS_VAR + "100";
-                    elsif PM_QUAD = '1' and MV_RW = '1' and PHASE2 = false and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' then
+                    elsif PM_QUAD = '1' and MV_RW = '1' and PHASE2 = false and FETCH_STATE = INIT_EXEC_WB and ALU_BSY_M = '0' then
                         ADR_OFFS_VAR := ADR_OFFS_VAR + "100";
                     end if;
                 when others => null;
@@ -2507,7 +2513,7 @@ begin
             PHASE2 <= true; -- Used as a control flow switch.
         elsif PM_QUAD = '1' and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' then
             PHASE2 <= true; -- [PMMU1] Upper long read, the lower one follows.
-        elsif PM_QUAD = '1' and MV_RW = '1' and FETCH_STATE = INIT_EXEC_WB and ALU_BSY = '0' then
+        elsif PM_QUAD = '1' and MV_RW = '1' and FETCH_STATE = INIT_EXEC_WB and ALU_BSY_M = '0' then
             PHASE2 <= true; -- [PMMU1] Upper long loaded for writing, the lower one follows.
         elsif OP = JSR and FETCH_STATE = SLEEP then
             PHASE2 <= true; -- One clock cycle delay for address calculation.
