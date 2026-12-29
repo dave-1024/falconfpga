@@ -378,7 +378,7 @@ begin
                     if REG then K := 3; else K := 0; end if;
                     T := 44;
                 else
-                    if REG then K := 5; else K := 4; end if; -- [P5] .W reg/mem exact UM 28/31
+                    K := 5; -- [P5e] .W reg/mem exact UM 28/31
                     T := 28;
                 end if;
             -- [BUS-A DIV] K for the .W forms: the .L forms spend two more clocks outside the padded window
@@ -386,17 +386,15 @@ begin
             -- for 44/56) and the memory forms one over. .W now uses K = 5 (register) / 4 (memory); .L mem K=4 [P5].
             when DIVU =>
                 if OP_SIZE = LONG then
-                    if REG then K := 3; else K := 4; end if;
+                    if REG then K := 3; else K := 5; end if; -- [P5e] .L mem exact UM 81
                     T := 78;
-                elsif REG then K := 5; T := 44;
-                else K := 4; T := 44;
+                else K := 5; T := 44; -- [P5e] .W reg/mem exact UM 44/47
                 end if;
             when DIVS =>
                 if OP_SIZE = LONG then
-                    if REG then K := 3; else K := 4; end if;
+                    if REG then K := 3; else K := 5; end if; -- [P5e] .L mem exact UM 93
                     T := 90;
-                elsif REG then K := 5; T := 56;
-                else K := 4; T := 56;
+                else K := 5; T := 56; -- [P5e] .W reg/mem exact UM 56/59
                 end if;
             when BCHG | BCLR | BSET => K := 5; if REG then T := 6; end if; -- [P5] exact UM 6
             when NBCD => K := 5; if REG then T := 6; end if; -- [P5] exact UM 6

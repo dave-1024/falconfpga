@@ -176,9 +176,9 @@ signal W_NCK    : integer range 0 to 1023;  -- Clocks since the search began.
 -- The K constants are the clocks the core spends outside that window (decode, EA, write back), measured with
 -- prog_mmut.s at 0 wait states.
 signal I_PAD    : integer range 0 to 63 := 0;
-constant K_FL   : integer := 4;
+constant K_FL   : integer := 8; -- [P5e] exact UM PFLUSHA/PFLUSH
 constant K_LD   : integer := -7; -- The search overlaps the core by 7 clocks.
-constant K_T0   : integer := 4;
+constant K_T0   : integer := 7; -- [P5e] exact UM PTEST #0
 
 function TIW(T : std_logic_vector; L : integer) return integer is
 begin
