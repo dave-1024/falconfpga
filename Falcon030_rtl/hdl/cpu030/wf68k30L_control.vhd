@@ -376,7 +376,9 @@ entity WF68K30L_CONTROL is
         DR_WR_2             : out bit;
 
         UNMARK              : out bit;
-        UNLK_SW             : out bit; -- [F169] UNLK is in SWITCH_STATE (its An -> SP write).
+        UNLK_SW             : out bit; -- [F169]
+        JMP_EARLY           : out bit; -- [P5g]
+        PC_LOAD_ABSL        : out bit; -- [P5g] UNLK is in SWITCH_STATE (its An -> SP write).
 
         DISPLACEMENT        : out std_logic_vector(31 downto 0);
         PC_ADD_DISPL        : out bit;
@@ -637,6 +639,10 @@ constant P139_AQW           : boolean := true; -- [P139] ADDQ/SUBQ #q,An commits
 constant F161_DBCC_EARLY    : boolean := true; -- [F161] taken DBcc completes in its OPD_ACK clock.
     signal DBCC_EARLY           : bit; -- [F161]
     signal DISPL_DBCC           : std_logic_vector(31 downto 0); -- [F161]
+    signal DISPL_EW             : std_logic_vector(31 downto 0); -- [P5g]
+    signal JMP_EARLY_I          : bit; -- [P5g] JMP (An) in START_OP
+    signal JMP_PC16_EARLY       : bit; -- [P5g] JMP (d16,PC) in FETCH_DISPL
+    signal JMP_ABSL_EARLY       : bit; -- [P5g] JMP (xxx).L in FETCH_ABS_LO
 constant F161_RTS_EARLY     : boolean := true; -- [F161] RTS: PC load in the FETCH_OPERAND ready clock.
     signal RTS_EARLY            : boolean; -- [F161]
 constant F161_DBCC_XPAD     : boolean := true; -- [F161] expired DBcc padded so dbf_expired is at or under the UM 14.
@@ -984,7 +990,7 @@ begin
             OW_RDY <= '0'; -- Reset.
         elsif FETCH_STATE = START_OP and (OP = ILLEGAL or OP = RTE or OP = TRAP or OP = UNIMPLEMENTED) and BUSY_EXH = '1' then
             OW_RDY <= '0'; -- Done.
-        elsif BCC_EARLY = '1' or DBCC_EARLY = '1' then
+        elsif BCC_EARLY = '1' or DBCC_EARLY = '1' or JMP_EARLY_I = '1' then
             OW_RDY <= '0'; -- [F160] The early Bcc is done in its acknowledge clock. [F161] Early DBcc too.
         elsif OPD_ACK = '1' and OW_VALID = '1' then
             OW_RDY <= '1'; -- Set (only when opword valid; faulted opword aborts to BERR).
@@ -1913,6 +1919,19 @@ begin
                                                       OP_WB_I = EORI_TO_SR or OP_WB_I = ORI_TO_SR or OP_WB_I = STOP or
                                                       OP_WB_I = ANDI_TO_CCR or OP_WB_I = EORI_TO_CCR or OP_WB_I = ORI_TO_CCR) else '1';
     DR_DEC <= DBCC_EARLY; -- [F161]
+    JMP_EARLY_I <= '1' when OP = JMP and BIW_0(5 downto 3) = "010" and FETCH_STATE = START_OP and
+                            OPD_ACK = '1' and OW_VALID = '1' and AR_IN_USE = '0' and ALU_BSY = '0' and
+                            TRACE_MODE = "00" and IRQ_HOT = '0' and EXH_REQ = '0' and LOOP_BSY = '0' and
+                            PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' and WR_FLT = '0' and WFLT = '0' else '0'; -- [P5g]
+    JMP_PC16_EARLY <= '1' when OP = JMP and BIW_0(5 downto 0) = "111010" and FETCH_STATE = FETCH_DISPL and
+                               ((EW_ACK = '1' and OW_VALID = '1') or EW_RDY = '1') and AR_IN_USE = '0' and ALU_BSY = '0' and
+                               TRACE_MODE = "00" and IRQ_HOT = '0' and EXH_REQ = '0' and LOOP_BSY = '0' and
+                               PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' and WR_FLT = '0' and WFLT = '0' else '0'; -- [P5g]
+    JMP_ABSL_EARLY <= '1' when OP = JMP and BIW_0(5 downto 0) = "111001" and FETCH_STATE = FETCH_ABS_LO and EW_ACK = '1' and OW_VALID = '1' and ALU_BSY = '0' and
+                               TRACE_MODE = "00" and IRQ_HOT = '0' and EXH_REQ = '0' and LOOP_BSY = '0' and
+                               PM_INFL = '0' and PMMU_WR_D = '0' and MMU_BUSY = '0' and WR_FLT = '0' and WFLT = '0' else '0'; -- [P5g]
+    JMP_EARLY <= JMP_EARLY_I;
+    PC_LOAD_ABSL <= JMP_ABSL_EARLY;
     RTS_EARLY <= true when F161_RTS_EARLY and (OP = RTS or OP = RTD or (OP = RTR and PHASE2 = true)) and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and
                            ALU_BSY = '0' and TRACE_MODE = "00" and IRQ_HOT = '0' and EXH_REQ = '0' and PM_INFL = '0' and
                            PMMU_WR_D = '0' and MMU_BUSY = '0' and WR_FLT = '0' and WFLT = '0' else false;
@@ -1975,15 +1994,18 @@ begin
                             DBcc_COND = true and DBCC_CNT < 5 else false;
     DISPL_DBCC(31 downto 16) <= (others => BIW_1(15));
     DISPL_DBCC(15 downto 0) <= BIW_1;
+    DISPL_EW(31 downto 16) <= (others => EXT_WORD(15));
+    DISPL_EW(15 downto 0) <= EXT_WORD;
     DISPL_EARLY <= BIW_1 & BIW_2 when BIW_0(7 downto 0) = x"FF" else
                    DISPL_DBCC when BIW_0(7 downto 0) = x"00" else
                    x"FFFFFF" & BIW_0(7 downto 0) when BIW_0(7) = '1' else
                    x"000000" & BIW_0(7 downto 0);
     DISPLACEMENT <= DISPL_EARLY + "10" when F160_BCC_EARLY and (OP = Bcc or OP = BRA) and FETCH_STATE = START_OP else -- [F160]
+                    DISPL_EW + "10" when JMP_PC16_EARLY = '1' else -- [P5g]
                     DISPL_DBCC + "10" when F161_DBCC_EARLY and OP = DBcc and FETCH_STATE = START_OP else DISPLACEMENT_R; -- [F161]
 
     PC_ADD_DISPL <= PC_ADD_DISPL_I;
-    PC_ADD_DISPL_I <= '1' when BCC_EARLY = '1' else -- [F160]
+    PC_ADD_DISPL_I <= '1' when BCC_EARLY = '1' or JMP_PC16_EARLY = '1' else -- [F160][P5g]
                       '1' when BCC_INIT = '1' else -- [F162]
                       '1' when DBCC_EARLY = '1' else -- [F161]
                       '1' when OP = Bcc and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and ALU_COND = true else
@@ -1992,7 +2014,8 @@ begin
     
     PC_LOAD <= PC_LOAD_I;
     PC_LOAD_I <= '1' when OP = CPOP and FETCH_STATE = SLEEP and CP_DONE = '1' else -- [CP] NEW_PC of the sequencer (top AR_IN_1).
-                 '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
+                 '1' when JMP_EARLY_I = '1' else -- [P5g]
+                 '1' when (OP = JMP or OP = JSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP and JMP_PC16_EARLY = '0' and JMP_ABSL_EARLY = '0' else
                  '1' when (OP = RTD or OP = RTR or OP = RTS) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else '0';
 
     -- The pipe is flushed for the system control instructions. Be aware, that the operations resulting in an exception
@@ -2014,7 +2037,7 @@ begin
                           (OP = Bcc and FETCH_STATE = SLEEP and ALU_COND = true) or -- Condition valid in SLEEP only.
                           (BCC_INIT = '1') or -- [F162]
                           (OP = DBcc and FETCH_STATE = SLEEP and LOOP_BSY = '0' and ALU_COND = false and DBcc_COND = false)) else '0';
-    IPIPE_FLUSH_I <= '1' when BCC_EARLY = '1' else -- [F160]
+    IPIPE_FLUSH_I <= '1' when BCC_EARLY = '1' or JMP_EARLY_I = '1' else -- [F160][P5g]
                      '1' when BCC_INIT = '1' else -- [F162]
                      '1' when DBCC_EARLY = '1' else -- [F161]
                      '1' when (OP = BRA or OP = BSR) and FETCH_STATE /= START_OP and NEXT_FETCH_STATE = START_OP else
@@ -2710,7 +2733,7 @@ begin
     --                         Bcc | BSR | CHK | DBcc | JSR | TRAPV | RTR | Scc | STOP | 
     --                         ADDI | ANDI | SUBI | CMPI | EORI | ORI | MULS | MULU, '0' when others;
 
-    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, MOVEP_M2R_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, F157_AR_WR_EXEC, 
+    FETCH_DEC: process(AQW, ADR_MODE_I, ALU_BSY, BCC_EARLY, BCC_INIT, DBCC_EARLY, JMP_EARLY_I, JMP_PC16_EARLY, JMP_ABSL_EARLY, DBCC_XHOLD, RTS_EARLY, UNLK_EARLY, UNLK_WAIT_ALU, LU_HOLD, MEM_FAST, MOVEP_M2R_FAST, ALU_BSY_M_F, ALU_COND, AR_IN_USE, CMPA_DLY, BF_BYTES, BIW_0, BIW_1, BRANCH_ATN, DR_IN_USE, EW_ACK, EW_RDY, EXEC_WB_STATE, F157_ALU_FREE, F157_OLAP, F157_WR_EXEC, F157_AR_WR_EXEC, 
                        EXH_REQ, EXT_WORD, FETCH_STATE, MEM_INDIRECT, MEMADR_RDY, MOVEM_COND, MOVEM_END, MOVEM_PNTR, MOVEP_PNTR_I, NEXT_EXEC_WB_STATE, 
                        OP, OP_SIZE_I, OP_WB_I, OPD_ACK, OW_FLT, OW_RDY, PHASE2, RD_RDY, TRACE_MODE, OD_REQ_32, OD_REQ_16, WR_RDY, MOVEM_FIRST_RD, PMMU_WR_D, PM_INFL, MMU_BUSY, MV_RW, MV_AN, PM_QUAD, JSR_RECALC) -- MOVEM_FIRST_RD: sensitivity audit; [PMMU2] PMMU_WR_D, PM_INFL
     -- ADH: avoid data hazard.
@@ -2724,7 +2747,7 @@ begin
             when START_OP =>
                 if OPD_ACK = '0' and OW_RDY = '0' then
                     NEXT_FETCH_STATE <= START_OP;
-                elsif BCC_EARLY = '1' or DBCC_EARLY = '1' then
+                elsif BCC_EARLY = '1' or DBCC_EARLY = '1' or JMP_EARLY_I = '1' then
                     NEXT_FETCH_STATE <= START_OP; -- [F160] Taken Bcc.B flushed in this clock. [F161] Taken DBcc.
                 elsif PM_INFL = '1' or PMMU_WR_D = '1' or MMU_BUSY = '1' then -- [PMMU2b] also an MMU operation (PLOAD/PTEST walk)
                     -- [PMMU2] A PMOVE to an MMU register finishes its writeback before the next instruction
@@ -3201,7 +3224,9 @@ begin
                             NEXT_FETCH_STATE <= FETCH_DISPL;
                         end if;
                     when others => -- CLR, JMP, JSR, MOVE_FROM_CCR, MOVE_FROM_SR, MOVEM, Scc.
-                        if (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
+                        if JMP_PC16_EARLY = '1' then
+                            NEXT_FETCH_STATE <= START_OP; -- [P5g] JMP (d16,PC)
+                        elsif (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         else
                             NEXT_FETCH_STATE <= FETCH_DISPL;
@@ -3414,7 +3439,11 @@ begin
                 if EW_ACK = '1' then
                     case OP is
                         when CLR | JMP | JSR | MOVE_FROM_CCR | MOVE_FROM_SR | MOVEM | Scc =>
-                            NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                            if JMP_ABSL_EARLY = '1' then
+                                NEXT_FETCH_STATE <= START_OP; -- [P5g] JMP (xxx).L
+                            else
+                                NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                            end if;
                         when LEA | PEA =>
                             if OP = LEA and BIW_0(13 downto 12) = "00" then
                                 NEXT_FETCH_STATE <= INIT_EXEC_WB; -- [P2] ADR_EFF valid on this edge ([AX2]).

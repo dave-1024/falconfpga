@@ -274,6 +274,7 @@ component WF68K30L_ADDRESS_REGISTERS
         PC_ADD_DISPL        : in bit;
         PC_INC              : in bit;
         PC_LOAD             : in bit;
+        PC_LOAD_ABSL        : in bit; -- [P5g]
         PC_RESTORE          : in bit;
         PC_OFFSET           : in std_logic_vector(7 downto 0);
         DBG_A5              : out std_logic_vector(31 downto 0);
@@ -548,6 +549,8 @@ component WF68K30L_CONTROL
         DR_WR_2             : out bit;
         UNMARK              : out bit;
         UNLK_SW             : out bit; -- [F169]
+        JMP_EARLY           : out bit; -- [P5g]
+        PC_LOAD_ABSL        : out bit; -- [P5g]
         DISPLACEMENT        : out std_logic_vector(31 downto 0);
         PC_ADD_DISPL        : out bit;
         PC_LOAD             : out bit;

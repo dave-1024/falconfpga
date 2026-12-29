@@ -161,7 +161,8 @@ entity WF68K30L_ADDRESS_REGISTERS is
         DISPLACEMENT        : in std_logic_vector(31 downto 0);
         PC_ADD_DISPL        : in bit;
         PC_INC              : in bit; -- Program counter increment.
-        PC_LOAD             : in bit; -- Program counter write.
+        PC_LOAD             : in bit;
+        PC_LOAD_ABSL        : in bit; -- [P5g] -- Program counter write.
         PC_RESTORE          : in bit;
         PC_OFFSET           : in std_logic_vector(7 downto 0);
         DBG_A5              : out std_logic_vector(31 downto 0); -- FalconFPGA DIAG (A5 for the exception probe)
@@ -224,6 +225,7 @@ signal ISP_M4           : std_logic_vector(31 downto 0) := (others => '0'); -- [
 signal MSBIT            : std_logic_vector(1 downto 0);
 signal MSP_REG          : std_logic_vector(31 downto 0); -- Master stack pointer (refers to A7' in the supervisor mode).
 signal PC_I             : std_logic_vector(31 downto 0); -- Active program counter.
+signal ABS_HI_Q             : std_logic_vector(15 downto 0); -- [P5g]
 signal SCALE            : std_logic_vector(1 downto 0); -- Scale information for the index.
 signal SFC_REG          : std_logic_vector(2 downto 0); -- Special function code registers.
 signal AQ_QV            : std_logic_vector(31 downto 0); -- [P139]
@@ -891,8 +893,13 @@ begin
     -- are asserted simultaneously with PC_INC.
     begin
         wait until CLK = '1' and CLK' event;
+        if STORE_ABS_HI = '1' then
+            ABS_HI_Q <= EXT_WORD; -- [P5g]
+        end if;
         if RESET = '1' then
             PC_I <= (others => '0');
+        elsif PC_LOAD_ABSL = '1' then
+            PC_I <= ABS_HI_Q & EXT_WORD; -- [P5g] JMP (xxx).L skip INIT_EXEC_WB
         elsif PC_LOAD = '1' then
             PC_I <= AR_IN_1;
         elsif PC_ADD_DISPL = '1' then

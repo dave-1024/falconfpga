@@ -639,6 +639,8 @@ signal TRAP_MMUCFG              : bit; -- [PMMU2]
 signal PMOVE_PC                 : std_logic_vector(31 downto 0); -- [PMMU2] address of the last PMOVE.
 signal UNMARK                   : bit;
 signal UNLK_SW                  : bit; -- [F169]
+signal JMP_EARLY                : bit; -- [P5g]
+signal PC_LOAD_ABSL             : bit; -- [P5g]
 signal USE_APAIR                : boolean;
 signal USE_DFC                  : bit;
 signal USE_SFC                  : bit;
@@ -1054,7 +1056,7 @@ begin
                -- [F169] UNLK SWITCH (An -> SP) always takes AR_OUT_1 (An): LU_GO lets UNLK reach SWITCH in the
                -- clock after a previous memory write ended (DATA_WR = 0, ALU_BSY = 1); the F167 term below
                -- then picked ALU_RESULT (that write's data) as the new SP.
-               AR_OUT_1 when UNLK_SW = '1' else
+               AR_OUT_1 when UNLK_SW = '1' or JMP_EARLY = '1' else -- [P5g]
                AR_OUT_1 when (OP_IS_LINK = '1' or OP_IS_UNLK = '1') and (DATA_WR = '1' or ALU_BSY = '0') else
                ALU_RESULT(31 downto 0) when ALU_BSY = '1' and AR_WR_1 = '1' else
                ALU_RESULT(31 downto 0) when ALU_BSY = '1' and (DFC_WR = '1' or SFC_WR = '1' or ISP_WR = '1' or MSP_WR = '1' or USP_WR = '1') else
@@ -1584,6 +1586,7 @@ begin
             PC_EW_OFFSET            => PC_EW_OFFSET,
             PC_INC                  => PC_INC,
             PC_LOAD                 => PC_LOAD,
+            PC_LOAD_ABSL            => PC_LOAD_ABSL, -- [P5g]
             PC_RESTORE              => PC_RESTORE_EXH,
             PC_OFFSET               => PC_OFFSET,
             DBG_A5                  => DBG_A5_I,
@@ -1866,6 +1869,8 @@ begin
             DR_WR_2                 => DR_WR_2,
             UNMARK                  => UNMARK,
             UNLK_SW                 => UNLK_SW, -- [F169]
+            JMP_EARLY               => JMP_EARLY, -- [P5g]
+            PC_LOAD_ABSL            => PC_LOAD_ABSL, -- [P5g]
             DISPLACEMENT            => DISPLACEMENT_MAIN,
             PC_ADD_DISPL            => PC_ADD_DISPL,
             PC_LOAD                 => PC_LOAD_MAIN,
