@@ -1,13 +1,14 @@
-# FalconFPGA ready-to-flash build (28 December 2026: 68030 Phases 1–4 speed-ups, FalconLinux, persistent NVRAM, fixed F12 Reset, helper falcon4+usbh7, VIDEL HDE fix, NetBSD 11.1/atari + X11 + GCC/g++, built-in MC68882 FPU, DSP56001, USB host, IDE and SCSI-2)
+# FalconFPGA ready-to-flash build (29 December 2026: 68030 Phases 1–5 speed-ups, FalconLinux, persistent NVRAM, fixed F12 Reset, helper falcon4+usbh7, VIDEL HDE fix, NetBSD 11.1/atari + X11 + GCC/g++, built-in MC68882 FPU, DSP56001, USB host, IDE and SCSI-2)
 
 This is a ready-to-flash build of the **FalconFPGA** core for a **Sipeed Tang Console 138K**. Loading these files into the board turns it into a recreation of the Atari Falcon home computer.
 
 It is a personal workbench, not a finished product. Please read the [project page](https://github.com/dave-1024/falconfpga) before you buy any hardware because of this. The work stands on cores and tools written by other people — please read the [Credits](#credits) below.
 
-## What is in this build (28 December 2026)
+## What is in this build (29 December 2026)
 
-This zip is the **28 December 2026 board build of the current main**, flashed into the development board and booted there from flash: the Falcon core with the 68030 Phases 1–4 instruction timing improvements, the **`falcon4+usbh7` helper firmware**, and a known-working `falcon.ini`. It replaces the previous ready-to-flash build (23 December 2026). **Make sure your board is running the `falcon4+usbh7` helper** (flashed to `0x600000`, without bulk-erasing SPI flash; if you already flashed `falcon4+usbh7` from the 23 December build, only `falcon.fs` changed). Gowin's timing report for this build met its timing on every clock, for both setup and hold, with 0 unrouted nets (`clk_cpu030` 16.045 MHz, `clk32_core` 32.283 MHz, `clk_sd80` 84.188 MHz, `clk_hdmi640_pix` 26.410 MHz, 0.000 setup/hold TNS). Margins are tight, so a build that fails its timing check must not be flashed.
+This zip is the **29 December 2026 board build of the current main**, flashed into the development board and booted there from flash: the Falcon core with the 68030 Phases 1–5 instruction timing improvements, the **`falcon4+usbh7` helper firmware**, and a known-working `falcon.ini`. It replaces the previous ready-to-flash build (28 December 2026). **Make sure your board is running the `falcon4+usbh7` helper** (flashed to `0x600000`, without bulk-erasing SPI flash; if you already flashed `falcon4+usbh7` from the 23 or 28 December build, only `falcon.fs` changed). Gowin's timing report for this build met its timing on every clock, for both setup and hold, with 0 unrouted nets (`clk_cpu030` 16.172 MHz, `clk32_core` 32.035 MHz, `clk_sd80` 91.853 MHz, `clk_hdmi640_pix` 27.937 MHz, 0.000 setup/hold TNS). Margins are tight, so a build that fails its timing check must not be flashed.
 
+- **68030 instruction timing speed-ups — Phase 5 (29 December 2026).** Closed most of the remaining 68030 cycle-count gaps across multiplies, divides, bitfields, complex/memory-indirect addressing modes, `MOVE`/`MOVEP`/`CMPM`/`ADDX`/`SUBX`, `JMP`/`JSR`/`LEA`/`LINK`, exception refill, and MMU/special instructions. Verified on the live Tang Console 138K board with TOS 4.04, GEMBench 6.31 in ST Medium (Display 103%, CPU 110%, Average 106%, VDI Graphics 97% at 10.965 s — up from 95% on 28 December), DSP demos (*Hmmm* and *Sonolumineszenz*), FalconLinux 6.18.60, and NetBSD 11.1/atari.
 - **68030 instruction timing speed-ups — Phases 1–4 (28 December 2026).** Closed remaining cycle-count gaps across exception entry and `RTE` (Phase 1), branches and control flow (Phase 2), shifts and rotates (Phase 3), and address-register moves/arithmetic (`MOVEA`, `ADDA`, `SUBA`, `ADDQ` to `An`) plus memory read-modify-write instructions (Phase 4). Verified on the live Tang Console 138K board with TOS 4.04, GEMBench 6.31 in ST Medium (Display 102%, CPU 110%, Average 106%, VDI Graphics 95%), DSP demos (*Hmmm* and *Sonolumineszenz*), FalconLinux 6.18.60, and NetBSD 11.1/atari.
 
 - **FalconLinux (Linux 6.12.123 LTS) & VIDEL `HDE=$008D` fix (23 December 2026).** Fixed right-edge clipping in 320×240 high-colour Linux framebuffer mode (`falcon_videl_geom.v`). On the live board, FalconLinux (Linux 6.12.123 LTS, booted via EmuTOS) boots cleanly to its colour framebuffer console and `falcon login:` prompt (with `atari-falcon-ide`, keyboard/mouse, and Xorg/JWM/xterm support).
@@ -53,7 +54,7 @@ The USB host in it (added on 6 December 2026, unchanged since) is the **full-spe
 
 > **If your screen has no picture:** sound is on over HDMI by default. Some monitors, and some HDMI-to-DVI adapters or cables, cannot show a picture when sound is included (this happened on a Dell DVI monitor). If that happens, press **F12**, open Settings, and set **Sound out** to **Off**, or put `var A=0` in `falcon.ini`.
 
-Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 28 December 2026. To build them yourself, build from **main**.
+Source: [dave-1024/falconfpga](https://github.com/dave-1024/falconfpga) on branch `main`. The core and the helper in this zip are built from the same source as main of 29 December 2026. To build them yourself, build from **main**.
 
 Only this latest build is kept here. If the DSP or the FPU gives you trouble, a core without the DSP can be built from **main** with `FALCON_DSP=0`, and one without the FPU with `FALCON_FPU=0` (see [BUILD.md](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/BUILD.md)); flash it the same way, with the same helper.
 
@@ -63,12 +64,12 @@ Check the files with `md5sum` (or an equivalent) before you flash them. These ar
 
 | File | What it is | Size | MD5 |
 |---|---|---|---|
-| `falcon.fs` | The FPGA design (the Falcon core, with the 68030 Phases 1–4 cycle-gap speed-ups, VIDEL HDE fix, persistent NVRAM, fixed F12 Reset, NetBSD 11.1/atari MMU and exception fixes, ROM and vector-table write fix, Linux fixes, MC68882 FPU, DSP56001, blitter speed-ups, floppy drive sound, IDE and SCSI-2, and USB host) | 41,874,431 bytes | `259e094370528a032fadd9646b5784ff` |
+| `falcon.fs` | The FPGA design (the Falcon core, with the 68030 Phases 1–5 cycle-gap speed-ups, VIDEL HDE fix, persistent NVRAM, fixed F12 Reset, NetBSD 11.1/atari MMU and exception fixes, ROM and vector-table write fix, Linux fixes, MC68882 FPU, DSP56001, blitter speed-ups, floppy drive sound, IDE and SCSI-2, and USB host) | 42,107,305 bytes | `a5abff1926148117d110f50593518437` |
 | `helper_companion_falcon4_usbh7.bin` | The helper program (SD card, USB keyboards, mice and gamepads through the new USB host, on-screen menu, IDE and SCSI images) | 317,480 bytes | `acbd766bebb9d882af766f71206e633e` |
 | `falcon.ini` | A known-working helper config, with Sound out defaulting to HDMI (`var A=1`) and commented IDE and SCSI lines | 1,273 bytes | `ec823ae994e8390992f0b411358dd347` |
 | `README.md` | These instructions | | |
 
-The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon4+usbh7, Dec 22/23 2026)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it should be about `0x4FBB00` (as the programmer reported when this build was flashed), about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
+The helper in this zip identifies itself on its console as `FPGA-Companion for the AE350 (falcon4+usbh7, Dec 22/23 2026)`. It contains the new USB host driver (the TinyUSB stack, see the credits) on top of everything the earlier falcon3 helper did: the fragmented-image fix taken from the FPGA-Companion project, IDE image mount (`mount ide0|ide1`, F12 **IDE 0:** / **IDE 1:**), SCSI image mount (`mount scsi0`..`scsi6`, F12 **SCSI 0:** .. **SCSI 6:**), `mount tos`, `zfill`, and the console commands `uh` and `uh log`, which show what the USB host sees. **The core and the helper must be updated together.** A new core with an older helper leaves the left USB socket dead (the right one still works); a new helper with an older core says `USB host: this core has no host engine` and behaves like the old helper. When you flash the core, the programmer reports an end address; it must be below `0x600000`, where the helper starts. For this core it should be about `0x502B00` (as the programmer reported when this build was flashed), about 1 MB below that limit. What to plug in where, and which devices have been tried: [Using USB keyboards, mice and gamepads](https://github.com/dave-1024/falconfpga/blob/main/Falcon030_rtl/docs/USB.md).
 
 This zip does **not** include TOS 4.04 or any floppy images. You must supply your own TOS image. Atari TOS is not part of this project and must not be redistributed with it.
 
@@ -90,7 +91,7 @@ This zip does **not** include TOS 4.04 or any floppy images. You must supply you
 
 | Address | What goes there |
 |---|---|
-| `0x000000` | the FPGA design (`falcon.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x4FBB00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
+| `0x000000` | the FPGA design (`falcon.fs`). It may grow up to the helper at `0x600000`, so it must end **below** `0x600000`. **This core ends at about `0x502B00`, about 1 MB below that limit.** If the programmer reports an end address at or above `0x600000`, something is wrong: do not use that result. |
 | `0x600000` | the helper (`helper_companion_falcon4_usbh7.bin`). Type this carefully: `0x600000`, not `0x6000000`, and **never** `0x500000`. |
 | *(old ST TOS slot `0x500000`)* | **Not used by the Falcon core.** The old ST core kept a TOS image here. TOS 4.04 is loaded from the SD card (`TOS404.IMG` / `drive4=` in `falcon.ini`), not from flash. This area is no longer reserved: the core may grow into it. Never flash the helper or a TOS image here. |
 
@@ -134,7 +135,7 @@ This takes a few minutes (often around two or three):
 programmer_cli -d GW5AST-138C --location LOC --run 53 --fsFile falcon.fs
 ```
 
-Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file should end at about `0x4FBB00`).
+Wait for "Program Flash finished". The end address it prints must stay **below** `0x600000` (this file should end at about `0x502B00`).
 
 You can optionally check the core was written correctly:
 
