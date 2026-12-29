@@ -64,6 +64,17 @@ reference, so the core is about as fast as a stock Falcon overall. The design is
 the spare timing is very small, so a build that fails its timing check must not be flashed. Full
 release notes, with dates and details, are in the [changelog](docs/CHANGELOG.md).
 
+### Coming up next
+
+- **Bad Mood:** we're about to test *Bad Mood*, the Falcon Doom engine, on the core.
+- **Stamina test against a real Atari ST:** the POV-Ray raytracer will render the same scene,
+  from an identical disk image, on the core and on a real Atari ST. This version of POV-Ray
+  doesn't use the FPU and runs fine on a real ST. A render can take more than a day, so it's a
+  good long-running stability test. The two output images will then be compared pixel by
+  pixel; any difference would point to a CPU or memory bug.
+
+Screenshots will follow.
+
 ## What you need, and how to get started
 
 You need a Sipeed Tang Console with the 138K module, one Tang SDRAM module in slot **J9** (the
@@ -307,7 +318,7 @@ rose from **90–91%** before these fixes to **95%** on 28 December and **97%** 
   ST-RAM wait states, cache fills, VIDEL screen fetches, and Blitter handover — rather than
   68030 instruction counts. This has not been measured yet.
 - **FPGA timing margin:** the 29 December release met all clocks with zero violations, but
-  `clk32_core` cleared 32.000 MHz by only **+0.035 MHz (~+0.035 ns)** and the first build
+  `clk32_core` cleared its 32.000 MHz target with only **about 0.035 ns of slack** and the first build
   attempt failed routing before placement region adjustments. Improving placement and timing
   headroom remains a key goal before beta.
 
