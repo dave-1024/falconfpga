@@ -3618,8 +3618,9 @@ begin
                             NEXT_FETCH_STATE <= INIT_EXEC_WB;
                         end if;
                     when JSR =>
-                        if ALU_BSY = '0' and JSR_RECALC = '0' and BIW_0(5 downto 3) /= "010" then
-                            NEXT_FETCH_STATE <= START_OP; -- [P5f] ADR_EFF holds target; ADR_WB loads SP via ADR_FAST_MV.
+                        if ALU_BSY = '0' and JSR_RECALC = '0' and BIW_0(5 downto 3) /= "010" and
+                           not (BIW_0(5 downto 3) = "111" and BIW_0(2 downto 1) = "01") then
+                            NEXT_FETCH_STATE <= START_OP; -- [P5f] ADR_EFF holds target (not PC-rel: PC_EW_OFFSET=0 in EW clock); ADR_WB loads SP via ADR_FAST_MV.
                         elsif F157_ALU_FREE then
                             NEXT_FETCH_STATE <= SLEEP;
                         else
