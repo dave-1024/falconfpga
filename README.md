@@ -262,42 +262,54 @@ Here is where the project stands on the way to a first beta release:
 ## 68030 CPU timing audit
 
 We benchmark 616 variations of 106 Motorola 68030 instructions in simulation against the official
-MC68030 User's Manual (Cache Case, 614 comparable variants). As of the **28 December 2026**
-re-audit, **489 of 614 variants (79.6%)** match or beat a real 68030 (up from **320 / 52.1%** on
-11 December), cutting the slower-than-manual list from **294 down to 125** (242 variants improved).
-See [MC68030_CYCLE_PROFILE.md](MC68030_CYCLE_PROFILE.md) for the measurement method.
+MC68030 User's Manual (Cache Case, 614 comparable variants). As of the **29 December 2026**
+release (Phases 1–5), **567 of 614 variants (92.3%, ~92%)** now match or beat a real 68030 —
+up from **320 (52.1%)** on 11 December and **489 (79.6%)** on 28 December — cutting the
+slower-than-manual list from **294 down to 47**. On the live board, GEMBench 6.31 **VDI Graphics**
+rose from **90–91%** before these fixes to **95%** on 28 December and **97%** (10.965 s) on
+29 December (Display 103%, CPU 110%, Average 106%). See
+[MC68030_CYCLE_PROFILE.md](MC68030_CYCLE_PROFILE.md) for the measurement method.
 
-**Closed so far (11–28 December 2026):**
+**Closed across Phases 1–5 (11–29 December 2026):**
 
-- **16-bit divides (`DIVU.W`, `DIVS.W`):** brought into line with the manual.
-- **Phase 1 — Exceptions and `RTE`:** cut big 19–26 clock gaps roughly in half across `TRAP`,
-  `ILLEGAL`, `A-line`, `F-line`, and `RTE`.
-- **Phase 2 — Branches and control flow:** sped up `BRA`, `Bcc`, `DBcc`, `BSR`, `JMP`, `JSR`,
-  `RTS`, `RTR`, `RTD`, `LEA`, `PEA`, `LINK`, and `UNLK`.
-- **Phase 3 — Shifts and rotates (`ASL`/`ASR`/`LSL`/`LSR`/`ROL`/`ROR`/`ROXL`/`ROXR`):** all
-  **77** slower variants cleared (**77 → 0**).
-- **Phase 4 — Address-register ops and memory read-modify-write:** closed `MOVEA`, `ADDA`, `SUBA`,
-  `ADDQ`/`SUBQ` to `An`, register `ADDX`/`SUBX`, and memory-destination ALU/immediate ops
-  (`ADD`, `SUB`, `AND`, `OR`, `EOR`, `ADDQ`, `SUBQ`, `ADDI`, `SUBI`, `ANDI`, `ORI`, `EORI`, `NEG`,
-  `NEGX`, `NOT`).
+- **Exceptions and `RTE`:** cut the big entry/return overheads and shortened exception handler
+  pipeline refill across `TRAP`, `ILLEGAL`, `A-line`, `F-line`, and `RTE`.
+- **Control flow and branches:** sped up `BRA`, `Bcc`, `DBcc`, `BSR`, `JMP`, `JSR`,
+  `RTS`, `RTR`, `RTD`, `LINK`, and `UNLK`.
+- **Shifts and rotates:** cleared all 77 slower variants across `ASL`/`ASR`/`LSL`/`LSR`/
+  `ROL`/`ROR`/`ROXL`/`ROXR`.
+- **Address-register and memory read-modify-write ops:** closed `MOVEA`, `ADDA`, `SUBA`,
+  `ADDQ`/`SUBQ` to `An`, `LEA`, `PEA`, and memory-destination ALU/immediate/bit ops
+  (`ADD`, `SUB`, `AND`, `OR`, `EOR`, `NOT`, `NEG`, `CLR`, `TST`, `TAS`,
+  `BCHG`, `BCLR`, `BSET`).
+- **Multiplies, divides, bitfields, complex addressing, and special/MMU ops:** brought word/long
+  multiplies and divides (`MULU`, `MULS`, `DIVU`, `DIVS`), all bitfield instructions
+  (`BF*`), `MOVEP`, `MOVE` / `CMPM` / `ADDX` / `SUBX`, memory-indirect addressing,
+  and `MOVEC` / `MOVE SR` / `CCR` / `USP` / `PFLUSH` / `PMOVE` / `PTEST` into line
+  with the manual.
 
-**What remains (125 slower variants, mostly 1–4 clocks):**
+**What is still to do:**
 
-- **Complex and PC-relative addressing modes (39 variants across ALU, EA fetch, and `MOVE`):**
-  memory-indirect modes such as `([8,a0])` (+3 to +5 clocks), `(d16,pc)` (+3 clocks), `CMPM` (+4
-  clocks), and a few displaced `MOVE` stores (+2 clocks).
-- **Remaining control-flow and 32-bit branch cases (17 variants):** `JSR`/`RTS` pairs (+4 to +4.5
-  clocks), `RTR` (+4), `JMP (xxx).L` (+3), `LINK.W` (+3), and 32-bit `BRA.L`/`Bcc.L` (+2).
-- **Bitfields (13 variants):** `BFEXTS`, `BFEXTU`, `BFFFO`, `BFCHG`, `BFCLR`, `BFINS`, `BFSET`
-  (+1 to +3 clocks on registers; +8 to +13 on memory).
-- **Special and MMU instructions (21 variants):** `MOVEP` (+5 to +13 clocks), `MOVEC` / `MOVE SR` /
-  `CCR` / `USP` (+1 to +3), and `PFLUSH` / `PMOVE` / `PTEST` (+1 to +4).
-- **Remaining exception overhead (11 variants):** `ILLEGAL` / `A-line` / `F-line` (+12 clocks),
-  `TRAP` + `RTE` (+6), and `RTE` (+5).
-- **16-bit multiplies (10 variants):** `MULU.W` and `MULS.W` (+2 clocks register, +4 memory).
-- **Small tail (14 variants):** register `BCHG`/`BCLR`/`BSET` (6 variants, +1 clock), `TST`/`NBCD`/
-  `TAS` (5 variants, +1 to +3), memory `ADDX`/`SUBX` (2 variants, +4), and `CMPI.W #imm,d16(An)`
-  (1 variant, +1).
+- **47 instruction variants still slightly slower than a real 68030** (mostly by 1–2 clocks):
+  - *ALU ops with 32-bit absolute or memory-indirect addressing, plus `CMPM` (12 variants):*
+    `ADD`/`SUB`/`AND`/`OR`/`CMP` with `(xxx).L` or `([bd,An])` (+1 clock) and
+    `CMPM.B`/`.L` (+2 clocks).
+  - *Control flow (10 variants):* `BSR`/`JSR`+`RTS` pairs (+1 to +2.5 clocks),
+    `JMP (xxx).L` (+1.5), `LINK.W` (+1), `PEA+RTS` (+0.5), `RTR` (+2), and `UNLK` (+1).
+  - *Exception entry and `RTE` (9 variants):* `RTE` and `TRAP`/`TRAPT`/`TRAPV`+`RTE`
+    (+0.5 to +2.5 clocks), plus `ILLEGAL`/`A-line`/`F-line` (+7.5 clocks).
+  - *Complex and PC-relative EA fetches (8 variants):* `MOVE.L` from `(d16,PC)`, `(xxx).L`,
+    `(d8,PC,Xn)`, and memory-indirect `([bd,An],...)` (+1 to +2 clocks).
+  - *Small tail (8 variants):* memory `ADDX.L`/`SUBX.L` (2), `TST.L` on `(xxx).L` /
+    `(d16,PC)` (2), 32-bit `BRA.L`/`Bcc.L` taken (2), double memory-indirect `MOVE.L` (1),
+    and `MOVE Dn,SR` (1).
+- **The last ~3% of VDI Graphics (97% → 100%):** believed to be mostly bus and system timing —
+  ST-RAM wait states, cache fills, VIDEL screen fetches, and Blitter handover — rather than
+  68030 instruction counts. This has not been measured yet.
+- **FPGA timing margin:** the 29 December release met all clocks with zero violations, but
+  `clk32_core` cleared 32.000 MHz by only **+0.035 MHz (~+0.035 ns)** and the first build
+  attempt failed routing before placement region adjustments. Improving placement and timing
+  headroom remains a key goal before beta.
 
 ## Plain-English glossary
 
