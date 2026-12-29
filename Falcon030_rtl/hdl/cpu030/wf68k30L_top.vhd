@@ -319,6 +319,7 @@ signal ADR_FAST                 : bit;
 signal ADR_FAST_MV              : bit; -- [F171]
 signal ADR_FAST_MVF             : bit; -- [F173]
 signal ADR_FAST_RMW             : bit; -- [P4]
+signal ADR_FAST_P2             : bit; -- [P5f]
 signal MVF_SEL                  : std_logic_vector(2 downto 0); -- [F173]
 signal MVF_BSY                  : bit; -- [F173]
 signal ALU_RESULT_MV            : std_logic_vector(31 downto 0);
@@ -1541,6 +1542,7 @@ begin
             ADR_FAST_MV             => ADR_FAST_MV, -- [F171]
             ADR_FAST_MVF            => ADR_FAST_MVF, -- [F173]
             ADR_FAST_RMW            => ADR_FAST_RMW, -- [P4]
+            ADR_FAST_P2            => ADR_FAST_P2, -- [P5f]
             MVF_SEL                 => MVF_SEL, -- [F173]
             MVF_BSY                 => MVF_BSY, -- [F173]
             ADR_IN_USE              => ADR_IN_USE,
@@ -1910,6 +1912,7 @@ begin
             ADR_FAST_MV             => ADR_FAST_MV, -- [F171]
             ADR_FAST_MVF            => ADR_FAST_MVF, -- [F173]
             ADR_FAST_RMW            => ADR_FAST_RMW, -- [P4]
+            ADR_FAST_P2            => ADR_FAST_P2, -- [P5f]
             MVF_SEL                 => MVF_SEL, -- [F173]
             MVF_BSY                 => MVF_BSY, -- [F173]
             BKPT_CYCLE              => BKPT_CYCLE,

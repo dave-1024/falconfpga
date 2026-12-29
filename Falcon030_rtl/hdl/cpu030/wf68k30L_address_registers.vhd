@@ -104,6 +104,7 @@ entity WF68K30L_ADDRESS_REGISTERS is
         ADR_FAST_MV         : in bit; -- [F171] MOVE (An)/(An)+ destination: load ADR_WB from ADR_EFF_NXT now.
         ADR_FAST_MVF        : in bit; -- [F173] MOVE <mem>,(An) fast path: load ADR_WB from An (MVF_SEL) now.
         ADR_FAST_RMW        : in bit; -- [P4] RMW <mem>: load ADR_WB from ADR_EFF_I now.
+        ADR_FAST_P2         : in bit; -- [P5f] MOVE PHASE2: load ADR_WB from ADR_EFF_VAR now.
         MVF_SEL             : in std_logic_vector(2 downto 0); -- [F173]
         MVF_BSY             : out bit; -- [F173] MVF_SEL marked in use.
         USE_APAIR           : in boolean;
@@ -268,7 +269,6 @@ begin
     AR_PNTR_2 <= conv_integer(AR_SEL_RD_2);
 
     P_IN_USE: process
-    variable DELAY  : boolean;
     begin
         wait until CLK = '1' and CLK' event;
         -- [P4] A new mark wins over the release of the previous write-back in the same clock
@@ -301,28 +301,6 @@ begin
             MSBIT <= MBIT & SBIT;
         elsif UNMARK = '1' then
             MSBIT <= "01";
-        end if;
-        --
-        if RESET = '1' or UNMARK = '1' then
-            ADR_WB(32) <= '0';
-            DELAY := false;
-        elsif ADR_FAST_MVF = '1' then
-            ADR_WB <= '1' & AR_OUT_2_I; -- [F173b] MOVE <mem>,(An): the destination address is An itself (AR port 2 = MVF_SEL).
-            DELAY := false;
-        elsif ADR_FAST_RMW = '1' then
-            ADR_WB <= '1' & ADR_EFF_I; -- [P4] RMW <mem>: destination address is already in ADR_EFF_I.
-            DELAY := false;
-        elsif ADR_MARK_USED = '1' and ADR_FAST_MV = '1' then
-            ADR_WB <= '1' & ADR_EFF_NXT; -- [F171] MOVE (An)/(An)+: same value the DELAY clock would load.
-            DELAY := false;
-        elsif ADR_MARK_USED = '1' and ADR_FAST = '1' then
-            ADR_WB <= '1' & ADR_EFF_I; -- [F3] MOVEM: the next register's address is already calculated.
-            DELAY := false;
-        elsif ADR_MARK_USED = '1' then
-            DELAY := true; -- One clock cycle address calculation delay.
-        elsif DELAY = true then
-            ADR_WB <= '1' & ADR_EFF_I;
-            DELAY := false;
         end if;
     end process P_IN_USE; 
 
@@ -406,6 +384,7 @@ begin
     variable OUTER_DISPL        : std_logic_vector(31 downto 0);
     variable PCVAR              : std_logic_vector(31 downto 0);
     variable PCBASE             : std_logic_vector(31 downto 0); -- F19/U2: suppressible PC base.
+    variable WB_DELAY           : boolean := false; -- [P5f] moved from P_IN_USE
     -- [AX2] EA from the process variables (INDEX_SCALED, BASE_DISPL, ...). Called inside the
     -- clocked region so ADR_EFF_I captures the INDEX just assigned on this edge (GHDL already
     -- did that via the combinational ADR_EFF_VAR between two clocked ifs; Gowin synthesised
@@ -687,6 +666,30 @@ begin
             else
                 ADR_EFF_I <= ADR_EFF_VAR + ADR_OFFSET;
                 ADR_EFF_TMP := ADR_EFF_VAR;
+            end if;
+            if RESET = '1' or UNMARK = '1' then
+                ADR_WB(32) <= '0';
+                WB_DELAY := false;
+            elsif ADR_FAST_P2 = '1' then
+                ADR_WB <= '1' & ADR_EFF_VAR; -- [P5f] MOVE PHASE2 fast path
+                WB_DELAY := false;
+            elsif ADR_FAST_MVF = '1' then
+                ADR_WB <= '1' & AR_OUT_2_I; -- [F173b] MOVE <mem>,(An) / [P5f] ADDX/SUBX
+                WB_DELAY := false;
+            elsif ADR_FAST_RMW = '1' then
+                ADR_WB <= '1' & ADR_EFF_I; -- [P4] RMW <mem>
+                WB_DELAY := false;
+            elsif ADR_MARK_USED = '1' and ADR_FAST_MV = '1' then
+                ADR_WB <= '1' & ADR_EFF_NXT; -- [F171] MOVE (An)/(An)+
+                WB_DELAY := false;
+            elsif ADR_MARK_USED = '1' and ADR_FAST = '1' then
+                ADR_WB <= '1' & ADR_EFF_I; -- [F3] MOVEM
+                WB_DELAY := false;
+            elsif ADR_MARK_USED = '1' then
+                WB_DELAY := true; -- One clock cycle address calculation delay.
+            elsif WB_DELAY = true then
+                ADR_WB <= '1' & ADR_EFF_I;
+                WB_DELAY := false;
             end if;
         end if;
 

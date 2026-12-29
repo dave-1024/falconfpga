@@ -431,6 +431,7 @@ entity WF68K30L_CONTROL is
         ADR_FAST_MV         : out bit; -- [F171]
         ADR_FAST_MVF        : out bit; -- [F173] MOVE <mem>,(An) fast path: ADR_WB <= An (MVF_SEL) now.
         ADR_FAST_RMW        : out bit; -- [P4] RMW <mem>: ADR_WB <= ADR_EFF_I now.
+        ADR_FAST_P2         : out bit; -- [P5f] MOVE PHASE2: ADR_WB <= ADR_EFF_VAR now.
         MVF_SEL             : out std_logic_vector(2 downto 0); -- [F173] destination An.
         MVF_BSY             : in bit; -- [F173] destination An marked in use (address unit).
 
@@ -594,6 +595,8 @@ constant F173_MVF          : boolean := true; -- [F173] MOVE <mem>,(An): ALU loa
     signal RMW_FAST             : bit; -- [P4] MEM_FAST taken by an RMW memory op.
     signal ADDX_OPS             : bit; -- [P5f] ADDX/SUBX -(Ay),-(Ax) PHASE2=true qualifying for MEM_FAST.
     signal ADDX_FAST            : bit; -- [P5f] MEM_FAST taken by ADDX/SUBX -(Ay),-(Ax).
+    signal MV_P2_FAST           : bit; -- [P5f] MOVE PHASE2 skipping INIT_EXEC_WB.
+    signal MV_P2_MVX            : bit; -- [P5f] MV_P2_FAST with F171 write in EXECUTE (not #imm).
     signal AN_MEM_OPS           : bit; -- [P4] MOVEA/ADDA/SUBA memory-source ops qualifying for MEM_EI/MEM_FAST.
     signal MVF_HZQ              : bit := '1'; -- [F173] registered MVF_BSY.
 constant F171_MV_WX         : boolean := true; -- [F171] MOVE <ea>,(An)/(An)+: write requested in EXECUTE (ADR_FAST + RESULT_MV bypass).
@@ -812,6 +815,13 @@ begin
                          BIW_0(5 downto 3) > "001") else '0';
     RMW_FAST <= MEM_FAST and RMW_OPS;
     ADR_FAST_RMW <= RMW_FAST;
+    MV_P2_FAST <= '1' when OP = MOVE and PHASE2 = true and (
+                      (FETCH_STATE = FETCH_DISPL and (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0') or
+                      (FETCH_STATE = FETCH_ABS_LO and EW_ACK = '1') or
+                      (FETCH_STATE = FETCH_D_LO and not (EW_ACK = '1' and (OD_REQ_32 = '1' or OD_REQ_16 = '1' or MEM_INDIRECT = '1')) and (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0')
+                  ) else '0'; -- [P5f]
+    MV_P2_MVX <= MV_P2_FAST when F171_MV_WX and BIW_0(5 downto 0) /= "111100" else '0'; -- [P5f]
+    ADR_FAST_P2 <= MV_P2_FAST;
     P_F173_HZ: process
     begin
         wait until CLK = '1' and CLK' event;
@@ -821,7 +831,7 @@ begin
     begin
         wait until CLK = '1' and CLK' event;
         if PHASE2 = true then
-            MVX_Q <= MVX_FAST and ADR_MARK_USED_I; -- [P5] PHASE2=true: ALU already loaded in PHASE1
+            MVX_Q <= (MVX_FAST and ADR_MARK_USED_I) or MV_P2_MVX; -- [P5][P5f] PHASE2=true: ALU already loaded in PHASE1
         else
             MVX_Q <= (MVX_FAST and ADR_MARK_USED_I and ALU_INIT_I) or (MVF_FAST and ALU_INIT_I); -- [F173]
         end if;
@@ -1263,7 +1273,7 @@ begin
                    -- (selected in INIT_EXEC_WB one clock ahead of the Phase-2 bus cycle, and held through FETCH_OPERAND PHASE2=true).
                    BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = INIT_EXEC_WB else
                    BIW_0(11 downto 9) when OP = CMPM and FETCH_STATE = FETCH_OPERAND and PHASE2 = true else -- Fetch destination (Ax)+ second.
-                   BIW_0(11 downto 9) when OP = MOVE and PHASE2 = true and (FETCH_STATE = FETCH_MEMADR or FETCH_STATE = FETCH_D_LO or FETCH_STATE = FETCH_OD_LO) else
+                   BIW_0(11 downto 9) when OP = MOVE and PHASE2 = true and (FETCH_STATE = FETCH_DISPL or FETCH_STATE = FETCH_MEMADR or FETCH_STATE = FETCH_D_LO or FETCH_STATE = FETCH_OD_LO) else -- [P5f]
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = START_OP and BIW_0(5 downto 3) < "010" and BIW_0(8 downto 6) /= "000" else  -- Dn, An.
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = CALC_AEFF and PHASE2 = true else
                    BIW_0(11 downto 9) when OP = MOVE and FETCH_STATE = FETCH_OPERAND and RD_RDY = '1' and DATA_VALID = '1' and BIW_0(8 downto 6) = "100" and BIW_0(5 downto 3) /= "011" else -- All except (An)+,-(An); keep source on BERR so F125 restores As.
@@ -3147,7 +3157,7 @@ begin
                         end if;
                     when ADDA | BCHG | BCLR | BFCHG | BFCLR | BFEXTS | BFEXTU | BFFFO | BFINS | BFSET | BFTST | BSET | BTST | CHK | CHK2 | CMP2 | CMPA | DIVS | DIVU | MULS | MULU | MOVE | MOVEA | MOVE_TO_CCR | MOVE_TO_SR | SUBA =>
                         if (EW_ACK = '1' or EW_RDY = '1') and OP = MOVE and PHASE2 = true and AR_IN_USE = '0' then -- ADH.
-                            NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                            NEXT_FETCH_STATE <= START_OP; -- [P5f] MV_P2_FAST
                         elsif (EW_ACK = '1' or EW_RDY = '1') and AR_IN_USE = '0' then -- ADH.
                             NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                         else
@@ -3276,7 +3286,7 @@ begin
                             end if;
                         when ADDA | BCHG | BCLR | BFCHG | BFCLR | BFEXTS | BFEXTU | BFFFO | BFINS | BFSET | BFTST | BSET | BTST | CHK | CHK2| CMP2 | CMPA | DIVS | DIVU | MULS | MULU | MOVE | MOVEA | MOVE_TO_CCR | MOVE_TO_SR | SUBA =>
                             if OP = MOVE and PHASE2 = true and AR_IN_USE = '0' then -- ADH.
-                                NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                                NEXT_FETCH_STATE <= START_OP; -- [P5f] MV_P2_FAST
                             elsif AR_IN_USE = '0' then -- ADH.
                                 NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
@@ -3402,7 +3412,7 @@ begin
                             if PHASE2 = false then
                                 NEXT_FETCH_STATE <= FETCH_OPERAND; -- [P5] ADR_EFF valid on this edge ([AX2]).
                             else
-                                NEXT_FETCH_STATE <= INIT_EXEC_WB;
+                                NEXT_FETCH_STATE <= START_OP; -- [P5f] MV_P2_FAST
                             end if;
                         when MOVES | PMOVE =>
                             if MV_RW = '0' then
