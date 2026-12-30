@@ -1,0 +1,167 @@
+name: Problem report
+description: Report something that may not behave like a real Atari Falcon030. Please fill in every section.
+title: "[Problem]: "
+labels:
+  - needs triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report a problem. Good reports really help.
+
+        Please note how we handle reports. We only act on problems that are properly described and that you can repeat. A difference from the Hatari emulator is not, by itself, evidence of a problem, because Hatari does not always behave like a real Falcon. Even garbled or corrupt output is not proof, because some software behaves the same way on a real Falcon. A report starts as **needs triage**. We only call something a bug once we have traced it to the core behaving differently from the documented Falcon hardware.
+
+        The more detail you give below, the quicker we can look into it.
+
+  - type: dropdown
+    id: bitstream_source
+    attributes:
+      label: Bitstream source
+      description: Did you use the ready-to-flash release zip, or build the bitstream yourself?
+      options:
+        - Published release zip from falcon_built/
+        - Self-built from source
+    validations:
+      required: true
+
+  - type: input
+    id: bitstream_version
+    attributes:
+      label: Bitstream version
+      description: For the published zip, give the date in its file name (for example `falconfpga_tang138k_2026-12-30.zip`). If you built it yourself, give the commit hash and branch.
+      placeholder: "e.g. 2026-12-30, or commit 123e78e on main"
+    validations:
+      required: true
+
+  - type: input
+    id: helper_version
+    attributes:
+      label: Helper version
+      description: The helper prints its version on the USB-serial console when the board starts, for example `FPGA-Companion for the AE350 (falcon4+usbh7, ...)`. The helper file name in the release zip also shows it.
+      placeholder: "e.g. falcon4+usbh7"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tos
+    attributes:
+      label: TOS
+      description: Which operating system image did you boot?
+      options:
+        - TOS 4.04
+        - EmuTOS (please give the version below)
+        - Other (please say which below)
+    validations:
+      required: true
+
+  - type: input
+    id: tos_version
+    attributes:
+      label: TOS or EmuTOS version details
+      description: If you chose EmuTOS or Other, give the version (for example EmuTOS 1.4). Leave blank for TOS 4.04.
+    validations:
+      required: false
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings
+      description: Tell us the monitor setting (VGA or RGB), whether TT-RAM was on or off, and any other F12 menu settings you changed from the standard `falcon.ini`.
+      placeholder: |
+        Monitor: VGA / RGB
+        TT-RAM: on / off
+        Other F12 settings changed: none / ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: drives
+    attributes:
+      label: Drives used
+      description: Which floppy image, IDE images and SCSI images were mounted, and which hard-disk driver (if any) was used, for example AHDI, HDDRIVER or EmuTOS built-in.
+      placeholder: |
+        Floppy A: ...
+        IDE: ...
+        SCSI: ...
+        Hard-disk driver: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: program
+    attributes:
+      label: Program
+      description: The exact name and version of the program, where you got it (a download link if possible), and how you started it (from the desktop, the AUTO folder, a floppy, and so on).
+      placeholder: |
+        Name and version: ...
+        Source / download link: ...
+        How it is started: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps, starting from power-on, so that someone else can repeat it.
+      placeholder: |
+        1. Power on the board with ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: what_happens
+    attributes:
+      label: What happens
+      description: Describe what you see or hear.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Describe what you expected to happen instead, and why, if you know.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: compared_against
+    attributes:
+      label: Compared against
+      description: What are you comparing the behaviour with? A difference from Hatari is a useful lead, but it is not by itself evidence of a problem.
+      options:
+        - Real Falcon030 (please say model, RAM, any accelerator)
+        - Hatari (please give version and settings)
+        - Other emulator
+        - Nothing
+    validations:
+      required: true
+
+  - type: textarea
+    id: comparison_details
+    attributes:
+      label: Comparison details
+      description: For a real Falcon, give the model, RAM and any accelerator. For Hatari or another emulator, give the version and settings. Say what the comparison showed.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: repeatable
+    attributes:
+      label: Repeatable
+      options:
+        - label: I can make this happen every time with the steps above.
+          required: true
+        - label: I've tested with the latest release zip and the standard falcon.ini.
+          required: true
+
+  - type: textarea
+    id: captures
+    attributes:
+      label: Screenshots, video and serial logs
+      description: Optional. Drag screenshots or short videos into this box, and paste any serial console logs.
+    validations:
+      required: false

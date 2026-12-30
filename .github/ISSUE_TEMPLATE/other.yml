@@ -1,0 +1,24 @@
+name: Question or suggestion
+description: Ask a question about the project, or suggest an improvement.
+title: "[Question]: "
+labels:
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for questions and suggestions. If something seems not to behave like a real Falcon, please use the **Problem report** form instead, so we get the details we need.
+  - type: textarea
+    id: details
+    attributes:
+      label: Your question or suggestion
+      description: Please give as much detail as you can.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Release zip or commit (optional)
+      description: If your question is about a particular build, give the release zip date or the commit.
+    validations:
+      required: false

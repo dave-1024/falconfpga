@@ -402,6 +402,15 @@ rose from **90–91%** before these fixes to **95%** on 28 December and **97%** 
   sample playback, mixed by the **sound crossbar**.
 - **GEMBENCH / FrontBench**: well-known Atari speed tests.
 
+## Reporting a problem
+
+If you think something doesn't behave like a real Falcon, please tell us with the
+[problem report form](https://github.com/dave-1024/falconfpga/issues/new?template=bug_report.yml).
+It asks for the details we need to repeat the problem. We only act on reports that are properly
+described and repeatable, and a difference from Hatari, or odd-looking output, is a reason to look
+rather than proof of a bug. Questions and suggestions can go on the
+[question form](https://github.com/dave-1024/falconfpga/issues/new?template=other.yml).
+
 ## Credits
 
 **Please take a moment to read this section.** None of this would exist

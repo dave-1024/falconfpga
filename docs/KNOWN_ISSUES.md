@@ -3,6 +3,14 @@
 Current as of **30 December 2026**. This page lists what does not work yet, what has limits, and
 what is planned. The checks a release must pass are in the [release test list](RELEASE_TESTS.md).
 
+## Reporting a problem
+
+If you find something that may not behave like a real Falcon, please use the
+[problem report form](https://github.com/dave-1024/falconfpga/issues/new?template=bug_report.yml).
+We only act on reports that are properly described and can be repeated; a difference from Hatari,
+or output that looks wrong, is a reason to investigate, not proof of a bug, and a report is only
+called a bug once it is traced to the core behaving differently from the documented Falcon hardware.
+
 ## Hardware and core
 
 - **Small FPGA timing margin.** Timing is how fast the signals inside the FPGA can travel. The
