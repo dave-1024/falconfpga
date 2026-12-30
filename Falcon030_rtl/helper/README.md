@@ -2,8 +2,8 @@
 
 > **falcon4+usbh7** (23 Dec 2026) is the current Falcon-only helper: build it with `companion/build_companion.sh` and flash
 > `helper_companion.bin` (shipped in the ready-to-flash zip as `helper_companion_falcon4_usbh7.bin`) at **0x600000** (op 56, never 0x500000,
-> never bulk erase). **Flash it alongside the 23 December 2026 core** — it adds persistent NVRAM (`/sd/nvram.bin`), `rm`/`del`, `mv`, `df`,
-> safe general-purpose `bput` (up to 3.125 Mbaud with `.ini` protection), and `nvram load|save|dump`, on top of all earlier `falcon4+usbh7`
+> never bulk erase). **Flash it alongside the core** (the current release is 30 December 2026). It adds persistent NVRAM (`/sd/nvram.bin`), `rm`/`del`, `mv`, `df`,
+> safe general-purpose `bput` (up to 3.125 Mbaud with `.ini` protection), and `nvram load|save|dump`, on top of all earlier helper
 > features. For the full user guide and command reference, see **[docs/HELPER_GUIDE.md](../../docs/HELPER_GUIDE.md)**.
 
 The Tang Console 138K SOM has an Andes AE350 RISC-V SoC. In the `ST_HELPER` builds it does the job the BL616 does

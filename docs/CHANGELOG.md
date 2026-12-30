@@ -10,9 +10,9 @@ Build and flash from **main** only. Other branches are in-flight development and
 
 **30 December 2026.** Two small video (VIDEL) fixes (merge commit `eec0463`) and **on-screen drive activity lights** (merge commit `7e3139a`) are on **main**. **Bad Mood's status bar** now draws correctly: the core now supports the live video counter writes Bad Mood uses to switch to a separate status-bar picture partway down each frame. **Atari's *Mouse Accelerator 3*** (in the AUTO folder of the Falcon language disk) no longer crashes with two bombs at start-up: the unused VIDEL registers `$FF8268`–`$FF827F` now answer like a real Falcon instead of causing a bus error. **On-screen drive activity lights** add **F** (floppy), **I** (IDE) and **S** (SCSI) tiles in the bottom-left corner of the HDMI picture — green on read, red on write, on by default, and switchable via **F12 → Settings → Drive LEDs**; verified on the live board with TOS 4.04 and EmuTOS. Published as the new ready-to-flash download in [`falcon_built/`](../falcon_built/), `falconfpga_tang138k_2026-12-30.zip` (replacing `2026-12-29.zip`): `falcon.fs` (MD5 `a1a3621220f35367b6985785da86761b`, `falcon.bin` 5,209,290 bytes / ends at `~0x4F7D00`) alongside the unchanged `falcon4+usbh7` helper (MD5 `acbd766bebb9d882af766f71206e633e`, SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`). The published build passed all timing gates (0 unrouted nets, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `clk_cpu030` 16.001 MHz, `clk32_core` 32.234 MHz, `clk_sd80` 89.366 MHz, `clk_hdmi640_pix` 26.258 MHz). Board-tested on **TOS 4.04**, **EmuTOS** and **Bad Mood** (NetBSD 11.1/atari was not re-run for this build). Heavy SCSI-to-IDE writes (thousands of files in one go) were also tested. Two new docs: the [release test list](RELEASE_TESTS.md), the checks every release must pass, and the [known-issues list](KNOWN_ISSUES.md).
 
-**Where it stands (29 Dec 2026).** The **29 December 2026** release on **main** (and in [`falcon_built/`](../falcon_built/), `falconfpga_tang138k_2026-12-29.zip`) ships a new full DSP56001 + MC68882 FPU release bitstream (`falcon.fs`, MD5 `a5abff1926148117d110f50593518437`, ends at `~0x502B00`) alongside the `falcon4+usbh7` helper firmware. It merges **Phases 1–5 of the 68030 instruction timing fixes** — covering exceptions and `RTE`, control flow and branches (`JSR`/`RTS`/`JMP`/`Bcc`/`BSR`/`DBcc`/`LINK`/`UNLK`), shifts and rotates, memory read-modify-write, `MOVEA`/`LEA`/`PEA`, multiplies/divides, bitfields, `MOVEP`/complex addressing, and MMU/special ops. **92.3% (567 of 614)** of audited 68030 instruction variants now match or beat a real 68030 (up from 52.1% on 11 Dec and 79.6% on 28 Dec), and GEMBench 6.31 **VDI Graphics** climbed from **90–91%** before these fixes to **97%** (10.965 s; Display 103%, CPU 110%, Average 106%). Verified on the live board with TOS 4.04, GEMBench 6.31, NetBSD 11.1/atari, FalconLinux 6.18.60, and DSP demos *Hmmm* and *Sonolumineszenz* v1.2. **Still to do:** 47 instruction variants still slightly slower than a real 68030 (mostly 1–2 clocks across ALU `(xxx).L`/memory-indirect + `CMPM`, control-flow pairs, exception/`RTE` overhead, complex/PC-relative EA fetches, and an 8-variant tail); the last ~3% of VDI Graphics (believed to be mostly bus/system timing — ST-RAM wait states, cache fills, VIDEL screen fetches, and Blitter handover — not yet measured); and FPGA timing margin (`clk32_core` had only +0.035 MHz / ~+0.035 ns margin on this build, and the first build attempt failed routing).
+**Where it stands (29 Dec 2026).** The **29 December 2026** release on **main** (then in [`falcon_built/`](../falcon_built/) as `falconfpga_tang138k_2026-12-29.zip`, since replaced by the 30 December zip) ships a new full DSP56001 + MC68882 FPU release bitstream (`falcon.fs`, MD5 `a5abff1926148117d110f50593518437`, ends at `~0x502B00`) alongside the `falcon4+usbh7` helper firmware. It merges **Phases 1–5 of the 68030 instruction timing fixes** — covering exceptions and `RTE`, control flow and branches (`JSR`/`RTS`/`JMP`/`Bcc`/`BSR`/`DBcc`/`LINK`/`UNLK`), shifts and rotates, memory read-modify-write, `MOVEA`/`LEA`/`PEA`, multiplies/divides, bitfields, `MOVEP`/complex addressing, and MMU/special ops. **92.3% (567 of 614)** of audited 68030 instruction variants now match or beat a real 68030 (up from 52.1% on 11 Dec and 79.6% on 28 Dec), and GEMBench 6.31 **VDI Graphics** climbed from **90–91%** before these fixes to **97%** (10.965 s; Display 103%, CPU 110%, Average 106%). Verified on the live board with TOS 4.04, GEMBench 6.31, NetBSD 11.1/atari, FalconLinux 6.18.60, and DSP demos *Hmmm* and *Sonolumineszenz* v1.2. **Still to do:** 47 instruction variants still slightly slower than a real 68030 (mostly 1–2 clocks across ALU `(xxx).L`/memory-indirect + `CMPM`, control-flow pairs, exception/`RTE` overhead, complex/PC-relative EA fetches, and an 8-variant tail); the last ~3% of VDI Graphics (believed to be mostly bus/system timing — ST-RAM wait states, cache fills, VIDEL screen fetches, and Blitter handover — not yet measured); and FPGA timing margin (`clk32_core` had only +0.035 MHz / ~+0.035 ns margin on this build, and the first build attempt failed routing).
 
-**Earlier (23 Dec 2026).** The **23 December 2026** release on **main** (and in [`falcon_built/`](../falcon_built/), `falconfpga_tang138k_2026-12-23.zip`) ships a new full release bitstream (`falcon.fs`, MD5 `445ca6f8f07e0aea21d804ffecc1dc7c`, ends at `0x4FEE00`) AND a **new helper firmware (`falcon4+usbh7`)** (`helper_companion_falcon4_usbh7.bin`, SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`) that must be flashed together (helper at `0x600000`, no bulk erase). It adds **FalconLinux (Linux 6.12.123 LTS)** support with the VIDEL `HDE=$008D` fix, **persistent Falcon NVRAM** (`/sd/nvram.bin`), a **fixed F12 OSD System Reset** (true cold reset preserving NVRAM), and new helper commands (`rm`/`del`, `mv`, `df`, safe general `bput`, `nvram load|save|dump`; see [docs/HELPER_GUIDE.md](HELPER_GUIDE.md)). **NetBSD 11.1/atari** (monochrome X11 and GCC/g++ 12.5.0), **TOS 4.04**, **EmuTOS**, **FreeMiNT**, the **DSP56001** and the **MC68882 FPU** all continue to work.
+**Earlier (23 Dec 2026).** The **23 December 2026** release on **main** (then in [`falcon_built/`](../falcon_built/) as `falconfpga_tang138k_2026-12-23.zip`, since replaced) ships a new full release bitstream (`falcon.fs`, MD5 `445ca6f8f07e0aea21d804ffecc1dc7c`, ends at `0x4FEE00`) AND a **new helper firmware (`falcon4+usbh7`)** (`helper_companion_falcon4_usbh7.bin`, SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`) that must be flashed together (helper at `0x600000`, no bulk erase). It adds **FalconLinux (Linux 6.12.123 LTS)** support with the VIDEL `HDE=$008D` fix, **persistent Falcon NVRAM** (`/sd/nvram.bin`), a **fixed F12 OSD System Reset** (true cold reset preserving NVRAM), and new helper commands (`rm`/`del`, `mv`, `df`, safe general `bput`, `nvram load|save|dump`; see [docs/HELPER_GUIDE.md](HELPER_GUIDE.md)). **NetBSD 11.1/atari** (monochrome X11 and GCC/g++ 12.5.0), **TOS 4.04**, **EmuTOS**, **FreeMiNT**, the **DSP56001** and the **MC68882 FPU** all continue to work.
 
 **Earlier (21 Dec 2026).** The sources on **main** now boot **NetBSD 11.1/atari** cleanly on the board, on a full build with the DSP and the FPU (see the NetBSD entry below). NetBSD reaches its login prompt, compiles and runs C programs with its own GCC 12.5.0 compiler, and runs the black-and-white X11 desktop. NetBSD needs the optional TT-RAM switched off, because of a bug in NetBSD itself. Linux/m68k, TOS 4.04, EmuTOS and FreeMiNT still run. The ready-to-flash download in [`falcon_built/`](../falcon_built/) is now the **21 December 2026** build of main, with the NetBSD fixes and the ROM and vector-table write fix described below.
 
@@ -33,7 +33,7 @@ skipped that test and their 111% is not a like-for-like comparison.)
 **Recent changes (15 to 23 Dec 2026).**
 - **23 December 2026 release: FalconLinux 6.12 LTS, VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 OSD Reset, and new `falcon4+usbh7` helper.**
   - **VIDEL display fix (`falcon_videl_geom.v`):** Fixed `HDE=$008D` handling so 320×240 high-colour Linux framebuffer mode no longer clips the right edge. **FalconLinux (Linux 6.12.123 LTS)** boots cleanly via EmuTOS to its colour framebuffer console and `falcon login:` prompt on the live board (with `atari-falcon-ide`, keyboard/mouse, and Xorg/JWM/xterm support).
-  - **Persistent Falcon NVRAM (`falcon_nvram.v`, `sysctrl.v`, `falcon_core.v`, `falcon_soc.v`, `falcon_top.sv` + helper `falcon4+usbh7`):** Automatically loads `/sd/nvram.bin` at boot and automatically saves changes back to `/sd/nvram.bin` when TOS or software updates NVRAM, surviving cold resets and power cycles. Manual `nvram load|save|dump` commands are also available on the serial console.
+  - **Persistent Falcon NVRAM (`falcon_nvram.v`, `sysctrl.v`, `falcon_core.v`, `falcon_soc.v`, `falcon_top.sv` + helper `falcon4+usbh7`):** Automatically loads `/sd/nvram.bin` at boot and automatically saves changes back to `/sd/nvram.bin` when TOS or software updates NVRAM, so the settings survive cold resets and a full power-off of the board. Manual `nvram load|save|dump` commands are also available on the serial console.
   - **Fixed F12 OSD System Reset (`osd/falcon.xml`, `osd/falcon_xml.hex`, `tos_loader.v`, `sysctrl.v`, `falcon_soc.v`, `falcon_top.sv`):** Selecting **Reset** in the F12 menu now asserts a true cold reset (`R=3`), clearing warm-boot memory and reloading TOS cleanly while preserving NVRAM.
   - **New helper firmware (`falcon4+usbh7`):** Adds `rm`/`del`, `mv`, `df`, safe general-purpose `bput` (high-speed binary transfer up to 3.125 Mbaud with built-in protection for `falcon.ini` and `atarist.ini`), and `nvram load|save|dump`. Full usage guide: [docs/HELPER_GUIDE.md](HELPER_GUIDE.md).
   - **NetBSD 11.1/atari GCC/g++ 12.5.0:** Verified both `gcc` and `g++` 12.5.0 running cleanly on the board (full C++ compiles need more RAM than the 10.6 MB ST-RAM-only image).
@@ -140,8 +140,8 @@ The details, with what has and has not been checked, are on the [DSP page](../Fa
 - **800×600 screen modes**, and the Falcon's **Jaguar-style joypad ports** driven from a USB
   gamepad.
 
-**On hold.** The 100 Hz VGA letterboxing on HDMI (white bars in some VGA-only demos) is on hold
-until the DSP and 800×600 work is done. Also kept for after a stable release: a possible future external SCSI
+**Planned.** Showing 100 Hz VGA modes properly over HDMI (some VGA-only demos show white bars,
+a letterbox effect) is planned and not available yet. Also kept for after a stable release: a possible future external SCSI
 connection and a Falcon-shaped motherboard.
 
 **Also working:** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images and HDMI video
@@ -160,18 +160,28 @@ has been fixed. Usual tests such as GEMBENCH and FrontBench run, as do period pr
 Treasure Island Dizzy (through GameX), Paula 2.5 and ACE Tracker 2. **IDE** and **SCSI-2** hard
 disks work with EmuTOS and a FAT image on the SD card (checked on the board).
 
-**[Download a ready-to-flash build](../falcon_built/)**: the 23 December 2026 bitstream (FalconLinux 6.12 LTS & VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 Reset, plus the 21 December NetBSD 11.1/atari MMU/exception/BERR fixes and earlier builds) and the new **falcon4+usbh7** helper — replaces the 21 December 2026 zip. Earlier note: (the NetBSD 11.1/atari MMU and exception fixes, the ROM and vector-table write fix, and everything in LX1: Linux now boots, plus everything in FPU2: the MC68882 FPU with its faster hand-over and divides, the
-DSP loop fix, the Hmmm and DSP host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive
-sound, IDE and SCSI-2 and all the earlier fixes), the falcon3+usbh7 helper, a known-working config
-file, and a README with flashing instructions, SD card setup, a [USB guide](../Falcon030_rtl/docs/USB.md),
-an [IDE user guide](../Falcon030_rtl/docs/IDE.md), a [SCSI user guide](../Falcon030_rtl/docs/SCSI.md) and
-credits. The zip is `falconfpga_tang138k_2026-12-21.zip` (its bitstream, `falcon.fs`, has md5
-`587788b0df8f0f9ef1122a064352934e`). You still need to supply your own TOS 4.04 image. This zip is the 21 December 2026 board
-build of main. The core and the helper in it go together: flash both. The core must stay below
-the helper firmware at `0x600000`; this build ends about 1 MB below it (at about
-`0x4F8800`), so follow the flashing steps exactly. To build it yourself, build from **main** (see
-[below](../README.md#what-you-need-and-how-to-get-started)). Builds take a while and their timing is tight
-(see the build notes below): a build that misses its timing check must not be flashed.
+**[Download a ready-to-flash build](../falcon_built/)**: the current ready-to-flash download is the
+**30 December 2026** build, `falconfpga_tang138k_2026-12-30.zip` (see the 30 December entry at the top
+of this page). It holds the bitstream `falcon.fs`, the **falcon4+usbh7** helper, a known-working
+`falcon.ini`, and a README with flashing instructions and SD card setup. See also the
+[USB guide](../Falcon030_rtl/docs/USB.md), the [IDE user guide](../Falcon030_rtl/docs/IDE.md) and the
+[SCSI user guide](../Falcon030_rtl/docs/SCSI.md). You still need to supply your own TOS 4.04 image.
+The core and the helper go together: flash both. The core must stay below the helper firmware at
+`0x600000`; this build ends about 1 MB below it (at about `0x4F7D00`), so follow the flashing steps
+exactly. To build it yourself, build from **main** (see
+[the front page](../README.md#what-you-need-and-how-to-get-started)). Builds take a while and their
+timing is tight (see [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)):
+a build that misses its timing check must not be flashed.
+
+Earlier downloads, kept here as a record: the 23 December 2026 zip (`falconfpga_tang138k_2026-12-23.zip`,
+with the new **falcon4+usbh7** helper) replaced the 21 December 2026 zip
+(`falconfpga_tang138k_2026-12-21.zip`, bitstream md5 `587788b0df8f0f9ef1122a064352934e`, helper
+falcon3+usbh7, ending at about `0x4F8800`). The 21 December zip held the NetBSD 11.1/atari MMU and
+exception fixes, the ROM and vector-table write fix, and everything in LX1 (Linux now boots) and in
+FPU2 (the MC68882 FPU with its faster hand-over and divides, the DSP loop fix, the Hmmm and DSP
+host-port fixes, the faster 68030 and blitter, the DSP, the USB host, floppy drive sound, IDE and
+SCSI-2 and all the earlier fixes). Later, the 28 and 29 December 2026 releases each replaced the
+download in turn, until the 30 December 2026 zip replaced the 29 December one.
 
 ## What works now
 
@@ -207,7 +217,7 @@ the helper firmware at `0x600000`; this build ends about 1 MB below it (at about
   alert boxes work too. It has been tested in every screen mode it offers (RGB and VGA, 2 colours
   to true colour, including the ST-compatible modes).
 - A **USB keyboard and mouse**, the on-screen menu (press **F12**), and **floppy disk images** from
-  the SD card. The menu's Reset option does not work yet.
+  the SD card. The menu's **Reset** option does a true cold reset (fixed on 23 December 2026).
 - **USB hubs, full-speed devices and gamepads** (new, 6 Dec 2026, written by **laoo**). The **left**
   USB-A socket is a new full-speed USB host: it takes keyboards, mice, wireless dongles (including
   keyboard-and-mouse combo dongles) and gamepads, directly or through a USB hub. A bus-powered hub
@@ -279,8 +289,8 @@ the helper firmware at `0x600000`; this build ends about 1 MB below it (at about
   on, as on a real Falcon. The memory chips (the Tang SDRAM module in slot J9) run at 80 MHz.
 - The **blitter**, the floppy drive, the keyboard, and the clock/settings memory (NVRAM). With the blitter
   speed-up in main, GEMBENCH 6.31's blitting test runs at 104% of a stock Falcon's speed.
-- **GEMBENCH** and **FrontBench** both run. Compared with GEMBENCH's stock Falcon030 reference, GEMBENCH 6.31 on the current main
-  build scores Display 102%, CPU 110%, average 106%, so the core is about as fast as a stock Falcon overall, and a
+- **GEMBENCH** and **FrontBench** both run. Compared with GEMBENCH's stock Falcon030 reference, GEMBENCH 6.31 on the FPU2-era main
+  build (mid-December 2026) scored Display 102%, CPU 110%, average 106%, so the core is about as fast as a stock Falcon overall, and a
   bit faster on processor and display work. FrontBench reached 2165 lastcount on FPU1 and 2166 on the build before it (see the [screenshots above](../README.md#screenshots)). Period software such as Treasure Island Dizzy (through
   GameX) has been used on the board, and Paula 2.5 (a MOD player) plays with sound at 25 kHz
   (checked on the board).
@@ -291,7 +301,7 @@ the helper firmware at `0x600000`; this build ends about 1 MB below it (at about
 ### Speed work done on the processor and the memory bus
 
 - **We profiled the 68030 processor core against Motorola's manual.** We timed 616 variants of 106
-  instructions in simulation and compared each with the cycle counts in the MC68030 manual: 52% match the manual
+  instructions in simulation and compared each with the cycle counts in the MC68030 manual. When this profile was written (11 December 2026), 52% matched the manual
   or beat it, and most of the rest are a tick or two slower, with traps and exceptions the slowest. The
   write-up is the [68030 cycle profile](../MC68030_CYCLE_PROFILE.md), and the full table is
   [`mc68030_profile.csv`](../mc68030_profile.csv). It is now the to-do list for making the core as fast as a
@@ -444,8 +454,8 @@ This is a map of the work, not a timetable.
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
 - The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on
   the board.
-- The on-screen menu's **Reset** option does not work yet.
-- **On hold:** the 100 Hz VGA letterboxing on HDMI.
+- The on-screen menu's **Reset** option does a true cold reset (fixed on 23 December 2026).
+- **Planned:** showing 100 Hz VGA modes properly over HDMI (not available yet).
 
 ### In progress
 

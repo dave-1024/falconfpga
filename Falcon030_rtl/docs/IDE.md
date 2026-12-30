@@ -6,8 +6,9 @@ drive (the same port a real Falcon uses for its 2.5" disk). The image is treated
 That is left to TOS or EmuTOS, just as on a real machine.
 
 EmuTOS can use a PC-style FAT partition on its own, which is the easiest first test. TOS 4.04
-needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **HDX / AHDI on TOS 4.04 has not
-been tried on this build yet.**
+needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **Łukasz Jokiel** has used Atari
+hard-disk tools, including the AHDI 6.06 driver, successfully under TOS 4.04 on his own board.
+HDX and HDDRIVER on TOS 4.04 have not been tried by us yet.
 
 The register-level behaviour follows the Hybrid030 IDE model in
 `reference/Hybrid030/hybrid_musashi/falcon_ide.c` (now in the archive zip in `Historic_retired_workbench/`), cross-checked against Hatari and EmuTOS.

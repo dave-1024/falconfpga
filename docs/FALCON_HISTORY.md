@@ -88,10 +88,7 @@ assistant.
   card. The helper already on the board sits at 0x600000. See the
   [build guide](../Falcon030_rtl/BUILD.md). Those flash addresses still apply in
   principle, except that the core may now grow up to the helper at `0x600000` (the old TOS slot at
-  `0x500000` is no longer reserved). The ready-to-flash pair is now the **23 December 2026** build (FalconLinux 6.12 LTS & VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 Reset, plus the 21 December NetBSD 11.1/atari fixes; (NetBSD 11.1/atari boots, with the ROM and vector-table write bus-error fix). Before it, it was **LX1** (18 Dec 2026, which boots Linux/m68k). Before that, it was **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides; updated on 16 Dec 2026 with the calibrated main clock settings and the DSP loop fix that lets Electric Night run through),
-  with the new helper **falcon4+usbh7**; see the [front page](../README.md) and
-  [`falcon_built/`](../falcon_built/). (On 2 December 2026 the flashed pair was **DMA1b**, ending
-  at `0x0497A00`, and helper **falcon1c**.)
+  `0x500000` is no longer reserved). The ready-to-flash pair is now the **30 December 2026** build (Bad Mood status bar and Mouse Accelerator 3 VIDEL fixes, and on-screen drive activity lights), with the helper **falcon4+usbh7**; see the [front page](../README.md) and [`falcon_built/`](../falcon_built/). Before it came the 29 December 2026 release (68030 instruction timing Phase 5) and the 28 December 2026 release (Phases 1–4). Before those, it was the **23 December 2026** build (FalconLinux 6.12 LTS and the VIDEL `HDE=$008D` fix, persistent NVRAM, fixed F12 Reset, plus the 21 December NetBSD 11.1/atari fixes), then the **21 December 2026** build (NetBSD 11.1/atari boots, with the ROM and vector-table write bus-error fix). Before that, it was **LX1** (18 Dec 2026, which boots Linux/m68k). Before that, it was **FPU2** (15 Dec 2026: FPU1 plus a faster CPU-to-FPU hand-over and 2-clock-faster word divides; updated on 16 Dec 2026 with the calibrated main clock settings and the DSP loop fix that lets Electric Night run through). (On 2 December 2026 the flashed pair was **DMA1b**, ending at `0x0497A00`, and helper **falcon1c**.)
   Before FPU2, the ready-to-flash pair was **FPU1** (15 Dec 2026, earlier the same day: P162 plus the built-in MC68882 FPU, the Hmmm DSP host-port fix and the routing fixes that made it fit). Before that it was **P162** (12 Dec 2026: the 11 December build plus the 68030 and blitter speed-ups, the 68030 `(An)+` fix and a timing clean-up). Before that it was the 11 December build, which added laoo's timing fix (pull request #29) and, earlier that day, the video-interrupt fix that removed the long striped frames in demos. The 9 December build before that added the Sonolumineszenz and hard-disk fixes to the 8 December build, which had added the floppy drive sound to the DSP build.
 - Flash map for the retired **ST** core: FPGA design at 0, TOS at 0x500000, helper at 0x600000.
 
@@ -142,8 +139,8 @@ FrontBench's result screen at the end of a full run on the flashed **F1b** build
 monitor mode, picture buffer in DDR3): **1945 Frames / 1945 lastcount**. The first pass scored a
 lastcount of 1956. That is the same speed as before the move to DDR3 (build S8f scored 1954), so the
 new picture buffer costs no speed. The coloured panel at the bottom is the debug overlay; it was
-taken off the picture in build M1f. The front page now shows a later run (YM1) with a higher
-lastcount, 1963.
+taken off the picture in build M1f. The front page later showed a later run (YM1) with a higher
+lastcount, 1963, and now shows the P162 run, 2166 lastcount.
 
 ## What was finished on the way (1–2 Dec 2026)
 
@@ -194,7 +191,7 @@ An S8 bomb seen once on the first boot after writing it to flash was still being
 
 FrontBench lastcount figures gathered along the way (run-to-run noise is a few tens of frames):
 S8 1612 (a different set-up; C5 was 1317 in that same set-up); S8f 1954; F1b first pass 1956,
-end-of-run 1945; M1b 1983 and 1968 from flash; M1e 1970 / 1963; YM1 end-of-run **1963** (the
+end-of-run 1945; M1b 1983 and 1968 from flash; M1e 1970 / 1963; YM1 end-of-run **1963** (once the
 screenshot on the front page).
 
 ## Where it was headed (snapshot)

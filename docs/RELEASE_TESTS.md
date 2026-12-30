@@ -100,7 +100,8 @@ Run these on the live board with the build that passed section 1.
 - [ ] **Persistent NVRAM (saved settings).** Change a Falcon setting that is stored in NVRAM
   (for example with the desktop's save option). **Pass:** the change is still there after a
   **cold reset**, **and** after a **full power-off** of the board (switch it off, wait, switch
-  it on again). The power-off check is new to this list.
+  it on again). The power-off check is new to this list. NVRAM settings survive a full
+  power-off, confirmed by David on 30 December 2026.
 
 ## 3. Recording the result
 

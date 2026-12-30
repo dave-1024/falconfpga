@@ -18,7 +18,7 @@ If you are not sure which socket is which, plug a hub or a dongle in: it only wo
 
 - The **core** with the new USB host (commit `9bf969e` or later) **and** the **helper** that
   goes with it. The helper prints its name on its console when it starts:
-  `FPGA-Companion for the AE350 (falcon4+usbh7, ...)` (the 23 December 2026 release helper; earlier `falcon3+usbh7` also has the USB host stack). See [docs/HELPER_GUIDE.md](../../docs/HELPER_GUIDE.md). How to build and flash both
+  `FPGA-Companion for the AE350 (falcon4+usbh7, ...)` (the helper in the current 30 December 2026 release, first shipped on 23 December 2026; the earlier `falcon3+usbh7` also has the USB host stack). See [docs/HELPER_GUIDE.md](../../docs/HELPER_GUIDE.md). How to build and flash both
   is in [../BUILD.md](../BUILD.md).
 - The two must match for the left socket to work. A new helper with an older core says
   `USB host: this core has no host engine` and behaves like the old helper. A new core with
@@ -98,7 +98,7 @@ The two mice were also tried directly in the socket.
 | 8BitDo NEOGEO pad, on its cable | `2dc8:9025` | full | works as the joystick in port 1 |
 | 8BitDo NEOGEO pad, through its dongle | `2dc8:9026` | full | buttons only (see [Gamepads](#gamepads)) |
 
-These tests were done on 6 Dec 2026, on the build before the DSP was added. The USB host and helper are the same in the current FPU2 build; since then, mouse clicks were seen working in ACE Tracker 2 on the DSP build (7 Dec), but the table above has not been re-run on it.
+These tests were done on 6 Dec 2026, on the build before the DSP was added. The USB host and helper are the same in later builds (the helper is now `falcon4+usbh7`); since then, mouse clicks were seen working in ACE Tracker 2 on the DSP build (7 Dec), but the table above has not been re-run on it.
 
 If you try another device, the two numbers the helper console prints for it (see below) are
 the useful thing to report, whether it works or not.

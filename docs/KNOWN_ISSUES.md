@@ -17,10 +17,6 @@ what is planned. The checks a release must pass are in the [release test list](R
 - **GEMBench VDI Graphics.** This score is **97%** of a real Falcon, and it is the only GEMBench
   test still below 99%. The last 3% or so is believed to come from bus and system timing rather
   than from the processor instructions. This has not been measured yet.
-- **Saved settings (NVRAM) after a power-off.** The Falcon's settings are saved to
-  `/sd/nvram.bin` on the SD card. This has been tested across cold resets and FPGA reloads, but
-  **not yet across a full power-off** of the board. The power-off check is now part of the
-  [release test list](RELEASE_TESTS.md).
 - **The right USB-A socket** still uses the original low-speed USB host. It takes **one
   low-speed keyboard or mouse**, and **no hub**. Some cheap keyboards may drop out on this
   socket, and then need replugging and a reset of the board. Use the **left** socket instead:
@@ -55,7 +51,7 @@ what is planned. The checks a release must pass are in the [release test list](R
 - **Falcon Jaguar-style enhanced joypad ports from a USB gamepad.** This passes simulation but
   has not been tried on the board yet. A USB gamepad already works as the ordinary joystick in
   port 1.
-- **100 Hz VGA modes shown properly over HDMI.** Not started yet.
+- **100 Hz VGA modes shown properly over HDMI.** Planned, not available yet.
 - **A real 800×600 HDMI output.** Large modes are shown shrunk to fit 640×480.
 - **Single-file flash** (core and helper in one go). A proof of concept works, but it currently
   needs two steps, so flashing the core and the helper separately is still the method.

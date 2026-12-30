@@ -9,26 +9,41 @@ You only need to type the commands shown in the grey boxes.
 > reported for the stock MiSTeryNano and NanoMig cores. Thanks to **Łukasz Jokiel** for finding
 > this. Treat any other Gowin version as not supported. Use the V1.9.12.03 programmer too.
 
-> **What you get (23 Dec 2026):** building from `main` makes a bitstream with the 23 December 2026 updates (VIDEL `HDE=$008D` fix for FalconLinux 6.12 LTS, persistent Falcon NVRAM to `/sd/nvram.bin`, fixed F12 OSD System Reset) plus the 21 December 2026 NetBSD 11.1/atari fixes; pair it with the new **`falcon4+usbh7`** helper (see [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)). Earlier note: building from `main` makes a bitstream with the 21 December 2026 68030 memory-manager (MMU), exception and timing fixes: **NetBSD 11.1/atari boots** on it, as well as **Linux/m68k**. It also has the ROM and vector-table write bus-error fix of 21 December 2026. The ready-to-flash download is the same 21 December 2026 build. The main build also has the faster CPU-to-FPU hand-over and faster word divides of the FPU2 build, the calibrated main clock settings and the DSP loop fix, and a built-in
-> **MC68882 FPU** (TOS finds it by itself at boot and sets the `_FPU` cookie, so software that checks
-> for an FPU finds it; `FALCON_FPU=0` in the environment builds without it), the fixes that let the
-> **Hmmm** demo run through (one rare restart back to the desktop is an older issue and is being investigated), a DSP
-> loop fix that lets the **Electric Night** demo run through to its credits, the
-> **DSP56001** (the Falcon's DSP, see [docs/DSP.md](docs/DSP.md)), the optional **floppy drive
-> sound** (a short click in the HDMI sound on each head step, switched on in the F12 menu,
-> Settings > **Floppy sound**), the Sonolumineszenz and hard-disk fixes, the fix that keeps the
-> video interrupt raised until the processor answers it (it removed long striped frames in demos),
-> the bus speed work, **laoo**'s timing fix (pull request #29, merged 11 Dec 2026), which does not
-> change how the Falcon runs but gives the clocks much more spare timing, and the 68030 and
-> blitter speed-ups, the 68030 `(An)+` fix found with the Hmmm demo and a timing clean-up
-> (12 Dec 2026). It also has everything from the earlier USB host build: the new
-> full-speed USB host with hub support on the **left** USB socket (the **right** socket keeps the
-> original low-speed host), optional experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over
-> HDMI, the sound crossbar, HDMI picture buffer in the board's DDR3, all standard screen modes,
-> the screen-mode and sound-crackle fixes, IDE and SCSI-2, clk_cpu030 **16.03 MHz** (with the DSP and the FPU; the margins can still be tight, so a source change can miss timing: build, check the timing report, and flash only a build that passes).
-> Keep the bitstream end below `0x600000` (where the helper firmware sits); this core ends at about `0x4F8800`, about 1 MB below
-> that limit. The matching helper is
-> **falcon4+usbh7**; flash both. A ready-to-flash copy is in [`falcon_built/`](../falcon_built/).
+> **What you get (30 December 2026):** building from `main` makes the 30 December 2026 release.
+> It adds two video (VIDEL) fixes, so *Bad Mood*'s status bar draws correctly and Atari's
+> *Mouse Accelerator 3* no longer crashes at start-up, and the on-screen drive activity lights
+> (**F** floppy, **I** IDE, **S** SCSI; F12 → Settings → **Drive LEDs** turns them off). It
+> includes the 68030 instruction timing speed-ups of 28 and 29 December 2026 (Phases 1–5) and
+> everything from the earlier releases: the VIDEL `HDE=$008D` fix for **FalconLinux 6.12 LTS**,
+> persistent Falcon NVRAM (`/sd/nvram.bin`) and the fixed F12 OSD System Reset (23 December
+> 2026), the 68030 memory-manager (MMU), exception and timing fixes that let **NetBSD
+> 11.1/atari** boot and the ROM and vector-table write bus-error fix (21 December 2026), and
+> **Linux/m68k** booting (18 December 2026). Pair it with the **`falcon4+usbh7`** helper (see
+> [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)).
+>
+> The build also has a built-in **MC68882 FPU** (TOS finds it by itself at boot and sets the
+> `_FPU` cookie, so software that checks for an FPU finds it; `FALCON_FPU=0` in the environment
+> builds without it), with the faster CPU-to-FPU hand-over and faster word divides of the FPU2
+> build, the calibrated main clock settings, the fixes that let the **Hmmm** demo run through
+> (one rare restart back to the desktop is an older issue and is being investigated), a DSP loop
+> fix that lets the **Electric Night** demo run through to its credits, the **DSP56001** (the
+> Falcon's DSP, see [docs/DSP.md](docs/DSP.md)), the optional **floppy drive sound** (a short
+> click in the HDMI sound on each head step, switched on in the F12 menu, Settings > **Floppy
+> sound**), the Sonolumineszenz and hard-disk fixes, the fix that keeps the video interrupt
+> raised until the processor answers it (it removed long striped frames in demos), the bus speed
+> work, **laoo**'s timing fix (pull request #29, merged 11 Dec 2026), which does not change how
+> the Falcon runs but gives the clocks much more spare timing, the 68030 and blitter speed-ups,
+> the 68030 `(An)+` fix found with the Hmmm demo and a timing clean-up (12 Dec 2026). It also has
+> everything from the earlier USB host build: the full-speed USB host with hub support on the
+> **left** USB socket (the **right** socket keeps the original low-speed host), optional
+> experimental 16 MB TT-RAM, YM2149 and Falcon DMA sound over HDMI, the sound crossbar, the HDMI
+> picture buffer in the board's DDR3, all standard screen modes, the screen-mode and
+> sound-crackle fixes, and IDE and SCSI-2. The margins can still be tight, so a source change can
+> miss timing: build, check the timing report, and flash only a build that passes.
+> Keep the bitstream end below `0x600000` (where the helper firmware sits); the 30 December 2026
+> core ends at about `0x4F7D00` (`falcon.bin` 5,209,290 bytes), about 1 MB below that limit. The
+> matching helper is **falcon4+usbh7**; flash both. A ready-to-flash copy is in
+> [`falcon_built/`](../falcon_built/).
 
 This is a personal workbench, not a finished product. David does not give support for it. See
 "This is not a product" in the main [README](../README.md) before you buy anything.
@@ -164,8 +179,9 @@ images, hard-disk images, USB keyboards, mice and gamepads, and the F12 on-scree
 current helper is **falcon4+usbh7** (23 Dec 2026, Falcon-only — see [docs/HELPER_GUIDE.md](../docs/HELPER_GUIDE.md)). It keeps the earlier falcon3
 features (console commands to hold and release the left mouse button, the fix from the
 FPGA-Companion project so floppy images that are split into many pieces on the card still
-mount reliably, IDE and SCSI image mount, `mount tos`, and `zfill`) and adds the USB host
-for hubs, full-speed devices and gamepads. It identifies itself on its console as
+mount reliably, IDE and SCSI image mount, `mount tos`, and `zfill`), the USB host
+for hubs, full-speed devices and gamepads (added in falcon3+usbh), and persistent NVRAM
+(`/sd/nvram.bin`), `rm`/`del`, `mv`, `df`, safe `bput` and `nvram load|save|dump`. It identifies itself on its console as
 `falcon4+usbh7`. **The core and the helper must be updated together.** A new core with an
 older helper leaves the left USB socket dead; a new helper with an older core says
 `USB host: this core has no host engine` and behaves like the old helper. The F12 menu
@@ -186,7 +202,7 @@ Falcon030_rtl\helper\companion\build_companion.bat
 ```
 
 The result is `Falcon030_rtl/helper/companion/output/helper_companion.bin`. The DSP build needs
-the new **falcon4+usbh7** helper, flashed at `0x600000` (op 56, no bulk erase; flash it alongside the 23 December 2026 bitstream). The script prints
+the new **falcon4+usbh7** helper, flashed at `0x600000` (op 56, no bulk erase; flash it alongside the core). The script prints
 the size and a checksum. If it warns that the `.bootloader` section is missing, do not flash
 the file.
 
@@ -248,7 +264,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the 23 December 2026 build it is `0x4FEE00`, about 1 MB below the limit: if it is
+   `0x600000`. For the 30 December 2026 build it is about `0x4F7D00`, about 1 MB below the limit: if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA

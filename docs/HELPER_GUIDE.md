@@ -2,7 +2,7 @@
 
 The **helper** is a small support processor (an AE350 soft CPU) that runs alongside the Falcon030 core inside the Tang Console 138K. It looks after the SD card, floppy and hard-disk images, USB keyboards, mice and gamepads, the **F12** on-screen menu, persistent Falcon **NVRAM**, and a **USB-serial console** you can open from your PC.
 
-> **Important (23 December 2026 release):** This release ships a **new helper firmware (`falcon4+usbh7`)**. You **must** flash both the new bitstream (`falcon.fs`) and the new helper (`helper_companion_falcon4_usbh7.bin`) so persistent NVRAM, the fixed F12 Reset, and the new SD file-management and high-speed transfer commands all work together.
+> **Important:** The current release (30 December 2026) uses the **`falcon4+usbh7` helper firmware**, first shipped on 23 December 2026 and unchanged since. The core and the helper go together, so flash both the bitstream (`falcon.fs`) and the helper (`helper_companion_falcon4_usbh7.bin`) if your board does not already have `falcon4+usbh7`. Persistent NVRAM, the fixed F12 Reset, and the SD file-management and high-speed transfer commands need this helper.
 
 ---
 
@@ -28,7 +28,7 @@ The helper lives in SPI flash at address **`0x600000`** (separate from the Falco
 - Always use **`0x600000`** (five zeros, not `0x6000000`, and never `0x500000`).
 - **Never run a bulk erase** (never ops 10, 14, 47, 52, or 64) — a bulk erase wipes the helper and board data.
 - **Never reflash the BL616** (the board's built-in USB chip).
-- The Falcon core image must finish below `0x600000` (the 23 December 2026 release ends at `0x4FEE00`).
+- The Falcon core image must finish below `0x600000` (the 30 December 2026 release ends at about `0x4F7D00`).
 - Keep a copy of your previous `falcon.fs` and helper `.bin` so you can roll back if needed.
 
 If you want to build the helper from source (`Falcon030_rtl/helper/`), see [Falcon030_rtl/helper/README.md](../Falcon030_rtl/helper/README.md).
@@ -129,11 +129,11 @@ Press **Enter** to see the `>` prompt, or type `help` (or `?`) to print the full
 
 A real Atari Falcon stores 64 bytes of settings (language, keyboard layout, default video mode, boot preferences, SCSI ID, and so on) in battery-backed NVRAM.
 
-With the 23 December 2026 core and helper `falcon4+usbh7`, FalconFPGA keeps those 64 bytes on your SD card in **`/sd/nvram.bin`**:
+Since the 23 December 2026 core and helper `falcon4+usbh7`, FalconFPGA keeps those 64 bytes on your SD card in **`/sd/nvram.bin`**:
 
 1. **Automatic load at boot:** As soon as the SD card mounts at power-on, the helper reads `/sd/nvram.bin` (if present and its Falcon checksum is valid) and loads it into the core's NVRAM before TOS reads it.
 2. **Automatic save on change:** Whenever TOS or a Falcon program updates NVRAM (for example, when you save your desktop or video preferences), the core marks NVRAM as changed. After a short pause (debouncing rapid writes), the helper automatically writes the updated 64 bytes back to `/sd/nvram.bin`.
-3. **Survives cold resets and power cycles:** Both the F12 **Reset** button and the serial `c` command preserve NVRAM, and powering the board off and on again reloads `/sd/nvram.bin`.
+3. **Survives cold resets and a full power-off:** Both the F12 **Reset** button and the serial `c` command preserve NVRAM, and powering the board off and on again reloads `/sd/nvram.bin`.
 4. **Manual inspection:** Use `nvram dump` on the serial console to inspect the bytes and checksum, or `nvram save` / `nvram load` to back up or restore a custom file (for example `nvram save my_nvram.bin`).
 
 ---
@@ -150,6 +150,7 @@ Press **F12** on a USB keyboard plugged into the board (or run `osd toggle` on t
   - **Monitor:** `VGA 60Hz` or `RGB 50Hz`
   - **Sound out:** `Off` or `HDMI`
   - **Floppy sound:** `Off` or `On` (subtle head-step click mixed into HDMI audio)
+  - **Drive LEDs:** `On` (default) or `Off`: shows or hides the on-screen **F** (floppy), **I** (IDE) and **S** (SCSI) activity lights in the bottom-left corner of the HDMI picture (green on read, red on write)
   - **TT-RAM (exp):** `Off` (default, 14 MB ST-RAM) or `16MB EXPERIMENTAL` (switch off for NetBSD 11.1/atari)
   - **Save settings** — writes your choices to `/sd/falcon.ini` so they load automatically next time.
 - **Reset** — performs a **true cold reset** (fixed in the 23 December 2026 release): clears warm-boot memory, reloads TOS cleanly from the SD card, closes the menu, and keeps your NVRAM intact.

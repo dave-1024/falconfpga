@@ -17,7 +17,7 @@ this work stands on cores and tools written by other people.
 **Update, 30 December 2026: Bad Mood runs, VIDEL fixes, and on-screen drive activity lights.**
 *Bad Mood*, the Falcon Doom engine, now runs on the core with smooth gameplay and perfect music
 and sound effects (which use the DSP). Two small video (VIDEL) fixes and a new on-screen drive
-indicator went onto **main** today:
+indicator went onto **main** on that day:
 
 - **Bad Mood's status bar** now draws correctly. Bad Mood switches the screen to a separate
   status-bar picture partway down each frame, a real Falcon feature the core didn't support yet.
@@ -42,7 +42,7 @@ rc=0, `falcon.bin` 5,209,290 bytes), with more spare timing on the main 32 MHz c
 ![Bad Mood running E1M1 on the FalconFPGA Falcon030 core, with the status bar showing ammo, health, arms, face and armour](docs/img/badmood_e1m1_DEC30.png)
 
 *Bad Mood (Ultimate Doom, E1M1) on the live Tang Console 138K board, 30 December 2026, with the
-status bar drawing correctly after today's fix.*
+status bar drawing correctly after the 30 December fix.*
 
 ![On-screen F/I/S drive activity lights in the bottom-left corner under EmuTOS: I glowing green while reading IDE drive C: and S glowing red while writing SCSI drive D:](docs/img/drive_lights_DEC30.png)
 
@@ -52,7 +52,7 @@ drive C: to SCSI drive D: under EmuTOS.*
 
 ### The 29 December 2026 release
 
-The **29 December 2026** release on **main** (and in [`falcon_built/`](falcon_built/)) brings
+The **29 December 2026** release, which the 30 December release builds on, brought
 together a new full release bitstream (with the **DSP56001** and **MC68882 FPU** built in,
 closing five phases of 68030 instruction timing gaps) and the **`falcon4+usbh7` helper firmware**:
 
@@ -81,7 +81,7 @@ Highlights verified on the live Tang Console 138K board on 29 December 2026:
   framebuffer mode so text and graphics reach the right edge cleanly.
 - **Persistent Falcon NVRAM:** Falcon settings (language, keyboard, video mode, boot preferences)
   are now automatically saved to **`/sd/nvram.bin`** on the SD card and reloaded at boot,
-  surviving cold resets and power cycles.
+  so they survive cold resets and a full power-off of the board.
 - **Fixed F12 OSD System Reset:** choosing **Reset** in the F12 on-screen menu now performs a
   true cold reset, clearing warm-boot memory and reloading TOS cleanly while keeping NVRAM intact.
 - **New `falcon4+usbh7` helper features:** adds SD card file management (`rm`/`del`, `mv`, `df`),
@@ -104,21 +104,13 @@ release notes, with dates and details, are in the [changelog](docs/CHANGELOG.md)
 
 ### Coming up next
 
-- **Bad Mood works:** *Bad Mood*, the Falcon Doom engine, runs on the core with smooth
-  gameplay and perfect music and sound effects (using the DSP). Its status bar used to be
-  scrambled because Bad Mood switches the screen to a separate status-bar picture partway down
-  each frame, a real Falcon video (VIDEL) feature the core didn't support yet. That is now
-  fixed on **main** (30 December 2026), so the core behaves like a real Falcon here; the Hatari
-  emulator still doesn't, which is why Bad Mood ships a separate Hatari version. The same build
-  also fixes Atari's *Mouse Accelerator 3* (on the Falcon language disk), which used to crash
-  with two bombs at start-up.
 - **Stamina test against a real Atari ST:** the POV-Ray raytracer will render the same scene,
   from an identical disk image, on the core and on a real Atari ST. This version of POV-Ray
   doesn't use the FPU and runs fine on a real ST. A render can take more than a day, so it's a
   good long-running stability test. The two output images will then be compared pixel by
   pixel; any difference would point to a CPU or memory bug.
 
-Screenshots will follow.
+Screenshots of the comparison will follow.
 
 ## What you need, and how to get started
 
@@ -253,7 +245,7 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
   compiles need more RAM than the 10.6 MB available in the ST-RAM-only image). NetBSD needs the
   optional TT-RAM switched off because of an upstream NetBSD bug (see the note above).
 - **Persistent Falcon NVRAM** is automatically saved to **`/sd/nvram.bin`** on the SD card when
-  changed and reloaded at boot, surviving cold resets and power cycles.
+  changed and reloaded at boot, so they survive cold resets and a full power-off of the board.
 - **Fixed F12 OSD System Reset:** the **Reset** button in the F12 on-screen menu performs a true
   cold reset, clearing warm-boot memory and reloading TOS cleanly while preserving NVRAM.
 - **Helper firmware (`falcon4+usbh7`) & USB-serial console:** manages the F12 menu, disk/ROM
@@ -377,7 +369,7 @@ rose from **90–91%** before these fixes to **95%** on 28 December and **97%** 
 - **FPGA**: a reconfigurable chip that acts as the Falcon's hardware once you load the bitstream file.
 - **Bitstream (`.fs`)**: the file produced by the Gowin tools and flashed into the board.
 - **68000 / 68030**: the Motorola processor family inside the Atari ST (68000) and the Falcon (68030).
-  The TT and the Falcon (1992) used a 68030.
+  The Atari TT and the Falcon (1992) used a 68030.
 - **TOS**: the Atari operating system, with the GEM desktop. **EmuTOS** is a free replacement.
 - **Cache**: a small fast memory inside the processor that keeps recently used code and data.
 - **Blitter**: a chip that copies and draws blocks of graphics so the processor does not have to.
