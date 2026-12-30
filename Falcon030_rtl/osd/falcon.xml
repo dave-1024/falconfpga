@@ -47,6 +47,10 @@
         <listentry label="Off" value="0"/>
         <listentry label="HDMI" value="1"/>
       </list>
+      <list label="Audio in L/R:" id="I" default="0">
+        <listentry label="500Hz / 1kHz" value="0"/>
+        <listentry label="1kHz / 500Hz" value="1"/>
+      </list>
       <!-- BLI-70: floppy head-step click in the HDMI sound, off by default (core sysctrl id E). -->
       <list label="Floppy sound:" id="E" default="0">
         <listentry label="Off" value="0"/>

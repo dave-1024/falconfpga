@@ -24,6 +24,7 @@ module falcon_soc (
     input  wire        cold_reset,       // BLI-144: helper cold reset R[1] (also resets scanout/vtim/blitter pwr_up)
     input  wire        mon_rgb,          // VID-SPLIT: helper option V (sysctrl system_video): 0 VGA 60, 1 RGB 50/60
     input  wire        ttram_on,         // TT1: helper option T (clk32 level), EXPERIMENTAL 16 MB TT-RAM at $01000000
+    input  wire        aud_swap,         // BLI-42: helper option I (clk32 level), swap digital ADC test-tone L/R
     // sdram.v chip pins (16-bit)
     output wire        sd_clk, sd_cke, sd_cs, sd_we, sd_ras, sd_cas,
     inout  wire [31:0] sd_data,
@@ -455,9 +456,9 @@ module falcon_soc (
     // DMA1: the arbiter's DMA port is shared by the floppy DMA and the DMA sound fetch. Owner mux in clk_32,
     // outputs registered (the controller samples them in clk_sd, keep that a flop-to-flop path). The owner only
     // changes while the registered request, the current owner's request and the ack are all low; floppy first.
-    wire        fdc_req, fdc_we, snd_mreq;
+    wire        fdc_req, fdc_we, snd_mreq, snd_mwe;
     wire [23:1] fdc_a, snd_ma;
-    wire [15:0] fdc_d;
+    wire [15:0] fdc_d, snd_md;
     reg         own_snd = 1'b0;
     reg         dma_req_r = 1'b0, dma_we_r = 1'b0;
     reg  [23:1] dma_a_r = 23'd0;
@@ -465,9 +466,9 @@ module falcon_soc (
     wire        own_req = own_snd ? snd_mreq : fdc_req;
     always @(posedge clk_32) begin
         dma_req_r <= own_req;
-        dma_we_r  <= own_snd ? 1'b0 : fdc_we;
+        dma_we_r  <= own_snd ? snd_mwe : fdc_we;
         dma_a_r   <= own_snd ? snd_ma : fdc_a;
-        dma_d_r   <= fdc_d;
+        dma_d_r   <= own_snd ? snd_md : fdc_d;
         if (!dma_req_r && !own_req && !dma_ack) own_snd <= fdc_req ? 1'b0 : snd_mreq ? 1'b1 : own_snd;
     end
     assign dma_req = dma_req_r; assign dma_we = dma_we_r; assign dma_a = dma_a_r; assign dma_d = dma_d_r;
@@ -483,9 +484,9 @@ module falcon_soc (
         .clk(clk_32), .reset(por | user_reset),
         .sel(p_sel_snd), .a(p_a[6:1]), .rw(p_rw), .uds(p_uds), .lds(p_lds), .wdata(snd_wd32),
         .rdata(snd_rdata), .done(snd_done),
-        .m_req(snd_mreq), .m_a(snd_ma), .m_ack(snd_mack), .m_q(dma_q),
+        .m_req(snd_mreq), .m_we(snd_mwe), .m_a(snd_ma), .m_d(snd_md), .m_ack(snd_mack), .m_q(dma_q),
         .sndint(sndint), .soundint(soundint),
-        .ym_sample(ym_sample), .ym_tog(ym_tog),
+        .ym_sample(ym_sample), .ym_tog(ym_tog), .aud_swap(aud_swap),
         .out_l(snd_l), .out_r(snd_r), .out_tog(snd_tog)
 `ifdef DSP_ENABLE
         , .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
