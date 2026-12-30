@@ -10,6 +10,9 @@ If you find something that may not behave like a real Falcon, please use the
 We only act on reports that are properly described and can be repeated; a difference from Hatari,
 or output that looks wrong, is a reason to investigate, not proof of a bug, and a report is only
 called a bug once it is traced to the core behaving differently from the documented Falcon hardware.
+Feature requests are not bugs: they can go on the
+[question or feature request form](https://github.com/dave-1024/falconfpga/issues/new?template=other.yml),
+and they are logged, but they won't be acted on until after the R1 release.
 
 ## Hardware and core
 

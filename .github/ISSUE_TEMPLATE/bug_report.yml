@@ -156,7 +156,7 @@ body:
         - label: I can make this happen every time with the steps above.
           required: true
         - label: I've tested with the latest release zip and the standard falcon.ini.
-          required: true
+          required: false
 
   - type: textarea
     id: captures

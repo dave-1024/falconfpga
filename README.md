@@ -408,8 +408,9 @@ If you think something doesn't behave like a real Falcon, please tell us with th
 [problem report form](https://github.com/dave-1024/falconfpga/issues/new?template=bug_report.yml).
 It asks for the details we need to repeat the problem. We only act on reports that are properly
 described and repeatable, and a difference from Hatari, or odd-looking output, is a reason to look
-rather than proof of a bug. Questions and suggestions can go on the
-[question form](https://github.com/dave-1024/falconfpga/issues/new?template=other.yml).
+rather than proof of a bug. Questions and feature requests can go on the
+[question or feature request form](https://github.com/dave-1024/falconfpga/issues/new?template=other.yml);
+feature requests are logged, but they won't be acted on until after the R1 release.
 
 ## Credits
 
@@ -473,7 +474,8 @@ This is a **personal workbench**, published so other people can follow along if 
 
 - Do **not** buy hardware expecting a finished core you can plug in and use.
 - David will **not** provide technical support to get “X” working on your machine.
-- Issues, mail, and “it doesn’t boot” tickets are not a support channel.
+- Issues are for repeatable problem reports, sent with the [problem report form](https://github.com/dave-1024/falconfpga/issues/new?template=bug_report.yml). Mail and “it doesn’t boot” tickets are not a support channel.
+- Feature requests are welcome, but they wait until the R1 release.
 - Dates, checklists, and “where it is headed” are a map of *this* bench. They are not a delivery schedule.
 
 If you clone this anyway, you are on your own — same as any other public FPGA notebook.

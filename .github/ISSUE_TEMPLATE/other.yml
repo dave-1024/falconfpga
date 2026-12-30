@@ -1,5 +1,5 @@
-name: Question or suggestion
-description: Ask a question about the project, or suggest an improvement.
+name: Question or feature request
+description: Ask a question about the project, or suggest a feature.
 title: "[Question]: "
 labels:
   - question
@@ -7,11 +7,22 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this form for questions and suggestions. If something seems not to behave like a real Falcon, please use the **Problem report** form instead, so we get the details we need.
+        Questions are welcome. Feature requests are welcome too, and will be logged, but they won't be acted on until after the R1 release.
+
+        If something seems not to behave like a real Falcon, please use the **Problem report** form instead, so we get the details we need.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Is this a question or a feature request?
+      options:
+        - Question
+        - Feature request
+    validations:
+      required: true
   - type: textarea
     id: details
     attributes:
-      label: Your question or suggestion
+      label: Your question or feature request
       description: Please give as much detail as you can.
     validations:
       required: true
