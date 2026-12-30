@@ -999,6 +999,7 @@ wire [7:0] gate_kbd_in; wire [5:0] gate_mouse; wire [4:0] gate_joy1;
 wire       gate_user_reset, gate_cold_reset, gate_video;
 wire       system_video_h;   // sysctrl option V (VID-SPLIT), before the HG-1 gate
 wire       system_ttram_h;   // TT1: sysctrl option T, EXPERIMENTAL 16 MB TT-RAM (falcon_soc latches it at CPU reset)
+wire       system_aud_swap;  // BLI-42: sysctrl option I, swap digital ADC test-tone L/R
 `ifdef FALCON_HELPER_GATE
 reg [26:0] hg_cnt = 27'd0;
 reg [5:0]  hg_mouse = 6'd0;
@@ -1051,6 +1052,7 @@ falcon_soc u_soc (
     .cold_reset      ( gate_cold_reset ),
     .mon_rgb         ( gate_video ),
     .ttram_on        ( system_ttram_h ),
+    .aud_swap        ( system_aud_swap ),
     .sd_clk          ( sd_clk_unused ),
     .sd_cke          ( sd_cke_unused ),
     .sd_cs           ( O_sdram_cs_n ),
@@ -1218,6 +1220,7 @@ sysctrl sysctrl (
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
     .system_port_mouse(), .system_port_joy(), .system_tos_slot(), .system_fdd_snd(system_fdd_snd),
     .system_drv_led(system_drv_led),
+    .system_aud_swap(system_aud_swap),
     .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap),
     .scsi_cfg_we(scsi_cfg_we), .scsi_cfg_addr(scsi_cfg_addr), .scsi_cfg_d(scsi_cfg_d), .scsi_cfg_id_we(scsi_cfg_id_we),
     .scsi_cfg_unit(scsi_cfg_unit), .scsi_cfg_id(scsi_cfg_id), .scsi_cfg_wp(scsi_cfg_wp),

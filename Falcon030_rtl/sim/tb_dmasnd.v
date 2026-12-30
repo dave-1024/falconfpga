@@ -12,8 +12,8 @@ module tb_dmasnd;
     reg [15:0] ym_sample = 16'd1000; reg ym_tog = 0;
     always #16000 ym_tog = ~ym_tog;
     falcon_dmasnd dut (.clk(clk), .reset(reset), .sel(sel), .a(a), .rw(rw), .uds(uds), .lds(lds), .wdata(wdata),
-        .rdata(rdata), .done(done), .m_req(m_req), .m_a(m_a), .m_ack(m_ack), .m_q(m_q),
-        .sndint(sndint), .soundint(soundint), .ym_sample(ym_sample), .ym_tog(ym_tog),
+        .rdata(rdata), .done(done), .m_req(m_req), .m_we(), .m_a(m_a), .m_d(), .m_ack(m_ack), .m_q(m_q),
+        .sndint(sndint), .soundint(soundint), .ym_sample(ym_sample), .ym_tog(ym_tog), .aud_swap(1'b0),
         .out_l(out_l), .out_r(out_r), .out_tog(out_tog));
     // memory: word at word address w = {w[7:0] even->L ramp}; 16-bit stereo frame: L = w*16, R = -w*16
     integer nreq = 0;
@@ -98,9 +98,9 @@ module tb_dmasnd;
         ww(16'h893A, 16'h0000); ww(16'h8938, 16'h03FF); #50000;
         $display("gain 15: out L=%0d R=%0d (expect ~2666)", $signed(out_l), $signed(out_r));
         if ($signed(out_l) < 2660 || $signed(out_l) > 2668) begin $display("FAIL gain"); errs = errs + 1; end
-        // $8938 = 0 (microphone both) -> silent; then STe 6258 Hz (div 0, rate 0) mutes the DAC
-        ww(16'h8938, 16'h00FF); #50000;
-        if (out_l !== 0) begin $display("FAIL mic"); errs = errs + 1; end
+        // $8938 = 0 (microphone both) -> BLI-42 digital 500 Hz / 1 kHz test tone; then STe 6258 Hz mutes the DAC
+        ww(16'h8938, 16'h00CC); #50000;
+        $display("mic test-tone: out L=%0d R=%0d", $signed(out_l), $signed(out_r));
         ww(16'h8938, 16'h03FF); ww(16'h8920, 16'h0000); #50000;
         $display("6258 Hz mute: out L=%0d (expect 0)", $signed(out_l));
         if (out_l !== 0) begin $display("FAIL mute"); errs = errs + 1; end

@@ -73,8 +73,8 @@ module tb_dsp_soc;
     reg s_sel = 1'b0, s_rw = 1'b1; reg [6:1] s_a = 6'd0; reg [15:0] s_wd = 16'h0; wire [15:0] s_rd; wire s_done;
     wire [15:0] out_l, out_r; wire out_tog;
     falcon_dmasnd snd (.clk(clk_32), .reset(reset), .sel(s_sel), .a(s_a), .rw(s_rw), .uds(1'b1), .lds(1'b1), .wdata(s_wd),
-        .rdata(s_rd), .done(s_done), .m_req(m_req), .m_a(m_a), .m_ack(m_ack), .m_q(m_q), .sndint(), .soundint(),
-        .ym_sample(16'h0), .ym_tog(1'b0), .out_l(out_l), .out_r(out_r), .out_tog(out_tog),
+        .rdata(s_rd), .done(s_done), .m_req(m_req), .m_we(), .m_a(m_a), .m_d(), .m_ack(m_ack), .m_q(m_q), .sndint(), .soundint(),
+        .ym_sample(16'h0), .ym_tog(1'b0), .aud_swap(1'b0), .out_l(out_l), .out_r(out_r), .out_tog(out_tog),
         .ssi_slot_stb(ssi_stb), .ssi_tx_frame(ssi_txfr), .ssi_rx_frame(ssi_rxfr), .ssi_rx_en(ssi_rxen),
         .ssi_rx_data(ssi_rxd), .ssi_tx_data(ssi_txd), .ssi_tx_drv(ssi_drv),
         .ssi_hs_req(ssi_hsreq), .ssi_pc5(ssi_pc5));
