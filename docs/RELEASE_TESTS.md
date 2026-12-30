@@ -85,6 +85,9 @@ Run these on the live board with the build that passed section 1.
 - [ ] **Heavy copy.** Copy **thousands of files in one go** from a SCSI drive to an IDE drive.
   **Pass:** the copy finishes with no errors or hangs, and the copied files open correctly.
   (Already passed once during testing, December 2026.)
+- [ ] **On-screen drive activity lights (F/I/S).** **Pass:** the bottom-left **F** (floppy),
+  **I** (IDE) and **S** (SCSI) tiles light **green on read** and **red on write**, and turning
+  **F12 → Settings → Drive LEDs** to **Off** hides them.
 
 ### USB, menu and settings
 

@@ -59,11 +59,10 @@ what is planned. The checks a release must pass are in the [release test list](R
 - **A real 800×600 HDMI output.** Large modes are shown shrunk to fit 640×480.
 - **Single-file flash** (core and helper in one go). A proof of concept works, but it currently
   needs two steps, so flashing the core and the helper separately is still the method.
-- **On-screen drive activity lights** for floppy, IDE and SCSI. Planned.
 - **No MIDI, no DSP external audio port, no floppy drive hardware** (floppy images only), and
   **no cartridge port**.
 
-## Recently fixed (30 December 2026, on main)
+## Recently fixed and added (30 December 2026, on main)
 
 - **Bad Mood status bar.** Bad Mood switches the screen to a separate status-bar picture partway
   down each frame. The core now supports these live video counter writes, like a real Falcon, so
@@ -71,3 +70,7 @@ what is planned. The checks a release must pass are in the [release test list](R
 - **Mouse Accelerator 3 two bombs.** Atari's *Mouse Accelerator 3*, in the AUTO folder of the
   Falcon language disk, used to crash with two bombs at start-up. The unused video registers
   `$FF8268`–`$FF827F` now answer like a real Falcon instead of causing a bus error.
+- **On-screen drive activity lights.** Added **F** (floppy), **I** (IDE) and **S** (SCSI) tiles
+  in the bottom-left corner of the HDMI picture — green on read, red on write, on by default,
+  with **F12 → Settings → Drive LEDs** to turn them off. Tested on the live board with TOS 4.04
+  and EmuTOS.

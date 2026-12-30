@@ -14,10 +14,10 @@ this work stands on cores and tools written by other people.
 
 ## Where we are as of 30 December 2026
 
-**Update, 30 December 2026: Bad Mood (Doom for the Falcon) runs.** *Bad Mood*, the Falcon Doom
-engine, now runs on the core with smooth gameplay and perfect music and sound effects (which use
-the DSP). Two small video (VIDEL) fixes went onto **main** today, both making the core behave
-like a real Falcon:
+**Update, 30 December 2026: Bad Mood runs, VIDEL fixes, and on-screen drive activity lights.**
+*Bad Mood*, the Falcon Doom engine, now runs on the core with smooth gameplay and perfect music
+and sound effects (which use the DSP). Two small video (VIDEL) fixes and a new on-screen drive
+indicator went onto **main** today:
 
 - **Bad Mood's status bar** now draws correctly. Bad Mood switches the screen to a separate
   status-bar picture partway down each frame, a real Falcon feature the core didn't support yet.
@@ -26,15 +26,26 @@ like a real Falcon:
 - **Atari's *Mouse Accelerator 3*** (in the AUTO folder of the Falcon language disk) no longer
   crashes with two bombs at start-up. It checks for a video register that a real Falcon answers
   but the core used to reject.
+- **On-screen drive activity lights.** Three small tiles — **F** (floppy), **I** (IDE) and **S**
+  (SCSI) — now sit in the bottom-left corner of the HDMI picture, lighting **green on read** and
+  **red on write**. They are **on by default**, and can be turned off in **F12 → Settings → Drive
+  LEDs**. Tested on the live board with both **TOS 4.04** and **EmuTOS** (including floppy, IDE
+  and SCSI reads and writes).
 
-The new build passed every timing check, with more spare timing on the main 32 MHz clock than
-the 29 December release. It is on **main**; the ready-made release zip in `falcon_built/` is
+The new builds passed every timing check, with more spare timing on the main 32 MHz clock than
+the 29 December release. They are on **main**; the ready-made release zip in `falcon_built/` is
 still the 29 December one.
 
 ![Bad Mood running E1M1 on the FalconFPGA Falcon030 core, with the status bar showing ammo, health, arms, face and armour](docs/img/badmood_e1m1_DEC30.png)
 
 *Bad Mood (Ultimate Doom, E1M1) on the live Tang Console 138K board, 30 December 2026, with the
 status bar drawing correctly after today's fix.*
+
+![On-screen F/I/S drive activity lights in the bottom-left corner under EmuTOS: I glowing green while reading IDE drive C: and S glowing red while writing SCSI drive D:](docs/img/drive_lights_DEC30.png)
+
+*On-screen drive activity lights on the live Tang Console 138K board, 30 December 2026: **I**
+(IDE) glowing green and **S** (SCSI) glowing red at the same time while copying a file from IDE
+drive C: to SCSI drive D: under EmuTOS.*
 
 ### The 29 December 2026 release
 
@@ -262,6 +273,9 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
 - **IDE** and **SCSI-2** hard-disk images on the SD card, working with EmuTOS. Guides:
   [IDE](Falcon030_rtl/docs/IDE.md) and [SCSI](Falcon030_rtl/docs/SCSI.md). Very heavy writes have
   been tested: thousands of files copied in one go from a SCSI drive to an IDE drive.
+- **On-screen drive activity lights** (**F** floppy, **I** IDE, **S** SCSI) in the bottom-left
+  corner of the HDMI picture — green on read, red on write, on by default, and switchable in
+  **F12 → Settings → Drive LEDs**.
 - **Reading and writing the SD card**, the blitter, and 14 MB of main memory (ST-RAM).
 - **Optional, experimental 16 MB of TT-RAM**, off by default: [TT-RAM](docs/TT-RAM.md).
 - **GEMBENCH, FrontBench** and period software such as Treasure Island Dizzy, Paula 2.5 and ACE Tracker 2.
