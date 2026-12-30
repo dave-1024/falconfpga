@@ -36,15 +36,25 @@ indicator went onto **main** on that day:
   the HDMI picture properly at full speed instead of showing a squashed letterboxed strip. Verified
   on the live board with the Binliner VGA versions (`FREAKY` and `LANDSCAPE`) and our three-mode
   `VGA100T` test program, with VGA 60 Hz, RGB 50 Hz and Sonolumineszenz unchanged.
+- **Comfortable timing margin on full DSP+FPU builds.** The core now clears every clock with
+  comfortable headroom — the 68030 CPU clock reaches about **17.4 MHz** against the 16 MHz needed
+  (+4.98 ns spare), the main 32 MHz clock reaches about **32.5 MHz** (+0.48 ns spare), the SD card
+  clock reaches about **85.3 MHz** against 80 MHz needed, and the HDMI pixel clock reaches about
+  **26.5 MHz** against 25.2 MHz needed — with **0 added clock cycles** (all 616 simulated 68030
+  instruction variants and all 196 DSP56001 tests are identical to the previous build). A
+  perturbed robustness re-build also passed every timing gate cleanly.
 
-The updated 30 December build passed every timing check (`clk_cpu030` 16.281 MHz, `clk32_core`
-32.040 MHz, `clk_sd80` 87.722 MHz, `clk_hdmi640_pix` 26.664 MHz, 0.000 setup/hold TNS,
-`timing_pairs.py` rc=0, `falcon.bin` 5,212,052 bytes), and is now the ready-to-flash download in
+The updated 30 December build passed every timing check (`clk_cpu030` 17.385 MHz, `clk32_core`
+32.496 MHz, `clk_sd80` 85.263 MHz, `clk_hdmi640_pix` 26.473 MHz, 0.000 setup/hold TNS,
+`timing_pairs.py` rc=0, `falcon.bin` 5,256,906 bytes), and is now the ready-to-flash download in
 [`falcon_built/`](falcon_built/) (`falconfpga_tang138k_2026-12-30.zip`). On the live board, this
-build was tested with **TOS 4.04** (VGA 60 Hz and RGB 50 Hz), **Binliner VGA** (`FREAKY` and
-`LANDSCAPE`), **`VGA100T`** (all three modes), and **Sonolumineszenz v1.2** in RGB 50 Hz (with
-**EmuTOS** and **Bad Mood** checked earlier the same day); **NetBSD 11.1/atari was not re-run**
-for this build.
+build passed the release test list: **TOS 4.04** (VGA 60 Hz and RGB 50 Hz, *Mouse Accelerator 3*
+with 0 bombs), **EmuTOS** (IDE and SCSI copy), **NetBSD 11.1/atari** all the way to `login:`,
+user-space commands (`uname -a`, `uptime`) and clean shutdown, **FalconLinux** with 16 MB TT-RAM
+to the BusyBox prompt, **GEMBench 6.31** (identical to the millisecond: Display 103%, CPU 110%,
+Average 106%, VDI Graphics 97% / 10.965 s), **Bad Mood** (E1M1 status bar), **Hmmm**,
+**Sonolumineszenz v1.2**, **Binliner VGA** (`FREAKY` and `LANDSCAPE`), **`VGA100T`**,
+**on-screen drive lights**, and **F12 menu / Reset**.
 
 ![Bad Mood running E1M1 on the FalconFPGA Falcon030 core, with the status bar showing ammo, health, arms, face and armour](docs/img/badmood_e1m1_DEC30.png)
 
@@ -133,14 +143,14 @@ see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04
 
 **To try it without building:** start with the [ready-to-flash build](falcon_built/),
 `falconfpga_tang138k_2026-12-30.zip`. It holds the 30 December 2026 bitstream (`falcon.fs`, md5
-`b72ff77cb27c41d602a1f1acaa7b3418`), the **`falcon4+usbh7`** helper
+`9e40e835d5ff0a6f127c9f32ebac4eef`), the **`falcon4+usbh7`** helper
 (`helper_companion_falcon4_usbh7.bin`, md5 `acbd766bebb9d882af766f71206e633e`, SHA-256
 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`), a known-working
 `falcon.ini`, and a README with flashing instructions and SD card setup. **Flash both the
 core and the `falcon4+usbh7` helper** (helper at `0x600000`, no bulk erase; if you already
 flashed `falcon4+usbh7` from the 23, 28 or 29 December build, only `falcon.fs` changed). The
-core must end below the helper at `0x600000`; this build ends at about `0x4F8800` (`falcon.bin`
-5,212,052 bytes).
+core must end below the helper at `0x600000`; this build ends at about `0x503700` (`falcon.bin`
+5,256,906 bytes).
 
 **To build from source:** use Gowin EDA version V1.9.12.03, and clone **main** — that is the mostly
 verified, semi-stable source. Other branches in this repository are in-flight development and are
@@ -306,8 +316,8 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
 
 ## Road to beta
 
-Here is where the project stands on the way to a first beta release (**11 of 15** done; still
-open: audio recording input, Jaguar joypads, timing margin, and a single-file flash):
+Here is where the project stands on the way to a first beta release (**12 of 15** done; still
+open: audio recording input, Jaguar joypads, and a single-file flash):
 
 - [x] 68030 CPU with MMU (boots NetBSD 11.1 and Linux)
 - [x] 68030 instruction timing close to the real chip
@@ -320,7 +330,7 @@ open: audio recording input, Jaguar joypads, timing margin, and a single-file fl
 - [ ] Audio recording input
 - [ ] Jaguar joypads from a USB gamepad
 - [x] 100 Hz VGA modes shown properly over HDMI
-- [ ] Builds that meet timing reliably with comfortable margin
+- [x] Builds that meet timing reliably with comfortable margin (CPU clock ~17.4 MHz achievable against 16 MHz needed, 32 MHz main clock ~32.5 MHz, SD clock ~85.3 MHz against 80 MHz needed)
 - [x] A written [test list](docs/RELEASE_TESTS.md) every release must pass (TOS desktop, GEMBench, NetBSD to login, Linux, a fixed set of demos, settings surviving a power-off)
 - [x] A [known-issues list](docs/KNOWN_ISSUES.md)
 - [ ] A single-file flash option (core plus helper in one go)

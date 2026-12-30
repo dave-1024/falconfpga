@@ -8,6 +8,26 @@ status is in the [Falcon core README](../Falcon030_rtl/README.md).
 
 Build and flash from **main** only. Other branches are in-flight development and are not for building.
 
+**30 December 2026 (timing margin).** Full DSP+FPU builds now clear every clock with comfortable
+headroom (merge commit `d1157d7`): `clk_cpu030` **17.385 MHz** (+4.982 ns against 16 MHz needed),
+`clk32_core` **32.496 MHz** (+0.477 ns against 32 MHz needed), `clk_sd80` **85.263 MHz** (+0.772 ns
+against 80 MHz needed), `clk_hdmi640_pix` **26.473 MHz** (+1.910 ns against 25.2 MHz needed),
+0 unrouted nets, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `falcon.bin` 5,256,906 bytes
+(ends at `~0x503700`). A perturbed robustness re-build also passed every timing gate cleanly
+(`clk_cpu030` 17.351 MHz, `clk32_core` 32.199 MHz, `clk_sd80` 87.704 MHz). **Zero added clock
+cycles** were proved in simulation: all **616 of 616** 68030 instruction variants match the
+previous build (`e9725b8`) with 0 mismatches, and all **196** DSP56001 tests are byte-for-byte
+identical. Verified on the live Tang Console 138K across the release test list: **NetBSD 11.1/atari**
+all the way to `login:`, user-space commands (`uname -a`, `uptime`) and clean `halt`,
+**FalconLinux** with 16 MB TT-RAM to the BusyBox prompt, **GEMBench 6.31** in ST Medium identical
+to the millisecond (Display 103%, CPU 110%, Average 106%, VDI Graphics 97% / 10.965 s),
+**Bad Mood** (E1M1 status bar), **Hmmm**, **Sonolumineszenz v1.2**, **Binliner VGA** (`FREAKY`
+and `LANDSCAPE`), **`VGA100T`**, **TOS 4.04** (VGA 60 Hz & RGB 50 Hz, *Mouse Accelerator 3*
+with 0 bombs), **EmuTOS** (IDE and SCSI copy), **F/I/S drive lights** and **F12 menu / Reset**.
+Republished in [`falcon_built/`](../falcon_built/) as `falconfpga_tang138k_2026-12-30.zip`:
+`falcon.fs` (42,129,407 bytes, MD5 `9e40e835d5ff0a6f127c9f32ebac4eef`, `falcon.bin` 5,256,906 bytes
+/ ends at `~0x503700`) alongside the unchanged `falcon4+usbh7` helper and `falcon.ini`.
+
 **30 December 2026 (100 Hz VGA over HDMI).** 100 Hz VGA screen modes (as used by e.g. the
 Binliner VGA version) now display properly over HDMI at full height and full speed (merge commit
 `65474a7`). Previously, VGA modes with a short vertical frame (`VFT` in 256..767 half-lines) were

@@ -51,7 +51,7 @@ Build numbers for DSP46 (Gowin V1.9.12.03, all clocks meet timing including hold
 | USB (`clk_usb48`) | 102.0 MHz |
 | DDR3 (`ddr3_rw`) | 52.0 MHz |
 
-The bitstream ends at `0x4F8800` in flash (about 5,212,052 bytes programmed). The core must stay
+The bitstream ends at `0x503700` in flash (about 5,256,906 bytes programmed). The core must stay
 below the helper firmware at `0x600000`, so there is about 1 MB to spare.
 
 ## What has been tried on the board

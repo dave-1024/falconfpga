@@ -20,8 +20,7 @@ and they are logged, but they won't be acted on until after the R1 release.
   design is nearly full, and the spare timing is small, so a build can fail to route or miss its
   timing even when the change looks harmless. A build that fails its checks must not be flashed
   (see the [release test list](RELEASE_TESTS.md)). The 29 December 2026 release cleared the main
-  32 MHz clock with only about 0.035 ns of slack. The updated 30 December 2026 release clears `clk_cpu030` at 16.281 MHz (+1.081 ns) and
-  `clk32_core` at 32.040 MHz (+0.040 ns).
+  32 MHz clock with only about 0.035 ns of slack. The 30 December 2026 timing-margin update improved this substantially: `clk_cpu030` now clears at 17.385 MHz (+4.982 ns), `clk32_core` at 32.496 MHz (+0.477 ns), and `clk_sd80` at 85.263 MHz (+0.772 ns), with a perturbed re-build also passing every gate — though the chip is still nearly full, so always check the timing report before flashing a custom build.
 - **68030 instruction timing.** 47 of the 614 audited 68030 instruction variants are still
   slightly slower than a real 68030, mostly by 1 to 2 clocks. See the
   [68030 CPU timing audit](../README.md#68030-cpu-timing-audit).
