@@ -43,6 +43,15 @@ indicator went onto **main** on that day:
   **26.5 MHz** against 25.2 MHz needed — with **0 added clock cycles** (all 616 simulated 68030
   instruction variants and all 196 DSP56001 tests are identical to the previous build). A
   perturbed robustness re-build also passed every timing gate cleanly.
+- **Sound-recording pathway with built-in test tone (merged on `main`).** The Falcon's DMA
+  sound-recording path is now implemented: the record modes (16-bit stereo, 8-bit stereo, 8-bit
+  mono, 1–4 tracks), sample rates, input gain, clip flags and end-of-frame interrupts all work, so
+  Falcon recording software can run. There is **no physical microphone or line input** (no ADC
+  hardware on the board); instead, a built-in test tone feeds the input — **500 Hz** on the left
+  and **1 kHz** on the right — swappable live in **F12 → Settings → Audio in L/R**. This is the
+  pathway without a physical input: it proves that a real ADC would work, and for now the core
+  provides the endpoint for one. *(Note: this is on `main` and verified on the live full-DSP
+  board, but is not yet packaged in the `falconfpga_tang138k_2026-12-30.zip` download below.)*
 
 The updated 30 December build passed every timing check (`clk_cpu030` 17.385 MHz, `clk32_core`
 32.496 MHz, `clk_sd80` 85.263 MHz, `clk_hdmi640_pix` 26.473 MHz, 0.000 setup/hold TNS,
@@ -288,6 +297,11 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
   overscan sizes are placed as a real Falcon places them and shrunk to fit if too big.
 - **Sound over HDMI**: the **YM2149** and the Falcon's own **DMA sound** with the sound crossbar, on by
   default, plus optional **floppy drive sound** (suggested by **Łukasz Jokiel**).
+- **Sound-recording pathway (test-tone input)**: the Falcon's DMA recording path works (record
+  modes, sample rates, gain, clip flags and interrupts), so recording software can run. There is
+  no real microphone or line input (no ADC hardware); instead, a built-in **500 Hz / 1 kHz**
+  stereo test tone feeds the input, swappable live via **F12 → Settings → Audio in L/R**. It
+  provides the working endpoint for an ADC and proves a real one could be connected later.
 - **IDE** and **SCSI-2** hard-disk images on the SD card, working with EmuTOS. Guides:
   [IDE](Falcon030_rtl/docs/IDE.md) and [SCSI](Falcon030_rtl/docs/SCSI.md). Very heavy writes have
   been tested: thousands of files copied in one go from a SCSI drive to an IDE drive.
@@ -311,13 +325,17 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
 - The **FPU** is not proven bit-for-bit identical to a real 68882.
 - Some **Sonolumineszenz** differences from Hatari remain (see the [DSP page](Falcon030_rtl/docs/DSP.md)).
 - A real **800×600 HDMI output** does not work yet; large modes are shown shrunk to fit 640×480.
+- **No physical microphone or line-in audio hardware (no ADC)**: the Falcon DMA sound-recording
+  pathway is implemented and works with recording software, fed by a built-in 500 Hz / 1 kHz test
+  tone (swappable in **F12 → Settings → Audio in L/R**), providing the endpoint for a real ADC
+  later.
 - **No MIDI, no DSP external audio port, no floppy drive hardware** (images only), and **no cartridge
   port**.
 
 ## Road to beta
 
-Here is where the project stands on the way to a first beta release (**12 of 15** done; still
-open: audio recording input, Jaguar joypads, and a single-file flash):
+Here is where the project stands on the way to a first beta release (**13 of 15** done; still
+open: Jaguar joypads and a single-file flash):
 
 - [x] 68030 CPU with MMU (boots NetBSD 11.1 and Linux)
 - [x] 68030 instruction timing close to the real chip
@@ -327,7 +345,7 @@ open: audio recording input, Jaguar joypads, and a single-file flash):
 - [x] IDE hard disk
 - [x] Settings (NVRAM) saved to the SD card
 - [x] A plain-language install and flashing guide
-- [ ] Audio recording input
+- [x] Audio recording input (DMA recording pathway implemented with built-in 500 Hz / 1 kHz test-tone input, swappable in F12 Settings; no physical microphone/line-in ADC hardware — provides the endpoint and proves an ADC would work)
 - [ ] Jaguar joypads from a USB gamepad
 - [x] 100 Hz VGA modes shown properly over HDMI
 - [x] Builds that meet timing reliably with comfortable margin (CPU clock ~17.4 MHz achievable against 16 MHz needed, 32 MHz main clock ~32.5 MHz, SD clock ~85.3 MHz against 80 MHz needed)

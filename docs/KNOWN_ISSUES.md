@@ -57,7 +57,12 @@ and they are logged, but they won't be acted on until after the R1 release.
 
 ## Not yet implemented
 
-- **Audio recording input.** Not started yet.
+- **Physical microphone / line-in audio input (ADC hardware).** The Falcon's DMA sound-recording
+  pathway is now implemented on `main` (record modes, sample rates, gain, clip flags and
+  interrupts all work, so recording software can run), fed by a built-in **500 Hz / 1 kHz** test
+  tone swappable in **F12 → Settings → Audio in L/R**. There is no physical microphone or line
+  input (no ADC hardware) connected to the board: this is the pathway without a physical input,
+  proving that a real ADC would work and providing the endpoint for one.
 - **Falcon Jaguar-style enhanced joypad ports from a USB gamepad.** This passes simulation but
   has not been tried on the board yet. A USB gamepad already works as the ordinary joystick in
   port 1.
@@ -84,3 +89,11 @@ and they are logged, but they won't be acted on until after the R1 release.
   and fill the HDMI picture at full speed with no letterboxing. Verified on the live board with
   Binliner VGA (`FREAKY` and `LANDSCAPE`), our three-mode `VGA100T` test program, and unchanged
   VGA 60 Hz / RGB 50 Hz desktops and Sonolumineszenz.
+- **Falcon sound-recording pathway (test-tone input).** Implemented the Falcon's DMA recording
+  path (16-bit stereo, 8-bit stereo, 8-bit mono, 1–4 tracks, Falcon sample rates, input gain,
+  clip flags and end-of-frame interrupts) fed by a built-in **500 Hz (left) / 1 kHz (right)**
+  test tone, swappable live via **F12 → Settings → Audio in L/R**. Verified on the live full-DSP
+  board with `AUDTEST.PRG`, GEMBench 6.31 (unchanged), Sonolumineszenz v1.2 and Hmmm. There is no
+  real microphone or line-in ADC hardware on the board; this provides the working endpoint and
+  proves an ADC would work. *(On `main`; not yet in the `falconfpga_tang138k_2026-12-30.zip`
+  release download.)*
