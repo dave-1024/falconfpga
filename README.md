@@ -297,8 +297,8 @@ Here is where the project stands on the way to a first beta release:
 - [ ] Jaguar joypads from a USB gamepad
 - [ ] 100 Hz VGA modes shown properly over HDMI
 - [ ] Builds that meet timing reliably with comfortable margin
-- [ ] A written test list every release must pass (TOS desktop, GEMBench, NetBSD to login, Linux, a fixed set of demos, settings surviving a power-off)
-- [ ] A known-issues list
+- [x] A written [test list](docs/RELEASE_TESTS.md) every release must pass (TOS desktop, GEMBench, NetBSD to login, Linux, a fixed set of demos, settings surviving a power-off)
+- [x] A [known-issues list](docs/KNOWN_ISSUES.md)
 - [ ] A single-file flash option (core plus helper in one go)
 
 ## 68030 CPU timing audit
@@ -423,6 +423,8 @@ the header in each file wins.
 
 - [docs/HELPER_GUIDE.md](docs/HELPER_GUIDE.md): **Helper (`falcon4+usbh7`) & USB-serial console guide** — flashing, all commands, high-speed `bput`, persistent NVRAM, and F12 menu.
 - [docs/CHANGELOG.md](docs/CHANGELOG.md): release notes, recent fixes, speed work, and how the design was fitted on the chip.
+- [docs/RELEASE_TESTS.md](docs/RELEASE_TESTS.md): the release test list, the checks every release must pass.
+- [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): known issues, current as of 30 December 2026.
 - [Falcon030_rtl/BUILD.md](Falcon030_rtl/BUILD.md): the step-by-step build and flash guide.
 - [Falcon030_rtl/README.md](Falcon030_rtl/README.md): technical status of the Falcon core.
 - [docs/README.md](docs/README.md): index of all the documentation.
