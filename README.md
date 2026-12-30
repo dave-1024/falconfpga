@@ -12,7 +12,31 @@ This is a personal workbench, not a finished product. Please read [This is not a
 before you buy any hardware because of this repository. Please also read the [Credits](#credits):
 this work stands on cores and tools written by other people.
 
-## Where we are as of 29 December 2026
+## Where we are as of 30 December 2026
+
+**Update, 30 December 2026: Bad Mood (Doom for the Falcon) runs.** *Bad Mood*, the Falcon Doom
+engine, now runs on the core with smooth gameplay and perfect music and sound effects (which use
+the DSP). Two small video (VIDEL) fixes went onto **main** today, both making the core behave
+like a real Falcon:
+
+- **Bad Mood's status bar** now draws correctly. Bad Mood switches the screen to a separate
+  status-bar picture partway down each frame, a real Falcon feature the core didn't support yet.
+  (The Hatari emulator doesn't support it either, which is why Bad Mood ships a separate Hatari
+  version.)
+- **Atari's *Mouse Accelerator 3*** (in the AUTO folder of the Falcon language disk) no longer
+  crashes with two bombs at start-up. It checks for a video register that a real Falcon answers
+  but the core used to reject.
+
+The new build passed every timing check, with more spare timing on the main 32 MHz clock than
+the 29 December release. It is on **main**; the ready-made release zip in `falcon_built/` is
+still the 29 December one.
+
+![Bad Mood running E1M1 on the FalconFPGA Falcon030 core, with the status bar showing ammo, health, arms, face and armour](docs/img/badmood_e1m1_DEC30.png)
+
+*Bad Mood (Ultimate Doom, E1M1) on the live Tang Console 138K board, 30 December 2026, with the
+status bar drawing correctly after today's fix.*
+
+### The 29 December 2026 release
 
 The **29 December 2026** release on **main** (and in [`falcon_built/`](falcon_built/)) brings
 together a new full release bitstream (with the **DSP56001** and **MC68882 FPU** built in,
