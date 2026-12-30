@@ -18,8 +18,10 @@ on the EmuTOS desktop could fail. That bug is fixed in the source on main (check
 board, 9 December 2026). Every ready-to-flash download since then, including the current 30 December 2026 one, includes the fix.
 TOS 4.04 needs a hard-disk driver (AHDI / HDX, or later HDDRIVER). **Łukasz Jokiel** has
 used Atari hard-disk tools, including the AHDI 6.06 driver, successfully under TOS 4.04 on his
-own board. HDX and HDDRIVER on TOS 4.04 have not been tried by us yet, and neither has
-TOS 4.04 with AHDI 6.061v.
+own board. He first tried AHDI 6.061v with TOS 4.04 on 7 December 2026. He could see and format the SCSI
+drive, but the four partitions he created were only visible under EmuTOS, and the included
+HDINSTALL failed. He then switched to AHDI 6.06, which worked. We have not retested AHDI 6.061v
+since then. HDX and HDDRIVER on TOS 4.04 have not been tried by us yet.
 
 The register-level behaviour was checked against EmuTOS `bios/scsi.c` and Hatari
 `src/ncr5380.c`. Nothing was copied from those files.
