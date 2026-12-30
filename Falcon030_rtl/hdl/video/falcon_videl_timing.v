@@ -79,39 +79,48 @@ module falcon_videl_timing (
     // the monitor sense, so it may still program NTSC VFT/VDB; the Videl registers read back
     // exactly what TOS wrote, only the beam is PAL. With NTSC values (VFT < 576 half-lines)
     // the picture start is moved down by PAL_VOFS lines (ST: 60 Hz first line 34, 50 Hz 63).
+    // BLI-66: 100 Hz VGA (short VFT: 256..767 half-lines = 129..384 monitor lines at 31.5 kHz, e.g. $275/$277 ~100 Hz).
+    // Runs free-running at the programmed VFT rate (no 60 Hz HDMI genlock), VBL at line 0, picture at VDB/2, feeding
+    // the triple-buffered DDR3 frame buffer just like RGB 50 Hz.
+    wire        vga_100  = !mon_rgb && ((vft_q[10:8] == 3'd1) || (vft_q[10:8] == 3'd2));
+    wire        fb_free  = mon_rgb || vga_100;
     wire        vft_ntsc = (vft_q != 16'd0) && (vft_q < 16'd576);
-    wire        rgb50   = 1'b1;
+    wire        rgb50    = 1'b1;
     localparam [9:0] PAL_VOFS = 10'd29;
     wire [11:0] htot    = !mon_rgb ? 12'd1016 : (rgb50 ? 12'd2048 : 12'd2032);
-    wire [9:0]  vtot    = !mon_rgb ? 10'd525  : (rgb50 ? 10'd313  : 10'd263);
+    wire [9:0]  vtot_c  = vga_100 ? (vft_q[10:1] + 10'd1) : (!mon_rgb ? 10'd525 : (rgb50 ? 10'd313 : 10'd263));
     wire [11:0] hde_end = !mon_rgb ? 12'd812  : 12'd1280;  // active length (640 px @25.2 / 320 px @8 MHz)
     wire [11:0] hs0     = !mon_rgb ? 12'd838  : 12'd1650;  // HBL (hsync) start
     wire [11:0] hsw     = !mon_rgb ? 12'd122  : 12'd150;
-    wire [9:0]  vs0     = !mon_rgb ? 10'd491  : 10'd0;     // VBL line (VGA: = HDMI vsync rows 490/491)
     localparam [11:0] LOCK_HC = 12'd6;                     // HDMI cx 0 -> clk_32 after the 3-flop sync
 
     wire [9:0]  nlines  = (height_q == 10'd0) ? 10'd200 : height_q;
-    wire [9:0]  vdb_l   = vdb_q[10:1] + (vft_ntsc ? PAL_VOFS : 10'd0);
-    wire [9:0]  vst_rgb = (vdb_l + nlines + 10'd4 > vtot) ? 10'd16 : vdb_l;
-    wire [9:0]  vstart_c = !mon_rgb ? hdmi_vtop : vst_rgb;
-    wire [10:0] span_c   = vdbl_q ? {nlines, 1'b0} : {1'b0, nlines};
+    wire [9:0]  vdb_l   = vdb_q[10:1] + ((mon_rgb && vft_ntsc) ? PAL_VOFS : 10'd0);
+    wire [10:0] span_c  = vdbl_q ? {nlines, 1'b0} : {1'b0, nlines};
+    wire [9:0]  vst_fb  = ({1'b0, vdb_l} + span_c + 11'd4 > {1'b0, vtot_c}) ? 10'd16 : vdb_l;
+    wire [9:0]  vstart_c = fb_free ? vst_fb : hdmi_vtop;
     // BLI-111 timing: one more clk_32 stage for the quasi-static picture geometry. The FPU build placement failed
     // clk32_core setup by 0.565 ns height_q -> nlines -> vst_rgb -> vstart -> prow/in_pic -> de_n -> pline_o/line_base
-    // (31.6 ns in one clk_32). vstart/span/ld_line only change with the Videl registers, so a clock of latency is invisible.
+    // (31.6 ns in one clk_32). vstart/span/ld_line/vtot/fb_free only change with the Videl registers.
     (* syn_preserve = 1 *) reg [9:0]  vstart = 10'd0;
     (* syn_preserve = 1 *) reg [10:0] span = 11'd0;
     (* syn_preserve = 1 *) reg [9:0]  ld_line = 10'd0;
+    (* syn_preserve = 1 *) reg [9:0]  vtot = 10'd525;
+    (* syn_preserve = 1 *) reg        fb_free_r = 1'b0;
     always @(posedge clk_32) begin
-        vstart  <= vstart_c;
-        span    <= span_c;
-        ld_line <= mon_rgb ? vstart_c : ((vstart_c >= 10'd2) ? vstart_c - 10'd2 : vstart_c + vtot - 10'd2);
+        vstart    <= vstart_c;
+        span      <= span_c;
+        vtot      <= vtot_c;
+        fb_free_r <= fb_free;
+        ld_line   <= fb_free ? vstart_c : ((vstart_c >= 10'd2) ? vstart_c - 10'd2 : vstart_c + 10'd525 - 10'd2);
     end
+    wire [9:0]  vs0     = fb_free_r ? 10'd0 : 10'd491;     // VBL line (VGA 60: = HDMI vsync rows 490/491)
 
     reg  [11:0] hc;
     reg  [9:0]  vl;
     reg  [2:0]  fs_s;
     always @(posedge clk_32) fs_s <= {fs_s[1:0], hdmi_fs_tgl};
-    wire lock = !mon_rgb && (fs_s[2] != fs_s[1]);
+    wire lock = !fb_free_r && (fs_s[2] != fs_s[1]);
 
     always @(posedge clk_32) begin
         if (reset) begin hc <= 12'd0; vl <= 10'd0; end
