@@ -9,8 +9,8 @@ what is planned. The checks a release must pass are in the [release test list](R
   design is nearly full, and the spare timing is small, so a build can fail to route or miss its
   timing even when the change looks harmless. A build that fails its checks must not be flashed
   (see the [release test list](RELEASE_TESTS.md)). The 29 December 2026 release cleared the main
-  32 MHz clock with only about 0.035 ns of slack. The 30 December 2026 build had more room, with
-  that clock at 32.442 MHz.
+  32 MHz clock with only about 0.035 ns of slack. The 30 December 2026 release had more room, with
+  that clock at 32.234 MHz.
 - **68030 instruction timing.** 47 of the 614 audited 68030 instruction variants are still
   slightly slower than a real 68030, mostly by 1 to 2 clocks. See the
   [68030 CPU timing audit](../README.md#68030-cpu-timing-audit).

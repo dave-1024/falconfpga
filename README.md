@@ -32,9 +32,12 @@ indicator went onto **main** today:
   LEDs**. Tested on the live board with both **TOS 4.04** and **EmuTOS** (including floppy, IDE
   and SCSI reads and writes).
 
-The new builds passed every timing check, with more spare timing on the main 32 MHz clock than
-the 29 December release. They are on **main**; the ready-made release zip in `falcon_built/` is
-still the 29 December one.
+The new build passed every timing check (`clk_cpu030` 16.001 MHz, `clk32_core` 32.234 MHz,
+`clk_sd80` 89.366 MHz, `clk_hdmi640_pix` 26.258 MHz, 0.000 setup/hold TNS, `timing_pairs.py`
+rc=0, `falcon.bin` 5,209,290 bytes), with more spare timing on the main 32 MHz clock than the
+29 December release. It is now the ready-to-flash download in [`falcon_built/`](falcon_built/)
+(`falconfpga_tang138k_2026-12-30.zip`). On the live board, this release was tested with **TOS
+4.04**, **EmuTOS** and **Bad Mood**; **NetBSD 11.1/atari was not re-run** for this build.
 
 ![Bad Mood running E1M1 on the FalconFPGA Falcon030 core, with the status bar showing ammo, health, arms, face and armour](docs/img/badmood_e1m1_DEC30.png)
 
@@ -125,14 +128,15 @@ keyboard and mouse (with a USB hub if you want more than two devices, or a gamep
 see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04 image.
 
 **To try it without building:** start with the [ready-to-flash build](falcon_built/),
-`falconfpga_tang138k_2026-12-29.zip`. It holds the 29 December 2026 bitstream (`falcon.fs`, md5
-`a5abff1926148117d110f50593518437`), the **`falcon4+usbh7`** helper
-(`helper_companion_falcon4_usbh7.bin`, SHA-256
+`falconfpga_tang138k_2026-12-30.zip`. It holds the 30 December 2026 bitstream (`falcon.fs`, md5
+`a1a3621220f35367b6985785da86761b`), the **`falcon4+usbh7`** helper
+(`helper_companion_falcon4_usbh7.bin`, md5 `acbd766bebb9d882af766f71206e633e`, SHA-256
 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`), a known-working
 `falcon.ini`, and a README with flashing instructions and SD card setup. **Flash both the
 core and the `falcon4+usbh7` helper** (helper at `0x600000`, no bulk erase; if you already
-flashed `falcon4+usbh7` from the 23 December build, only `falcon.fs` changed). The core must
-end below the helper at `0x600000`; this build ends at about `0x502B00`.
+flashed `falcon4+usbh7` from the 23, 28 or 29 December build, only `falcon.fs` changed). The
+core must end below the helper at `0x600000`; this build ends at about `0x4F7D00` (`falcon.bin`
+5,209,290 bytes).
 
 **To build from source:** use Gowin EDA version V1.9.12.03, and clone **main** — that is the mostly
 verified, semi-stable source. Other branches in this repository are in-flight development and are
