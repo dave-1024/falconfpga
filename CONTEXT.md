@@ -117,17 +117,16 @@ click sound (F12 > Settings > Floppy sound); the DSP56001 (own design): DSPT1, D
 **Sonolumineszenz (Avena) runs start to END picture with audio.** Side-by-side with Hatari 2.5.0 (11 Dec): audio correlation 0.965, level within 0.2 dB, pictures match,
 no multi-frame striped holds (4 single striped frames in the run). Open from that profile: the 3D intro scenes (landscape, dolphins, particles, head) last ~2x
 longer than in Hatari (board ~38 s behind by the end of the intro). Found 11 Dec afternoon: the intro renders a fixed ~1,063 frames (190/238/288 per scene, triple-buffered flip at $740FA, no VBL wait), so duration follows frame rate; Hatari ~31 fps (the earlier "~8 updates/s" was its AVI saving every 6th VBL), board ~15 fps. ~50% of frame time in the ST-RAM loop at $1757FA (move.l/addx.l/adda.l/dbf), ~16-20% polling DSP $FFFFA202; that loop is 16 clocks in Hatari, ~22-26 on a real Falcon, 27-28 on the board, so the board is ~10-25% behind a real Falcon. Being investigated: addx/adda.l 4 -> 2 clocks, overlapped/posted long writes, DSP host-port wait share. Still open: the Avena logo
-shows only the fade-out, 8 white-border frames (BLI-66 letterbox, pinned), beetle flicker and magenta line not re-checked.
+shows only the fade-out, 8 white-border frames (general 100 Hz VGA over HDMI fixed 30 Dec 2026), beetle flicker and magenta line not re-checked.
 
 **68030 cycle profile:** `MC68030_CYCLE_PROFILE.md` and `mc68030_profile.csv`: 616 variants of 106 mnemonics timed in simulation against the MC68030 manual; 52% match or beat it.
 The slower rest (traps and exceptions worst) and odd-word STERM corner cases are the to-do list for making the core as fast as a real 68030.
 
 **In flight:** demo pacing and DSP bug-hunting against Hatari; 800x600 screen modes; Jaguar joypad ports from a USB gamepad (simulation only); more timing margin.
-**Pinned:** 100 Hz VGA letterboxing on HDMI (BLI-66) until the DSP and 800x600 work is done. (The 68882 FPU, BLI-60, is done and on main as of 15 Dec 2026.)
+**Done on main (30 Dec 2026):** 100 Hz VGA modes over HDMI (BLI-66, merge `65474a7`, verified on board with Binliner VGA FREAKY/LANDSCAPE and VGA100T). (The 68882 FPU, BLI-60, is done and on main as of 15 Dec 2026.)
 - A normal build takes 15 to 80 minutes; the same source can pass or fail timing depending on placement (front page says so). A build that fails its timing check is not flashed.
 
-**Queue.** **hmmm** (Avena) now runs through (both bugs fixed; one late hang in five test runs is still being watched); then Electric Night, Beams, Lost Blubb, BadMooD. Other open items: BLI-66
-letterbox, BLI-42 test tone, BLI-59 joypad (local branch `joypad`), HDX/HDDRIVER test.
+**Queue.** **hmmm** (Avena) now runs through (both bugs fixed; one late hang in five test runs is still being watched); then Electric Night, Beams, Lost Blubb, BadMooD. Other open items: BLI-42 test tone, BLI-59 joypad (local branch `joypad`), HDX/HDDRIVER test.
 8 MB flash on David's board is a hardware fact (see Machines and access); the docs describe the layout (core at 0, helper at 0x600000).
 
 ## History (short)

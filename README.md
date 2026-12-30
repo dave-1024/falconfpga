@@ -31,6 +31,13 @@ indicator went onto **main** on that day:
   **red on write**. They are **on by default**, and can be turned off in **F12 → Settings → Drive
   LEDs**. Tested on the live board with both **TOS 4.04** and **EmuTOS** (including floppy, IDE
   and SCSI reads and writes).
+- **100 Hz VGA screen modes over HDMI (added later on 30 December 2026, on main).** 100 Hz VGA
+  screen modes (as used by e.g. the Binliner VGA version) now run at their true ~100 Hz vertical
+  rate through the DDR3 triple buffer and fill the HDMI picture properly at full speed instead of
+  showing a squashed letterboxed strip. Verified on the live board with the Binliner VGA versions
+  (`FREAKY` and `LANDSCAPE`) and our three-mode `VGA100T` test program, with VGA 60 Hz, RGB
+  50 Hz and Sonolumineszenz unchanged. *(Merged after `falconfpga_tang138k_2026-12-30.zip` was
+  packaged, so it will be included in the next published zip.)*
 
 The new build passed every timing check (`clk_cpu030` 16.001 MHz, `clk32_core` 32.234 MHz,
 `clk_sd80` 89.366 MHz, `clk_hdmi640_pix` 26.258 MHz, 0.000 setup/hold TNS, `timing_pairs.py`
@@ -49,6 +56,11 @@ status bar drawing correctly after the 30 December fix.*
 *On-screen drive activity lights on the live Tang Console 138K board, 30 December 2026: **I**
 (IDE) glowing green and **S** (SCSI) glowing red at the same time while copying a file from IDE
 drive C: to SCSI drive D: under EmuTOS.*
+
+![Binliner FREAKY in 100 Hz VGA mode over HDMI before (200-row letterbox at 60 Hz) and after (full 400-row height at 100 Hz)](docs/img/vga100_binliner_DEC30.png)
+
+*100 Hz VGA over HDMI on the live Tang Console 138K board, 30 December 2026: Binliner's VGA
+`FREAKY` part before (letterboxed at 60 Hz) and after (full height at full 100 Hz speed).*
 
 ### The 29 December 2026 release
 
@@ -294,7 +306,8 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
 
 ## Road to beta
 
-Here is where the project stands on the way to a first beta release:
+Here is where the project stands on the way to a first beta release (**11 of 15** done; still
+open: audio recording input, Jaguar joypads, timing margin, and a single-file flash):
 
 - [x] 68030 CPU with MMU (boots NetBSD 11.1 and Linux)
 - [x] 68030 instruction timing close to the real chip
@@ -306,7 +319,7 @@ Here is where the project stands on the way to a first beta release:
 - [x] A plain-language install and flashing guide
 - [ ] Audio recording input
 - [ ] Jaguar joypads from a USB gamepad
-- [ ] 100 Hz VGA modes shown properly over HDMI
+- [x] 100 Hz VGA modes shown properly over HDMI
 - [ ] Builds that meet timing reliably with comfortable margin
 - [x] A written [test list](docs/RELEASE_TESTS.md) every release must pass (TOS desktop, GEMBench, NetBSD to login, Linux, a fixed set of demos, settings surviving a power-off)
 - [x] A [known-issues list](docs/KNOWN_ISSUES.md)

@@ -87,10 +87,9 @@ helper, on 7 December 2026.
 - **DSP-mixed music plays.** A DSP MOD player (also by Steven Tattersall) mixes four channels on
   the DSP and plays them through the Falcon's DMA sound. On the board this is real music, with a
   beat and harmonics, not a buzz, at a similar level to the same disk in Hatari.
-- **Binliner's FREAKY part runs.** This Avena preview's DSP plasma effect animates on the board
-  and matches Hatari. It has no music. This part is made for a VGA monitor, and on our test board
-  (set to an RGB monitor at the time) it appears letterboxed on HDMI, with bars above and below
-  the picture. That is a screen-mode issue we are still looking into, not the DSP. The LAND part of the same preview also starts and sits on its text screen, as in Hatari.
+- **Binliner's VGA parts run at full height and full speed.** This Avena preview's `FREAKY` DSP
+  plasma effect and `LANDSCAPE` part animate on the board in VGA mode and fill the HDMI picture at
+  full 100 Hz speed (the earlier 100 Hz VGA letterboxing over HDMI was fixed on 30 December 2026).
 
 **ACE Tracker 2** (a Falcon music tracker) also runs on the board: it takes mouse clicks and played a song all the way through (checked 7 December 2026).
 
@@ -131,7 +130,7 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
     that loop faster than a real Falcon would, so most of the gap to Hatari is Hatari being too
     fast; compared with a real Falcon, the board looks to be about 10 to 25 percent slower. We are
     now looking at a few processor and memory timings that could close that remaining gap.
-  - **Still open, small:** some white-border frames (the 100 Hz VGA letterboxing; showing these modes properly is planned and not available yet). A flicker on the beetle / insect
+  - **Still open, small:** a few white-border frames seen on earlier builds (general 100 Hz VGA modes over HDMI were fixed on 30 December 2026; Sonolumineszenz white-border frames have not been re-audited frame-by-frame since). A flicker on the beetle / insect
     3D scene and a magenta line, seen on earlier builds, have not been re-checked.
   Earlier, the picture stopped on the first
   3D landscape while the music carried on, and later it could freeze on the rocks and light-cone
@@ -147,7 +146,6 @@ demanding demos, and to compare the DSP against Hatari, to find whatever is stil
 - After DSPT1 finished and returned to the desktop, the DSP's tone kept playing until the core was
   reloaded. It may be that the test does not switch the DSP's sound off, or that the core does not
   stop it when a program ends. This has not been compared with Hatari yet.
-- Binliner's VGA-only part shows letterboxed on HDMI (see above); the cause is still being looked into. The demo itself runs.
 - The DSP is only as good as the test programs we have: we have not yet run a wide range of real software.
 - Fitting the DSP in was hard. Several builds with smaller placement areas did not route. The
   flash image must stay below `0x600000` (see above).

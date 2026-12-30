@@ -75,6 +75,13 @@ Run these on the live board with the build that passed section 1.
 - [ ] **Sonolumineszenz** (DSP demo). **Pass:** the demo runs, with its 3D scenes.
 - [ ] **Bad Mood** (the Falcon Doom engine). **Pass:** in E1M1 the **status bar** at the bottom
   draws cleanly (ammo, health, arms, face and armour), and the **music and sound effects** play.
+- [ ] **100 Hz VGA modes (`VGA100T`).** Run `VGA100T.PRG` in VGA mode and step through all three
+  modes (320×100 line-doubled, 320×240, 320×120 line-doubled). **Pass:** each mode reports
+  99–100 Hz and fills the HDMI picture with no letterboxing or tearing, and **Esc** exits cleanly.
+- [ ] **Binliner VGA (`FREAKY` and `LANDSCAPE`).** Run both in VGA mode. **Pass:** both fill
+  the screen at full speed with no 200-row letterboxing.
+- [ ] **VGA 60 Hz and RGB 50 Hz desktops unchanged.** **Pass:** TOS 4.04 boots cleanly to the GEM
+  desktop in both VGA 60 Hz and RGB 50 Hz modes.
 
 ### Disks and storage
 

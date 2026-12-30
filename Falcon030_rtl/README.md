@@ -108,7 +108,7 @@ ready-to-flash zip in [`../falcon_built/`](../falcon_built/) held this pair unti
 instruction); the rare Hmmm restart; DSP bug-hunting and demo timing against Hatari;
 the 68030's remaining slower instructions (traps and exceptions first) and odd-word STERM corner
 cases; 800×600 screen modes; Jaguar-style joypad ports from a USB gamepad; more timing margin.
-Planned: showing 100 Hz VGA modes properly over HDMI (not available yet).
+Done on 30 December 2026: 100 Hz VGA screen modes (as used by e.g. the Binliner VGA version) now display properly over HDMI at full height and full speed via the DDR3 triple buffer.
 
 ## Recent milestones and history (newest first)
 

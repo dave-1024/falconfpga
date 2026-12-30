@@ -8,6 +8,20 @@ status is in the [Falcon core README](../Falcon030_rtl/README.md).
 
 Build and flash from **main** only. Other branches are in-flight development and are not for building.
 
+**30 December 2026 (100 Hz VGA over HDMI).** 100 Hz VGA screen modes (as used by e.g. the
+Binliner VGA version) now display properly over HDMI at full height and full speed (merge commit
+`65474a7`). Previously, VGA modes with a short vertical frame (`VFT` in 256..767 half-lines) were
+locked to the 60 Hz HDMI beam and drawn half-height with tall white bars above and below. The core
+now runs those modes free-running at their programmed ~100 Hz `VFT` rate, routes them through the
+DDR3 triple-buffered frame buffer, and applies vertical 4× scaling when line doubling is on. The
+full DSP+FPU release build passed every timing gate (0 unrouted nets, 0.000 setup/hold TNS,
+`timing_pairs.py` rc=0, `clk_cpu030` 16.281 MHz, `clk32_core` 32.040 MHz, `clk_sd80` 87.722 MHz,
+`clk_hdmi640_pix` 26.664 MHz, `falcon.bin` 5,212,052 bytes). Board-verified on the live Tang
+Console 138K with Binliner's VGA versions (`FREAKY` and `LANDSCAPE`, full height and full speed),
+our three-mode `VGA100T` test program (320×100, 320×240 and 320×120 at 99–100 Hz), VGA 60 Hz and
+RGB 50 Hz TOS 4.04 desktops, and Sonolumineszenz v1.2 in RGB 50 Hz. *(Merged onto **main** after
+`falconfpga_tang138k_2026-12-30.zip` was published; the zip was not replaced.)*
+
 **30 December 2026.** Two small video (VIDEL) fixes (merge commit `eec0463`) and **on-screen drive activity lights** (merge commit `7e3139a`) are on **main**. **Bad Mood's status bar** now draws correctly: the core now supports the live video counter writes Bad Mood uses to switch to a separate status-bar picture partway down each frame. **Atari's *Mouse Accelerator 3*** (in the AUTO folder of the Falcon language disk) no longer crashes with two bombs at start-up: the unused VIDEL registers `$FF8268`–`$FF827F` now answer like a real Falcon instead of causing a bus error. **On-screen drive activity lights** add **F** (floppy), **I** (IDE) and **S** (SCSI) tiles in the bottom-left corner of the HDMI picture — green on read, red on write, on by default, and switchable via **F12 → Settings → Drive LEDs**; verified on the live board with TOS 4.04 and EmuTOS. Published as the new ready-to-flash download in [`falcon_built/`](../falcon_built/), `falconfpga_tang138k_2026-12-30.zip` (replacing `2026-12-29.zip`): `falcon.fs` (MD5 `a1a3621220f35367b6985785da86761b`, `falcon.bin` 5,209,290 bytes / ends at `~0x4F7D00`) alongside the unchanged `falcon4+usbh7` helper (MD5 `acbd766bebb9d882af766f71206e633e`, SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`). The published build passed all timing gates (0 unrouted nets, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `clk_cpu030` 16.001 MHz, `clk32_core` 32.234 MHz, `clk_sd80` 89.366 MHz, `clk_hdmi640_pix` 26.258 MHz). Board-tested on **TOS 4.04**, **EmuTOS** and **Bad Mood** (NetBSD 11.1/atari was not re-run for this build). Heavy SCSI-to-IDE writes (thousands of files in one go) were also tested. Two new docs: the [release test list](RELEASE_TESTS.md), the checks every release must pass, and the [known-issues list](KNOWN_ISSUES.md).
 
 **Where it stands (29 Dec 2026).** The **29 December 2026** release on **main** (then in [`falcon_built/`](../falcon_built/) as `falconfpga_tang138k_2026-12-29.zip`, since replaced by the 30 December zip) ships a new full DSP56001 + MC68882 FPU release bitstream (`falcon.fs`, MD5 `a5abff1926148117d110f50593518437`, ends at `~0x502B00`) alongside the `falcon4+usbh7` helper firmware. It merges **Phases 1–5 of the 68030 instruction timing fixes** — covering exceptions and `RTE`, control flow and branches (`JSR`/`RTS`/`JMP`/`Bcc`/`BSR`/`DBcc`/`LINK`/`UNLK`), shifts and rotates, memory read-modify-write, `MOVEA`/`LEA`/`PEA`, multiplies/divides, bitfields, `MOVEP`/complex addressing, and MMU/special ops. **92.3% (567 of 614)** of audited 68030 instruction variants now match or beat a real 68030 (up from 52.1% on 11 Dec and 79.6% on 28 Dec), and GEMBench 6.31 **VDI Graphics** climbed from **90–91%** before these fixes to **97%** (10.965 s; Display 103%, CPU 110%, Average 106%). Verified on the live board with TOS 4.04, GEMBench 6.31, NetBSD 11.1/atari, FalconLinux 6.18.60, and DSP demos *Hmmm* and *Sonolumineszenz* v1.2. **Still to do:** 47 instruction variants still slightly slower than a real 68030 (mostly 1–2 clocks across ALU `(xxx).L`/memory-indirect + `CMPM`, control-flow pairs, exception/`RTE` overhead, complex/PC-relative EA fetches, and an 8-variant tail); the last ~3% of VDI Graphics (believed to be mostly bus/system timing — ST-RAM wait states, cache fills, VIDEL screen fetches, and Blitter handover — not yet measured); and FPGA timing margin (`clk32_core` had only +0.035 MHz / ~+0.035 ns margin on this build, and the first build attempt failed routing).
@@ -140,8 +154,8 @@ The details, with what has and has not been checked, are on the [DSP page](../Fa
 - **800×600 screen modes**, and the Falcon's **Jaguar-style joypad ports** driven from a USB
   gamepad.
 
-**Planned.** Showing 100 Hz VGA modes properly over HDMI (some VGA-only demos show white bars,
-a letterbox effect) is planned and not available yet. Also kept for after a stable release: a possible future external SCSI
+**Planned (at the time).** Showing 100 Hz VGA modes properly over HDMI (since completed on
+30 December 2026). Also kept for after a stable release: a possible future external SCSI
 connection and a Falcon-shaped motherboard.
 
 **Also working:** TOS 4.04 boots to the GEM desktop. Keyboard, mouse, floppy images and HDMI video
@@ -455,7 +469,7 @@ This is a map of the work, not a timetable.
 - The **Jaguar-style joypad ports** from a USB gamepad pass simulation but have not been tried on
   the board.
 - The on-screen menu's **Reset** option does a true cold reset (fixed on 23 December 2026).
-- **Planned:** showing 100 Hz VGA modes properly over HDMI (not available yet).
+- **100 Hz VGA modes over HDMI:** planned at the time; completed on 30 December 2026.
 
 ### In progress
 

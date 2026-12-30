@@ -51,7 +51,6 @@ what is planned. The checks a release must pass are in the [release test list](R
 - **Falcon Jaguar-style enhanced joypad ports from a USB gamepad.** This passes simulation but
   has not been tried on the board yet. A USB gamepad already works as the ordinary joystick in
   port 1.
-- **100 Hz VGA modes shown properly over HDMI.** Planned, not available yet.
 - **A real 800×600 HDMI output.** Large modes are shown shrunk to fit 640×480.
 - **Single-file flash** (core and helper in one go). A proof of concept works, but it currently
   needs two steps, so flashing the core and the helper separately is still the method.
@@ -70,3 +69,8 @@ what is planned. The checks a release must pass are in the [release test list](R
   in the bottom-left corner of the HDMI picture — green on read, red on write, on by default,
   with **F12 → Settings → Drive LEDs** to turn them off. Tested on the live board with TOS 4.04
   and EmuTOS.
+- **100 Hz VGA screen modes over HDMI.** 100 Hz VGA screen modes (as used by e.g. the Binliner
+  VGA version) now run free-running at their programmed ~100 Hz rate through the DDR3 triple buffer
+  and fill the HDMI picture at full speed with no letterboxing. Verified on the live board with
+  Binliner VGA (`FREAKY` and `LANDSCAPE`), our three-mode `VGA100T` test program, and unchanged
+  VGA 60 Hz / RGB 50 Hz desktops and Sonolumineszenz.
