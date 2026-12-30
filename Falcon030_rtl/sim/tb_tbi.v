@@ -28,6 +28,7 @@ module tb_tbi;
         .ram_req(ram_req), .ram_rd2(ram_rd2), .ram_a(ram_a),
         .ram_ack(ram_ack), .ram_q(16'd0), .ram_q2(16'd0),
         .cx(cx), .cy(cy), .hsync(hsync), .vsync(vsync), .de(de), .vr(vr), .vg(vg), .vb(vb),
+        .vc_base(24'd0), .vc_dirty(1'b0),
         .vbl(vbl), .hbl(hbl), .tb_de(tb_de), .vcount(vcount), .underrun(underrun));
 `ifdef SRC_TB
     wire tbi = tb_de;

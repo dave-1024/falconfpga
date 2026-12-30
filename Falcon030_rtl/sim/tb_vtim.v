@@ -37,12 +37,13 @@ module tb_vtim;
     wire vbl, hbl, tb_de, fstart; wire [23:0] vcount; wire [9:0] vl; wire [11:0] hc;
     falcon_videl_timing vt (.clk_32(clk_32), .reset(reset), .mon_rgb(`MON), .vft(`VFT), .vdb(`VDB), .vdbl(`VDBL),
         .height(10'd200), .fb_base(24'h3F8000), .linebytes(12'd160), .hdmi_vtop(vtop), .hdmi_fs_tgl(fs_tgl),
+        .vc_tog(1'b0), .vc_sel(2'd0), .vc_wd(8'd0),
         .line_go(nat_go), .pline_o(nat_line), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(fstart), .vcount(vcount), .vl_o(vl), .hc_o(hc));
     falcon_scanout dut (
         .clk_32(clk_32), .clk_pixel(clk_pixel), .reset(reset),
         .fb_base(24'h0), .planes(4'd4), .st_shifter(1'b1), .hdbl(1'b1), .vdbl(1'b1),
         .height(10'd200), .linebytes(12'd160),
-        .use_fb(`MON), .nat_go(nat_go), .nat_line(nat_line),
+        .use_fb(`MON), .nat_go(nat_go), .nat_line(nat_line), .vc_base(24'd0), .vc_dirty(1'b0),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(1'b0), .fpal_wa(8'd0), .fpal_wd(18'd0),
         .ram_req(ram_req), .ram_rd2(ram_rd2), .ram_a(ram_a),

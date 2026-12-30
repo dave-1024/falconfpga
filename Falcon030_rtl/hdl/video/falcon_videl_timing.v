@@ -45,7 +45,13 @@ module falcon_videl_timing (
     output reg         line_go,         // VID-SPLIT 3: 1-clk pulse at hc 0 of each native picture line (first of a doubled pair)
     output reg  [9:0]  pline_o,         // VID-SPLIT 3: native picture line index for line_go
     output reg  [9:0]  vl_o,            // native monitor line (debug/sim)
-    output reg  [11:0] hc_o
+    output reg  [11:0] hc_o,
+    // Mid-frame $FF8205/$8207/$8209 video address counter writes from videl_regs (clk_cpu)
+    input  wire        vc_tog,
+    input  wire [1:0]  vc_sel,
+    input  wire [7:0]  vc_wd,
+    output wire [23:0] line_base_o,     // live start-of-line video counter (clk_32) for falcon_scanout
+    output reg         vc_dirty         // 1 = $FF8205/07/09 written since VDB reload (cleared at next VDB)
 );
     // IDE1 timing: the Videl registers are written on clk_cpu030 (videl_regs vt[] LUT RAM). One clk_32
     // register stage here makes the RAM read the whole crossing path (it failed setup by 0.77 ns into
@@ -127,8 +133,25 @@ module falcon_videl_timing (
     wire        ld_now  = (vl == ld_line) && (hc == 12'd0);
     reg         ld_d = 1'b0;
     initial base_ld = 1'b0;
+    // clk_cpu -> clk_32 landing stage for $FF8205/$8207/$8209 writes (11-bit FF->FF, same style as stpal/fpal)
+    (* syn_preserve = 1 *) reg       vc_tog_r = 1'b0;
+    (* syn_preserve = 1 *) reg [1:0] vc_sel_r = 2'd0;
+    (* syn_preserve = 1 *) reg [7:0] vc_wd_r  = 8'd0;
+    reg vc_tog_d = 1'b0;
+    always @(posedge clk_32) begin
+        if (reset) begin
+            vc_tog_r <= vc_tog; vc_tog_d <= vc_tog;
+            vc_sel_r <= 2'd0;   vc_wd_r  <= 8'd0;
+        end else begin
+            vc_tog_r <= vc_tog; vc_tog_d <= vc_tog_r;
+            vc_sel_r <= vc_sel; vc_wd_r  <= vc_wd;
+        end
+    end
+    wire vc_wr = (vc_tog_r != vc_tog_d);
+
     // video counter: base + pline*linebytes_q + bytes fetched so far in this line
     reg [23:0] line_base;
+    assign line_base_o = line_base;
     reg [11:0] acc;
     reg [11:0] off;
     always @(posedge clk_32) begin
@@ -154,15 +177,25 @@ module falcon_videl_timing (
         // prefetched): 2 lines before vstart, so the prefetch (base_ld) has two lines to land before the first fetch.
         // A base written once the picture has started still waits for the next frame (FB-LATCH, tb_fblatch).
         // (Also loaded during reset, as the old vs0 latch was - vl/hc sit at 0 - so the scanout never sees an unset base.)
-        if (ld_now || reset) begin line_base <= fb_base_q; fb_base_l <= fb_base_q; end
+        if (ld_now || reset) begin line_base <= fb_base_q; fb_base_l <= fb_base_q; vc_dirty <= 1'b0; end
+        else begin
+            if (de && !de_n) line_base <= line_base + {11'd0, stride_q};  // end of a native line (BLI-55 S7: + stride)
+            if (vc_wr) begin
+                case (vc_sel_r)
+                    2'd0:    line_base[23:16] <= vc_wd_r;
+                    2'd1:    line_base[15:8]  <= vc_wd_r;
+                    default: line_base[7:0]   <= {vc_wd_r[7:1], 1'b0};
+                endcase
+                vc_dirty <= 1'b1;
+            end
+        end
         ld_d <= ld_now && !reset; base_ld <= ld_d;
-        if (hc == 12'd0 || (de && !de_n)) begin acc <= 12'd0; off <= 12'd0; end
+        if (hc == 12'd0 || (de && !de_n) || vc_wr) begin acc <= 12'd0; off <= 12'd0; end
         else if (de_n) begin
             // off advances linebytes_q per hde_end clocks (<= 1 byte/clk)
             if (acc + linebytes_q >= hde_end) begin acc <= acc + linebytes_q - hde_end; off <= off + 12'd1; end
             else acc <= acc + linebytes_q;
         end
-        if (de && !de_n) line_base <= line_base + {11'd0, stride_q};  // end of a native line (BLI-55 S7: + stride)
         vcount <= line_base + {12'd0, off[11:1], 1'b0};
     end
 endmodule

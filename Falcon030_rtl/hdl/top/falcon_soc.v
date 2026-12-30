@@ -379,7 +379,8 @@ module falcon_soc (
         .dbg_hht(dbg_hht), .dbg_vft(dbg_vft), .dbg_spshift(dbg_spshift), .dbg_shmode(dbg_shmode),
         .dbg_vco(dbg_vco),
         .geom_hbe(geom_hbe), .geom_hdb(geom_hdb), .geom_hde(geom_hde), .geom_vde(geom_vde), .geom_vmode(geom_vmode),   // BLI-55
-        .geom_hbb(geom_hbb), .geom_vbb(geom_vbb), .geom_vbe(geom_vbe),                                                   // BLI-55 S27
+        .geom_hbb(geom_hbb), .geom_vbb(geom_vbb), .geom_vbe(geom_vbe),
+        .vc_tog(vc_tog), .vc_sel(vc_sel), .vc_wd(vc_wd),                                                   // BLI-55 S27
         .dbg_cycs(dbg_cycs), .dbg_ncyc(dbg_ncyc),
         .dbg_io_ring(dbg_io_ring), .dbg_pc_ring(dbg_pc_ring),
         .nv_wr_tog(nv_wr_tog), .nv_waddr(nv_waddr), .nv_wdata(nv_wdata),
@@ -394,6 +395,11 @@ module falcon_soc (
     wire [15:0] dbg_vco;
     wire [15:0] geom_hbe, geom_hdb, geom_hde, geom_vde, geom_vmode;   // BLI-55
     wire [15:0] geom_hbb, geom_vbb, geom_vbe;                          // BLI-55 S27
+    wire        vc_tog;
+    wire [1:0]  vc_sel;
+    wire [7:0]  vc_wd;
+    wire [23:0] vc_base;
+    wire        vc_dirty;
     wire        dbg_reset_out;
     wire [383:0] dbg_cycs;
     wire [3:0]   dbg_ncyc;
@@ -720,7 +726,7 @@ module falcon_soc (
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
         .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .hscroll(hscroll_s32), .vquad(vquad_s32), .dbg_pal(),
         .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path), .geom_xsh(geom_xsh), .geom_ysh(geom_ysh),   // BLI-55, clk_32; S14: HHT 0 (Videl not programmed, reset) = never placed
-        .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
+        .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .vc_base(vc_base), .vc_dirty(vc_dirty), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(vid_req), .ram_rd2(vid_rd2), .ram_a(vid_a),
@@ -755,7 +761,9 @@ module falcon_soc (
         .fb_base(fb_base_32), .linebytes(linebytes_32), .lineoff_b(lineoff_32),
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
         .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
-        .line_go(nat_go), .base_ld(vt_base_ld), .pline_o(nat_line), .vl_o(), .hc_o()
+        .line_go(nat_go), .base_ld(vt_base_ld), .pline_o(nat_line), .vl_o(), .hc_o(),
+        .vc_tog(vc_tog), .vc_sel(vc_sel), .vc_wd(vc_wd),
+        .line_base_o(vc_base), .vc_dirty(vc_dirty)
     );
 
     // Colour bars + a bottom debug tray while the TOS loader holds the CPU

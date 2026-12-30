@@ -169,7 +169,7 @@ module tb_scanout_place;
         .fb_base(24'd0), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VDBL[0]),
         .height(HGT[9:0]), .linebytes(LB[11:0]), .lineoff_b(LOFF[11:0]), .hscroll(HS[3:0]), .vquad(1'b0),
         .geom_width(GW[11:0]), .geom_height(GH[10:0]), .geom_st_path(GST[0]), .geom_xsh(XSH), .geom_ysh(YSH),
-        .use_fb(1'b0), .nat_go(1'b0), .base_ld(base_ld), .nat_line(10'd0),
+        .use_fb(1'b0), .nat_go(1'b0), .base_ld(base_ld), .nat_line(10'd0), .vc_base(24'd0), .vc_dirty(1'b0),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(), .ram_rd2(), .ram_a(), .ram_ack(1'b0), .ram_q(16'h0), .ram_q2(16'h0),

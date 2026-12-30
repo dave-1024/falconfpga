@@ -92,6 +92,7 @@ module tb;
         .ram_req(), .ram_rd2(), .ram_a(), .ram_ack(1'b0), .ram_q(16'h0), .ram_q2(16'h0),
         .lf_tgl(lf_tgl), .lf_a(lf_a), .lf_n(lf_n), .lf_bank(lf_bank), .lf_done_tgl(lf_done_tgl), .lf_ra(lf_ra), .lf_q(lf_q),
         .cx(cx), .cy(cy), .hsync(), .vsync(), .de(), .vr(vr), .vg(vg), .vb(vb), .vbl(), .hbl(), .tb_de(), .vcount(), .underrun(underrun),
+        .vc_base(24'd0), .vc_dirty(1'b0),
         .vtop_o(scan_vtop), .vbot_o(scan_vbot), .fs_tgl(scan_fs_tgl),
         .fb_we_o(fb_we), .fb_x_o(fb_x), .fb_d_o(fb_d), .fb_line_o(fb_line), .fb_on_o(fb_on), .fb_hdmi_o(fb_hdmi));
     wire [23:0] fb_base_32; wire [11:0] linebytes_32; reg [1:0] por_c = 2'b11;
@@ -113,6 +114,7 @@ module tb;
         .lineoff_b(lineoff_32),
 `endif
         .hdmi_vtop(scan_vtop), .hdmi_fs_tgl(scan_fs_tgl),
+        .vc_tog(1'b0), .vc_sel(2'd0), .vc_wd(8'd0),
         .fb_base_l(fb_base_v), .de(tb_de), .hbl(hbl), .vbl(vbl), .frame_start(), .vcount(vcount),
         .line_go(nat_go), .base_ld(vt_base_ld), .pline_o(nat_line), .vl_o(), .hc_o());
 

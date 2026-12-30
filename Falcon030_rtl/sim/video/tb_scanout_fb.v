@@ -102,7 +102,7 @@ module tb_scanout_fb;
         .fb_base(BASE[23:0]), .planes(PLANES[3:0]), .st_shifter(1'b1), .hdbl(HDBL[0]), .vdbl(VGA ? VDBLM[0] : 1'b1),
         .height(VGA ? (VDBLM ? 10'd240 : 10'd480) : 10'd200), .linebytes(LB[11:0]),
         .lineoff_b(LO[11:0]), .hscroll(HS[3:0]), .vquad(1'b0), .geom_width(`ifdef TGW `TGW `else GWF[11:0] `endif), .geom_height(11'd200), .geom_st_path(`ifdef TGST 1'b1 `else 1'b0 `endif),
-        .use_fb(VGA ? 1'b0 : 1'b1), .nat_go(nat_go), .nat_line(nat_line),
+        .use_fb(VGA ? 1'b0 : 1'b1), .nat_go(nat_go), .nat_line(nat_line), .vc_base(24'd0), .vc_dirty(1'b0),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(), .ram_rd2(), .ram_a(), .ram_ack(1'b0), .ram_q(16'h0), .ram_q2(16'h0),

@@ -61,7 +61,11 @@ module videl_regs (
     output wire [15:0] geom_vmode,    // $FF82C2 VMODE (bit 0 line doubling, bit 1 interlace)
     output wire [15:0] geom_hbb,      // BLI-55 S27: $FF8284 HBB
     output wire [15:0] geom_vbb,      // BLI-55 S27: $FF82A4 VBB
-    output wire [15:0] geom_vbe       // BLI-55 S27: $FF82A6 VBE
+    output wire [15:0] geom_vbe,      // BLI-55 S27: $FF82A6 VBE
+    // Mid-frame video address counter write ($FF8205/$8207/$8209, clk_cpu -> falcon_videl_timing clk_32)
+    output reg         vc_tog,
+    output reg  [1:0]  vc_sel,        // 0=$8205 hi, 1=$8207 mid, 2=$8209 lo
+    output reg  [7:0]  vc_wd
 );
     reg [7:0]  base_h, base_m, base_l;
     reg [15:0] lineoff, vwrap, spshift;
@@ -109,6 +113,7 @@ module videl_regs (
         if (reset) begin
             base_h <= 8'h00; base_m <= 8'h00; base_l <= 8'h00; shmode <= 8'h00;
             spshift <= 16'h0000; vwrap <= 16'd40; lineoff <= 16'd0; hscr <= 16'd0; st_shifter <= 1'b1;
+            vc_tog <= 1'b0; vc_sel <= 2'd0; vc_wd <= 8'd0;
             for (i = 0; i < 36; i = i + 1) vt[i] <= 16'h0000;
         end else if (sel && wr) begin
             if (o >= 16'h9800) begin
@@ -131,6 +136,9 @@ module videl_regs (
             else case (o)
                 16'h8200: if (lds) base_h <= din[7:0];
                 16'h8202: if (lds) base_m <= din[7:0];
+                16'h8204: if (lds) begin vc_tog <= ~vc_tog; vc_sel <= 2'd0; vc_wd <= din[7:0]; end
+                16'h8206: if (lds) begin vc_tog <= ~vc_tog; vc_sel <= 2'd1; vc_wd <= din[7:0]; end
+                16'h8208: if (lds) begin vc_tog <= ~vc_tog; vc_sel <= 2'd2; vc_wd <= din[7:0]; end
                 16'h820C: if (lds) base_l <= din[7:0];
                 16'h820E: lineoff <= mrg(lineoff, din, uds, lds);
                 16'h8210: vwrap <= mrg(vwrap, din, uds, lds);
@@ -161,6 +169,19 @@ module videl_regs (
             16'h8264: dout = {4'h0, hscr[11:8], 4'h0, hscr[3:0]};   // BLI-77: 4-bit registers
             16'h8260: dout = {shmode, 8'hFF};
             16'h8266: dout = spshift;
+            // Unused Falcon VIDEL addresses: zero reads; writes are ignored.
+            16'h8268: dout = 16'h0000;
+            16'h826A: dout = 16'h0000;
+            16'h826C: dout = 16'h0000;
+            16'h826E: dout = 16'h0000;
+            16'h8270: dout = 16'h0000;
+            16'h8272: dout = 16'h0000;
+            16'h8274: dout = 16'h0000;
+            16'h8276: dout = 16'h0000;
+            16'h8278: dout = 16'h0000;
+            16'h827A: dout = 16'h0000;
+            16'h827C: dout = 16'h0000;
+            16'h827E: dout = 16'h0000;
             default: dout = 16'hFFFF;
         endcase
     end
