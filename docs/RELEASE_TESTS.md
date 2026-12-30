@@ -82,6 +82,9 @@ Run these on the live board with the build that passed section 1.
 - [ ] **SCSI drive.** **Pass:** a SCSI drive **mounts** and appears on the desktop.
 - [ ] **Copying between them.** **Pass:** files copy between the IDE and SCSI drives on the
   desktop, and the copies open correctly.
+- [ ] **Heavy copy.** Copy **thousands of files in one go** from a SCSI drive to an IDE drive.
+  **Pass:** the copy finishes with no errors or hangs, and the copied files open correctly.
+  (Already passed once during testing, December 2026.)
 
 ### USB, menu and settings
 

@@ -260,7 +260,8 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
 - **Sound over HDMI**: the **YM2149** and the Falcon's own **DMA sound** with the sound crossbar, on by
   default, plus optional **floppy drive sound** (suggested by **Łukasz Jokiel**).
 - **IDE** and **SCSI-2** hard-disk images on the SD card, working with EmuTOS. Guides:
-  [IDE](Falcon030_rtl/docs/IDE.md) and [SCSI](Falcon030_rtl/docs/SCSI.md).
+  [IDE](Falcon030_rtl/docs/IDE.md) and [SCSI](Falcon030_rtl/docs/SCSI.md). Very heavy writes have
+  been tested: thousands of files copied in one go from a SCSI drive to an IDE drive.
 - **Reading and writing the SD card**, the blitter, and 14 MB of main memory (ST-RAM).
 - **Optional, experimental 16 MB of TT-RAM**, off by default: [TT-RAM](docs/TT-RAM.md).
 - **GEMBENCH, FrontBench** and period software such as Treasure Island Dizzy, Paula 2.5 and ACE Tracker 2.
