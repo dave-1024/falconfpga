@@ -60,6 +60,8 @@ module falcon_scanout #(
     input  wire        use_fb,          // mon_rgb (quasi-static); fb used when also height <= 240
     input  wire        nat_go,          // clk_32 pulse: decode native picture line nat_line now
     input  wire        base_ld,         // BLI-55 S25: clk_32 pulse, falcon_videl_timing reloaded fb_base (VGA first-line prefetch)
+    input  wire [23:0] vc_base,         // live start-of-line video counter from falcon_videl_timing (clk_32)
+    input  wire        vc_dirty,        // 1 = CPU wrote $FF8205/07/09 mid-frame; use vc_base instead of fb_base + line*stride
     input  wire [9:0]  nat_line,
     // ST palette write (from videl_regs, clk_cpu; sampled in clk_32)
     input  wire        stpal_we,
@@ -520,13 +522,17 @@ module falcon_scanout #(
     // go_pend with its line/bank and underrun is set (sticky); the held line starts as soon as the FSM is back in S_IDLE,
     // so it is decoded late instead of dropped. A decode is shorter than an HDMI row / native line, so the lateness
     // shrinks and the next line is on time again. A newer go replaces a held one (the held one is already a row late).
-    reg         go_pend = 1'b0, pend_odd = 1'b0;
+    reg         go_pend = 1'b0, pend_odd = 1'b0, pend_vcd = 1'b0;
     reg  [9:0]  pend_line = 10'd0;
+    reg  [23:0] pend_base = 24'd0;
     reg  [7:0]  und_cnt = 8'd0;     // held gos since reset, saturating (bench/HUD visibility; underrun itself is sticky)
     wire        sel_go   = fetch_go || go_pend;
     wire [9:0]  sel_line = fetch_go ? go_line : pend_line;
     wire        sel_odd  = fetch_go ? go_odd  : pend_odd;
-    wire [23:0] st_now = fb_base + sel_line * stride_now + {13'd0, gsb_use};
+    wire        sel_vcd  = fetch_go ? vc_dirty : pend_vcd;
+    wire [23:0] sel_vcb  = fetch_go ? vc_base  : pend_base;
+    wire [23:0] line_st  = sel_vcd ? sel_vcb : (fb_base + sel_line * stride_now);
+    wire [23:0] st_now   = line_st + {13'd0, gsb_use};
     wire [23:0] nxt_st = key_l[35:12] + {11'd0, stride_l};
     // BLI-55 S22 (GEOM_VCROP): the VBL prefetch must load the FIRST DISPLAYED native line (vskip, or vskip/2 with vdbl),
     // not line 0. With line 0 prefetched, the first cropped line was fetched late, its decode ran into the next row's
@@ -577,7 +583,7 @@ module falcon_scanout #(
             end
             // BLI-55 S23: hold a go that arrives while a line is still being decoded (flagged, decoded late, not lost)
             if (fetch_go && st != S_IDLE) begin
-                go_pend <= 1'b1; pend_line <= go_line; pend_odd <= go_odd;
+                go_pend <= 1'b1; pend_line <= go_line; pend_odd <= go_odd; pend_base <= vc_base; pend_vcd <= vc_dirty;
                 underrun <= 1'b1;
                 if (und_cnt != 8'hFF) und_cnt <= und_cnt + 8'd1;
             end

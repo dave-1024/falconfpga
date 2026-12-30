@@ -13,6 +13,7 @@ module tb_fblatch;
     wire de, hbl, vbl, fs; wire [23:0] vcount, fbl; wire [9:0] vl; wire [11:0] hc; wire go; wire [9:0] pl;
     falcon_videl_timing u (.clk_32(clk_32), .reset(reset), .mon_rgb(`MON != 0), .vft(16'h0271), .vdb(16'h003F),
         .vdbl(!`MON), .height(10'd200), .fb_base(base), .linebytes(12'd160), .lineoff_b(12'd0), .hdmi_vtop(10'd40), .hdmi_fs_tgl(1'b0),
+        .vc_tog(1'b0), .vc_sel(2'd0), .vc_wd(8'd0),
         .fb_base_l(fbl), .de(de), .hbl(hbl), .vbl(vbl), .frame_start(fs), .vcount(vcount), .line_go(go), .pline_o(pl),
         .vl_o(vl), .hc_o(hc));
     integer err = 0, nv = 0;

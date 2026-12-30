@@ -62,6 +62,7 @@ module tb_scanout_arb;
         .ram_ack(ram_ack), .ram_q(ram_q), .ram_q2(ram_q2),
         .cx(cx), .cy(cy), .hsync(hsync), .vsync(vsync), .de(de),
         .vr(vr), .vg(vg), .vb(vb),
+        .vc_base(24'd0), .vc_dirty(1'b0),
         .vbl(vbl), .hbl(hbl), .vcount(vcount), .underrun(underrun)
     );
 
