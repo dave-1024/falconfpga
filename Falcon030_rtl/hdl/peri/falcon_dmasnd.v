@@ -81,10 +81,10 @@ module falcon_dmasnd (
     reg [4:0]  f_cnt;
     wire       f_empty = (f_cnt == 5'd0);
     wire [15:0] f_head = fifo[f_rp];
-    // Record write FIFO
-    reg [15:0] rfifo [0:15];
-    reg [3:0]  rf_wp, rf_rp;
-    reg [4:0]  rf_cnt;
+    // Record write FIFO (8 words = full 4-track 16-bit stereo frame; drains in <1 us vs >20 us tick)
+    reg [15:0] rfifo [0:7];
+    reg [2:0]  rf_wp, rf_rp;
+    reg [3:0]  rf_cnt;
 
     wire       psel = r8901[7] == 1'b0;             // 0 = play registers selected
 
@@ -210,51 +210,44 @@ module falcon_dmasnd (
                     div >= 4'd12;
 
     // ---- Digital ADC test-tone generator: exact 500.000 Hz & 1000.000 Hz sine waves ----
-    // 32,000,000 Hz / 250 = 128,000 Hz; 128,000 / 256 = 500.000 Hz; 128,000 / 128 = 1000.000 Hz.
+    // 32,000,000 Hz / 500 = 64,000 Hz; 64,000 / 128 = 500.000 Hz; 64,000 / 64 = 1000.000 Hz.
+    // Single 32-entry quarter-wave LUT time-multiplexed across tone_div 498 (500 Hz) and 499 (1 kHz).
     // Peak amplitude = 16384 (-6 dBFS before ADC gain $8939: unclipped for gain 0..13, clips at gain 14..15).
     function [14:0] sin_q;
-        input [5:0] idx;
+        input [4:0] idx;
         case (idx)
-            6'd0: sin_q = 15'd201; 6'd1: sin_q = 15'd603; 6'd2: sin_q = 15'd1005; 6'd3: sin_q = 15'd1406;
-            6'd4: sin_q = 15'd1806; 6'd5: sin_q = 15'd2205; 6'd6: sin_q = 15'd2603; 6'd7: sin_q = 15'd2999;
-            6'd8: sin_q = 15'd3393; 6'd9: sin_q = 15'd3786; 6'd10: sin_q = 15'd4176; 6'd11: sin_q = 15'd4563;
-            6'd12: sin_q = 15'd4948; 6'd13: sin_q = 15'd5330; 6'd14: sin_q = 15'd5708; 6'd15: sin_q = 15'd6084;
-            6'd16: sin_q = 15'd6455; 6'd17: sin_q = 15'd6823; 6'd18: sin_q = 15'd7186; 6'd19: sin_q = 15'd7545;
-            6'd20: sin_q = 15'd7900; 6'd21: sin_q = 15'd8250; 6'd22: sin_q = 15'd8595; 6'd23: sin_q = 15'd8935;
-            6'd24: sin_q = 15'd9269; 6'd25: sin_q = 15'd9598; 6'd26: sin_q = 15'd9921; 6'd27: sin_q = 15'd10238;
-            6'd28: sin_q = 15'd10549; 6'd29: sin_q = 15'd10853; 6'd30: sin_q = 15'd11151; 6'd31: sin_q = 15'd11442;
-            6'd32: sin_q = 15'd11727; 6'd33: sin_q = 15'd12004; 6'd34: sin_q = 15'd12274; 6'd35: sin_q = 15'd12537;
-            6'd36: sin_q = 15'd12792; 6'd37: sin_q = 15'd13039; 6'd38: sin_q = 15'd13279; 6'd39: sin_q = 15'd13510;
-            6'd40: sin_q = 15'd13733; 6'd41: sin_q = 15'd13949; 6'd42: sin_q = 15'd14155; 6'd43: sin_q = 15'd14354;
-            6'd44: sin_q = 15'd14543; 6'd45: sin_q = 15'd14724; 6'd46: sin_q = 15'd14896; 6'd47: sin_q = 15'd15059;
-            6'd48: sin_q = 15'd15213; 6'd49: sin_q = 15'd15357; 6'd50: sin_q = 15'd15493; 6'd51: sin_q = 15'd15619;
-            6'd52: sin_q = 15'd15736; 6'd53: sin_q = 15'd15843; 6'd54: sin_q = 15'd15941; 6'd55: sin_q = 15'd16029;
-            6'd56: sin_q = 15'd16107; 6'd57: sin_q = 15'd16176; 6'd58: sin_q = 15'd16235; 6'd59: sin_q = 15'd16284;
-            6'd60: sin_q = 15'd16324; 6'd61: sin_q = 15'd16353; 6'd62: sin_q = 15'd16373; 6'd63: sin_q = 15'd16383;
+            5'd0: sin_q = 15'd402; 5'd1: sin_q = 15'd1205; 5'd2: sin_q = 15'd2006; 5'd3: sin_q = 15'd2801;
+            5'd4: sin_q = 15'd3590; 5'd5: sin_q = 15'd4370; 5'd6: sin_q = 15'd5139; 5'd7: sin_q = 15'd5897;
+            5'd8: sin_q = 15'd6639; 5'd9: sin_q = 15'd7366; 5'd10: sin_q = 15'd8076; 5'd11: sin_q = 15'd8765;
+            5'd12: sin_q = 15'd9434; 5'd13: sin_q = 15'd10080; 5'd14: sin_q = 15'd10702; 5'd15: sin_q = 15'd11297;
+            5'd16: sin_q = 15'd11866; 5'd17: sin_q = 15'd12406; 5'd18: sin_q = 15'd12916; 5'd19: sin_q = 15'd13395;
+            5'd20: sin_q = 15'd13842; 5'd21: sin_q = 15'd14256; 5'd22: sin_q = 15'd14635; 5'd23: sin_q = 15'd14978;
+            5'd24: sin_q = 15'd15286; 5'd25: sin_q = 15'd15557; 5'd26: sin_q = 15'd15791; 5'd27: sin_q = 15'd15986;
+            5'd28: sin_q = 15'd16143; 5'd29: sin_q = 15'd16261; 5'd30: sin_q = 15'd16340; 5'd31: sin_q = 15'd16379;
         endcase
     endfunction
-    function signed [15:0] sin_full;
-        input [7:0] ph;
-        reg [14:0] mag;
-        begin
-            mag = ph[6] ? sin_q(6'd63 - ph[5:0]) : sin_q(ph[5:0]);
-            sin_full = ph[7] ? -$signed({1'b0, mag}) : $signed({1'b0, mag});
-        end
-    endfunction
-    reg [7:0]         tone_div = 8'd0;
-    reg [7:0]         tone_ph  = 8'd0;
+    reg [8:0]         tone_div = 9'd0;
+    reg [6:0]         tone_ph  = 7'd0;
     reg signed [15:0] tone_500 = 16'sd0, tone_1k = 16'sd0;
+    wire [6:0]        t_ph_sel = (tone_div == 9'd499) ? {tone_ph[5:0], 1'b0} : tone_ph;
+    wire [4:0]        t_idx    = t_ph_sel[5] ? (5'd31 - t_ph_sel[4:0]) : t_ph_sel[4:0];
+    wire [14:0]       t_mag    = sin_q(t_idx);
+    wire signed [15:0] t_val   = t_ph_sel[6] ? -$signed({1'b0, t_mag}) : $signed({1'b0, t_mag});
     always @(posedge clk) begin
         if (reset) begin
-            tone_div <= 8'd0; tone_ph <= 8'd0;
+            tone_div <= 9'd0; tone_ph <= 7'd0;
             tone_500 <= 16'sd0; tone_1k <= 16'sd0;
-        end else if (tone_div == 8'd249) begin
-            tone_div <= 8'd0;
-            tone_ph  <= tone_ph + 8'd1;
-            tone_500 <= sin_full(tone_ph);
-            tone_1k  <= sin_full({tone_ph[6:0], 1'b0});
         end else begin
-            tone_div <= tone_div + 8'd1;
+            if (tone_div == 9'd498) begin
+                tone_500 <= t_val;
+                tone_div <= 9'd499;
+            end else if (tone_div == 9'd499) begin
+                tone_1k  <= t_val;
+                tone_ph  <= tone_ph + 7'd1;
+                tone_div <= 9'd0;
+            end else begin
+                tone_div <= tone_div + 9'd1;
+            end
         end
     end
     wire signed [15:0] tone_l = aud_swap ? tone_1k : tone_500;
@@ -298,10 +291,10 @@ module falcon_dmasnd (
     reg signed [15:0] rl_lat, rr_lat;
     wire [3:0] r_nwords = is16 ? {rntrk, 1'b0} : {1'b0, rntrk};
     wire       fetch_ok = p_run && f_cnt <= 5'd12 && p_cur < p_endl;
-    wire       store_ok = c_run && rf_cnt != 5'd0 && c_cur < c_endl;
+    wire       store_ok = c_run && rf_cnt != 4'd0 && c_cur < c_endl;
     wire       rf_pop   = (f_st == F_WAIT) && f_is_rec && m_ack && c_run && !rf_stale;
-    wire       rf_push_mono = rec_tick && c_run && mono && r_bsel && (rf_cnt < 5'd16);
-    wire       rf_push_st   = r_busy && c_run && (rf_cnt < 5'd16);
+    wire       rf_push_mono = rec_tick && c_run && mono && r_bsel && (rf_cnt < 4'd8);
+    wire       rf_push_st   = r_busy && c_run && (rf_cnt < 4'd8);
     wire       rf_push      = rf_push_mono || rf_push_st;
     wire [15:0] rf_wdata    = rf_push_mono ? {r_hi, r_src_l[15:8]} :
                               is16         ? ((ru == 3'd0) ? rl_lat : (ru == 3'd1) ? rr_lat : 16'h0000) :
@@ -324,7 +317,7 @@ module falcon_dmasnd (
             m_req <= 1'b0; m_we <= 1'b0; m_a <= 23'd0; m_d <= 16'h0000;
             f_stale <= 1'b0; rf_stale <= 1'b0;
             f_wp <= 4'd0; f_rp <= 4'd0; f_cnt <= 5'd0;
-            rf_wp <= 4'd0; rf_rp <= 4'd0; rf_cnt <= 5'd0;
+            rf_wp <= 3'd0; rf_rp <= 3'd0; rf_cnt <= 4'd0;
             r_busy <= 1'b0; r_bsel <= 1'b0; ru <= 3'd0; r_hi <= 8'h00;
             rl_lat <= 16'sd0; rr_lat <= 16'sd0;
         end else begin
@@ -357,7 +350,7 @@ module falcon_dmasnd (
             end
             if (rf_push) begin
                 rfifo[rf_wp] <= rf_wdata;
-                rf_wp <= rf_wp + 4'd1;
+                rf_wp <= rf_wp + 3'd1;
                 if (rf_push_st) begin
                     ru <= ru + 3'd1;
                     if ({1'b0, ru} + 4'd1 == r_nwords) r_busy <= 1'b0;
@@ -380,12 +373,12 @@ module falcon_dmasnd (
                             c_cur <= c_start[23:1]; c_endl <= c_end[23:1]; c_wrap <= 6'd63;
                         end else begin
                             c_run <= 1'b0; r8901[4] <= 1'b0;
-                            rf_wp <= 4'd0; rf_rp <= 4'd0; rf_cnt <= 5'd0;
+                            rf_wp <= 3'd0; rf_rp <= 3'd0; rf_cnt <= 4'd0;
                             r_busy <= 1'b0; r_bsel <= 1'b0;
                         end
                     end else if (!m_ack) begin
                         // Priority: record write if rfifo >= half full, else play read if needed, else record write
-                        if (store_ok && (rf_cnt >= 5'd8 || !fetch_ok)) begin
+                        if (store_ok && (rf_cnt >= 4'd4 || !fetch_ok)) begin
                             m_req <= 1'b1; m_we <= 1'b1; m_a <= c_cur; m_d <= rfifo[rf_rp];
                             f_is_rec <= 1'b1; f_st <= F_WAIT;
                         end else if (fetch_ok && !(p_run && p_cur >= p_endl)) begin
@@ -403,7 +396,7 @@ module falcon_dmasnd (
                                 end
                             end else begin
                                 if (c_run && !rf_stale) begin
-                                    rf_rp <= rf_rp + 4'd1;
+                                    rf_rp <= rf_rp + 3'd1;
                                     c_cur <= c_cur + 23'd1;
                                 end
                             end
@@ -413,7 +406,7 @@ module falcon_dmasnd (
             endcase
             f_cnt <= f_cnt + ((f_st == F_WAIT && !f_is_rec && m_ack && p_run && !f_stale) ? 5'd1 : 5'd0) - (pop ? 5'd1 : 5'd0);
             if (!(f_st == F_IDLE && c_run && c_cur >= c_endl && !c_loop))
-                rf_cnt <= rf_cnt + (rf_push ? 5'd1 : 5'd0) - (rf_pop ? 5'd1 : 5'd0);
+                rf_cnt <= rf_cnt + (rf_push ? 4'd1 : 4'd0) - (rf_pop ? 4'd1 : 4'd0);
 
             // ---- CPU writes ----
             if (w_hi) case (wa)
@@ -450,11 +443,11 @@ module falcon_dmasnd (
                     if (wd[4] && !c_run) begin
                         c_run <= 1'b1; c_loop <= wd[5];
                         c_cur <= c_start[23:1]; c_endl <= c_end[23:1];
-                        rf_wp <= 4'd0; rf_rp <= 4'd0; rf_cnt <= 5'd0;
+                        rf_wp <= 3'd0; rf_rp <= 3'd0; rf_cnt <= 4'd0;
                         r_busy <= 1'b0; r_bsel <= 1'b0;
                     end else if (!wd[4] && c_run) begin
                         c_run <= 1'b0; c_loop <= 1'b0;
-                        rf_wp <= 4'd0; rf_rp <= 4'd0; rf_cnt <= 5'd0;
+                        rf_wp <= 3'd0; rf_rp <= 3'd0; rf_cnt <= 4'd0;
                         r_busy <= 1'b0; r_bsel <= 1'b0;
                     end
                 end
