@@ -284,6 +284,10 @@ set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/
 // (verified in Icarus sim over 120k clk32 cycles: 2580 p changes, 0 non-EN changes, min p->r*/mcode gap = 32 clk32 cycles).
 set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/p_*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
 set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/p_*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+// 30 Dec 2026 (timing margin): EXEC/rP,rX,rT,rE update only on EN2 (count 15 of 32) and EXEC/rS only on EN (count 31),
+// while SEQ/mcr/r*/mcode_* capture only on EN (count 31), giving >=16 clk32_core cycles (500 ns). Give 2 (conservative).
+set_multicycle_path -setup -end 2 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/EXEC/rP_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rS_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rX_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rT_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rE_*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
+set_multicycle_path -hold  -end 1 -from [get_pins {u_soc/ikbd/HD63701V0_M6/core/EXEC/rP_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rS_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rX_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rT_*/CLK u_soc/ikbd/HD63701V0_M6/core/EXEC/rE_*/CLK}] -to [get_pins {u_soc/ikbd/HD63701V0_M6/core/SEQ/mcr/r*/mcode_*/D}]
 
 // P163 (12 Dec 2026): line-fetch start address crossing clk32 -> clk_sd80. lfa_p is loaded on the same clk_32 edge as
 // lft_p and held until lf_done; lf_ca samples lfa_s only after lft_p has passed the 2-flop lft_s synchroniser

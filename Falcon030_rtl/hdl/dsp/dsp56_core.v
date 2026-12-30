@@ -155,6 +155,12 @@ module dsp56_core #(
     reg [3:0]  splt;
     reg [3:0]  spl; reg shc_we, slc_we; reg [3:0] shc_wa, slc_wa; reg [15:0] shc_wd, slc_wd;
     reg [15:0] la, lc, bcr, ipr;
+    // 30 Dec 2026 (timing margin): precompute lc-1 and rep_tmp-1 directly from FFs so p_rpt/ff_dec
+    // do not cascade a 16-bit subtractor behind wr24(c_adst[0], c_ard[0]) (14-level LUT ripple).
+    wire [15:0] lc_m1_pre = lc - 16'd1;
+    wire [15:0] rt_m1_pre = rep_tmp - 16'd1;
+    reg [15:0] lc_pre_adst;
+    reg lc_wr_ard0, lc_wr_other, lc_from_rt;
     reg [15:0] p109_ssl, p111_ssl; reg eLFr;   // pass 110/111: RTI loop-end LF (stacked SSL); p109_ssl/eLFr = P110 reference (sim only)
     // pass 8 SSI + Port C state (CRA X:$FFEC, CRB $FFED, SSISR/TSR $FFEE, RX/TX $FFEF, PCC $FFE1, PCDDR $FFE3, PCD $FFE5)
     reg [15:0] cra, crb; reg [8:0] pcc, pcddr, pcd;
@@ -1193,6 +1199,7 @@ module dsp56_core #(
                 lw1 = rr_v1; lw2 = rr_v2; wr24ns(c_rrdst, rv);   // stack destinations done above (pass 39 step 8: wr24ns, no 6'h00 mux)
             end
             if (c_imm) begin lw1 = c_immv1; lw2 = c_immv2; wr24(c_immdst, c_immv); end
+            lc_wr_other = lcw; lc_pre_adst = lc;
             if (c_lmove) begin
                 if (!c_awr[0]) case (c_lcode)
                     3'd0: a[47:0] = {c_ard[0], c_ard[1]};
@@ -1206,7 +1213,11 @@ module dsp56_core #(
                 endcase
             end else if (!c_seq && !c_bit) begin
                 for (i = 0; i < 2; i = i + 1)
-                    if (c_av[i] && !c_awr[i] && !(i == 0 && c_mvme)) begin lw1 = i ? 1'b0 : ard0_e1; lw2 = i ? 1'b0 : ard0_e2; wr24(c_adst[i], c_ard[i]); end   // pass 48 (slot 1 never LC: P48 LW)
+                    if (c_av[i] && !c_awr[i] && !(i == 0 && c_mvme)) begin
+                        lw1 = i ? 1'b0 : ard0_e1; lw2 = i ? 1'b0 : ard0_e2;
+                        if (i == 0 && c_adst[0] == 6'h3F) lc_wr_ard0 = 1'b1;
+                        wr24(c_adst[i], c_ard[i]);
+                    end   // pass 48 (slot 1 never LC: P48 LW)
             end
             if (alu_we) begin if (c_alu[3]) b = alu_r; else a = alu_r; end
             if (c_k == K_PAR) sr[7:0] = ccr;
@@ -1239,7 +1250,7 @@ module dsp56_core #(
         K_DO: begin la = c_ext[15:0];   // LA/LC pushed when the DO opcode Icyc finished
                       lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lq_np = lqv(cnt_now(0)); lc_s = 2'd0; push(c_pc + 16'd2, sr); sr[15] = 1'b1; end
         K_REP: begin rep_tmp = lc; rt_b = lc_b; rt_s = lc_s; lc = cnt_now(0); lc_b = cnt_now(0); lq = lqv(cnt_now(0)); lq_np = lqv(cnt_now(0)); lc_s = 2'd0; rep_arm = 1'b1; end
-        K_ENDDO: loop_pop;
+        K_ENDDO: begin loop_pop; lc_wr_other = 1'b1; lc_pre_adst = lc; end
         // pass 18: RESET instruction = software reset of IPR and the on-chip peripherals (UM A-196; Tables 10-1, 10-5,
         // 11-1, 11-8; 11.3.4 "hardware or software reset clears the port control register bits"). Core state (SR, OMR,
         // SP, loop regs, BCR, Rn...) untouched. Port B/C data registers and HRX/HTX/RX/TX data kept (tables: "-").
@@ -1320,7 +1331,7 @@ module dsp56_core #(
     end endtask
     reg ff_dec, ff_exit; reg [15:0] ff_next, cy_fnp1;
     task finish_cycle; reg [23:0] v; begin
-        rwmask = 8'h00; shift = 1'b0; rpt = 1'b0; mv_go = 1'b0;   // BLI-103: mv_go = MOVEM early commit pending this edge
+        rwmask = 8'h00; shift = 1'b0; rpt = 1'b0; mv_go = 1'b0; lc_wr_ard0 = 1'b0; lc_wr_other = 1'b0; lc_from_rt = 1'b0; lc_pre_adst = lc;   // BLI-103: mv_go = MOVEM early commit pending this edge
         fnx_p1 = cy_fnp1;   // pass 28: cy_fnext + 1, formed at icyc_pre (fdecide)
         ff_next = cy_fnext; ff_dec = cy_fdec; ff_exit = cy_fexit;   // pass 28: locals (the cy_* registers are written at icyc_pre only)
         if (cy_fetch) fw = cy_fext ? pa_rdata : fw_pre;
@@ -1371,9 +1382,13 @@ module dsp56_core #(
                 if (reset_n === 1'b1 && p_rpt !== (c_rep && !lcq(1'b0)) && !(c_rep && lcw)) begin dbg_ill_t0 = 1'b1; $display("P48 RPT MISMATCH t=%0t", $time); end
                 if (reset_n === 1'b1 && p_rpt !== (c_rep && !lcq(1'b0)) && c_rep && lcw) $display("P48 REP LC-WRITE (documented choice) t=%0t", $time);
 `endif
-                if (p_rpt) begin lc = lc - 16'd1; lc_s = lc_s + 2'd1; rpt = 1'b1; end
-                else begin
-                    if (c_rep) begin lc = rep_tmp; lc_b = rt_b; lq = lqv(rt_b); lc_s = rt_s; c_rep = 1'b0; end
+                if (p_rpt) begin
+`ifndef DSP56_SYN
+                    if (reset_n === 1'b1 && (lc_wr_ard0 ? ard0_m1 : (lc_wr_other ? (lc_pre_adst - 16'd1) : lc_m1_pre)) !== (lc - 16'd1)) begin dbg_ill_t0 = 1'b1; $display("LC_DEC_RPT MISMATCH t=%0t", $time); end
+`endif
+                    lc = lc_wr_ard0 ? ard0_m1 : (lc_wr_other ? (lc_pre_adst - 16'd1) : lc_m1_pre); lc_s = lc_s + 2'd1; rpt = 1'b1;
+                end else begin
+                    if (c_rep) begin lc = rep_tmp; lc_b = rt_b; lq = lqv(rt_b); lc_s = rt_s; c_rep = 1'b0; lc_from_rt = 1'b1; end
                     shift = 1'b1;
                 end
             end
@@ -1394,7 +1409,16 @@ module dsp56_core #(
 `ifndef DSP56_SYN
         if (cy_fdo && ff_dec && (rep_arm || c_rep || lc !== c_ard[0][15:0] || ard0_m1 !== c_ard[0][15:0] - 16'd1)) begin dbg_ill_t0 = 1'b1; $display("P50 M1 MISMATCH t=%0t", $time); end
 `endif
-        if (ff_dec) begin if (rep_arm || c_rep) begin rep_tmp = rep_tmp - 16'd1; rt_s = rt_s + 2'd1; end else begin lc = cy_fdo ? ard0_m1 : lc - 16'd1; lc_s = lc_s + 2'd1; end end   // loop count, decided at fetch of LA (the DO LC is in TEMP while a REP runs)
+        if (ff_dec) begin
+            if (rep_arm || c_rep) begin rep_tmp = rep_tmp - 16'd1; rt_s = rt_s + 2'd1; end
+            else begin
+`ifndef DSP56_SYN
+                if (reset_n === 1'b1 && ((cy_fdo || lc_wr_ard0) ? ard0_m1 : (lc_from_rt ? rt_m1_pre : (lc_wr_other ? (lc_pre_adst - 16'd1) : lc_m1_pre))) !== (cy_fdo ? ard0_m1 : lc - 16'd1)) begin dbg_ill_t0 = 1'b1; $display("LC_DEC_FF MISMATCH t=%0t", $time); end
+`endif
+                lc = (cy_fdo || lc_wr_ard0) ? ard0_m1 : (lc_from_rt ? rt_m1_pre : (lc_wr_other ? (lc_pre_adst - 16'd1) : lc_m1_pre));
+                lc_s = lc_s + 2'd1;
+            end
+        end   // loop count, decided at fetch of LA (the DO LC is in TEMP while a REP runs)
         if (ff_exit) loop_pop;                           // loop exit, decided at fetch of LA with LC=1
         // pipeline movement
         if (shift) begin
@@ -2360,7 +2384,7 @@ module dsp56_core #(
             c_lfr = 1'b0; t2e <= 1'b1;   // pass 45 (set here, not from icyc_last in p45t2: cur_w -> icyc_last same-edge race in sim)
             q_tde = s_tde; q_tsr = s_tsr; q_tx = s_tx; q_tue = s_tue; q_srtue = s_srtue; w_txhit = 1'b0;
             pw_e = 1'b0; xw_e = 1'b0; yw_e = 1'b0; mw_dup = 1'b0; pio_we = 1'b0;
-            lc_b = lc; lq = lqv(lc); lq_np = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0; lcw = 1'b0;   // pass 25: count trackers (see lceq1)
+            lc_b = lc; lq = lqv(lc); lq_np = lqv(lc); lc_s = 2'd0; rt_b = rep_tmp; rt_s = 2'd0; lcw = 1'b0; lc_wr_ard0 = 1'b0; lc_wr_other = 1'b0; lc_from_rt = 1'b0; lc_pre_adst = lc;   // pass 25: count trackers (see lceq1)
             // pass 41 step A: arbitration result of the previous T0 edge (as the old code left it in ic_cnt/iv_*)
 `ifndef DSP56_SYN
             if (ar_v !== o_av || (ar_v && {ar_vec, ar_lvl, ar_src} !== {o_avec, o_alvl, o_asrc})) begin
