@@ -667,13 +667,19 @@ module falcon_soc (
     // shown on two HDMI rows, so 4 rows per native line. videl_regs' height is already halved for VMODE bit 0, so the
     // picture only gets this when 4 x height fits the 480 rows (<= 120 lines; Sonolumineszenz 3D scenes: 100). VGA
     // (31 kHz, where VMODE bit 0 is the normal double scan) keeps 2 rows.
+    // BLI-66: 100 Hz VGA (short vertical total: VFT in 256..767 half-lines = 129..384 monitor lines at 31.5 kHz,
+    // e.g. $0275/$0277 = 315/316 lines ~100 Hz, vs 60 Hz VGA $0419 = 525 lines). Like 15 kHz RGB (~313 lines),
+    // each monitor line spans 2 HDMI rows on 640x480@60 (so VMODE[0]=1 line doubling gives 4 HDMI rows/native line,
+    // vquad), and the native 100 Hz beam runs free-running through the triple-buffered DDR3 frame buffer (use_fb).
+    (* syn_preserve = 1 *) reg        vga100_s32 = 1'b0;
     (* syn_preserve = 1 *) reg        vquad_s32 = 1'b0;
     always @(posedge clk_32) begin
         planes_s32 <= planes; st_shifter_s32 <= st_shifter; hdbl_s32 <= hdbl; vdbl_s32 <= vdbl;
         height_s32 <= height; linebytes_s32 <= linebytes;
         lineoff_s32 <= lineoff_b;
         hscroll_s32 <= hscroll;
-        vquad_s32 <= mon_rgb && nat_vdbl && vdbl && (height != 10'd0) && (height <= 10'd120);
+        vga100_s32 <= !mon_rgb && ((dbg_vft[10:8] == 3'd1) || (dbg_vft[10:8] == 3'd2));
+        vquad_s32  <= (mon_rgb || vga100_s32) && nat_vdbl && vdbl && (height != 10'd0) && (height <= 10'd120);
     end
     assign fb_vquad = vquad_s32;
 
@@ -726,7 +732,7 @@ module falcon_soc (
         .fb_base(fb_base_v), .planes(planes_s32), .st_shifter(st_shifter_s32), .hdbl(hdbl_s32), .vdbl(vdbl_s32),
         .height(height_s32), .linebytes(linebytes_s32), .lineoff_b(lineoff_s32), .hscroll(hscroll_s32), .vquad(vquad_s32), .dbg_pal(),
         .geom_width(geom_hht_s32 == 16'd0 ? 12'd0 : geom_width), .geom_height(geom_height), .geom_st_path(geom_st_path), .geom_xsh(geom_xsh), .geom_ysh(geom_ysh),   // BLI-55, clk_32; S14: HHT 0 (Videl not programmed, reset) = never placed
-        .use_fb(mon_rgb), .nat_go(nat_go), .base_ld(vt_base_ld), .vc_base(vc_base), .vc_dirty(vc_dirty), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
+        .use_fb(mon_rgb || vga100_s32), .nat_go(nat_go), .base_ld(vt_base_ld), .vc_base(vc_base), .vc_dirty(vc_dirty), .nat_line(nat_line), .dbg_probe(), .dbg_probe_a(),
         .stpal_we(stpal_we), .stpal_wa(stpal_wa), .stpal_wd(stpal_wd),
         .fpal_we(fpal_we), .fpal_wa(fpal_wa), .fpal_wd(fpal_wd),
         .ram_req(vid_req), .ram_rd2(vid_rd2), .ram_a(vid_a),
