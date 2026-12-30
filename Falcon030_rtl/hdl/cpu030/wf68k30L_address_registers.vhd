@@ -173,7 +173,22 @@ entity WF68K30L_ADDRESS_REGISTERS is
         CP_ROUT             : out std_logic_vector(31 downto 0);
         CP_WR               : in bit := '0'; -- [CP] sequencer write port (lowest priority, core idle)
         CP_WSEL             : in std_logic_vector(2 downto 0) := "000";
-        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0')
+        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0');
+        -- [TIMING-2026-12-23] Shadow copy of D0..D7 write ports for local INDEX_LIVE (avoids cross-chip DR_IDX_OUT route).
+        DR_SH_IN_1          : in std_logic_vector(31 downto 0) := (others => '0');
+        DR_SH_IN_2          : in std_logic_vector(31 downto 0) := (others => '0');
+        DR_SH_SEL_WR_1      : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_SEL_WR_2      : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_SEL_ADH_2     : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_WR_1          : in bit := '0';
+        DR_SH_WR_2          : in bit := '0';
+        DR_SH_MARK_USED     : in bit := '0';
+        DR_SH_DEC           : in bit := '0';
+        DR_SH_OP_SIZE       : in OP_SIZETYPE := LONG;
+        DR_SH_CP_WR         : in bit := '0';
+        DR_SH_CP_WSEL       : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_CP_WSIZE      : in OP_SIZETYPE := LONG;
+        DR_SH_CP_WDATA      : in std_logic_vector(31 downto 0) := (others => '0')
     );
 end entity WF68K30L_ADDRESS_REGISTERS;
     
@@ -232,7 +247,63 @@ signal AQ_QV            : std_logic_vector(31 downto 0); -- [P139]
 signal AQ_SUM           : std_logic_vector(31 downto 0); -- [P139]
 signal AQ_IDX           : integer range 0 to 6; -- [P139]
 signal USP_REG          : std_logic_vector(31 downto 0); -- User stack pointer (refers to A7 in the user mode.).
+type DR_SH_TYPE is array(0 to 7) of std_logic_vector(31 downto 0);
+signal DR_SH            : DR_SH_TYPE := (others => (others => '0')); -- Local shadow of D0..D7 for INDEX_LIVE
+signal DR_SH_SEL_WR_I1  : std_logic_vector(2 downto 0) := "000";
+signal DR_SH_SEL_WR_I2  : std_logic_vector(2 downto 0) := "000";
+signal INDEX_LIVE_EXT   : std_logic_vector(31 downto 0);
+signal INDEX_LIVE_TRK   : std_logic_vector(31 downto 0);
+attribute syn_preserve : integer;
+attribute syn_preserve of DR_SH : signal is 1;
+attribute syn_preserve of DR_SH_SEL_WR_I1 : signal is 1;
+attribute syn_preserve of DR_SH_SEL_WR_I2 : signal is 1;
 begin
+    -- [TIMING-2026-12-23] Local D0..D7 shadow for indexed EA (identical state to WF68K30L_DATA_REGISTERS.DR).
+    -- [TIMING-2026-12-30] Read both registered selectors in parallel so late STORE_ADR_FORMAT (from NEXT_FETCH_STATE)
+    -- does not drive a fanout-132 select ahead of the 8x32 DR_SH mux into ADR_EFF_I.
+    INDEX_LIVE_EXT <= DR_SH(conv_integer(EXT_WORD(14 downto 12)));
+    INDEX_LIVE_TRK <= DR_SH(conv_integer(IDX_N));
+
+    P_DR_SH_SEL: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        if DR_SH_MARK_USED = '1' then
+            DR_SH_SEL_WR_I1 <= DR_SH_SEL_WR_1;
+            DR_SH_SEL_WR_I2 <= DR_SH_SEL_WR_2;
+        end if;
+    end process P_DR_SH_SEL;
+
+    P_DR_SH_REG: process
+    begin
+        wait until CLK = '1' and CLK' event;
+        if RESET = '1' then
+            DR_SH <= (others => (others => '0'));
+        end if;
+        if DR_SH_CP_WR = '1' then
+            case DR_SH_CP_WSIZE is
+                when LONG => DR_SH(conv_integer(DR_SH_CP_WSEL)) <= DR_SH_CP_WDATA;
+                when WORD => DR_SH(conv_integer(DR_SH_CP_WSEL))(15 downto 0) <= DR_SH_CP_WDATA(15 downto 0);
+                when Byte => DR_SH(conv_integer(DR_SH_CP_WSEL))(7 downto 0) <= DR_SH_CP_WDATA(7 downto 0);
+            end case;
+        end if;
+        if DR_SH_WR_1 = '1' then
+            case DR_SH_OP_SIZE is
+                when LONG => DR_SH(conv_integer(DR_SH_SEL_WR_I1)) <= DR_SH_IN_1;
+                when WORD => DR_SH(conv_integer(DR_SH_SEL_WR_I1))(15 downto 0) <= DR_SH_IN_1(15 downto 0);
+                when Byte => DR_SH(conv_integer(DR_SH_SEL_WR_I1))(7 downto 0) <= DR_SH_IN_1(7 downto 0);
+            end case;
+        end if;
+        if DR_SH_WR_2 = '1' then
+            case DR_SH_OP_SIZE is
+                when LONG => DR_SH(conv_integer(DR_SH_SEL_WR_I2)) <= DR_SH_IN_2;
+                when WORD => DR_SH(conv_integer(DR_SH_SEL_WR_I2))(15 downto 0) <= DR_SH_IN_2(15 downto 0);
+                when Byte => DR_SH(conv_integer(DR_SH_SEL_WR_I2))(7 downto 0) <= DR_SH_IN_2(7 downto 0);
+            end case;
+        end if;
+        if DR_SH_DEC = '1' then
+            DR_SH(conv_integer(DR_SH_SEL_ADH_2))(15 downto 0) <= DR_SH(conv_integer(DR_SH_SEL_ADH_2))(15 downto 0) - 1;
+        end if;
+    end process P_DR_SH_REG;
     IDX_SEL_I <= EXT_WORD(14 downto 12) when STORE_ADR_FORMAT = '1' else IDX_N; -- [F97]
     IDX_SEL <= IDX_SEL_I;
     -- [AX1] Same hazard as F97 for an An index: moveal (d,a6),a0 / movea.w d6,a1 / move.b (0,a0,a1.l),d0
@@ -512,12 +583,12 @@ begin
             -- In case of a long word operation, no extension is required. The index is 
             -- multiplied by 1, 2, 4 or 8.
             if STORE_ADR_FORMAT = '1' and EXT_WORD(15) = '0' and EXT_WORD(11) = '1' then
-                INDEX := INDEX_LIVE; -- [F157c] Long index Dn (not DR read port 1).
+                INDEX := INDEX_LIVE_EXT; -- [F157c] Long index Dn (not DR read port 1).
             elsif STORE_ADR_FORMAT = '1' and EXT_WORD(15) = '0' then
                 for i in 31 downto 16 loop
-                    INDEX(i) := INDEX_LIVE(15);
+                    INDEX(i) := INDEX_LIVE_EXT(15);
                 end loop;
-                INDEX(15 downto 0) := INDEX_LIVE(15 downto 0); -- [F157c] Sign-extended index Dn.
+                INDEX(15 downto 0) := INDEX_LIVE_EXT(15 downto 0); -- [F157c] Sign-extended index Dn.
             elsif STORE_ADR_FORMAT = '1' and EXT_WORD(11) = '1' then -- Long address register.
                 if EXT_WORD(14 downto 12) = "111" and SBIT = '1' and MBIT = '1' then
                     INDEX := MSP_REG;
@@ -563,12 +634,12 @@ begin
                     INDEX(15 downto 0) := AIDX_V(15 downto 0);
                 end if;
             elsif IDX_TRK = '1' and IDX_L = '1' then -- [F97] forward the Dn write-back into INDEX.
-                INDEX := INDEX_LIVE;
+                INDEX := INDEX_LIVE_TRK;
             elsif IDX_TRK = '1' then
                 for i in 31 downto 16 loop
-                    INDEX(i) := INDEX_LIVE(15);
+                    INDEX(i) := INDEX_LIVE_TRK(15);
                 end loop;
-                INDEX(15 downto 0) := INDEX_LIVE(15 downto 0);
+                INDEX(15 downto 0) := INDEX_LIVE_TRK(15 downto 0);
             end if;
             INDEX_S <= INDEX; -- [F100]
             -- [F97] Track while the previous instruction's write-back of the index Dn is pending, plus one

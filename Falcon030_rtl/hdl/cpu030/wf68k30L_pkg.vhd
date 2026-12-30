@@ -285,7 +285,21 @@ component WF68K30L_ADDRESS_REGISTERS
         CP_ROUT             : out std_logic_vector(31 downto 0);
         CP_WR               : in bit := '0'; -- [CP] sequencer write port (lowest priority, core idle)
         CP_WSEL             : in std_logic_vector(2 downto 0) := "000";
-        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0')
+        CP_WDATA            : in std_logic_vector(31 downto 0) := (others => '0');
+        DR_SH_IN_1          : in std_logic_vector(31 downto 0) := (others => '0');
+        DR_SH_IN_2          : in std_logic_vector(31 downto 0) := (others => '0');
+        DR_SH_SEL_WR_1      : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_SEL_WR_2      : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_SEL_ADH_2     : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_WR_1          : in bit := '0';
+        DR_SH_WR_2          : in bit := '0';
+        DR_SH_MARK_USED     : in bit := '0';
+        DR_SH_DEC           : in bit := '0';
+        DR_SH_OP_SIZE       : in OP_SIZETYPE := LONG;
+        DR_SH_CP_WR         : in bit := '0';
+        DR_SH_CP_WSEL       : in std_logic_vector(2 downto 0) := "000";
+        DR_SH_CP_WSIZE      : in OP_SIZETYPE := LONG;
+        DR_SH_CP_WDATA      : in std_logic_vector(31 downto 0) := (others => '0')
     );
 end component;
 

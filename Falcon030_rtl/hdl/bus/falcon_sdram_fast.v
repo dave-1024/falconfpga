@@ -244,6 +244,9 @@ module falcon_sdram_fast #(
     // M0 line fetch state (clk_sd)
     reg        lf_act = 1'b0, lf_yield = 1'b0, lf_bk = 1'b0;
     reg [23:4] lf_ca;                // next burst address (8-word aligned)
+    // 30 Dec 2026 (timing margin): separate +1/-1 wires so Gowin infers fast ALU carry chains instead of a 17-level LUT ripple.
+    wire [23:4] lf_ca_p1 = lf_ca + 20'd1;
+    wire [23:4] lf_ca_m1 = lf_ca - 20'd1;
     reg [6:0]  lf_left = 7'd0;       // bursts not yet issued
     reg        lf_inc  = 1'b0;       // timing: the lf_ca/lf_left/lf_lnz step of a line-fetch slot start is applied one clk_sd later (they are first read again >= 5 clk_sd on), so the slot-start arbitration no longer drives their CE
     reg        lf_lnz  = 1'b0;       // registered (lf_left != 0), updated with every lf_left write (timing: keeps the 7-bit compare off the lf_go CE paths)
@@ -309,7 +312,7 @@ module falcon_sdram_fast #(
             reftmr <= reftmr + 9'd1;
             if (reftmr == REF_INT[8:0] - 9'd1) begin reftmr <= 9'd0; ref_pend <= 1'b1; end
 
-            if (lf_inc) begin lf_inc <= 1'b0; lf_ca <= lf_ca + 20'd1; lf_left <= lf_left - 7'd1; lf_lnz <= (lf_left != 7'd1); end
+            if (lf_inc) begin lf_inc <= 1'b0; lf_ca <= lf_ca_p1; lf_left <= lf_left - 7'd1; lf_lnz <= (lf_left != 7'd1); end
             if (lf_start && !lf_act && lf_wleft == 10'd0) begin
                 lf_act <= 1'b1; lf_ca <= lfa_s; lf_left <= lfn_p; lf_lnz <= lfnz_p; lf_bk <= lfb_p; lf_wo <= 3'd0;
                 lf_wleft <= {lfn_p, 3'b000}; lf_wix <= 10'd0;
@@ -325,7 +328,7 @@ module falcon_sdram_fast #(
                     end else if (lf_rdi[3] || (lf_rdi == {1'b0, lf_swo} + 4'd4)) begin
                         cmd_f <= CMD_PRE; sa <= 13'h0000; sb <= s_ba; lf_pdone <= 1'b1;
                         if (lf_rdi[3]) lf_wo <= 3'd0;
-                        else begin lf_wo <= lf_rdi[2:0]; lf_ca <= lf_ca - 20'd1; lf_left <= lf_left + 7'd1; lf_lnz <= (lf_left != 7'd127); end
+                        else begin lf_wo <= lf_rdi[2:0]; lf_ca <= lf_ca_m1; lf_left <= lf_left + 7'd1; lf_lnz <= (lf_left != 7'd127); end
                     end else begin
                         cmd_f <= CMD_RD; sa <= {4'b0000, s_col[8:3], lf_rdi[2:0]}; sb <= s_ba;
                         lfp[0] <= 1'b1; lf_rdi <= lf_rdi + 4'd1;

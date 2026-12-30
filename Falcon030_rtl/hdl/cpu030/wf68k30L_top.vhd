@@ -1514,7 +1514,7 @@ begin
             AR_FWD_1_EN             => AR_FWD_1_EN, -- [P4]
             AR_FWD_2_EN             => AR_FWD_2_EN, -- [P4]
             INDEX_IN                => DR_OUT_1, -- From data register section.
-            INDEX_LIVE              => DR_IDX_OUT,
+            INDEX_LIVE              => (others => '0'),
             INDEX_PEND              => DR_IDX_PEND,
             IDX_SEL                 => IDX_SEL,
             PC                      => PC,
@@ -1597,7 +1597,21 @@ begin
             CP_ROUT                 => CP_ARV,
             CP_WR                   => CP_ARW,
             CP_WSEL                 => CP_ARWSEL,
-            CP_WDATA                => CP_ARWD
+            CP_WDATA                => CP_ARWD,
+            DR_SH_IN_1              => DR_IN_1,
+            DR_SH_IN_2              => DR_IN_2,
+            DR_SH_SEL_WR_1          => DR_SEL_WR_1,
+            DR_SH_SEL_WR_2          => DR_SEL_WR_2,
+            DR_SH_SEL_ADH_2         => DR_SEL_ADH_2,
+            DR_SH_WR_1              => DR_WR_1,
+            DR_SH_WR_2              => DR_WR_2,
+            DR_SH_MARK_USED         => DR_MARK_USED,
+            DR_SH_DEC               => DR_DEC,
+            DR_SH_OP_SIZE           => OP_SIZE_WB,
+            DR_SH_CP_WR             => CP_DRW,
+            DR_SH_CP_WSEL           => CP_DRWSEL,
+            DR_SH_CP_WSIZE          => CP_DRWSZ,
+            DR_SH_CP_WDATA          => CP_DRWD
         );
 
     I_ALU: WF68K30L_ALU
@@ -1985,7 +1999,7 @@ begin
             USE_DPAIR               => USE_DPAIR,
             DR_IN_USE               => DR_IN_USE,
             DR_IDX_SEL              => IDX_SEL,
-            DR_IDX_OUT              => DR_IDX_OUT,
+            DR_IDX_OUT              => open,
             DR_IDX_PEND             => DR_IDX_PEND,
             UNMARK                  => UNMARK,
             OP_SIZE                 => OP_SIZE_WB,
