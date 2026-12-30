@@ -1183,9 +1183,17 @@ mcu_spi mcu (
 
 // BLI-24: the helper's OSD (F12 menu) on HDMI. The Falcon top had the OSD SPI target unconnected (osd_data_out
 // = 8'h55, no st_helper_osd), so the helper drew its menu into nothing and swallowed the keys while it was "open".
+wire system_drv_led;   // sysctrl option L: on-screen drive activity lights (1 = on, default)
 falcon_osd_hdmi u_osd (
     .clk(clk32), .reset(por32),
     .data_in_strobe(mcu_osd_strobe), .data_in_start(mcu_start), .data_in(mcu_data_out),
+    .drv_led_en(system_drv_led),
+    .fdd_rd(fdc_sd_rd & ~tos_sd_rd & ~hd_own),
+    .fdd_wr(fdc_sd_wr & ~tos_sd_rd & ~hd_own),
+    .ide_rd(ide_own & (|ide_sd_rd)),
+    .ide_wr(ide_own & (|ide_sd_wr)),
+    .scsi_rd(scsi_own & (|scsi_sd_rd)),
+    .scsi_wr(scsi_own & (|scsi_sd_wr)),
     .clk_pixel(clk_hdmi), .cx(hdmi_cx), .cy(hdmi_cy),
     .r_in(fbo_r), .g_in(fbo_g), .b_in(fbo_b),
     .r_out(hdmi_r), .g_out(hdmi_g), .b_out(hdmi_b)
@@ -1209,6 +1217,7 @@ sysctrl sysctrl (
     .system_scanlines(), .system_volume(system_audio_h), .system_screen(),
     .system_floppy_wprot(system_floppy_wprot), .system_cubase_en(),
     .system_port_mouse(), .system_port_joy(), .system_tos_slot(), .system_fdd_snd(system_fdd_snd),
+    .system_drv_led(system_drv_led),
     .ide_id_we(ide_id_we), .ide_id_addr(ide_id_addr), .ide_id_d(ide_id_d), .ide_id_set(ide_id_set), .ide_swap(ide_swap),
     .scsi_cfg_we(scsi_cfg_we), .scsi_cfg_addr(scsi_cfg_addr), .scsi_cfg_d(scsi_cfg_d), .scsi_cfg_id_we(scsi_cfg_id_we),
     .scsi_cfg_unit(scsi_cfg_unit), .scsi_cfg_id(scsi_cfg_id), .scsi_cfg_wp(scsi_cfg_wp),

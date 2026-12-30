@@ -54,6 +54,8 @@ module sysctrl (
   output reg	    system_tos_slot,
   // BLI-70: helper option "E" (falcon.xml Floppy sound): 1 = head-step click in the HDMI sound, 0 = off (default)
   output reg	    system_fdd_snd,
+  // Drive activity lights: helper option "L" (falcon.xml Drive LEDs): 1 = on (default), 0 = off
+  output reg	    system_drv_led,
   // IDE1 (FalconFPGA): CMD 11, IDE identity strings from falcon.ini. Byte 0 = {6'b0, swap, unit},
   // then up to 68 bytes: model[40], serial[20], firmware[8] (IDENTIFY words 27-46, 10-19, 23-26).
   output reg        ide_id_we,
@@ -185,6 +187,7 @@ always @(posedge clk) begin
       system_port_joy <= 2'd0;
       system_tos_slot <= 1'b0;      // primary tos slot
       system_fdd_snd  <= 1'b0;      // BLI-70: floppy drive sound off
+      system_drv_led  <= 1'b1;      // on-screen drive activity lights on by default
       nv_raddr <= 6'd0; nv_clr_tog <= 1'b0; nv_wr_tog <= 1'b0;
       nv_waddr <= 6'd0; nv_wdata <= 8'h00;
       nv_sub <= 2'd0; nv_idx <= 6'd0; nv_active <= 1'b0; nv_dirty_s <= 2'b00;
@@ -287,6 +290,8 @@ always @(posedge clk) begin
                     if(id == "T") system_tos_slot <= data_in[0];
                     // BLI-70: Value "E": floppy drive sound off(0) or on(1)
                     if(id == "E") system_fdd_snd <= data_in[0];
+                    // Value "L": on-screen drive activity lights off(0) or on(1, default)
+                    if(id == "L") system_drv_led <= data_in[0];
                 end
             end
 
