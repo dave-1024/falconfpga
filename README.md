@@ -67,12 +67,13 @@ release notes, with dates and details, are in the [changelog](docs/CHANGELOG.md)
 ### Coming up next
 
 - **Bad Mood works:** *Bad Mood*, the Falcon Doom engine, runs on the core with smooth
-  gameplay and perfect music and sound effects (using the DSP). The only problem is that the
-  status bar at the bottom of the screen is scrambled. Bad Mood switches the screen to a
-  separate status-bar picture partway down each frame, a real Falcon video (VIDEL) feature
-  that the core didn't support yet. A small VIDEL fix is in progress so the core behaves like
-  a real Falcon here. (The Hatari emulator doesn't support this either, which is why Bad Mood
-  ships a separate Hatari version.)
+  gameplay and perfect music and sound effects (using the DSP). Its status bar used to be
+  scrambled because Bad Mood switches the screen to a separate status-bar picture partway down
+  each frame, a real Falcon video (VIDEL) feature the core didn't support yet. That is now
+  fixed on **main** (30 December 2026), so the core behaves like a real Falcon here; the Hatari
+  emulator still doesn't, which is why Bad Mood ships a separate Hatari version. The same build
+  also fixes Atari's *Mouse Accelerator 3* (on the Falcon language disk), which used to crash
+  with two bombs at start-up.
 - **Stamina test against a real Atari ST:** the POV-Ray raytracer will render the same scene,
   from an identical disk image, on the core and on a real Atari ST. This version of POV-Ray
   doesn't use the FPU and runs fine on a real ST. A render can take more than a day, so it's a
