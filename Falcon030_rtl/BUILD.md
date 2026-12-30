@@ -41,7 +41,7 @@ You only need to type the commands shown in the grey boxes.
 > sound-crackle fixes, and IDE and SCSI-2. The margins can still be tight, so a source change can
 > miss timing: build, check the timing report, and flash only a build that passes.
 > Keep the bitstream end below `0x600000` (where the helper firmware sits); the 30 December 2026
-> core ends at about `0x4F7D00` (`falcon.bin` 5,209,290 bytes), about 1 MB below that limit. The
+> core ends at about `0x4F8800` (`falcon.bin` 5,212,052 bytes), about 1 MB below that limit. The
 > matching helper is **falcon4+usbh7**; flash both. A ready-to-flash copy is in
 > [`falcon_built/`](../falcon_built/).
 
@@ -264,7 +264,7 @@ On Windows use `programmer_cli.exe` from the Gowin Programmer folder.
    ```
 
    It should end with "Program Flash finished". The end address it prints should stay below
-   `0x600000`. For the 30 December 2026 build it is about `0x4F7D00`, about 1 MB below the limit: if it is
+   `0x600000`. For the 30 December 2026 build it is about `0x4F8800`, about 1 MB below the limit: if it is
    at or above `0x600000`, do not use the result.
 
 5. **Power-cycle the board** again so it starts cleanly from flash. Later, to reload the FPGA

@@ -19,8 +19,11 @@ full DSP+FPU release build passed every timing gate (0 unrouted nets, 0.000 setu
 `clk_hdmi640_pix` 26.664 MHz, `falcon.bin` 5,212,052 bytes). Board-verified on the live Tang
 Console 138K with Binliner's VGA versions (`FREAKY` and `LANDSCAPE`, full height and full speed),
 our three-mode `VGA100T` test program (320×100, 320×240 and 320×120 at 99–100 Hz), VGA 60 Hz and
-RGB 50 Hz TOS 4.04 desktops, and Sonolumineszenz v1.2 in RGB 50 Hz. *(Merged onto **main** after
-`falconfpga_tang138k_2026-12-30.zip` was published; the zip was not replaced.)*
+RGB 50 Hz TOS 4.04 desktops, and Sonolumineszenz v1.2 in RGB 50 Hz. Published as the updated ready-to-flash download in [`falcon_built/`](../falcon_built/),
+`falconfpga_tang138k_2026-12-30.zip`: `falcon.fs` (41,769,045 bytes, MD5
+`b72ff77cb27c41d602a1f1acaa7b3418`, `falcon.bin` 5,212,052 bytes / ends at `~0x4F8800`) alongside
+the unchanged `falcon4+usbh7` helper (MD5 `acbd766bebb9d882af766f71206e633e`). NetBSD 11.1/atari
+was not re-run for this build.
 
 **30 December 2026.** Two small video (VIDEL) fixes (merge commit `eec0463`) and **on-screen drive activity lights** (merge commit `7e3139a`) are on **main**. **Bad Mood's status bar** now draws correctly: the core now supports the live video counter writes Bad Mood uses to switch to a separate status-bar picture partway down each frame. **Atari's *Mouse Accelerator 3*** (in the AUTO folder of the Falcon language disk) no longer crashes with two bombs at start-up: the unused VIDEL registers `$FF8268`–`$FF827F` now answer like a real Falcon instead of causing a bus error. **On-screen drive activity lights** add **F** (floppy), **I** (IDE) and **S** (SCSI) tiles in the bottom-left corner of the HDMI picture — green on read, red on write, on by default, and switchable via **F12 → Settings → Drive LEDs**; verified on the live board with TOS 4.04 and EmuTOS. Published as the new ready-to-flash download in [`falcon_built/`](../falcon_built/), `falconfpga_tang138k_2026-12-30.zip` (replacing `2026-12-29.zip`): `falcon.fs` (MD5 `a1a3621220f35367b6985785da86761b`, `falcon.bin` 5,209,290 bytes / ends at `~0x4F7D00`) alongside the unchanged `falcon4+usbh7` helper (MD5 `acbd766bebb9d882af766f71206e633e`, SHA-256 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`). The published build passed all timing gates (0 unrouted nets, 0.000 setup/hold TNS, `timing_pairs.py` rc=0, `clk_cpu030` 16.001 MHz, `clk32_core` 32.234 MHz, `clk_sd80` 89.366 MHz, `clk_hdmi640_pix` 26.258 MHz). Board-tested on **TOS 4.04**, **EmuTOS** and **Bad Mood** (NetBSD 11.1/atari was not re-run for this build). Heavy SCSI-to-IDE writes (thousands of files in one go) were also tested. Two new docs: the [release test list](RELEASE_TESTS.md), the checks every release must pass, and the [known-issues list](KNOWN_ISSUES.md).
 
@@ -181,7 +184,7 @@ of this page). It holds the bitstream `falcon.fs`, the **falcon4+usbh7** helper,
 [USB guide](../Falcon030_rtl/docs/USB.md), the [IDE user guide](../Falcon030_rtl/docs/IDE.md) and the
 [SCSI user guide](../Falcon030_rtl/docs/SCSI.md). You still need to supply your own TOS 4.04 image.
 The core and the helper go together: flash both. The core must stay below the helper firmware at
-`0x600000`; this build ends about 1 MB below it (at about `0x4F7D00`), so follow the flashing steps
+`0x600000`; this build ends about 1 MB below it (at about `0x4F8800`), so follow the flashing steps
 exactly. To build it yourself, build from **main** (see
 [the front page](../README.md#what-you-need-and-how-to-get-started)). Builds take a while and their
 timing is tight (see [how we fitted it all in](#squeezing-it-all-in-the-routing-and-timing-problems-we-overcame)):

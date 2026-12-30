@@ -31,20 +31,20 @@ indicator went onto **main** on that day:
   **red on write**. They are **on by default**, and can be turned off in **F12 → Settings → Drive
   LEDs**. Tested on the live board with both **TOS 4.04** and **EmuTOS** (including floppy, IDE
   and SCSI reads and writes).
-- **100 Hz VGA screen modes over HDMI (added later on 30 December 2026, on main).** 100 Hz VGA
-  screen modes (as used by e.g. the Binliner VGA version) now run at their true ~100 Hz vertical
-  rate through the DDR3 triple buffer and fill the HDMI picture properly at full speed instead of
-  showing a squashed letterboxed strip. Verified on the live board with the Binliner VGA versions
-  (`FREAKY` and `LANDSCAPE`) and our three-mode `VGA100T` test program, with VGA 60 Hz, RGB
-  50 Hz and Sonolumineszenz unchanged. *(Merged after `falconfpga_tang138k_2026-12-30.zip` was
-  packaged, so it will be included in the next published zip.)*
+- **100 Hz VGA screen modes over HDMI.** 100 Hz VGA screen modes (as used by e.g. the Binliner
+  VGA version) now run at their true ~100 Hz vertical rate through the DDR3 triple buffer and fill
+  the HDMI picture properly at full speed instead of showing a squashed letterboxed strip. Verified
+  on the live board with the Binliner VGA versions (`FREAKY` and `LANDSCAPE`) and our three-mode
+  `VGA100T` test program, with VGA 60 Hz, RGB 50 Hz and Sonolumineszenz unchanged.
 
-The new build passed every timing check (`clk_cpu030` 16.001 MHz, `clk32_core` 32.234 MHz,
-`clk_sd80` 89.366 MHz, `clk_hdmi640_pix` 26.258 MHz, 0.000 setup/hold TNS, `timing_pairs.py`
-rc=0, `falcon.bin` 5,209,290 bytes), with more spare timing on the main 32 MHz clock than the
-29 December release. It is now the ready-to-flash download in [`falcon_built/`](falcon_built/)
-(`falconfpga_tang138k_2026-12-30.zip`). On the live board, this release was tested with **TOS
-4.04**, **EmuTOS** and **Bad Mood**; **NetBSD 11.1/atari was not re-run** for this build.
+The updated 30 December build passed every timing check (`clk_cpu030` 16.281 MHz, `clk32_core`
+32.040 MHz, `clk_sd80` 87.722 MHz, `clk_hdmi640_pix` 26.664 MHz, 0.000 setup/hold TNS,
+`timing_pairs.py` rc=0, `falcon.bin` 5,212,052 bytes), and is now the ready-to-flash download in
+[`falcon_built/`](falcon_built/) (`falconfpga_tang138k_2026-12-30.zip`). On the live board, this
+build was tested with **TOS 4.04** (VGA 60 Hz and RGB 50 Hz), **Binliner VGA** (`FREAKY` and
+`LANDSCAPE`), **`VGA100T`** (all three modes), and **Sonolumineszenz v1.2** in RGB 50 Hz (with
+**EmuTOS** and **Bad Mood** checked earlier the same day); **NetBSD 11.1/atari was not re-run**
+for this build.
 
 ![Bad Mood running E1M1 on the FalconFPGA Falcon030 core, with the status bar showing ammo, health, arms, face and armour](docs/img/badmood_e1m1_DEC30.png)
 
@@ -133,14 +133,14 @@ see [the USB guide](Falcon030_rtl/docs/USB.md)). You also need your own TOS 4.04
 
 **To try it without building:** start with the [ready-to-flash build](falcon_built/),
 `falconfpga_tang138k_2026-12-30.zip`. It holds the 30 December 2026 bitstream (`falcon.fs`, md5
-`a1a3621220f35367b6985785da86761b`), the **`falcon4+usbh7`** helper
+`b72ff77cb27c41d602a1f1acaa7b3418`), the **`falcon4+usbh7`** helper
 (`helper_companion_falcon4_usbh7.bin`, md5 `acbd766bebb9d882af766f71206e633e`, SHA-256
 `07031621a63c50b85193c041ac9150e26fe245247cd7cdae0239f634c18085bb`), a known-working
 `falcon.ini`, and a README with flashing instructions and SD card setup. **Flash both the
 core and the `falcon4+usbh7` helper** (helper at `0x600000`, no bulk erase; if you already
 flashed `falcon4+usbh7` from the 23, 28 or 29 December build, only `falcon.fs` changed). The
-core must end below the helper at `0x600000`; this build ends at about `0x4F7D00` (`falcon.bin`
-5,209,290 bytes).
+core must end below the helper at `0x600000`; this build ends at about `0x4F8800` (`falcon.bin`
+5,212,052 bytes).
 
 **To build from source:** use Gowin EDA version V1.9.12.03, and clone **main** — that is the mostly
 verified, semi-stable source. Other branches in this repository are in-flight development and are

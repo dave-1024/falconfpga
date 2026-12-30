@@ -28,7 +28,7 @@ The helper lives in SPI flash at address **`0x600000`** (separate from the Falco
 - Always use **`0x600000`** (five zeros, not `0x6000000`, and never `0x500000`).
 - **Never run a bulk erase** (never ops 10, 14, 47, 52, or 64) — a bulk erase wipes the helper and board data.
 - **Never reflash the BL616** (the board's built-in USB chip).
-- The Falcon core image must finish below `0x600000` (the 30 December 2026 release ends at about `0x4F7D00`).
+- The Falcon core image must finish below `0x600000` (the 30 December 2026 release ends at about `0x4F8800`).
 - Keep a copy of your previous `falcon.fs` and helper `.bin` so you can roll back if needed.
 
 If you want to build the helper from source (`Falcon030_rtl/helper/`), see [Falcon030_rtl/helper/README.md](../Falcon030_rtl/helper/README.md).

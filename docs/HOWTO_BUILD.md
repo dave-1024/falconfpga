@@ -17,7 +17,7 @@ timing speed-ups of 28 and 29 December, and everything from the earlier releases
 built-in MC68882 FPU, the DSP56001, IDE, SCSI-2 and the USB host). The ready-to-flash build of
 30 December 2026, with the **falcon4+usbh7** helper, is in [`falcon_built/`](../falcon_built/).
 The default build includes the DSP, the FPU and the floppy drive sound (`FALCON_FPU=0` leaves
-the FPU out). The core ends at about `0x4F7D00` (`falcon.bin` 5,209,290 bytes), about 1 MB
+the FPU out). The core ends at about `0x4F8800` (`falcon.bin` 5,212,052 bytes), about 1 MB
 below the `0x600000` limit where the helper firmware starts. Builds are tight on timing and
 routing, so check the result before flashing (see [BUILD.md](../Falcon030_rtl/BUILD.md)).
 
