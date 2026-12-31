@@ -98,6 +98,8 @@ module falcon_soc (
     input  wire [7:0]  keyboard_matrix_in,
     input  wire [5:0]  joy0,
     input  wire [4:0]  joy1,
+    input  wire [20:0] jpad_a, jpad_b,   // enhanced joypad ports A/B (falcon_io.v bit map, 1 = pressed)
+    output wire [7:0]  jp_sel, jp_wcnt,  // select latch + write count (clk_cpu, serial readback)
     // HDMI 640x480 (clk_pixel)
     output wire [9:0]  cx, cy,
     output wire        hsync, vsync, de,
@@ -368,7 +370,7 @@ module falcon_soc (
         .blt_br(blt_br), .blt_bg(blt_bg), .cpu_cyc_tog(cpu_cyc_tog),
         .p_iack_mfp(p_iack_mfp), .mfp_vector(mfp_vector), .mfp_dtack(mfp_dtack),
         .mfp_irq(mfp_irq), .vbl(vbl), .hbl(hbl),
-        .vcount(vcount), .mon_rgb(mon_rgb), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl), .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl),
+        .vcount(vcount), .mon_rgb(mon_rgb), .jpad_a(jpad_a), .jpad_b(jpad_b), .jp_sel(jp_sel), .jp_wcnt(jp_wcnt), .nat_vdb(nat_vdb), .nat_vdbl(nat_vdbl), .fb_base(fb_base), .planes(planes), .hdbl(hdbl), .vdbl(vdbl),
         .height(height), .linebytes(linebytes), .lineoff_b(lineoff_b), .hscroll(hscroll),
         .st_pal_idx(st_pal_idx), .st_pal_rd(st_pal_rd),
         .fpal_wa(fpal_wa), .fpal_wd(fpal_wd), .fpal_we(fpal_we),

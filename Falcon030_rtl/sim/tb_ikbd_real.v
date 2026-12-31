@@ -49,7 +49,7 @@ module tb_ikbd_real;
         .sel_videl(), .sel_nvram_a(), .sel_nvram_d(), .sel_ym(),
         .sel_mfp(sel_mfp), .sel_acia(sel_acia), .sel_dma(sel_dma),
         .videl_d(16'h0000), .nvram_d(8'h00), .ym_d(8'h00),
-        .mfp_d(8'hFF), .acia_d(8'hFF), .dma_d(16'hFFFF), .fdc_hd()
+        .mfp_d(8'hFF), .acia_d(8'hFF), .dma_d(16'hFFFF), .fdc_hd(), .jpad_a(21'd0), .jpad_b(21'd0), .jp_sel(), .jp_wcnt()
     );
 
     wire mfp_cs, mfp_ds_n, acia_cs, dma_cs, acia_E;

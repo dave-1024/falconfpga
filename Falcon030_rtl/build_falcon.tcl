@@ -63,6 +63,7 @@ add_file $F/hdl/video/falcon_ddr3_fb.v
 add_file $F/hdl/video/falcon_videl_timing.v
 add_file $F/hdl/video/falcon_dbg_hud.v
 add_file $F/hdl/peri/falcon_io.v
+add_file $F/hdl/peri/falcon_jpad_ctl.v
 add_file $F/hdl/peri/falcon_nvram.v
 add_file $F/hdl/peri/falcon_ym.v
 add_file $F/hdl/peri/falcon_dmasnd.v

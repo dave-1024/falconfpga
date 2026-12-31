@@ -45,7 +45,7 @@ module tb_dsp_soc;
         .clk(clk), .reset(reset), .mon_rgb(1'b0), .cyc(io_cyc), .a(io_a), .uds(io_uds), .lds(io_lds), .wr(io_wr),
         .din(io_wdata), .dout(io_rdata_int), .sel_videl(), .sel_nvram_a(), .sel_nvram_d(), .sel_ym(), .sel_mfp(),
         .sel_acia(), .sel_dma(), .videl_d(16'h0), .nvram_d(8'h0), .ym_d(8'h0), .mfp_d(8'h0), .acia_d(8'h0),
-        .dma_d(16'h0), .fdc_hd(), .sel_dsp(sel_dsp));
+        .dma_d(16'h0), .fdc_hd(), .jpad_a(21'd0), .jpad_b(21'd0), .jp_sel(), .jp_wcnt(), .sel_dsp(sel_dsp));
     // ---- YM2149 port A (register 14) snoop: falcon_ym latch; reset value $FF? TOS writes it before Dsp_ExecBoot ----
     reg [3:0] ym_sel = 4'd0; reg [7:0] ym_pa = 8'h00;
     always @(posedge clk) if (io_cyc && io_wr) begin
