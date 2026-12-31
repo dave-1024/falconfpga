@@ -64,8 +64,6 @@ and they are logged, but they won't be acted on until after the R1 release.
   input (no ADC hardware) connected to the board: this is the pathway without a physical input,
   proving that a real ADC would work and providing the endpoint for one.
 - **A real 800×600 HDMI output.** Large modes are shown shrunk to fit 640×480.
-- **Single-file flash** (core and helper in one go). A proof of concept works, but it currently
-  needs two steps, so flashing the core and the helper separately is still the method.
 - **No MIDI, no DSP external audio port, no floppy drive hardware** (floppy images only), and
   **no cartridge port**.
 

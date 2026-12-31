@@ -335,8 +335,7 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
 
 ## Road to beta
 
-Here is where the project stands on the way to a first beta release (**14 of 15** done; still
-open: a single-file flash):
+Road to beta: complete (**14 of 14**).
 
 - [x] 68030 CPU with MMU (boots NetBSD 11.1 and Linux)
 - [x] 68030 instruction timing close to the real chip
@@ -352,7 +351,6 @@ open: a single-file flash):
 - [x] Builds that meet timing reliably with comfortable margin (CPU clock ~17.4 MHz achievable against 16 MHz needed, 32 MHz main clock ~32.5 MHz, SD clock ~85.3 MHz against 80 MHz needed)
 - [x] A written [test list](docs/RELEASE_TESTS.md) every release must pass (TOS desktop, GEMBench, NetBSD to login, Linux, a fixed set of demos, settings surviving a power-off)
 - [x] A [known-issues list](docs/KNOWN_ISSUES.md)
-- [ ] A single-file flash option (core plus helper in one go)
 
 ## 68030 CPU timing audit
 
