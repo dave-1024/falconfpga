@@ -21,7 +21,12 @@ module hid (
   // output HID data received from USB
   output [5:0]     mouse,
   output reg [7:0] keyboard[14:0],
-  output reg [7:0] joystick [4]
+  output reg [7:0] joystick [4],
+  // Extra gamepad buttons from SPI_HID_JOYSTICK bytes 4.. (the helper already sends them;
+  // the classic joystick byte is unchanged). 1 = pressed.
+  // Mapped pads: [0] left shoulder, [1] right shoulder, [2] Back/Select, [3] Start,
+  // [4] left trigger, [5] right trigger, [6] left stick, [7] right stick.
+  output reg [7:0] joystick_extra [4]
 );
 
 reg [1:0] mouse_btns;
@@ -90,7 +95,11 @@ always @(posedge clk) begin
       joystick[0] <= 8'h00;
       joystick[1] <= 8'h00;
       joystick[2] <= 8'h00;
-      joystick[3] <= 8'h00;      
+      joystick[3] <= 8'h00;
+      joystick_extra[0] <= 8'h00;
+      joystick_extra[1] <= 8'h00;
+      joystick_extra[2] <= 8'h00;
+      joystick_extra[3] <= 8'h00;
       
       // reset entire keyboard to 1's
       keyboard[ 0] <= 8'hff; keyboard[ 1] <= 8'hff; keyboard[ 2] <= 8'hff;
@@ -147,6 +156,9 @@ always @(posedge clk) begin
                if(state == 4'd0) device <= data_in;
                if(state == 4'd1 && device <= 8'd4) 
 		 joystick[device] <= data_in;
+               // data bytes: 0 index, 1 digital joystick, 2 analog X, 3 analog Y, 4 extra buttons
+               if(state == 4'd4 && device < 8'd4)
+                 joystick_extra[device] <= data_in;
             end
 
             // CMD 4: send digital joystick data to MCU

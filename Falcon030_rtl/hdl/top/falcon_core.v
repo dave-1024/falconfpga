@@ -71,6 +71,8 @@ module falcon_core (
     // video
     input  wire [23:0] vcount,
     input  wire        mon_rgb,          // VID-SPLIT: $FF8006 monitor sense (helper option V)
+    input  wire [20:0] jpad_a, jpad_b,   // enhanced joypad ports (falcon_io.v bit map), clk_32 levels
+    output wire [7:0]  jp_sel, jp_wcnt,  // select latch + write count (serial readback)
     output wire [15:0] nat_vdb,
     output wire        nat_vdbl,
     output wire [23:0] fb_base,
@@ -376,7 +378,8 @@ module falcon_core (
         .sel_videl(sel_videl), .sel_nvram_a(sel_nv_a), .sel_nvram_d(sel_nv_d), .sel_ym(sel_ym),
         .sel_mfp(sel_mfp), .sel_acia(sel_acia), .sel_dma(sel_dma),
         .videl_d(videl_d), .nvram_d(nv_d), .ym_d(ym_d), .mfp_d(8'hFF), .acia_d(8'hFF), .dma_d(16'hFFFF),
-        .fdc_hd(fdc_hd)
+        .fdc_hd(fdc_hd),
+        .jpad_a(jpad_a), .jpad_b(jpad_b), .jp_sel(jp_sel), .jp_wcnt(jp_wcnt)
 `ifdef DSP_ENABLE
         , .sel_dsp(sel_dsp)
 `endif

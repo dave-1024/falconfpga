@@ -168,6 +168,7 @@ module top(
 // route BL616 debug uart via the twi signals through the FPGA to
 // unused pins on PMOD1 (the middle one)
 wire [1:0]   fcal_rpt;    // [F85] flash_cal report {own, tx} (misterynano)
+wire         jp_own, jp_tx;  // joypad serial readback borrows U15 while the helper TX is quiet
 assign bl616_rx = 1'b0;          // from PMOD to BL616, nowadays unused
 `ifdef AE350_SERIAL
 assign uart_ext_tx = banner_busy ? banner_tx : ae350_uart_tx; // U15. PIN, then AE350.
@@ -178,9 +179,9 @@ assign uart_ext_tx = banner_busy ? banner_tx : ae350_uart_tx; // U15. PIN, then 
 `ifdef DIAG_HEARTBEAT
 // [F72] debug: once a second the 68030/ST heartbeat line borrows U15 while the AE350 UART is idle (cpu_heartbeat.v).
 wire hb_own, hb_tx;
-assign uart_ext_tx = por ? wd_tx : fcal_rpt[1] ? fcal_rpt[0] : diag_dump[1] ? diag_dump[0] : hb_own ? hb_tx : sth_ae_run ? ae350_uart_tx : sth_fab_tx;
+assign uart_ext_tx = por ? wd_tx : fcal_rpt[1] ? fcal_rpt[0] : diag_dump[1] ? diag_dump[0] : hb_own ? hb_tx : jp_own ? jp_tx : sth_ae_run ? ae350_uart_tx : sth_fab_tx;
 `else
-assign uart_ext_tx = por ? wd_tx : fcal_rpt[1] ? fcal_rpt[0] : sth_ae_run ? ae350_uart_tx : sth_fab_tx;
+assign uart_ext_tx = por ? wd_tx : fcal_rpt[1] ? fcal_rpt[0] : jp_own ? jp_tx : sth_ae_run ? ae350_uart_tx : sth_fab_tx;
 `endif
 `else
 assign uart_ext_tx = bl616_tx;   // desktop image
@@ -990,6 +991,9 @@ wire [7:0]  keyboard_matrix_in =
               (!keyboard_matrix_out[14]?keyboard[14]:8'hff);
 wire [5:0]  hid_mouse;
 wire [7:0]  hid_joy [4];
+wire [7:0]  hid_joy_extra [4];  // extra gamepad buttons (hid.v), from the helper joystick report
+wire [20:0] jpad_a, jpad_b;     // enhanced joypad ports A/B (falcon_io.v bit map)
+wire [7:0]  jp_sel, jp_wcnt;    // select latch / write count from falcon_io (readback)
 
 // HG-1 helper-isolation test (debug builds only: FALCON_HELPER_GATE=1 in the build env).
 // Every mouse-button edge passes through to the IKBD, then all helper HID inputs (keys, mouse
@@ -1124,6 +1128,10 @@ falcon_soc u_soc (
     .keyboard_matrix_in  ( gate_kbd_in  ),
     .joy0            ( gate_mouse   ),
     .joy1            ( gate_joy1    ),
+    .jpad_a          ( jpad_a       ),
+    .jpad_b          ( jpad_b       ),
+    .jp_sel          ( jp_sel       ),
+    .jp_wcnt         ( jp_wcnt      ),
     .cx(hdmi_cx), .cy(hdmi_cy),
     .hsync(hdmi_hs), .vsync(hdmi_vs), .de(hdmi_de),
     .vr(soc_r), .vg(soc_g), .vb(soc_b),   // BLI-24: through falcon_osd_hdmi
@@ -1278,6 +1286,41 @@ st_helper_usbh st_helper_usbh (
 // no USB host: hid.v still answers the helper
 `endif
 
+// Enhanced joypad ports (Jaguar pads) from USB gamepads, plus remote test buttons.
+// The helper sends each gamepad as a companion joystick report. hid.v keeps the classic
+// byte (hid_joy) and now also the extra-button byte (hid_joy_extra).
+// Companion joystick byte: bit0 Right, bit1 Left, bit2 Down, bit3 Up, bit4 A, bit5 B, bit6 X, bit7 Y.
+// Extra byte, mapped pads: bit2 Back/Select, bit3 Start.
+// Jaguar mapping: D-pad -> D-pad, A -> A, B -> B, X or Y -> C, Select/Back -> Option, Start -> Pause.
+// Joystick 0 (first gamepad, also the IKBD joystick in port 1) drives pad A.
+// Joystick 1 (second gamepad) drives pad B. The IKBD joystick is unchanged.
+function [20:0] jag_map(input [7:0] j, input [7:0] x);
+    jag_map = { 12'd0,
+                x[3],                 // [8] Pause  <- Start
+                x[2],                 // [7] Option <- Select/Back
+                j[6] | j[7],          // [6] C      <- X / Y
+                j[5],                 // [5] B
+                j[4],                 // [4] A
+                j[0],                 // [3] Right
+                j[1],                 // [2] Left
+                j[2],                 // [1] Down
+                j[3] };               // [0] Up
+endfunction
+wire [20:0] usb_jag_a = jag_map(hid_joy[0], hid_joy_extra[0]);
+wire [20:0] usb_jag_b = jag_map(hid_joy[1], hid_joy_extra[1]);
+reg  [20:0] usb_jag_a_r, usb_jag_b_r;
+always @(posedge clk32) begin
+    usb_jag_a_r <= usb_jag_a;
+    usb_jag_b_r <= usb_jag_b;
+end
+wire [20:0] jp_virt;
+assign jpad_a = usb_jag_a_r | jp_virt;
+assign jpad_b = usb_jag_b_r;
+falcon_jpad_ctl u_jpad_ctl (
+    .clk(clk32), .reset(por32), .rxd(bl616_jtagsel), .helper_tx(ae350_uart_tx),
+    .usb_pad(usb_jag_a_r), .sel_in(jp_sel), .wcnt_in(jp_wcnt),
+    .vpad(jp_virt), .own(jp_own), .tx(jp_tx));
+
 hid hid (
     .clk(clk32), .reset(por32),
     .data_in_strobe(mcu_hid_strobe), .data_in_start(mcu_start),
@@ -1289,7 +1332,7 @@ hid hid (
 `endif
     .db9_port(6'd0),
     .irq(hid_int), .iack(hid_iack),
-    .mouse(hid_mouse), .keyboard(keyboard), .joystick(hid_joy)
+    .mouse(hid_mouse), .keyboard(keyboard), .joystick(hid_joy), .joystick_extra(hid_joy_extra)
 );
 
 // Image 4 = TOS ROM (read-only); image 0 = floppy A:. TOS wins if both request.

@@ -42,7 +42,7 @@ module tb_bus_io;
         .sel_videl(), .sel_nvram_a(), .sel_nvram_d(), .sel_ym(),
         .sel_mfp(), .sel_acia(), .sel_dma(),
         .videl_d(16'h0000), .nvram_d(8'h00), .ym_d(8'h00),
-        .mfp_d(8'h00), .acia_d(8'h00), .dma_d(16'h0000), .fdc_hd()
+        .mfp_d(8'h00), .acia_d(8'h00), .dma_d(16'h0000), .fdc_hd(), .jpad_a(21'd0), .jpad_b(21'd0), .jp_sel(), .jp_wcnt()
     );
 
     integer fails = 0, overlap = 0;
