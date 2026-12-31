@@ -288,6 +288,7 @@ Integer Division 99%, average 106%. The System panel shows the FPU ("LineF FPU i
 - **The MC68882 FPU**, our own design, built in and found by TOS at boot. Details: [changelog](docs/CHANGELOG.md#what-works-now).
 - **The DSP56001**, our own design from the Motorola manuals. It runs real DSP software, including
   Sonolumineszenz, Hmmm and Electric Night. Details: [DSP page](Falcon030_rtl/docs/DSP.md).
+- **Jaguar/enhanced joypad ports** now work from a USB gamepad in the left USB socket. Button mapping: d-pad/stick for directions, A/B as A/B, X or Y as C, Select as Option, Start as Pause, and a second pad as pad B. Tested on the board with simulated pad presses (Llamazap); a real-pad test is still to come. Pads the helper doesn't recognise may put Select and Start on other buttons.
 - **USB keyboard and mouse**, plus **USB hubs, full-speed devices and gamepads** on the left socket
   (written by **laoo**). The right socket keeps the original low-speed host. The core and the helper
   must be updated together. Guide: [Using USB keyboards, mice and gamepads](Falcon030_rtl/docs/USB.md).
@@ -334,8 +335,8 @@ This is a map of the work, not a timetable. More detail is in the [changelog](do
 
 ## Road to beta
 
-Here is where the project stands on the way to a first beta release (**13 of 15** done; still
-open: Jaguar joypads and a single-file flash):
+Here is where the project stands on the way to a first beta release (**14 of 15** done; still
+open: a single-file flash):
 
 - [x] 68030 CPU with MMU (boots NetBSD 11.1 and Linux)
 - [x] 68030 instruction timing close to the real chip
@@ -346,7 +347,7 @@ open: Jaguar joypads and a single-file flash):
 - [x] Settings (NVRAM) saved to the SD card
 - [x] A plain-language install and flashing guide
 - [x] Audio recording input (DMA recording pathway implemented with built-in 500 Hz / 1 kHz test-tone input, swappable in F12 Settings; no physical microphone/line-in ADC hardware — provides the endpoint and proves an ADC would work)
-- [ ] Jaguar joypads from a USB gamepad
+- [x] Jaguar joypads from a USB gamepad. The Jaguar/enhanced joypad ports now work from a USB gamepad in the left USB socket. Mapping: d-pad/stick for directions, A/B as A/B, X or Y as C, Select as Option, Start as Pause, and a second pad as pad B. Tested on the board with simulated pad presses (Llamazap); a real-pad test is still to come. Pads the helper doesn't recognise may put Select and Start on other buttons.
 - [x] 100 Hz VGA modes shown properly over HDMI
 - [x] Builds that meet timing reliably with comfortable margin (CPU clock ~17.4 MHz achievable against 16 MHz needed, 32 MHz main clock ~32.5 MHz, SD clock ~85.3 MHz against 80 MHz needed)
 - [x] A written [test list](docs/RELEASE_TESTS.md) every release must pass (TOS desktop, GEMBench, NetBSD to login, Linux, a fixed set of demos, settings surviving a power-off)

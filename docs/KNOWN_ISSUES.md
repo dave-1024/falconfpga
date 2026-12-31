@@ -63,9 +63,6 @@ and they are logged, but they won't be acted on until after the R1 release.
   tone swappable in **F12 → Settings → Audio in L/R**. There is no physical microphone or line
   input (no ADC hardware) connected to the board: this is the pathway without a physical input,
   proving that a real ADC would work and providing the endpoint for one.
-- **Falcon Jaguar-style enhanced joypad ports from a USB gamepad.** This passes simulation but
-  has not been tried on the board yet. A USB gamepad already works as the ordinary joystick in
-  port 1.
 - **A real 800×600 HDMI output.** Large modes are shown shrunk to fit 640×480.
 - **Single-file flash** (core and helper in one go). A proof of concept works, but it currently
   needs two steps, so flashing the core and the helper separately is still the method.
@@ -73,6 +70,8 @@ and they are logged, but they won't be acted on until after the R1 release.
   **no cartridge port**.
 
 ## Recently fixed and added (30 December 2026, on main)
+
+- **Jaguar/enhanced joypad ports from a USB gamepad.** The Jaguar/enhanced joypad ports now work from a USB gamepad in the left USB socket. Button mapping: d-pad/stick for directions, A/B as A/B, X or Y as C, Select as Option, Start as Pause, and a second pad as pad B. Tested on the board with simulated pad presses (Llamazap); a real-pad test is still to come. Pads the helper doesn't recognise may put Select and Start on other buttons. A USB gamepad still works as the ordinary joystick in port 1. *(On `main`; not yet in the `falconfpga_tang138k_2026-12-30.zip` release download.)*
 
 - **Bad Mood status bar.** Bad Mood switches the screen to a separate status-bar picture partway
   down each frame. The core now supports these live video counter writes, like a real Falcon, so
